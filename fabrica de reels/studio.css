@@ -136,11 +136,22 @@ body.ui-v2 .dropdown-panel { background: var(--md-surface-low); border: 1px soli
 body.ui-v2 .dropdown-item { border-radius: 10px; color: var(--md-on-surface); }
 body.ui-v2 .dropdown-item:hover { background: rgba(var(--md-on-surface-rgb), 0.06); }
 
-/* ── 2) Grilla de 12 columnas ─────────────────────────────────────────── */
-body.ui-v2 .app { max-width: 1480px; margin: 0 auto; padding: 24px 32px 48px; }
-body.ui-v2 .layout { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: start; }
-body.ui-v2 .preview-col { grid-column: span 4; position: sticky; top: 100px; gap: 16px; }
-body.ui-v2 .workspace { grid-column: span 8; gap: 16px; }
+/* ── 2) Grilla fluida 100% ancho + panel izquierdo fijo en escritorio ─── */
+body.ui-v2 .app { max-width: none; width: 100%; margin: 0; padding: 16px 24px 24px; }
+body.ui-v2 .layout { grid-template-columns: clamp(300px, 23vw, 460px) minmax(0, 1fr); gap: 20px; align-items: start; }
+body.ui-v2 .preview-col { grid-column: auto; position: sticky; top: 100px; gap: 16px; }
+body.ui-v2 .workspace { grid-column: auto; gap: 16px; }
+
+@media (min-width: 901px) {
+  html:has(body.ui-v2), body.ui-v2 { height: 100%; }
+  body.ui-v2 { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  body.ui-v2 .topbar { flex: 0 0 auto; position: relative; top: auto; }
+  body.ui-v2 .app { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 16px 24px; display: flex; flex-direction: column; overflow: hidden; }
+  body.ui-v2 .layout { flex: 1 1 auto; min-height: 0; height: 100%; align-items: stretch; }
+  body.ui-v2 .preview-col { position: static; top: auto; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; align-content: start; padding-right: 4px; padding-bottom: 12px; }
+  body.ui-v2 .workspace { container: ws / inline-size; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; align-content: start; padding-right: 6px; padding-bottom: 48px; }
+  body.ui-v2 .canvas-wrap { max-width: clamp(190px, min(100%, calc((100dvh - 300px) * 9 / 16)), 350px); }
+}
 
 /* Tarjetas de vidrio (comunes) */
 body.ui-v2 .preview-box, body.ui-v2 .watermark-card, body.ui-v2 .quick-video-card, body.ui-v2 .card,
@@ -202,12 +213,12 @@ body.ui-v2 .factory-status { color: var(--md-tertiary); }
 body.ui-v2 .workspace-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 6px; border-radius: 20px;
   background: var(--fx-glass); -webkit-backdrop-filter: blur(40px); backdrop-filter: blur(40px); border: 1px solid var(--fx-line); box-shadow: var(--md-shadow-xl);
   position: static; }
-body.ui-v2 .ws-step-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: 16px;
+body.ui-v2 .ws-step-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; overflow: hidden; min-height: 44px; padding: 8px 12px; border-radius: 16px;
   background: transparent; border: 1px solid transparent; color: var(--md-on-surface-variant); font: 600 13px/16px "Plus Jakarta Sans", sans-serif; box-shadow: none; }
 body.ui-v2 .ws-step-btn:hover { color: var(--md-on-surface); background: rgba(var(--md-on-surface-rgb), 0.05); }
 body.ui-v2 .ws-num { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; flex: 0 0 auto;
   background: var(--md-surface-high); color: var(--md-on-surface-variant); font: 700 11px/1 "Plus Jakarta Sans", sans-serif; }
-body.ui-v2 .ws-badge { border-radius: 999px; padding: 1px 8px; background: var(--md-surface-high); color: var(--md-on-surface-variant); font: 600 11px/16px "Plus Jakarta Sans", sans-serif; }
+body.ui-v2 .ws-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; border-radius: 999px; padding: 1px 8px; background: var(--md-surface-high); color: var(--md-on-surface-variant); font: 600 11px/16px "Plus Jakarta Sans", sans-serif; }
 body.ui-v2 .ws-step-btn.active { background: var(--md-surface-highest); border-color: var(--md-secondary); color: var(--md-secondary); }
 body.ui-v2 .ws-step-btn.active .ws-num { background: var(--md-secondary); color: var(--md-on-secondary); }
 body.ui-v2 .ws-step-btn.active .ws-badge { background: color-mix(in srgb, var(--md-secondary-ctr) 70%, transparent); color: var(--md-on-secondary-ctr); }
@@ -287,6 +298,10 @@ html[data-theme="light"] body.ui-v2 .ks-st-block ul, html[data-theme="light"] bo
 html[data-theme="light"] body.ui-v2 .ks-st-chip { background: var(--md-surface-high); border-color: var(--fx-line); color: var(--md-on-surface); }
 html[data-theme="light"] body.ui-v2 .mini-btn.ks-st-type.is-on { color: var(--md-on-secondary-ctr); background: var(--md-secondary-ctr); }
 html[data-theme="light"] body.ui-v2 .cm-client-pill { color: var(--md-tertiary); }
+html[data-theme="light"] body.ui-v2 .cm-usage-bar button[data-u].is-on { color: #065f46; background: rgba(16, 185, 129, .18); }
+html[data-theme="light"] body.ui-v2 .cm-usage-bar button[data-u][data-u="used"].is-on { color: #92400e; background: rgba(245, 158, 11, .2); }
+html[data-theme="light"] body.ui-v2 .cm-section.is-unused .cm-section-head strong { color: #065f46; }
+html[data-theme="light"] body.ui-v2 .cm-section.is-used .cm-section-head strong { color: #92400e; }
 html[data-theme="light"] body.ui-v2 #ksExportSemaforo, html[data-theme="light"] body.ui-v2 #ksBibleSemaforo { filter: brightness(.55) saturate(1.4); }
 body.ui-v2 .local-pill.fx-ic { cursor: default; }
 body.ui-v2 .local-pill.fx-ic:hover { transform: none; }
@@ -295,8 +310,9 @@ body.ui-v2 .local-pill.fx-ic:hover { transform: none; }
 body.ui-v2 dialog, body.ui-v2 .modal { background: var(--md-surface-low); color: var(--md-on-surface); border: 1px solid var(--fx-line); border-radius: 20px; box-shadow: var(--md-shadow-xl); }
 
 /* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 1100px) {
-  body.ui-v2 .preview-col, body.ui-v2 .workspace { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  body.ui-v2 .layout { grid-template-columns: 1fr; }
+  body.ui-v2 .preview-col, body.ui-v2 .workspace { grid-column: 1 / -1; height: auto; overflow: visible; }
   body.ui-v2 .preview-col { position: static; }
 }
 @media (max-width: 720px) {
@@ -398,3 +414,277 @@ body.ui-v2 .timeline-topbar { align-items: center; padding: 6px 10px; }
 .factory-board .fb-bar i { display: block; height: 100%; background: var(--green); }
 .factory-board .fb-variants { margin: 2px 0 4px 18px; padding: 0; }
 .factory-board .fb-empty { color: var(--muted); margin: 4px 0; }
+
+/* ── Medios compacto + menú desplegable de opciones ──────────────────── */
+body.ui-v2 .quick-video-card {
+  padding: 10px 16px;
+  gap: 6px;
+  position: relative;
+  z-index: 20;
+  overflow: visible;
+}
+body.ui-v2 .quick-video-main {
+  gap: 8px 12px;
+  align-items: center;
+}
+body.ui-v2 .media-status-line {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+body.ui-v2 .media-status-line strong {
+  font: italic 600 18px/22px "Playfair Display", serif;
+}
+body.ui-v2 .factory-status {
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+body.ui-v2 .quick-video-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+body.ui-v2 .medios-motion-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+body.ui-v2 .medios-motion-group .mini-btn {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+body.ui-v2 .medios-opts-menu .medios-opts-panel {
+  right: 0;
+  left: auto;
+  min-width: 290px;
+  max-width: min(360px, 90vw);
+  padding: 12px 14px;
+  z-index: 70;
+}
+body.ui-v2 .medios-opts-panel .factory-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.ui-v2 .medios-opts-panel .checkline {
+  font-size: 12.5px;
+  padding: 3px 2px;
+}
+body.ui-v2 .medios-opts-panel .director-inline-box {
+  width: 100%;
+}
+body.ui-v2 .medios-opts-panel .director-inline-box > summary.mini-btn {
+  width: 100%;
+  justify-content: space-between;
+}
+
+/* ── Diseño adaptativo proporcional (container queries + grilla 2×3) ───── */
+@media (min-width: 901px) {
+  body.ui-v2 .quick-video-card { padding: 10px 16px; }
+  body.ui-v2 .ws-step-btn { min-height: 38px; padding: 6px 12px; }
+  body.ui-v2 .card-head { padding: 14px 20px; }
+  body.ui-v2 .card-body { padding: 16px 20px 20px; }
+  body.ui-v2 .factory-board {
+    margin: 0;
+    padding: 10px 14px;
+  }
+  body.ui-v2 .factory-board .fb-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-height: 245px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  body.ui-v2 .factory-board .fb-item {
+    padding: 7px 10px;
+  }
+  body.ui-v2 .factory-board .fb-line {
+    gap: 6px 8px;
+  }
+  body.ui-v2 .factory-board .fb-open {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  body.ui-v2 .factory-board .fb-actions {
+    margin-left: auto;
+  }
+  body.ui-v2 .factory-board .fb-story {
+    overflow-x: auto;
+  }
+}
+
+@container ws (max-width: 820px) {
+  body.ui-v2 .factory-status { display: none; }
+  body.ui-v2 .ws-step-btn .ws-badge { display: none; }
+  body.ui-v2 .scripts-split { grid-template-columns: 1fr; }
+  body.ui-v2 .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container ws (max-width: 640px) {
+  body.ui-v2 .workspace-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.ui-v2 .field-grid { grid-template-columns: 1fr; }
+  body.ui-v2 .factory-board .fb-list { grid-template-columns: 1fr; }
+}
+
+/* ── Container queries por panel (se adapta al ancho real de cada tarjeta) ─ */
+body.ui-v2 .ws-panel {
+  container: ws-card / inline-size;
+}
+
+@container ws-card (max-width: 760px) {
+  body.ui-v2 .scripts-split { grid-template-columns: 1fr; }
+  body.ui-v2 .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container ws-card (max-width: 540px) {
+  body.ui-v2 .field-grid { grid-template-columns: 1fr; }
+}
+
+@container ws-card (min-width: 760px) {
+  body.ui-v2 .layers-timeline-wrap {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+  body.ui-v2 .layers-timeline-wrap > * {
+    grid-column: 1 / -1;
+  }
+  body.ui-v2 .layers-timeline-wrap:not(:has(> .tl-insert-drawer[open])) > .tl-add-panel {
+    grid-column: 1;
+  }
+  body.ui-v2 .layers-timeline-wrap:not(:has(> .tl-insert-drawer[open])) > .tl-dyn-drawer {
+    grid-column: 2;
+  }
+}
+
+@container ws-card (min-width: 820px) {
+  body.ui-v2 .template-grid {
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+    gap: 10px;
+    max-height: 440px;
+  }
+  body.ui-v2 .field-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  body.ui-v2 .tpl-editor-grid {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  }
+  body.ui-v2 .scripts-split {
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: 14px;
+    min-width: 0;
+  }
+  body.ui-v2 .reel-list {
+    max-height: none;
+    overflow: visible;
+    min-width: 0;
+    max-width: 100%;
+  }
+  body.ui-v2 .layer-insp-grid {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+  body.ui-v2 .cut-tx-grid {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+}
+
+@container ws-card (min-width: 1220px) {
+  body.ui-v2 .field-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ── Botón de alternancia Dual / Compacta (solo pantallas >= 1700px) ───── */
+@media (max-width: 1699px) {
+  body.ui-v2 .studio-layout-btn { display: none !important; }
+}
+
+/* ── Estudio Dual para pantallas anchas (34"): Timeline + Inspector ─────── */
+@media (min-width: 1700px) {
+  html[data-studio-layout="dual"] body.ui-v2 .layout {
+    grid-template-columns: clamp(320px, 19vw, 400px) minmax(0, 1fr);
+    gap: 18px;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    column-gap: 18px;
+    row-gap: 12px;
+    align-items: start;
+    align-content: start;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #videoDropZone,
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #factoryBoard,
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #batchProgressPanel,
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #timelineCard {
+    grid-column: 1;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 #timelineCard {
+    display: block !important;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .factory-board .fb-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 235px;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > .workspace-nav {
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    position: sticky;
+    top: 0;
+    z-index: 15;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .workspace-nav .ws-step-btn[data-ws-target="timelineCard"] {
+    display: none;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #scriptsCard,
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #designCard,
+  html[data-studio-layout="dual"] body.ui-v2 .workspace > #exportCard {
+    grid-column: 2;
+    grid-row: 2 / span 8;
+    position: sticky;
+    top: 58px;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: visible;
+    min-width: 0;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 #scriptsCard .card-body,
+  html[data-studio-layout="dual"] body.ui-v2 #scriptsCard .scripts-split,
+  html[data-studio-layout="dual"] body.ui-v2 #scriptsCard .reel-editor {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 #scriptsCard .scripts-split {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  html[data-studio-layout="dual"] body.ui-v2 #scriptsCard .reel-list {
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: visible;
+  }
+  html[data-studio-layout="dual"] body.ui-v2 #scriptsCard .field-grid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+  html[data-studio-layout="dual"] body.ui-v2 .workspace:not(:has(#scriptsCard.is-active, #designCard.is-active, #exportCard.is-active)) #scriptsCard {
+    display: block;
+  }
+
+  /* Vista Compacta centrada opcional en pantallas grandes */
+  html[data-studio-layout="compact"] body.ui-v2 .app {
+    max-width: 1760px;
+    margin: 0 auto;
+  }
+  html[data-studio-layout="compact"] body.ui-v2 .layout {
+    grid-template-columns: clamp(310px, 22vw, 390px) minmax(0, 1fr);
+  }
+}

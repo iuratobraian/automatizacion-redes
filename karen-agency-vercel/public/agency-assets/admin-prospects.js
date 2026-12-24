@@ -80,22 +80,22 @@
       </div></section>`;
     if (!d) return { top: `<div style="display:flex;flex-direction:column;gap:32px">${hero}<div class="ksx-card"><span class="ksx-body-sm">${online ? 'Cargando prospectos…' : 'Encendé la PC (puente local) para ver y buscar prospectos: las búsquedas usan el navegador de tu PC.'}</span></div></div>`, below: '' };
 
-    const card = (icon, iconTone, label, title, pct, tone, bar, foot, attrs = '') => `<div class="ksx-card${attrs ? ' ksx-click' : ''}"${attrs}>
-      <div class="ksx-between"><div><span class="ksx-label">${ic(icon, iconTone)}${label}</span><p class="ksx-title-lg">${title}</p></div><span class="ksx-display ${tone}">${pct}%</span></div>
-      <div class="ksx-bar ${bar}"><div style="width:${pct}%"></div></div><div class="ksx-between c-var"><span class="ksx-body-sm">${foot}</span></div></div>`;
+    const card = (icon, iconTone, label, title, pct, tone, bar, foot, attrs = '') => `<div class="ksx-card ksx-banner${attrs ? ' ksx-click' : ''}"${attrs}>
+      <div class="ksx-between"><div style="min-width:0"><span class="ksx-label">${ic(icon, iconTone)}${label}</span><p class="ksx-title-lg">${title}</p></div><span class="ksx-display ${tone}">${pct}%</span></div>
+      <div class="ksx-bar ${bar}"><div style="width:${pct}%"></div></div><div class="ksx-between c-var"><span class="ksx-body-sm">${foot}</span>${attrs ? ic('arrow_forward', 'ksx-hint-ic') : ''}</div></div>`;
     const monthName = now.toLocaleDateString('es-AR', { month: 'long' });
     const goals = `<section class="ksx-g2">
-      ${card('flag', 'c-ter', `Meta de nuevos clientes (${monthName})`, `${altas} de ${plural(gl, 'alta cerrada', 'altas cerradas')} este mes`, pctOf(altas, gl), 'c-ter', '', altas >= gl ? 'Meta del mes cumplida ✨ · tocá para cambiarla' : `Faltan ${plural(gl - altas, 'cierre', 'cierres')} para completar la meta · tocá para cambiarla`, ' role="button" tabindex="0" data-kp="goal"')}
-      ${card('mark_chat_read', 'c-sec', 'Conversaciones iniciadas esta semana', `${plural(weekReplied, 'respuesta', 'respuestas')} de ${plural(weekSent.length, 'DM enviado', 'DMs enviados')}`, pctOf(weekReplied, weekSent.length), 'c-sec', 'gold', `${d.sentToday || 0}/${d.dailyLimit || 0} DMs hoy · ${plural(d.followUpsDue || 0, 'seguimiento pendiente', 'seguimientos pendientes')}`)}
+      ${card('flag', 'c-ter', `Meta de nuevos clientes (${monthName})`, `${altas} de ${plural(gl, 'alta cerrada', 'altas cerradas')} este mes`, pctOf(altas, gl), 'c-ter', '', altas >= gl ? 'Meta del mes cumplida ✨ · tocá para cambiarla' : `Faltan ${plural(gl - altas, 'cierre', 'cierres')} · tocá para cambiarla`, ' role="button" tabindex="0" data-kp="goal"')}
+      ${card('mark_chat_read', 'c-sec', 'Conversaciones iniciadas esta semana', `${plural(weekReplied, 'respuesta', 'respuestas')} de ${plural(weekSent.length, 'DM enviado', 'DMs enviados')}`, pctOf(weekReplied, weekSent.length), 'c-sec', 'gold', `${d.sentToday || 0}/${d.dailyLimit || 0} DMs hoy · ${plural(d.followUpsDue || 0, 'seguimiento pendiente', 'seguimientos pendientes')}`, ' role="button" tabindex="0" data-kp="openFilter" data-k="contacted"')}
     </section>`;
-    const kpi = (label, value, sub, icon, o = {}) => `<article class="ksx-card ksx-kpi${o.gold ? ' gold' : ''}"${o.attrs || ''}>
+    const kpi = (label, value, sub, icon, o = {}) => `<article class="ksx-card ksx-kpi${o.gold ? ' gold' : ''}${o.attrs ? ' ksx-click' : ''}"${o.attrs || ''}>
       <header class="ksx-between"><span class="ksx-label${o.gold ? ' c-sec' : ''}">${label}</span>${ic(icon, 'lg ' + (o.iconTone || ''))}</header>
-      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="ksx-display ${o.tone || ''}">${value}</span><span class="ksx-body-sm ${o.subTone || ''}">${sub}</span></div></article>`;
+      <div class="ksx-kpi-val"><span class="ksx-display ${o.tone || ''}">${value}</span><span class="ksx-body-sm ksx-kpi-sub ${o.subTone || ''}">${sub}</span>${o.attrs ? ic('chevron_right', 'ksx-kpi-go') : ''}</div></article>`;
     const kpis = `<section class="ksx-g4" aria-label="Resumen de prospección">
-      ${kpi('Calientes para cerrar', replied.length, 'respondieron', 'local_fire_department', { gold: true, tone: 'c-sec', iconTone: 'c-sec' })}
-      ${kpi('Detectados hoy', foundToday.length, maps ? `IG + Google Maps (${maps})` : 'Instagram', 'travel_explore', { iconTone: 'c-ter', subTone: 'c-ter' })}
-      ${kpi('Tasa de respuesta', `${rate}%`, `de ${plural(contactedAll.length, 'contactado', 'contactados')}`, 'trending_up', { iconTone: 'c-ter', subTone: 'c-ter' })}
-      ${kpi('DMs para aprobar', d.hotNew || 0, `carpetas calientes (score ${hotScore}+)`, 'send', { tone: 'c-pri', iconTone: 'c-pri' })}
+      ${kpi('Calientes para cerrar', replied.length, 'respondieron', 'local_fire_department', { gold: true, tone: 'c-sec', iconTone: 'c-sec', attrs: ' role="button" tabindex="0" data-kp="filterScroll" data-k="hot" aria-label="Ver prospectos calientes que respondieron"' })}
+      ${kpi('Detectados hoy', foundToday.length, maps ? `IG + Maps (${maps})` : 'Instagram', 'travel_explore', { iconTone: 'c-ter', subTone: 'c-ter', attrs: ' role="button" tabindex="0" data-kp="openFilter" data-k="new" aria-label="Ver prospectos detectados nuevos"' })}
+      ${kpi('Tasa de respuesta', `${rate}%`, `de ${plural(contactedAll.length, 'contactado', 'contactados')}`, 'trending_up', { iconTone: 'c-ter', subTone: 'c-ter', attrs: ' role="button" tabindex="0" data-kp="openFilter" data-k="contacted" aria-label="Ver prospectos contactados"' })}
+      ${kpi('DMs para aprobar', d.hotNew || 0, `score ${hotScore}+`, 'send', { tone: 'c-pri', iconTone: 'c-pri', attrs: ' role="button" tabindex="0" data-kp="filterScroll" data-k="new" aria-label="Ver carpetas con DM para aprobar"' })}
     </section>`;
 
     const filters = [['all', 'Todos'], ['hot', 'Calientes'], ['new', 'Nuevas'], ['draft', 'DM aprobado']];
@@ -127,7 +127,7 @@
       </div></aside>`;
 
     // Orden del diseño: encabezado arriba, herramienta de carpetas en el medio (#agencyProspectsCard), y debajo metas, KPIs, oportunidades y campañas
-    return { top: hero, below: `<div style="display:flex;flex-direction:column;gap:32px">${goals}${kpis}<section class="ksx-cols">${opps}${campaigns}</section></div>` };
+    return { top: hero, below: `<div style="display:flex;flex-direction:column;gap:18px">${goals}${kpis}<section class="ksx-cols">${opps}${campaigns}</section></div>` };
   }
 
   function paint() {
@@ -155,6 +155,8 @@
     e.preventDefault();
     const a = el.dataset.kp, st = g('state'), p = (st?.data?.prospects || []).find(x => x.username === el.dataset.u);
     if (a === 'filter') { S.filter = el.dataset.k; paint(); }
+    else if (a === 'filterScroll') { S.filter = el.dataset.k; paint(); setTimeout(() => S.below?.querySelector('.ksx-cols')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40); }
+    else if (a === 'openFilter') openTool(el.dataset.k, null);
     else if (a === 'hunt') document.getElementById('apHuntTodayBtn')?.click();
     else if (a === 'open' && p) openTool(p.status, p.username);
     else if (a === 'tool') openTool('', null);
@@ -184,7 +186,15 @@
   function mount(el) {
     if (!el) return;
     S.mount = el;
-    if (!el.dataset.kpBound) { el.dataset.kpBound = '1'; el.addEventListener('click', onClick); }
+    if (!el.dataset.kpBound) {
+      el.dataset.kpBound = '1';
+      el.addEventListener('click', onClick);
+      el.addEventListener('keydown', (e) => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || ['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+        const target = e.target.closest('[role="button"][data-kp]');
+        if (target) { e.preventDefault(); onClick(e); }
+      });
+    }
     paint();
   }
   window.KSProspects = { mount, paint };

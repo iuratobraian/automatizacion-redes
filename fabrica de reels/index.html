@@ -10,8 +10,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Caveat:wght@700&family=Cinzel:wght@400;600;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,600&family=Dancing+Script:wght@600;700&family=Fraunces:ital,wght@0,700;1,700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@400;600;800;900&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Sora:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Great+Vibes&family=Allura&family=Parisienne&family=Pinyon+Script&family=Alex+Brush&family=Sacramento&family=Mrs+Saint+Delafield&family=Corinthia:wght@400;700&family=Ephesis&family=Italianno&family=Playball&family=Yellowtail&family=Kaushan+Script&family=DM+Serif+Display:ital@0;1&family=Gloock&family=Italiana&family=Abril+Fatface&family=Young+Serif&family=Marcellus&family=Bricolage+Grotesque:wght@500;700;800&family=Inter+Tight:ital,wght@0,400;0,500;0,700;0,800;1,700&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./studio.css">
-  <script src="./studio-theme.js"></script>
+  <link rel="stylesheet" href="./studio.css?v=20261223e">
+  <script src="./studio-theme.js?v=20261223b"></script>
 </head>
 <body class="ui-v2">
   <header class="topbar">
@@ -26,6 +26,7 @@
     <div class="top-right">
       <div class="local-pill fx-ic fx-t-ter icon-tip" data-ic="dns" data-tip="Tus videos, audios y guiones se procesan localmente"><i class="dot" aria-hidden="true"></i> Local</div>
       <button type="button" class="fx-ic icon-tip" data-ic="dark_mode" data-tip="Tema claro / oscuro" data-ks-theme-toggle aria-label="Cambiar tema claro u oscuro">Tema</button>
+      <button type="button" class="fx-ic icon-tip studio-layout-btn" data-ic="view_column" data-tip="Vista Dual (34&quot;) · Clic para Vista Compacta" data-studio-layout-toggle aria-label="Alternar entre Vista Dual y Vista Compacta">Vista</button>
       <details class="menu-dropdown" id="toolsMenuDropdown">
         <summary class="top-button fx-ic fx-t-err icon-tip" data-ic="build" data-tip="Herramientas del estudio" aria-label="Herramientas del estudio">🧰 Herramientas ▾</summary>
         <div class="dropdown-panel" id="toolsMenuPanel" role="menu"></div>
@@ -260,40 +261,12 @@
       <!-- ÁREA DE TRABAJO MINIMALISTA POR FLUJO -->
       <section class="workspace" aria-label="Panel de edición y exportación">
 
-        <!-- BARRA UNIFICADA DE MEDIOS (1 SOLO BOTÓN DE SUBIDA + MENÚ DE MONTAJE) -->
-        <div id="videoDropZone" class="quick-video-card">
+        <!-- BARRA UNIFICADA DE MEDIOS (compacta + opciones desplegables) -->
+        <div id="videoDropZone" class="quick-video-card" title="Arrastrá o subí videos e imágenes juntos en un solo paso (mín. 5 fotos para reel automático).">
           <div class="quick-video-main">
             <div class="quick-video-info">
               <div class="media-status-line">
                 <strong>Medios</strong>
-                <span id="quickVideoStatus" class="pill-tag">Sin videos</span>
-                <span id="quickImageStatus" class="pill-tag">Sin fotos</span>
-              </div>
-              <p>Arrastrá o subí videos e imágenes juntos en un solo paso (mín. 5 fotos para reel automático).</p>
-              <div class="factory-bar" role="group" aria-label="Modo fábrica">
-                <label class="checkline" title="Cada video nuevo se convierte en un reel con guion y plantilla, y cada tanda de 5+ fotos en un reel de fotos. Sin preguntas."><input id="factoryModeToggle" type="checkbox" checked> 🏭 Modo fábrica</label>
-                <label class="checkline" title="Cuando la Fábrica arma reels nuevos, los graba y descarga sola, uno detrás del otro."><input id="autoExportToggle" type="checkbox" checked> Exportar solos</label>
-                <label class="checkline" title="Modo Producción Audiovisual Premium: dirección creativa propia, montaje en 6 etapas, subtítulos editoriales, música narrativa y control de calidad >= 8/10 en cada reel automático."><input id="premiumModeToggle" type="checkbox" checked> ✨ Producción Premium</label>
-                <label class="checkline" title="Motion automático dentro de Producción Premium: en cada etapa del reel suma escenas animadas, widgets 3D, stickers y sonidos en su momento (sin encimar las tarjetas)."><input id="motionAutopilotToggle" type="checkbox" checked> 🧩 Motion automático</label>
-                <details id="aiLocksBox" class="director-inline-box">
-                  <summary class="mini-btn" title="Elegí qué partes de este reel no puede cambiar la IA">🔒 Proteger de la IA ▾</summary>
-                  <div class="director-inline-body ai-locks-body"></div>
-                </details>
-                <label class="checkline" title="Muestra u oculta los subtítulos en todos los reels (vista previa y video exportado). No se borran: al prenderlos vuelven."><input id="subtitlesToggle" data-subtitles-toggle type="checkbox" checked> 💬 Subtítulos</label>
-                <details class="director-inline-box">
-                  <summary class="mini-btn" title="Opciones del Director automático">🎬 Director ▾</summary>
-                  <div class="director-inline-body">
-                    <label class="checkline" title="Director automático: video a pantalla completa (del cliente o de Pixabay), un texto a la vez, regalo y «solución en la descripción». Se aplica al grabar."><input id="directorModeToggle" type="checkbox"> Activar Director</label>
-                    <select id="directorStyleSelect" class="mini-btn" title="Automático: si el reel tiene un video del cliente hablando usa «Charla» (subtítulos palabra por palabra); si no, tarjetas sobre B-roll.">
-                      <option value="auto">Estilo automático</option>
-                      <option value="tarjetas">Tarjetas + B-roll</option>
-                      <option value="charla">Charla a cámara</option>
-                      <option value="avatar">🧑 Avatar + apoyo</option>
-                    </select>
-                    <button id="directorPrepareAll" type="button" class="mini-btn" title="Busca material y arma el guion de pantalla de todos los reels para verlos antes de grabar">🎬 Armar todos</button>
-                  </div>
-                </details>
-                <span id="factoryStatus" class="factory-status">Lista: subí contenido y salen los reels</span>
               </div>
             </div>
 
@@ -307,6 +280,43 @@
               <!-- Inputs ocultos preservados por compatibilidad -->
               <input id="videoFiles" type="file" accept="video/*" multiple hidden>
               <input id="imageFiles" type="file" accept="image/*" multiple hidden>
+
+              <div class="medios-motion-group" role="group" aria-label="Motion automático">
+                <button id="applyMotionToFactoryBtn" type="button" class="mini-btn accent-mini" title="Aplica la narrativa de Motion Studio a este reel y coloca solos todos los modelos: escenas animadas, widgets 3D, stickers y sonidos, cada uno en el momento de su frase.">🧩 Motion a este reel</button>
+                <button id="applyMotionToBatchBtn" type="button" class="mini-btn" title="Aplicar Motion automático a todos los reels del lote.">A todo el lote</button>
+              </div>
+
+              <details class="director-inline-box medios-director-menu">
+                <summary class="secondary-btn fx-pillbtn" title="Opciones del Director automático">🎬 Director ▾</summary>
+                <div class="director-inline-body">
+                  <label class="checkline" title="Director automático: video a pantalla completa (del cliente o de Pixabay), un texto a la vez, regalo y «solución en la descripción». Se aplica al grabar."><input id="directorModeToggle" type="checkbox"> Activar Director</label>
+                  <select id="directorStyleSelect" class="mini-btn" title="Automático: si el reel tiene un video del cliente hablando usa «Charla» (subtítulos palabra por palabra); si no, tarjetas sobre B-roll.">
+                    <option value="auto">Estilo automático</option>
+                    <option value="tarjetas">Tarjetas + B-roll</option>
+                    <option value="charla">Charla a cámara</option>
+                    <option value="avatar">🧑 Avatar + apoyo</option>
+                  </select>
+                  <button id="directorPrepareAll" type="button" class="mini-btn" title="Busca material y arma el guion de pantalla de todos los reels para verlos antes de grabar">🎬 Armar todos</button>
+                </div>
+              </details>
+
+              <!-- Opciones de producción / fábrica agrupadas en menú -->
+              <details class="menu-dropdown medios-opts-menu">
+                <summary class="secondary-btn fx-pillbtn" data-ic="tune" aria-label="Opciones de producción y fábrica">Opciones</summary>
+                <div class="dropdown-panel medios-opts-panel" role="group" aria-label="Opciones de producción">
+                  <div class="factory-bar" role="group" aria-label="Modo fábrica">
+                    <label class="checkline" title="Cada video nuevo se convierte en un reel con guion y plantilla, y cada tanda de 5+ fotos en un reel de fotos. Sin preguntas."><input id="factoryModeToggle" type="checkbox" checked> 🏭 Modo fábrica</label>
+                    <label class="checkline" title="Cuando la Fábrica arma reels nuevos, los graba y descarga sola, uno detrás del otro."><input id="autoExportToggle" type="checkbox" checked> Exportar solos</label>
+                    <label class="checkline" title="Modo Producción Audiovisual Premium: dirección creativa propia, montaje en 6 etapas, subtítulos editoriales, música narrativa y control de calidad >= 8/10 en cada reel automático."><input id="premiumModeToggle" type="checkbox" checked> ✨ Producción Premium</label>
+                    <label class="checkline" title="Motion automático dentro de Producción Premium: en cada etapa del reel suma escenas animadas, widgets 3D, stickers y sonidos en su momento (sin encimar las tarjetas)."><input id="motionAutopilotToggle" type="checkbox" checked> 🧩 Motion automático</label>
+                    <label class="checkline" title="Muestra u oculta los subtítulos en todos los reels (vista previa y video exportado). No se borran: al prenderlos vuelven."><input id="subtitlesToggle" data-subtitles-toggle type="checkbox" checked> 💬 Subtítulos</label>
+                    <details id="aiLocksBox" class="director-inline-box">
+                      <summary class="mini-btn" title="Elegí qué partes de este reel no puede cambiar la IA">🔒 Proteger de la IA ▾</summary>
+                      <div class="director-inline-body ai-locks-body"></div>
+                    </details>
+                  </div>
+                </div>
+              </details>
 
               <!-- Acciones de montaje agrupadas limpiamente -->
               <details class="menu-dropdown">
@@ -467,11 +477,6 @@
                     <input id="motionJsonFile" type="file" accept=".json,application/json" hidden>
                     <button id="copyCaptionBtn" type="button" class="mini-btn fx-ic icon-tip" data-ic="content_copy" data-tip="Copiar caption" aria-label="Copiar caption">Copiar caption</button>
                   </div>
-                </div>
-                <div class="motion-auto-bar" role="group" aria-label="Motion automático">
-                  <button id="applyMotionToFactoryBtn" type="button" class="primary-btn" title="Aplica la narrativa de Motion Studio a este reel y coloca solos todos los modelos: escenas animadas, widgets 3D, stickers y sonidos, cada uno en el momento de su frase.">🧩 Motion automático a este reel</button>
-                  <button id="applyMotionToBatchBtn" type="button" class="secondary-btn" title="Lo mismo para todos los reels del lote.">Aplicar a todo el lote</button>
-                  <span class="motion-auto-note">Escenas, widgets 3D, stickers y sonidos en el momento justo de cada frase. Todo queda editable en la línea de tiempo.</span>
                 </div>
                 <div class="field-grid">
                   <div class="field">
@@ -1469,6 +1474,7 @@
   <script defer src="./director-design.js"></script>
   <script defer src="./motion-autopilot.js"></script>
   <script defer src="./avatar-autopilot.js"></script>
+  <script defer src="./clone-talk-panel.js"></script>
   <script defer src="./reel-director.js"></script>
   <script defer src="./reel-recipe.js"></script>
   <script defer src="./ks-layer.js"></script>

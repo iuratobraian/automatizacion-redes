@@ -2475,15 +2475,21 @@
     const vCount = state.videos.filter(isShown).length;
     const iCount = state.images.length;
 
-    $('quickVideoStatus').textContent = vCount
-      ? `${vCount} video${vCount === 1 ? '' : 's'}`
-      : 'Sin videos';
-    $('quickVideoStatus').classList.toggle('edited', vCount > 0);
+    const qv = $('quickVideoStatus');
+    if (qv) {
+      qv.textContent = vCount
+        ? `${vCount} video${vCount === 1 ? '' : 's'}`
+        : 'Sin videos';
+      qv.classList.toggle('edited', vCount > 0);
+    }
 
-    $('quickImageStatus').textContent = iCount
-      ? `${iCount} foto${iCount === 1 ? '' : 's'}`
-      : 'Sin fotos';
-    $('quickImageStatus').classList.toggle('edited', iCount >= MIN_AUTO_IMAGES);
+    const qi = $('quickImageStatus');
+    if (qi) {
+      qi.textContent = iCount
+        ? `${iCount} foto${iCount === 1 ? '' : 's'}`
+        : 'Sin fotos';
+      qi.classList.toggle('edited', iCount >= MIN_AUTO_IMAGES);
+    }
 
     // Banner de requisito mínimo de 5 imágenes para reel automatizado
     const banner = $('imageRequirementBanner');

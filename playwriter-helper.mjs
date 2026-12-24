@@ -24,6 +24,28 @@ export function wasOpenedByBot(extensionId) {
 }
 
 /**
+ * Intenta minimizar la ventana de Chrome del bot vía CDP (Browser.setWindowBounds).
+ * Funciona como respaldo cuando el compositor ignora --start-minimized. Nunca tira error si no está soportado.
+ */
+export async function minimizeChromeWindow(context, page, { log = () => {} } = {}) {
+  if (!context || !page) return false;
+  let cdp = null;
+  try {
+    cdp = await context.newCDPSession(page);
+    const { windowId } = await cdp.send('Browser.getWindowForTarget');
+    if (!windowId) return false;
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
+    log('🗕 Ventana de Chrome del bot minimizada.');
+    return true;
+  } catch (err) {
+    log(`⚠️ No pude minimizar Chrome por CDP (${err?.message || err}).`);
+    return false;
+  } finally {
+    if (cdp) await cdp.detach().catch(() => {});
+  }
+}
+
+/**
  * Cierra únicamente la ventana del perfil de Chrome que el propio bot abrió al terminar su tarea.
  * Nunca toca ventanas que el usuario ya tenía abiertas por su cuenta.
  */
@@ -32,6 +54,12 @@ export async function closeBotChromeWindow(browser, context, { extensionId = '',
   const meta = openedByBotExtensions.get(extensionId);
   openedByBotExtensions.delete(extensionId);
   try {
+    if (hasOtherActiveChromeTurn()) {
+      openedByBotExtensions.set(extensionId, meta);
+      if (browser) await browser.close().catch(() => {});
+      log(`ℹ️ Otro bot sigue usando Chrome: dejo abierta la ventana de @${String(account || meta?.account || extensionId).replace(/^@/, '')} (solo cerré mis pestañas).`);
+      return false;
+    }
     const pages = context?.pages ? context.pages() : [];
     await Promise.all(pages.map(p => p.close().catch(() => {})));
     if (browser) await browser.close().catch(() => {});
@@ -75,7 +103,7 @@ export async function daemonStatus(host = '127.0.0.1', port = 19988) {
  * Deja Playwriter listo: si el programa de fondo no está prendido lo arranca solo
  * y espera a que la extensión de Chrome se conecte. Devuelve un mensaje claro si falta algo.
  */
-export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, waitMs = 25000, log = console.log, account = '', force = false } = {}) {
+export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, waitMs = 25000, log = console.log, account = '', force = false, minimized = false } = {}) {
   let st = await daemonStatus(host, port);
   if (!st.up) {
     log('🔌 Playwriter apagado: lo prendo solo…');
@@ -121,18 +149,18 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
           const { openClientChromeProfile } = await import('./chrome-profiles.mjs');
           const client = (readAgencyDB().clients || []).find(c => String(c.igHandle || '').replace(/^@/, '').toLowerCase() === want)
             || { id: want, igHandle: want, name: want };
-          const res = openClientChromeProfile(client, { force: true, blank: true });
+          const res = openClientChromeProfile(client, { force: true, blank: true, minimized });
           if (!res?.skipped) {
             launchedClientAccount = want;
             launchedProfileName = res.profile;
-            log(`🪟 Tu Chrome no estaba conectado: abro el perfil "${res.profile}" para @${want} y espero a Playwriter…`);
+            log(`🪟 Tu Chrome no estaba conectado: abro el perfil "${res.profile}" para @${want}${minimized ? ' (minimizado)' : ''} y espero a Playwriter…`);
           } else {
             log(`🪟 El perfil "${res.profile}" ya está abierto: no abro otra pestaña. Esperando a Playwriter…`);
           }
         } else {
           const { openPersonalChrome } = await import('./chrome-profiles.mjs');
-          const opened = openPersonalChrome();
-          if (opened) log('🪟 Tu Chrome no estaba conectado: lo abro y espero a Playwriter…');
+          const opened = openPersonalChrome({ minimized });
+          if (opened) log(`🪟 Tu Chrome no estaba conectado: lo abro${minimized ? ' minimizado' : ''} y espero a Playwriter…`);
           else log('🪟 Tu Chrome ya está abierto: no abro otra pestaña. Tocá el ícono de Playwriter (verde) en tu pestaña de Instagram.');
         }
         until = Math.max(until, Date.now() + 45_000);
@@ -151,32 +179,64 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
   throw new Error('Playwriter está prendido pero tu Chrome no está conectado: abrí Chrome, entrá a instagram.com y tocá el ícono de Playwriter en esa pestaña (tiene que quedar verde). Después probá de nuevo.');
 }
 
+const TURN_FILE = () => path.join(DATA_DIR, 'playwriter-turn.json');
+const TURN_TTL_MS = 20 * 60_000;
+const maxChromeWindows = () => Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2);
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+function readActiveChromeSlots({ excludePid = null } = {}) {
+  try {
+    const cur = JSON.parse(fs.readFileSync(TURN_FILE(), 'utf8'));
+    const raw = Array.isArray(cur?.slots) ? cur.slots : (cur?.pid ? [cur] : []);
+    const now = Date.now();
+    return raw.filter(s => s && s.pid && s.pid !== excludePid && (now - (s.at || 0)) <= TURN_TTL_MS && pidAlive(s.pid));
+  } catch { return []; }
+}
+
+/** True si otro proceso (distinto a este) tiene un turno activo de Chrome. */
+export function hasOtherActiveChromeTurn() {
+  return readActiveChromeSlots({ excludePid: process.pid }).length > 0;
+}
+
 /**
- * Turno para usar tu Chrome: los bots trabajan de a uno, así no se pisan (por ejemplo
- * leer números de una cuenta mientras otro bot publica en otra). Espera hasta 15 minutos.
+ * Turno para usar Chrome: permite hasta KS_MAX_CHROME_WINDOWS (por defecto 2) bots al mismo tiempo
+ * (perfiles distintos abren 2 ventanas; mismo perfil comparte ventana en pestañas distintas).
+ * Si todos los cupos están ocupados, espera hasta 15 minutos.
  */
-export async function acquireChromeTurn(label = 'bot', { waitMs = 15 * 60_000, log = console.log } = {}) {
-  const file = path.join(DATA_DIR, 'playwriter-turn.json');
+export async function acquireChromeTurn(label = 'bot', { waitMs = 15 * 60_000, log = console.log, maxSlots = maxChromeWindows() } = {}) {
+  const file = TURN_FILE();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const until = Date.now() + waitMs;
   let told = false;
   while (true) {
-    let cur = null;
-    try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-    const stale = !cur || !alive(cur.pid) || Date.now() - cur.at > 20 * 60_000 || cur.pid === process.pid;
-    if (stale) {
+    const others = readActiveChromeSlots({ excludePid: process.pid });
+    if (others.length < maxSlots) {
+      const next = [...others, { pid: process.pid, label, at: Date.now() }];
       try {
-        fs.writeFileSync(file, JSON.stringify({ pid: process.pid, label, at: Date.now() }));
-        const check = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (check.pid === process.pid) break;
+        fs.writeFileSync(file, JSON.stringify({ slots: next }));
+        await new Promise(r => setTimeout(r, 40 + Math.floor(Math.random() * 60)));
+        const confirm = readActiveChromeSlots();
+        if (confirm.some(s => s.pid === process.pid) && confirm.length <= maxSlots) break;
       } catch {}
     }
-    if (Date.now() > until) throw new Error(`Tu Chrome estuvo ocupado mucho tiempo (${cur?.label || 'otro bot'}). Reintentá en un rato.`);
-    if (!told) { log(`⏳ Tu Chrome está ocupado (${cur?.label || 'otro bot'}). Espero mi turno…`); told = true; }
+    if (Date.now() > until) {
+      const who = others.map(s => s.label).filter(Boolean).join(', ') || 'otro bot';
+      throw new Error(`Tu Chrome estuvo ocupado mucho tiempo (${who}). Reintentá en un rato.`);
+    }
+    if (!told) {
+      const who = others.map(s => s.label).filter(Boolean).join(', ') || 'otro bot';
+      log(`⏳ Tu Chrome está lleno (${others.length}/${maxSlots}: ${who}). Espero mi turno…`);
+      told = true;
+    }
     await new Promise(r => setTimeout(r, 3000));
   }
-  const release = () => { try { const c = JSON.parse(fs.readFileSync(file, 'utf8')); if (c.pid === process.pid) fs.unlinkSync(file); } catch {} };
+  const release = () => {
+    try {
+      const left = readActiveChromeSlots({ excludePid: process.pid });
+      if (left.length) fs.writeFileSync(file, JSON.stringify({ slots: left }));
+      else if (fs.existsSync(file)) fs.unlinkSync(file);
+    } catch {}
+  };
   process.once('exit', release);
   return release;
 }
@@ -338,7 +398,7 @@ export async function findExtensionForAccount(account, { host = '127.0.0.1', por
 }
 
 /** Abre sola la ventana de Chrome del perfil del cliente (según su @) y espera a que Playwriter se conecte ahí. */
-async function openClientProfileForAccount(account, { onLog = console.log, loggedOut = false, force = false } = {}) {
+async function openClientProfileForAccount(account, { onLog = console.log, loggedOut = false, force = false, minimized = false } = {}) {
   const want = String(account || '').replace(/^@/, '').toLowerCase();
   if (!want) return null;
   const gate = canOpenProfile(want, { force });
@@ -361,6 +421,7 @@ async function openClientProfileForAccount(account, { onLog = console.log, logge
       waitMs,
       onLog,
       loggedOut,
+      minimized,
       onOpenedWindow: (name) => { openedWindow = true; if (name) profileName = name; }
     });
     if (id) {
@@ -409,7 +470,7 @@ export async function getPlaywriterCdpUrl(options = {}) {
         console.log(`🔀 [Playwriter Helper] @${want} no está abierta: uso tu Chrome (${mine.extensionId}) y cambio de cuenta ahí.`);
         return getCdpUrl({ port, host, extensionId: mine.extensionId });
       }
-      id = await openClientProfileForAccount(options.account, { onLog: log, loggedOut: Boolean(options.loggedOut), force: Boolean(options.force) });
+      id = await openClientProfileForAccount(options.account, { onLog: log, loggedOut: Boolean(options.loggedOut), force: Boolean(options.force), minimized: Boolean(options.minimized) });
       if (id) return getCdpUrl({ port, host, extensionId: id });
       if (options.loggedOut) {
         id = await findExtensionForAccount(options.account, { host, port, loggedOut: true });
@@ -417,7 +478,7 @@ export async function getPlaywriterCdpUrl(options = {}) {
       }
       throw new Error(`⏸ Salteado: @${want} no está abierta en su perfil de Chrome (KS-${want}). Abrí el perfil "KS-${want}", activá Playwriter en verde en instagram.com y se hará en la próxima vuelta.`);
     }
-    const id = await openClientProfileForAccount(options.account, { onLog: log, loggedOut: Boolean(options.loggedOut), force: Boolean(options.force) });
+    const id = await openClientProfileForAccount(options.account, { onLog: log, loggedOut: Boolean(options.loggedOut), force: Boolean(options.force), minimized: Boolean(options.minimized) });
     if (id) return getCdpUrl({ port, host, extensionId: id });
     throw new Error(`⏸ Salteado: @${want} no está abierta en su perfil de Chrome (KS-${want}). Abrí el perfil "KS-${want}", activá Playwriter en verde en instagram.com y se hará en la próxima vuelta.`);
   }

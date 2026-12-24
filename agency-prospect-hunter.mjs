@@ -304,7 +304,7 @@ export async function huntProspects(opts) {
   const { context, page } = await launchClientBrowserContext({
     profileDir: opts['profile-dir'], profileName: opts['profile-name'] || '',
     executablePath: opts['executable-path'] || '', sessionFile: opts['session-file'] || ''
-  }, { headless: opts.headless !== '0' });
+  }, { headless: opts.headless !== '0', minimized: true });
   let found = 0;
   let discovery = null;
   try { const { readAgencyDB } = await import('./agency-manager.mjs'); discovery = discoveryConfig(readAgencyDB()); } catch {}

@@ -498,7 +498,7 @@ async function joinWithCrossfade(normFiles, outFile, xfadeSec = 0.06) {
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
     '-movflags', '+faststart', outFile
-  ], { timeout: 180_000 });
+  ], { timeout: Math.max(180_000, 60_000 + normFiles.length * 20_000) }); // charlas largas: más clips, más tiempo
 }
 
 /**

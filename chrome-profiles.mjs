@@ -151,9 +151,12 @@ export function listBotChromeProcesses() {
 function chromeTurnBusy() {
   try {
     const cur = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'playwriter-turn.json'), 'utf8'));
-    if (!cur?.pid || cur.pid === process.pid || Date.now() - cur.at > 20 * 60_000) return false;
-    process.kill(cur.pid, 0);
-    return true;
+    const slots = Array.isArray(cur?.slots) ? cur.slots : (cur?.pid ? [cur] : []);
+    const now = Date.now();
+    return slots.some(s => {
+      if (!s?.pid || s.pid === process.pid || now - (s.at || 0) > 20 * 60_000) return false;
+      try { process.kill(s.pid, 0); return true; } catch { return false; }
+    });
   } catch { return false; }
 }
 
@@ -232,13 +235,84 @@ export function isChromeProcessRunning(profileName = '') {
   }
 }
 
+/**
+ * En KDE Wayland, Chromium ignora --start-minimized porque xdg-shell no permite
+ * iniciar ventanas minimizadas desde la app. Instala un script temporal en KWin
+ * que minimiza la primera ventana NUEVA de Google Chrome apenas aparece, sin
+ * tocar Brave ni ventanas de Chrome que ya estaban abiertas.
+ */
+export function armKwinMinimizeNewChrome({ durationMs = 20_000, log = () => {} } = {}) {
+  if (process.platform !== 'linux') return null;
+  if (!/kde/i.test(process.env.XDG_CURRENT_DESKTOP || '') && !/wayland/i.test(process.env.XDG_SESSION_TYPE || '')) return null;
+  const pluginName = `ks_min_chrome_${process.pid}_${Date.now()}`;
+  const scriptPath = path.join(os.tmpdir(), `${pluginName}.js`);
+  const js = [
+    '(function(){',
+    '  var list = (typeof workspace.windowList === "function") ? workspace.windowList() : [];',
+    '  var existing = {};',
+    '  for (var i = 0; i < list.length; i++) { existing[String(list[i].internalId)] = true; }',
+    '  var handledId = "";',
+    '  var done = false;',
+    '  function isTarget(w) {',
+    '    if (!w) return false;',
+    '    var id = String(w.internalId);',
+    '    if (existing[id]) return false;',
+    '    var cls = String(w.resourceClass || "").toLowerCase();',
+    '    var name = String(w.resourceName || "").toLowerCase();',
+    '    return cls.indexOf("google-chrome") !== -1 || cls.indexOf("chromium") !== -1 || name.indexOf("google-chrome") !== -1;',
+    '  }',
+    '  function onAdded(w) {',
+    '    if (done || !isTarget(w)) return;',
+    '    handledId = String(w.internalId);',
+    '    done = true;',
+    '    try { w.minimized = true; } catch (e) {}',
+    '    try { workspace.windowAdded.disconnect(onAdded); } catch (e) {}',
+    '  }',
+    '  function onActivated(w) {',
+    '    if (!handledId || !w || String(w.internalId) !== handledId) return;',
+    '    try { w.minimized = true; } catch (e) {}',
+    '    try { workspace.windowActivated.disconnect(onActivated); } catch (e) {}',
+    '  }',
+    '  try { workspace.windowAdded.connect(onAdded); } catch (e) {}',
+    '  try { workspace.windowActivated.connect(onActivated); } catch (e) {}',
+    '})();'
+  ].join('\n');
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    clearTimeout(timer);
+    try { spawnSync('gdbus', ['call', '--session', '--dest', 'org.kde.KWin', '--object-path', '/Scripting', '--method', 'org.kde.kwin.Scripting.unloadScript', pluginName], { stdio: 'ignore', timeout: 2000 }); } catch {}
+    try { fs.unlinkSync(scriptPath); } catch {}
+  };
+  let timer = null;
+  try {
+    fs.writeFileSync(scriptPath, js, 'utf8');
+    const load = spawnSync('gdbus', ['call', '--session', '--dest', 'org.kde.KWin', '--object-path', '/Scripting', '--method', 'org.kde.kwin.Scripting.loadScript', scriptPath, pluginName], { encoding: 'utf8', timeout: 2500 });
+    if (load.status !== 0) {
+      cleanup();
+      return null;
+    }
+    spawnSync('gdbus', ['call', '--session', '--dest', 'org.kde.KWin', '--object-path', '/Scripting', '--method', 'org.kde.kwin.Scripting.start'], { stdio: 'ignore', timeout: 2500 });
+    log('🗕 KWin listo para minimizar la ventana nueva de Chrome apenas aparezca.');
+    timer = setTimeout(cleanup, durationMs);
+    timer.unref?.();
+    process.once('exit', cleanup);
+    return cleanup;
+  } catch {
+    cleanup();
+    return null;
+  }
+}
+
 /** Abre tu Chrome de siempre (último perfil usado) con la pestaña de arranque del bot, para que Playwriter se conecte. */
-export function openPersonalChrome({ skipIfRunning = true } = {}) {
+export function openPersonalChrome({ skipIfRunning = true, minimized = false } = {}) {
   if (skipIfRunning && isChromeProcessRunning()) return null;
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   recordChromeLaunch('bot');
-  const chromeArgs = ['--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', botStartPageUrl()];
+  if (minimized) armKwinMinimizeNewChrome();
+  const chromeArgs = ['--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...(minimized ? ['--start-minimized'] : []), botStartPageUrl()];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
@@ -255,7 +329,7 @@ const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventan
  * (antes abría pestañas de login una y otra vez en cada reintento del bot).
  * Con `blank` (lo usa el bot) arranca con la pestaña de arranque en vez de instagram.com: Playwriter abre su propia pestaña.
  */
-export function openClientChromeProfile(client, { force = false, manual = false, blank = false } = {}) {
+export function openClientChromeProfile(client, { force = false, manual = false, blank = false, minimized = false } = {}) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
@@ -300,7 +374,8 @@ export function openClientChromeProfile(client, { force = false, manual = false,
     }
   } catch {}
   recordChromeLaunch(manual ? 'manual' : 'bot', profile);
-  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...urls];
+  if (minimized && !manual) armKwinMinimizeNewChrome();
+  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...(minimized && !manual ? ['--start-minimized'] : []), ...urls];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
@@ -474,7 +549,7 @@ export async function loginClientInChrome(client, { username, password }, onLog 
  * Deja abierto el perfil de Chrome del cliente (lo abre solo si hace falta) y espera a que su Playwriter se conecte.
  * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
  */
-export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null } = {}) {
+export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null, minimized = false } = {}) {
   const { findExtensionForAccount, daemonStatus } = await import('./playwriter-helper.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
   const profileName = client.chromeProfile?.name || chromeProfileNameFor(client);
@@ -482,8 +557,8 @@ export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = 
   if (id) { resolvePlaywriterSetup(client); return id; }
   const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
   const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
-  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}…`);
-  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut });
+  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}${minimized ? ' (minimizado)' : ''}…`);
+  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut, minimized });
   if (!opened?.skipped) onOpenedWindow?.(profileName);
   const until = Date.now() + waitMs;
   while (Date.now() < until) {

@@ -80,15 +80,15 @@
   const capacity = () => { const v = parseInt(localStorage.getItem(CAP_KEY) || '', 10); return v > 0 ? v : 25; };
 
   function kpiCard(label, value, sub, opts = {}) {
-    return `<article class="ksx-card ksx-kpi${opts.gold ? ' gold' : ''}"${opts.attrs || ''}>
+    return `<article class="ksx-card ksx-kpi${opts.gold ? ' gold' : ''}${opts.attrs ? ' ksx-click' : ''}"${opts.attrs || ''}>
       <header class="ksx-between"><span class="ksx-label${opts.gold ? ' c-sec' : ''}">${label}</span>${ic(opts.icon, 'lg ' + (opts.iconTone || ''))}</header>
-      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="ksx-display ${opts.tone || ''}">${value}</span><span class="ksx-body-sm ${opts.subTone || ''}">${sub}</span></div></article>`;
+      <div class="ksx-kpi-val"><span class="ksx-display ${opts.tone || ''}">${value}</span><span class="ksx-body-sm ksx-kpi-sub ${opts.subTone || ''}">${sub}</span>${opts.attrs ? ic('chevron_right', 'ksx-kpi-go') : ''}</div></article>`;
   }
   function goalCard(icon, iconTone, label, title, pct, pctTone, barCls, foot, attrs = '') {
-    return `<div class="ksx-card${attrs ? ' ksx-click' : ''}"${attrs}>
-      <div class="ksx-between"><div><span class="ksx-label">${ic(icon, iconTone)}${label}</span><p class="ksx-title-lg">${title}</p></div><span class="ksx-display ${pctTone}">${pct}%</span></div>
+    return `<div class="ksx-card ksx-banner${attrs ? ' ksx-click' : ''}"${attrs}>
+      <div class="ksx-between"><div style="min-width:0"><span class="ksx-label">${ic(icon, iconTone)}${label}</span><p class="ksx-title-lg">${title}</p></div><span class="ksx-display ${pctTone}">${pct}%</span></div>
       <div class="ksx-bar ${barCls}"><div style="width:${pct}%"></div></div>
-      <div class="ksx-between c-var"><span class="ksx-body-sm">${foot}</span></div></div>`;
+      <div class="ksx-between c-var"><span class="ksx-body-sm">${foot}</span>${attrs ? ic('arrow_forward', 'ksx-hint-ic') : ''}</div></div>`;
   }
 
   // Fila de «Cobros y abonos»: comprobante enviado, vencido, por vencer, pendiente o al día
@@ -188,10 +188,10 @@
       ${goalCard('hub', 'c-sec', 'Capacidad operativa de cuentas', `${t.activeClients} de ${cap} marcas activas`, pctOf(t.activeClients, cap), 'c-sec', 'gold', `${plural(Math.max(0, cap - t.activeClients), 'cupo disponible', 'cupos disponibles')} · ${plural(t.newClientsMonth, 'alta', 'altas')} este mes · tocá para cambiar el tope`, ' role="button" tabindex="0" data-fa="capacity"')}
     </section>`;
     const kpiRow = `<section class="ksx-g4" aria-label="Resumen">
-      ${kpiCard('MRR mensual', money(t.mrrUSD), plural(t.activeClients, 'cliente con plan', 'clientes con plan'), { gold: true, tone: 'c-sec', icon: 'trending_up', iconTone: 'c-sec', subTone: 'c-ter' })}
-      ${kpiCard('Cobrado este mes', money(t.collectedMonthUSD), `${plural(t.paymentsMonth, 'pago', 'pagos')} · ${t.upToDateCount} al día`, { icon: 'verified', iconTone: 'c-ter', subTone: 'c-ter' })}
-      ${kpiCard('Por cobrar / Vencido', money(t.pendingUSD + t.overdueUSD), `${plural(t.overdueCount, 'vencida', 'vencidas')} · ${t.dueSoonCount} vencen en 5 días`, { tone: t.overdueCount ? 'c-err' : '', icon: 'receipt_long', iconTone: 'c-err', attrs: ' role="button" tabindex="0" data-fa="filter" data-k="pendiente" style="cursor:pointer"' })}
-      ${kpiCard('Comprobantes por revisar', t.toVerifyCount, usd(t.toVerifyUSD), { tone: t.toVerifyCount ? 'c-pri' : '', icon: 'fact_check', iconTone: 'c-pri' })}
+      ${kpiCard('MRR mensual', money(t.mrrUSD), plural(t.activeClients, 'cliente con plan', 'clientes con plan'), { gold: true, tone: 'c-sec', icon: 'trending_up', iconTone: 'c-sec', subTone: 'c-ter', attrs: ' role="button" tabindex="0" data-fa="filterScroll" data-k="todos" aria-label="Ver todos los abonos del MRR mensual"' })}
+      ${kpiCard('Cobrado este mes', money(t.collectedMonthUSD), `${plural(t.paymentsMonth, 'pago', 'pagos')} · ${t.upToDateCount} al día`, { icon: 'verified', iconTone: 'c-ter', subTone: 'c-ter', attrs: ' role="button" tabindex="0" data-fa="filterScroll" data-k="al_dia" aria-label="Ver clientes con abono al día"' })}
+      ${kpiCard('Por cobrar / Vencido', money(t.pendingUSD + t.overdueUSD), `${plural(t.overdueCount, 'vencida', 'vencidas')} · ${t.dueSoonCount} en 5 días`, { tone: t.overdueCount ? 'c-err' : '', icon: 'receipt_long', iconTone: 'c-err', attrs: ' role="button" tabindex="0" data-fa="filterScroll" data-k="pendiente" aria-label="Ver cobros pendientes y vencidos"' })}
+      ${kpiCard('Comprobantes por revisar', t.toVerifyCount, usd(t.toVerifyUSD), { tone: t.toVerifyCount ? 'c-pri' : '', icon: 'fact_check', iconTone: 'c-pri', attrs: ' role="button" tabindex="0" data-fa="filterScroll" data-k="pendiente" aria-label="Ver comprobantes por revisar"' })}
     </section>`;
     const filters = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['al_dia', 'Al día']];
     const pend = ['vencido', 'por_verificar', 'pendiente', 'vence_pronto', 'rechazado'];
@@ -210,7 +210,7 @@
     const altas = [...d.newClients.map(c => ({ at: c.createdAt, icon: 'person_add', html: `<b>${esc(c.businessName)}</b>${c.igHandle ? ` @${esc(c.igHandle)}` : ''} · plan ${usd(c.amountUSD)}/mes`, cid: c.clientId })),
       ...d.newOrders.map(o => ({ at: o.createdAt, icon: 'shopping_bag', html: `<b>${esc(o.businessName)}</b> · ${esc(o.serviceTitle)} · ${usd(o.amountUSD)} · ${esc((MOV[o.status] || [o.status])[0])}`, cid: o.clientId }))]
       .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-    return `<div style="display:flex;flex-direction:column;gap:32px">
+    return `<div style="display:flex;flex-direction:column;gap:18px">
       ${hero}
       ${S.error ? `<div class="ksx-card"><span class="c-err">❌ ${esc(S.error)}</span></div>` : ''}
       ${goals}
@@ -329,6 +329,7 @@
     const a = el.dataset.fa;
     if (a === 'reload') load(true);
     else if (a === 'filter') { S.filter = el.dataset.k; paint(); }
+    else if (a === 'filterScroll') { S.filter = el.dataset.k; paint(); setTimeout(() => S.mount?.querySelector('.ksx-cols')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40); }
     else if (a === 'hist') { S.histStatus = el.dataset.k; paint(); }
     else if (a === 'histAll') { S.month = S.month === 'all' ? (S.data?.month || '') : 'all'; paint(); }
     else if (a === 'approve') authorize(el, 'approve');
@@ -359,7 +360,16 @@
   function mount(el) {
     if (!el) return;
     S.mount = el;
-    if (!el.dataset.faBound) { el.dataset.faBound = '1'; el.addEventListener('click', onClick); el.addEventListener('change', onChange); }
+    if (!el.dataset.faBound) {
+      el.dataset.faBound = '1';
+      el.addEventListener('click', onClick);
+      el.addEventListener('change', onChange);
+      el.addEventListener('keydown', (e) => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || ['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+        const target = e.target.closest('[role="button"][data-fa]');
+        if (target) { e.preventDefault(); onClick(e); }
+      });
+    }
     paint();
     load(false);
   }

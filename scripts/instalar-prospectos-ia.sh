@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instala (o quita con --quitar) las búsquedas diarias de prospectos:
-#   ChatGPT 12 hs · Antigravity 14 hs · Gemini 15 hs · OpenCode 17 hs · Relevo 20 hs
+#   ChatGPT 09 hs · Antigravity 13 hs · Gemini 16 hs · OpenCode 19 hs · Relevo 22 hs
 # (Claude corre a las 11 hs con su propia tarea programada.)
 # El relevo hace la porción de cualquier IA que ese día no tuvo cupo, con otra IA que sí tenga.
 # Usa temporizadores de systemd del usuario: si la PC estaba apagada a esa hora, corre al prenderla.
@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 UNITS="$HOME/.config/systemd/user"
-TAREAS="chatgpt:12 antigravity:14 gemini:15 opencode:17 relevo:20"
+TAREAS="chatgpt:09 antigravity:13 gemini:16 opencode:19 relevo:22"
 TIMERS=""
 for pair in $TAREAS; do TIMERS="$TIMERS prospectos-${pair%%:*}.timer"; done
 
@@ -22,7 +22,7 @@ if [ "${1:-}" = "--quitar" ]; then
   exit 0
 fi
 
-echo "🔧 Instalando búsquedas diarias de prospectos (ChatGPT 12 · Antigravity 14 · Gemini 15 · OpenCode 17 · Relevo 20 hs)..."
+echo "🔧 Instalando búsquedas diarias de prospectos (ChatGPT 09 · Antigravity 13 · Gemini 16 · OpenCode 19 · Relevo 22 hs)..."
 chmod +x "$ROOT/scripts/prospectos-ia.sh"
 mkdir -p "$UNITS"
 for pair in $TAREAS; do

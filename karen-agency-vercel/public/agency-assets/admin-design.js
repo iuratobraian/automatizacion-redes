@@ -39,7 +39,8 @@
     section: 'inicio', clientId: '', tab: 'todo',
     search: '', matFilter: 'available', matFolder: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
-    draft: null, menuOpen: false
+    draft: null, menuOpen: false,
+    dossierGroup: 'base', dossierShowAll: false, dossierEditing: {}
   };
   let techOpen = false;
   let botsTimer = null;
@@ -123,16 +124,17 @@
       <header class="ksd-hdr ksx-hdr"><div class="ksx-hdr-in">
         <a href="#" data-a="nav" data-k="inicio" class="ksx-brand"><img src="/agency-assets/karen-ks-logo.webp" alt="KS" class="ksx-logo"><span><small>CENTRO DE MANDO</small><strong>Karen Studio</strong></span></a>
         <nav class="ksd-nav ksx-nav" aria-label="Navegación principal">
-          ${SECTIONS.map(([k, l]) => `<a href="#" data-a="nav" data-k="${k}" class="${k === active ? 'on' : ''}"${k === active ? ' aria-current="page"' : ''}>${l}${k === 'bots' && n ? ` <span class="ksx-count">${n}</span>` : ''}</a>`).join('')}
+          ${SECTIONS.filter(([k]) => k !== 'publicidad' || active === 'publicidad').map(([k, l]) => `<a href="#" data-a="nav" data-k="${k}" class="${k === active ? 'on' : ''}"${k === active ? ' aria-current="page"' : ''}>${l}${k === 'bots' && n ? ` <span class="ksx-count">${n}</span>` : ''}</a>`).join('')}
         </nav>
         <div class="ksd-hdr-right ksx-right">
-          <span data-a="click" data-id="topBridgePill" title="Conexión con la PC" class="${online ? 'ksx-chip-ok' : 'ksx-chip-bad'}"><span class="ksx-dot" aria-hidden="true"></span>${online ? 'PC conectada' : 'PC apagada'}</span>
-          <button type="button" data-a="openBible" title="Biblia Studio KS Marketing" class="ksx-btn"><span class="material-symbols-outlined ksx-ic gold" aria-hidden="true">menu_book</span>Biblia KS</button>
-          <button type="button" class="ksx-icon-btn" data-ks-theme-toggle aria-label="${light ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro'}" title="Tema claro / oscuro">${light ? '☾' : '☀'}</button>
+          ${(() => { const cur = S.clientId ? clientById(S.clientId) : null; const lbl = cur ? `Abrir Fábrica de Reels con ${esc(nameOf(cur))}` : 'Abrir Fábrica de Reels'; return `<button type="button" data-a="openFabrica" title="${lbl}" class="ksx-btn"><span class="material-symbols-outlined ksx-ic pri" aria-hidden="true">movie_edit</span>Fábrica de Reels</button>`; })()}
           <button type="button" data-a="click" data-id="notifsBtn" aria-label="Notificaciones" class="ksx-icon-btn"><span class="material-symbols-outlined ksx-ic lg" aria-hidden="true">notifications</span>${unread ? `<span class="ksx-count ksx-badge">${unread}</span>` : ''}</button>
           <button type="button" data-a="newClient" class="ksx-cta"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">add</span>Nuevo cliente</button>
           <button type="button" data-a="menu" aria-label="Más opciones" class="ksx-icon-btn"><span class="material-symbols-outlined ksx-ic lg" aria-hidden="true">more_horiz</span></button>
           ${S.menuOpen ? `<div class="ksx-menu">
+            <button type="button" data-a="click" data-id="topBridgePill">${online ? '🟢 PC conectada' : '🔴 PC apagada'}</button>
+            <button type="button" data-a="theme">${light ? '☾ Tema oscuro' : '☀ Tema claro'}</button>
+            <button type="button" data-a="nav" data-k="publicidad">📣 Publicidad</button>
             ${[['click', 'openGlobalConfigBtn', '⚙️ Configuración'], ['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', portalHref(), '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
               ? `<button type="button" data-a="click" data-id="${v}">${l}</button>`
               : `<a href="${v}">${l}</a>`).join('')}
@@ -145,26 +147,27 @@
   // ── 1 · Inicio ────────────────────────────────────────────────────────────
   const clk = (cid, tab) => cid ? `data-a="client" data-id="${esc(cid)}"${tab ? ` data-tab="${tab}"` : ''} role="link" tabindex="0" title="Abrir"` : '';
   const ic = (name, cls = '') => `<span class="material-symbols-outlined ksx-ic ${cls}" aria-hidden="true">${name}</span>`;
-  // Tarjeta KPI del diseño: etiqueta + ícono arriba, número grande en cursiva y aclaración al lado
+  // Tarjeta KPI del diseño: compacta, clicable para ver desglose por cliente
   function kpiCard(label, value, sub, tone, gold, icon, extra = '') {
-    return `<article class="ksx-card ksx-kpi${gold ? ' gold' : ''}" ${extra}>
+    const isClick = extra.includes('data-a=');
+    return `<article class="ksx-card ksx-kpi${gold ? ' gold' : ''}${isClick ? ' ksx-click' : ''}" ${extra}>
       <header class="ksx-between"><span class="ksx-label${gold ? ' c-sec' : ''}">${label}</span>${ic(icon, 'lg ' + (tone || ''))}</header>
-      <div style="display:flex;align-items:baseline;gap:8px"><span class="ksx-display ${gold || tone === 'c-err' ? tone : ''}">${value}</span><span class="ksx-body-sm">${sub}</span></div></article>`;
+      <div class="ksx-kpi-val"><span class="ksx-display ${gold || tone === 'c-err' ? tone : ''}">${value}</span><span class="ksx-body-sm ksx-kpi-sub">${sub}</span>${isClick ? ic('chevron_right', 'ksx-kpi-go') : ''}</div></article>`;
   }
   function dayBanner(done, total, missing) {
     const pct = total ? Math.round(done / total * 100) : 0;
-    const txt = total > 0 ? `${done} de ${total} hechas · ${missing > 0 ? `${missing} faltan publicar hoy` : 'todo lo de hoy publicado ✨'}` : 'Sin publicaciones programadas hoy';
-    return `<a href="#" role="button" data-a="todayPublished" aria-label="Progreso de hoy en todas las cuentas" class="ksx-card ksx-click" style="text-decoration:none">
-      <div class="ksx-between"><div><span class="ksx-label">${ic('today', 'c-ter')}Progreso del día</span><p class="ksx-title-lg">${txt}</p></div><span class="ksx-display c-ter">${pct}%</span></div>
+    const txt = total > 0 ? `${done} de ${total} hechas · ${missing > 0 ? `${missing} faltan hoy` : 'todo publicado ✨'}` : 'Sin publicaciones hoy';
+    return `<a href="#" role="button" data-a="todayPublished" aria-label="Progreso de hoy en todas las cuentas" class="ksx-card ksx-banner ksx-click" style="text-decoration:none">
+      <div class="ksx-between"><div style="min-width:0"><span class="ksx-label">${ic('today', 'c-ter')}Progreso del día</span><p class="ksx-title-lg">${txt}</p></div><span class="ksx-display c-ter">${pct}%</span></div>
       <div class="ksx-bar"><div style="width:${pct}%"></div></div>
-      <div class="ksx-between c-var"><span class="ksx-body-sm">Tocá para ver ${done === 1 ? 'el link publicado' : `los ${done} links publicados`} hoy en Instagram</span>${ic('arrow_forward')}</div></a>`;
+      <div class="ksx-between c-var"><span class="ksx-body-sm">Ver ${done === 1 ? 'link publicado' : `los ${done} links publicados`} y pendientes de hoy</span>${ic('arrow_forward', 'ksx-hint-ic')}</div></a>`;
   }
   function weekBanner(done, total, accounts) {
     const pct = total ? Math.round(done / total * 100) : 0;
-    return `<div aria-label="Progreso de la semana" class="ksx-card">
-      <div class="ksx-between"><div><span class="ksx-label">${ic('date_range', 'c-sec')}Progreso de la semana</span><p class="ksx-title-lg">${done} de ${total} publicaciones hechas</p></div><span class="ksx-display c-sec">${pct}%</span></div>
+    return `<div role="button" tabindex="0" data-a="statDetail" data-k="week" aria-label="Progreso de la semana por cliente" class="ksx-card ksx-banner ksx-click">
+      <div class="ksx-between"><div style="min-width:0"><span class="ksx-label">${ic('date_range', 'c-sec')}Progreso de la semana</span><p class="ksx-title-lg">${done} de ${total} hechas</p></div><span class="ksx-display c-sec">${pct}%</span></div>
       <div class="ksx-bar gold"><div style="width:${pct}%"></div></div>
-      <div class="ksx-between c-var"><span class="ksx-body-sm">${accounts} cuenta${accounts === 1 ? '' : 's'} activa${accounts === 1 ? '' : 's'} · ${Math.max(0, total - done)} pieza${total - done === 1 ? '' : 's'} restante${total - done === 1 ? '' : 's'} hasta el domingo</span></div></div>`;
+      <div class="ksx-between c-var"><span class="ksx-body-sm">${accounts} cuenta${accounts === 1 ? '' : 's'} · ${Math.max(0, total - done)} restante${total - done === 1 ? '' : 's'} hasta el domingo · ver por cliente</span>${ic('arrow_forward', 'ksx-hint-ic')}</div></div>`;
   }
   function renderInicio() {
     const cs = clients(), today = todayStr();
@@ -232,10 +235,10 @@
         ${weekBanner(wDone, wTotal, cs.length)}
       </section>
       <section aria-label="Resumen" class="ksx-g4">
-        ${kpiCard('Para aprobar', approvals.length, 'esperando OK', 'c-sec', true, 'pending_actions')}
-        ${kpiCard('Publicadas hoy', published, `de ${published + todayPosts.length}`, 'c-ter', false, 'check_circle', 'role="button" tabindex="0" data-a="todayPublished" style="cursor:pointer"')}
-        ${kpiCard('Mensajes sin responder', msgs, `${dmsN} DM${dmsN === 1 ? '' : 's'} · ${comN} comentario${comN === 1 ? '' : 's'}`, 'c-pri', false, 'forum')}
-        ${kpiCard('Cobros por vencer', dueSoon, 'próximos 7 días', 'c-err', false, 'payments')}
+        ${kpiCard('Para aprobar', approvals.length, 'esperando OK', 'c-sec', true, 'pending_actions', 'role="button" tabindex="0" data-a="statDetail" data-k="approvals" aria-label="Ver desglose de publicaciones para aprobar"')}
+        ${kpiCard('Publicadas hoy', published, `de ${published + todayPosts.length}`, 'c-ter', false, 'check_circle', 'role="button" tabindex="0" data-a="todayPublished" aria-label="Ver publicaciones de hoy por cuenta"')}
+        ${kpiCard('Mensajes sin responder', msgs, `${dmsN} DM${dmsN === 1 ? '' : 's'} · ${comN} com.`, 'c-pri', false, 'forum', 'role="button" tabindex="0" data-a="statDetail" data-k="messages" aria-label="Ver desglose de mensajes sin responder por cuenta"')}
+        ${kpiCard('Cobros por vencer', dueSoon, 'próximos 7 días', 'c-err', false, 'payments', 'role="button" tabindex="0" data-a="statDetail" data-k="billing" aria-label="Ver desglose de cobros por vencer y pendientes"')}
       </section>
       ${clientsSection()}
       <section class="ksx-cols">
@@ -345,24 +348,21 @@
     const noIg = cs.filter(c => !isConnected(c)).length;
     const upToDate = cs.filter(c => billingInfo(c).text === 'Al día').length;
     const f = S.cfilter || 'all';
-    const kpi = (label, value, sub, icon, o = {}) => `<article class="ksx-card ksx-kpi${o.gold ? ' gold' : ''}">
-      <header class="ksx-between"><span class="ksx-label${o.gold ? ' c-sec' : ''}">${label}</span>${ic(icon, 'lg ' + (o.iconTone || ''))}</header>
-      <div style="display:flex;align-items:baseline;gap:8px"><span class="ksx-display ${o.tone || ''}">${value}</span><span class="ksx-body-sm ${o.subTone || ''}">${sub}</span></div></article>`;
     return `<main class="ksd-main ksx-main">
       <section class="ksx-hero">
         <div><h1>Cartera de clientes. <em>${n} marca${n === 1 ? '' : 's'} activa${n === 1 ? '' : 's'}.</em></h1>
           <p>Entrá a la ficha de cada marca para revisar su grilla, dossier estratégico, mensajes y cobros.</p></div>
         <div class="ksx-tools">
-          ${noIg ? `<button type="button" data-a="cfilter" data-k="no-ig" class="ksx-act" style="gap:4px;background:color-mix(in srgb,var(--md-error-ctr) 80%,transparent) !important;border-color:color-mix(in srgb,var(--md-error) 30%,transparent);color:var(--md-on-error-ctr)">${ic('link_off', 'c-err')}${noIg} sin IG conectado</button>` : ''}
+          ${noIg ? `<button type="button" data-a="statDetail" data-k="igStatus" class="ksx-act" style="gap:4px;background:color-mix(in srgb,var(--md-error-ctr) 80%,transparent) !important;border-color:color-mix(in srgb,var(--md-error) 30%,transparent);color:var(--md-on-error-ctr)">${ic('link_off', 'c-err')}${noIg} sin IG conectado</button>` : ''}
           <button type="button" data-a="nav" data-k="prospectos" class="ksx-act ghost" style="gap:4px">${ic('person_add', 'c-sec')}Importar desde Prospectos</button>
         </div></section>
       <section class="ksx-g4" aria-label="Resumen de la cartera">
-        ${kpi('Con piezas por aprobar', withAppr, `marca${withAppr === 1 ? '' : 's'} esperando OK`, 'pending_actions', { gold: true, tone: 'c-sec', iconTone: 'c-sec' })}
-        ${kpi('Cuentas activas', n, `de ${cap} cupos`, 'storefront', { iconTone: 'c-ter', subTone: 'c-ter' })}
-        ${kpi('IG conectado', n - noIg, noIg ? `${noIg} pendiente${noIg === 1 ? '' : 's'}` : 'todas conectadas', 'verified', { iconTone: 'c-ter', subTone: noIg ? 'c-err' : 'c-ter' })}
-        ${kpi('Abonos al día', upToDate, `${n - upToDate} por gestionar`, 'payments', { iconTone: 'c-pri' })}
+        ${kpiCard('Con piezas por aprobar', withAppr, `marca${withAppr === 1 ? '' : 's'} esperando OK`, 'c-sec', true, 'pending_actions', 'role="button" tabindex="0" data-a="statDetail" data-k="approvals" aria-label="Ver marcas con piezas por aprobar"')}
+        ${kpiCard('Cuentas activas', n, `de ${cap} cupos`, 'c-ter', false, 'storefront', 'role="button" tabindex="0" data-a="statDetail" data-k="accounts" aria-label="Ver todas las cuentas ordenadas por demanda"')}
+        ${kpiCard('IG conectado', n - noIg, noIg ? `${noIg} pendiente${noIg === 1 ? '' : 's'}` : 'todas conectadas', noIg ? 'c-err' : 'c-ter', false, 'verified', 'role="button" tabindex="0" data-a="statDetail" data-k="igStatus" aria-label="Ver estado de conexión de Instagram por cuenta"')}
+        ${kpiCard('Abonos al día', upToDate, `${n - upToDate} por gestionar`, 'c-pri', false, 'payments', 'role="button" tabindex="0" data-a="statDetail" data-k="billingAll" aria-label="Ver estado de abonos por cuenta"')}
       </section>
-      <section aria-label="Directorio de clientes" style="display:flex;flex-direction:column;gap:16px">
+      <section aria-label="Directorio de clientes" style="display:flex;flex-direction:column;gap:12px">
         <div class="ksx-between" style="flex-wrap:wrap">
           <div class="ksx-search" style="flex:0 1 320px">${ic('search')}<input id="ksdSearch" type="search" aria-label="Buscar cliente por marca, rubro o cuenta" placeholder="Buscar marca, rubro o @cuenta..." value="${esc(S.search)}" style="width:100%"></div>
           <div class="ksx-tools" style="gap:4px">${CFILTERS.map(([k, l]) => `<button type="button" data-a="cfilter" data-k="${k}" class="ksx-chip${k === f ? ' on' : ''}">${k === 'all' ? `${l} (${n})` : l}</button>`).join('')}</div>
@@ -375,111 +375,402 @@
 
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
-  const TABS = [['todo', 'Todo'], ['estrategia', 'Estrategia & Biblia'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
-  const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda', 'todo'];
+  const TABS = [['todo', 'Todo'], ['estrategia', 'Estrategia & Biblia'], ['contenido', 'Contenido'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
+  const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda'];
+  const ymNow = () => new Date().toISOString().slice(0, 7);
+  const publishedThisMonth = (c) => (c.posts || []).filter(p => p.status === 'published' && String(p.publishedAt || '').slice(0, 7) === ymNow());
+  const initialsOf = (c) => esc((nameOf(c) || '?').trim().split(/\s+/).slice(0, 2).map(x => x.charAt(0)).join('').toUpperCase());
+  const fmtN = (n) => Number(n || 0).toLocaleString('es-AR');
+  const shortN = (n) => { n = Number(n || 0); return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1).replace('.0', '') + 'K' : fmtN(n); };
+  const DOW = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  function dayHs(iso) {
+    if (!iso) return 'Sin fecha';
+    const d = new Date(iso); if (isNaN(d)) return 'Sin fecha';
+    const k = dayOf(iso), t = todayStr(), tm = dayOf(new Date(Date.now() + 86400000)), ye = dayOf(new Date(Date.now() - 86400000));
+    const diff = (d - new Date()) / 86400000;
+    const day = k === t ? 'Hoy' : k === tm ? 'Mañana' : k === ye ? 'Ayer' : (diff > 0 && diff < 6) ? DOW[d.getDay()] : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+    return `${day} · ${hhmm(iso)} hs`;
+  }
+
   function fichaHead(c) {
     const b = billingInfo(c), conn = isConnected(c);
     const pend = (c.posts || []).filter(p => PENDING.includes(p.status)).length;
     const msgs = unreadDms(c).length + pendingComments(c);
-    const ini = esc((nameOf(c) || '?').trim().split(/\s+/).slice(0, 2).map(x => x.charAt(0)).join('').toUpperCase());
-    const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;display:block">` : ini;
-    const perMonth = Number(c.plan?.postsPerMonth || 0) + Number(c.plan?.reelsPerMonth || 0);
-    const planTxt = `${esc(c.plan?.name || 'Plan mensual')}${perMonth ? ` · ${perMonth} piezas/mes` : ''}`;
+    const pubN = publishedThisMonth(c).length;
+    const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" referrerpolicy="no-referrer">` : initialsOf(c);
     const bTone = b.text === 'Al día' ? 'ter' : b.text === 'Vencido' ? 'err' : 'sec';
-    const sub = [c.niche || c.category, c.city, c.autoPublisher === false ? 'Publicación automática pausada' : 'Publicación automática activa'].filter(Boolean).map(esc).join(' · ');
-    return `<section class="ksx-ficha" aria-label="Ficha del cliente"><div class="ksx-ficha-in">
+    return `<section class="ksx-ficha" aria-label="Ficha del cliente"><div class="ksx-ficha-in kst-head">
       <div class="ksx-between" style="flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:16px;min-width:0">
-          <a href="#" data-a="back" aria-label="Volver a Clientes" title="Volver a Clientes" class="ksx-icon-btn" style="width:36px;height:36px;flex:0 0 auto">${ic('arrow_back')}</a>
-          <div class="ksx-av" style="width:48px;height:48px;box-shadow:var(--md-shadow-md)"><div style="background:var(--md-surface-lowest);font:italic 600 15px 'Playfair Display',serif">${av}</div></div>
-          <div style="display:flex;flex-direction:column;min-width:0">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><h1 class="ksx-h2" style="font-size:22px">${esc(nameOf(c))}</h1><span class="ksx-body-sm" style="font-size:13px">${esc(handleOf(c))}</span><span class="ksx-pill sec">${planTxt}</span><span class="ksx-pill ${bTone}">${b.text}</span></div>
-            <span class="ksx-body-sm">${sub}</span></div>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <a href="#" data-a="back" aria-label="Volver a Clientes" title="Volver a Clientes" class="kst-ibtn">${ic('arrow_back')}</a>
+          <div class="ksx-av kst-av"><div>${av}</div></div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0">
+            <h1 class="ksx-h2" style="font-size:22px">${esc(nameOf(c))}</h1><span class="ksx-body-sm" style="font-size:13px">${esc(handleOf(c))}</span>
+            <span class="ksx-pill sec">${esc(c.plan?.name || 'Plan mensual')}</span><span class="ksx-pill ${bTone}">${b.text}</span></div>
         </div>
-        <div class="ksx-tools">
-          <span class="${conn ? 'ksx-chip-ok' : 'ksx-chip-bad'}" style="cursor:default"><span class="ksx-dot" aria-hidden="true" style="animation:none"></span>${conn ? 'Instagram conectado' : 'Instagram sin conectar'}</span>
-          <a href="${portalHref(c.id)}" target="_blank" rel="noopener" class="ksx-act ghost" style="gap:4px">${ic('person', 'c-sec')}Ver su portal</a>
+        <div style="display:flex;align-items:center;gap:4px">
+          <span class="kst-conn" title="${conn ? 'Instagram conectado' : 'Instagram sin conectar'}" aria-label="${conn ? 'Instagram conectado' : 'Instagram sin conectar'}"><span class="kst-dot${conn ? '' : ' off'}" aria-hidden="true"></span></span>
+          <a href="${portalHref(c.id)}" target="_blank" rel="noopener" class="kst-portal" title="Abrir portal del cliente">${ic('person', 'c-sec')}Ver portal</a>
         </div>
       </div>
       <nav aria-label="Pestañas de la ficha del cliente" role="tablist" class="ksd-tabs ksx-tabs">
         ${TABS.map(([k, l]) => {
           const on = k === S.tab;
-          const extra = k === 'calendario' && pend ? `<span class="ksx-count" style="background:var(--md-surface-high);color:var(--md-secondary)">${pend}</span>` : k === 'mensajes' && msgs ? `<span class="ksx-count">${msgs}</span>` : '';
+          const extra = k === 'calendario' && pend ? `<span class="kst-tcount sec">${pend}</span>` : k === 'mensajes' && msgs ? `<span class="kst-tcount pri">${msgs}</span>` : k === 'publicados' && pubN ? `<span class="kst-tcount ter">${pubN}</span>` : '';
           return `<a href="#" role="tab" aria-selected="${on}" data-a="tab" data-k="${k}" class="${on ? 'on' : ''}">${l}${extra}</a>`;
         }).join('')}
       </nav></div></section>`;
   }
 
-  // «Todo»: resumen compacto arriba (el material, simulador, notas y publicados siguen debajo)
+  // «Todo»: estadísticas, objetivos del mes y bento de 3 columnas (cola + avisos · material + mensajes · celular)
   function renderTodoSummary(c) {
     const posts = c.posts || [];
     const analytics = c.igAnalytics || c.instagramSnapshot?.insights || null, acc = analytics?.account || {};
-    const fmt = (n) => Number(n || 0).toLocaleString('es-AR');
-    const short = (n) => { n = Number(n || 0); return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1).replace('.0', '') + 'K' : fmt(n); };
-    const followers = Number(acc.followers ?? c.metrics?.followers ?? c.instagramSnapshot?.followers ?? 0);
-    const ym = new Date().toISOString().slice(0, 7);
-    const month = (Array.isArray(c.monthlyStats) ? c.monthlyStats : []).find(m => m.month === ym) || null;
+    const snap = c.instagramSnapshot || {};
+    const followers = Number(acc.followers ?? c.metrics?.followers ?? snap.followers ?? 0);
+    const month = (Array.isArray(c.monthlyStats) ? c.monthlyStats : []).find(m => m.month === ymNow()) || null;
     const now = Number(month?.followersEnd ?? followers);
     const start = Number(month?.followersStart ?? c.metrics?.followersStart ?? now);
     const gain = start > 0 ? now - start : 0;
     const goal = Number(month?.followersGoal || c.metrics?.monthlyFollowersGoal || Math.max(start + 100, Math.round(start * 1.15)));
-    const gPct = now > start ? Math.min(100, Math.round((now - start) / Math.max(1, goal - start) * 100)) : 0;
     const perMonth = Number(c.plan?.postsPerMonth || 0) + Number(c.plan?.reelsPerMonth || 0);
-    const pubMonth = posts.filter(p => p.status === 'published' && String(p.publishedAt || '').slice(0, 7) === ym).length;
-    const objs = (c.objectives || []).slice(0, 1);
-    const tile = (label, value, tone = '') => `<div style="border-radius:12px;background:color-mix(in srgb,var(--md-surface-ctr) 60%,transparent);padding:8px 12px"><span class="ksx-label">${label}</span><p class="ksx-h2 ${tone}" style="margin:2px 0 0;font-variant-numeric:tabular-nums">${value}</p></div>`;
-    const objectives = `<details class="ksx-card" style="padding:16px 24px;gap:0">
-      <summary class="ksx-between" style="cursor:pointer;list-style:none;flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:8px">${ic('track_changes', 'lg c-pri')}<span class="ksx-title-md">Objetivos &amp; Seguidores</span><div class="ksx-bar gold" style="width:128px;height:6px"><div style="width:${gPct}%"></div></div></div>
-        <div style="display:flex;align-items:center;gap:8px">${gain ? `<span class="ksx-pill ter">${gain > 0 ? '+' : ''}${fmt(gain)} este mes</span>` : ''}<span class="ksx-label">Ver detalle ▾</span></div></summary>
-      <div class="ksx-g3x" style="margin-top:16px;padding-top:16px;border-top:1px solid rgba(var(--md-on-surface-rgb),.1)">
-        ${tile('Meta mensual seguidores', `${fmt(now)} / ${fmt(goal)}`)}
-        ${objs.map(o => tile(esc(o.title || 'Objetivo'), `${fmt(o.current)} / ${fmt(o.target)}${o.unit ? ' ' + esc(o.unit) : ''}`, (o.current || 0) >= (o.target || 1) ? 'c-ter' : '')).join('') || tile('Mensajes sin responder', fmt(unreadDms(c).length + pendingComments(c)), 'c-pri')}
-        ${tile('Piezas del plan', perMonth ? `${pubMonth} / ${perMonth}` : fmt(pubMonth), 'c-sec')}
-      </div></details>`;
-    const unread = unreadDms(c).length + pendingComments(c);
-    const inbox = `<div class="ksx-card ksx-between" style="flex-direction:row;padding:16px 24px;flex-wrap:wrap">
-      <div style="display:flex;align-items:center;gap:8px">${ic('forum', 'lg c-pri')}<span class="ksx-title-md">Bandeja de Mensajes</span>${unread ? `<span class="ksx-pill pri">${unread} sin leer</span>` : '<span class="ksx-pill ter">Al día</span>'}</div>
-      <a href="#" data-a="tab" data-k="mensajes" class="ksx-link" style="font-size:12px">Abrir / Filtrar →</a></div>`;
-    const upcoming = posts.filter(p => PENDING.includes(p.status)).sort((x, y) => String(x.scheduledAt || '9').localeCompare(String(y.scheduledAt || '9')));
-    const sched = upcoming.filter(p => p.status === 'scheduled' || p.status === 'pending_publish').length;
-    const pcard = (p) => {
-      const appr = p.status === 'pending_approval';
-      const when = p.scheduledAt ? whenLabel(p.scheduledAt).replace(/^hoy/, 'Hoy').replace(/^mañana/, 'Mañana') : 'Sin fecha';
-      return `<div style="border-radius:16px;background:color-mix(in srgb,var(--md-surface-ctr) 60%,transparent);border:1px solid ${appr ? 'color-mix(in srgb,var(--md-primary) 40%,transparent)' : 'rgba(var(--md-on-surface-rgb),.1)'};padding:16px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0">
-        <div style="min-width:0"><span class="ksx-label ${appr ? 'c-pri' : 'c-sec'}">${esc(when)} · ${typeLabel(p).toUpperCase()}</span><p class="ksx-title-md" style="margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title || p.caption?.slice(0, 50) || 'Publicación')}</p></div>
-        ${appr ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" class="ksx-act pri" style="flex:0 0 auto">Aprobar</button>` : '<span class="ksx-pill ter" style="flex:0 0 auto">AUTO</span>'}</div>`;
-    };
-    const pending = `<section class="ksx-card">
-      <div class="ksx-between" style="flex-wrap:wrap"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${ic('inventory_2', 'lg c-sec')}<h2 class="ksx-h2">Pendientes &amp; Programación</h2><span class="ksx-pill sec">${upcoming.length} POSTS · ${sched} PROG.</span></div>
-        <a href="#" data-a="tab" data-k="calendario" class="ksx-act ghost">Calendario</a></div>
-      ${upcoming.length ? `<div class="ksx-g3x">${upcoming.slice(0, 3).map(pcard).join('')}</div>${upcoming.length > 3 ? `<a href="#" data-a="tab" data-k="calendario" class="ksx-link" style="align-self:flex-end">Ver los ${upcoming.length} en el calendario →</a>` : ''}` : '<p class="ksx-body-sm" style="margin:0">No hay publicaciones pendientes ni programadas.</p>'}
-    </section>`;
-    const reach = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0), views = Number(acc.views28d ?? 0), pv = Number(acc.profileViews28d ?? 0);
+    const pubM = publishedThisMonth(c);
+    const reach = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0), views = Number(acc.views28d ?? 0);
     let eng = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
     if (!eng && followers > 0) { const it = Number(acc.totalInteractions28d ?? acc.accountsEngaged28d ?? 0); if (it > 0) eng = Number((it / followers * 100).toFixed(2)); }
-    const ts = analytics?.updatedAt || c.instagramSnapshot?.scrapedAt;
-    const st = (label, value, sub, tone = '') => `<div style="border-radius:16px;background:color-mix(in srgb,var(--md-surface-ctr) 70%,transparent);border:1px solid rgba(var(--md-on-surface-rgb),.1);padding:16px;display:flex;flex-direction:column;gap:4px"><span class="ksx-label">${label}</span><span class="ksx-display ${tone}" style="font-size:28px;line-height:36px">${value}</span><span class="ksx-body-sm">${sub}</span></div>`;
-    const stats = `<section class="ksx-card">
-      <div class="ksx-between" style="flex-wrap:wrap"><div><span class="ksx-label c-ter" style="letter-spacing:.05em">ANALÍTICA PROPIA · BOT SCRAPER IG + CRM</span><h2 class="ksx-h2">Estadísticas de la Cuenta</h2></div>
-        <div class="ksx-tools">${c.instagramSnapshot || analytics ? '<span class="ksx-pill sec">BOT SCRAPER IG (PROPIO)</span>' : '<span class="ksx-pill neu">Sin sincronizar</span>'}${ts ? `<span class="ksx-body-sm">Actualizado: ${new Date(ts).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })}</span>` : ''}<a href="#" data-a="tab" data-k="estadisticas" class="ksx-act pri">Ver más</a></div></div>
-      <div class="ksx-g5">
-        ${st('SEGUIDORES', fmt(followers), gain ? `${gain > 0 ? '+' : ''}${fmt(gain)} este mes` : 'Cuenta activa')}
-        ${st('ENGAGEMENT RATE', eng > 0 ? `${eng}%` : '—', (acc.avgLikes || acc.avgComments) ? `${fmt(acc.avgLikes)} likes · ${fmt(acc.avgComments)} com.` : 'Promedio por publicación', 'c-pri')}
-        ${st('ALCANCE (28 DÍAS)', reach ? short(reach) : '—', 'Panel profesional IG')}
-        ${st('VISTAS / REPROD.', views ? short(views) : '—', pv ? `${fmt(pv)} visitas al perfil` : 'Últimos 28 días', 'c-sec')}
-        ${st('VENTAS POR DM', fmt(c.metrics?.dmSalesCount), 'Cargadas en el CRM', 'c-ter')}
-      </div></section>`;
-    const shop = `<div class="ksx-card ksx-between" style="flex-direction:row;padding:16px 24px;flex-wrap:wrap">
-      <div style="display:flex;align-items:center;gap:8px">${ic('storefront', 'lg c-sec')}<div><span class="ksx-label" style="display:block">TIENDACLOUD</span><span class="ksx-title-md">Tienda Online, Productos &amp; Stock</span></div></div>
-      <a href="#" data-a="tab" data-k="tienda" class="ksx-act pri">Abrir tienda</a></div>`;
-    return `<main class="ksd-main ksx-main" style="padding-top:24px;padding-bottom:8px;gap:16px">${inbox}${pending}${stats}${shop}</main>`;
+    const pubAll = posts.filter(p => p.status === 'published');
+    const reelShare = pubAll.length ? Math.round(pubAll.filter(p => p.type === 'reel').length / pubAll.length * 100) : 0;
+    const engTxt = eng >= 4 ? 'Muy alto' : eng >= 2 ? 'Bueno' : eng > 0 ? 'Bajo' : '';
+
+    const stat = (label, value, pill, tone = 'ter', valTone = '') => `<div class="kst-card kst-stat"><span class="ksx-label">${label}</span>
+      <div class="ksx-between" style="gap:8px"><span class="kst-num ${valTone}">${value}</span>${pill ? `<span class="ksx-pill ${tone}">${pill}</span>` : ''}</div></div>`;
+    const stats = `<section class="kst-stats" aria-label="Estadísticas de la cuenta">
+      ${stat('Seguidores', followers ? shortN(followers) : '—', gain ? `${gain > 0 ? '+' : ''}${fmtN(gain)} mes` : '')}
+      ${stat('Alcance', reach ? shortN(reach) : '—', reach ? '28 días' : '')}
+      ${stat('Vistas', views ? shortN(views) : '—', reelShare ? `Reels ${reelShare}%` : '', 'sec')}
+      ${stat('Engagement', eng > 0 ? `${eng}%` : '—', engTxt, 'soft', 'c-pri')}
+    </section>`;
+
+    // Objetivos del mes: piezas del plan, seguidores y el primer objetivo propio del cliente
+    const goals = [];
+    if (perMonth) goals.push(['Piezas', `${pubM.length}/${perMonth}`, pubM.length / perMonth]);
+    if (goal > start) goals.push(['Seguidores', `${gain > 0 ? '+' : ''}${fmtN(gain)}/${fmtN(goal - start)}`, Math.max(0, gain) / (goal - start)]);
+    const o = (c.objectives || [])[0];
+    if (o && Number(o.target) > 0) goals.push([esc(o.title || 'Objetivo'), `${fmtN(o.current)}/${fmtN(o.target)}`, Number(o.current || 0) / Number(o.target)]);
+    const gPct = goals.length ? Math.round(goals.reduce((s, x) => s + Math.min(1, x[2]), 0) / goals.length * 100) : 0;
+    const dailyProg = typeof window.getClientDailyProgress === 'function'
+      ? window.getClientDailyProgress(c, { recordSeen: true })
+      : { doneCount: 0, totalCount: 0, pct: 100, pendingTasks: [] };
+    const dSummary = dailyProg.totalCount === 0 ? 'Al día' : `${dailyProg.doneCount}/${dailyProg.totalCount} tareas`;
+    const dPct = Number(dailyProg.pct || 0);
+    const objectives = `<div class="kst-goal-grid">
+      <section class="kst-card kst-goal" role="button" tabindex="0" onclick="document.getElementById('objectivesDetailDialog')?.showModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('objectivesDetailDialog')?.showModal()}" title="Clic para ver y editar los objetivos propuestos del mes">
+        <div class="ksx-between" style="flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:4px">${ic('flag', 'c-pri')}<span class="kst-t13">Objetivos propuestos del mes</span></div>
+          <div class="kst-goal-nums">${goals.map(([l, v]) => `<span>${l}: <strong>${v}</strong></span>`).join('')}<span class="ksx-pill soft">${gPct}%</span></div>
+        </div>
+        <div class="kst-bar" role="progressbar" aria-valuenow="${gPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso de objetivos del mes"><div style="width:${gPct}%"></div></div>
+      </section>
+      <section class="kst-card kst-goal" role="button" tabindex="0" onclick="window.openDailyTaskPopup?.()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openDailyTaskPopup?.()}" title="Clic para ver y finalizar las tareas de hoy de este cliente">
+        <div class="ksx-between" style="flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:4px">${ic('check_circle', 'c-ter')}<span class="kst-t13">Objetivos diarios</span></div>
+          <div class="kst-goal-nums"><span>Hoy: <strong>${esc(dSummary)}</strong></span><span class="ksx-pill ter">${dPct}%</span></div>
+        </div>
+        <div class="kst-bar is-daily" role="progressbar" aria-valuenow="${dPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso de objetivos diarios"><div style="width:${dPct}%"></div></div>
+      </section>
+    </div>`;
+
+    // Próximo en cola
+    const upcoming = posts.filter(p => PENDING.includes(p.status) || p.status === 'draft')
+      .sort((x, y) => String(x.scheduledAt || '9').localeCompare(String(y.scheduledAt || '9')));
+    const qrow = (p) => {
+      const appr = p.status === 'pending_approval', draft = p.status === 'draft';
+      const pill = appr ? '<span class="ksx-pill sec">Por aprobar</span>' : draft ? '<span class="ksx-pill neu">Borrador</span>' : '<span class="ksx-pill ter">Programado</span>';
+      const btn = appr ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" class="kst-ibtn ok" title="Aprobar pieza" aria-label="Aprobar pieza">${ic('check')}</button>`
+        : draft ? `<a href="#" data-a="tab" data-k="calendario" class="kst-ibtn" title="Programar fecha" aria-label="Programar fecha">${ic('event')}</a>`
+          : `<button type="button" data-a="preview" data-id="${esc(p.id)}" class="kst-ibtn" title="Ver / editar" aria-label="Ver o editar publicación">${ic('edit')}</button>`;
+      return `<div class="kst-qrow"><div style="min-width:0;flex:1"><div style="display:flex;align-items:center;gap:8px">${pill}<span class="ksx-body-sm kst-strong">${esc(dayHs(p.scheduledAt))}</span></div>
+        <button type="button" data-a="preview" data-id="${esc(p.id)}" class="kst-t13 kst-ell kst-qtitle" title="${appr ? 'Ver publicación y aprobar' : 'Ver o editar publicación'}">${typeLabel(p)} · ${esc(p.title || p.caption?.slice(0, 60) || 'Publicación')}</button></div>${btn}</div>`;
+    };
+    const queue = `<section class="kst-card kst-box">
+      <div class="ksx-between"><div class="kst-ttl">${ic('calendar_month', 'lg c-pri')}<h2>Próximo en cola</h2></div>
+        <div style="display:flex;align-items:center;gap:6px"><button type="button" data-a="openFabrica" class="kst-ibtn pri" title="Crear Reel en Fábrica" aria-label="Crear Reel en Fábrica">${ic('add')}</button>
+        <a href="#" data-a="tab" data-k="calendario" class="kst-more">Ver todo →</a></div></div>
+      <div class="kst-qlist">${upcoming.length ? upcoming.slice(0, 3).map(qrow).join('') : '<p class="ksx-body-sm" style="margin:0">No hay publicaciones pendientes ni programadas.</p>'}</div>
+    </section>`;
+
+    // Bots y avisos
+    const today = todayStr();
+    const comAuto = (c.comments || []).filter(x => x.status === 'replied' || x.status === 'auto_replied' || x.status === 'queued_reply').length;
+    const dmAuto = (c.dms || []).filter(d => d.direction === 'received' && d.status === 'auto_replied' && dayOf(d.timestamp || d.createdAt) === today).length;
+    const lastRec = (Array.isArray(c.recommendations) ? c.recommendations : [])[0];
+    const mini = (label, val, on) => `<div class="kst-mini"><div><span class="ksx-body-sm" style="display:block">${label}</span><span class="kst-t15">${val}</span></div><span class="kst-dot${on ? '' : ' off'}" aria-hidden="true"></span></div>`;
+    const bots = `<section class="kst-card kst-box">
+      <div class="ksx-between"><div class="kst-ttl">${ic('smart_toy', 'lg c-ter')}<h2>Bots y Avisos</h2></div>
+        <button type="button" data-a="focusAviso" class="kst-chipbtn">${ic('campaign')}Nuevo aviso</button></div>
+      <div class="kst-g2">${mini('Comentarios auto', `${fmtN(comAuto)} respondidos`, isConnected(c))}${mini('DMs auto', `${fmtN(dmAuto)} hoy`, isConnected(c))}</div>
+      <div><div class="kst-aviso"><input id="ksdAvisoInput" type="text" maxlength="400" aria-label="Aviso destacado para el portal del cliente" placeholder="${esc(lastRec?.message || lastRec?.title || `Escribí un aviso para ${handleOf(c)}…`)}">
+        <button type="button" data-a="sendAviso" class="kst-ibtn pri lg" title="Enviar aviso al portal" aria-label="Enviar aviso al portal">${ic('send')}</button></div></div>
+    </section>`;
+
+    // Material del cliente
+    const ups = (c.uploads || []).filter(u => u.status !== 'trashed' && (u.targetFormat || 'feed') !== 'photo_bank');
+    const vids = ups.filter(u => u.type === 'video').length;
+    const weekAgo = Date.now() - 7 * 86400000;
+    const upDate = (u) => u.uploadedAt || u.createdAt || '';
+    const fresh = ups.filter(u => !(u.usageCount > 0) && u.status !== 'used' && new Date(upDate(u)).getTime() >= weekAgo).length;
+    const lastUp = ups.map(upDate).filter(Boolean).sort().pop();
+    const mbox = (n, l, hot, kind) => `<button type="button" data-a="openMaterial" data-k="${kind}" class="kst-mbox kst-mbox-btn${hot ? ' hot' : ''}" title="Ver ${l.toLowerCase()} en galería" aria-label="Ver ${fmtN(n)} ${l.toLowerCase()} en galería"><span class="kst-num md">${fmtN(n)}</span><span class="ksx-body-sm">${l}</span></button>`;
+    const material = `<section class="kst-card kst-box">
+      <div class="ksx-between"><div class="kst-ttl">${ic('folder_open', 'lg c-sec')}<h2>Material del cliente</h2></div><span class="ksx-body-sm">${fmtN(ups.length)} archivos</span></div>
+      <div class="kst-g3">${mbox(vids, 'Videos', false, 'video')}${mbox(ups.length - vids, 'Fotos', false, 'photo')}${mbox(fresh, 'Nuevos', true, 'new')}</div>
+      <div class="ksx-between"><span class="ksx-body-sm">${lastUp ? `Último envío: ${esc(dayHs(lastUp).replace(' · ', ' ').toLowerCase())}` : 'Todavía no envió material'}</span>
+        <div style="display:flex;gap:6px"><button type="button" data-a="click" data-id="adminUploadMediaBtn" class="kst-ibtn" title="Subir material" aria-label="Subir material">${ic('upload_file')}</button>
+        <button type="button" data-a="openFabrica" class="kst-ibtn pri" title="Abrir en Fábrica de Reels" aria-label="Abrir en Fábrica de Reels">${ic('movie_edit')}</button></div></div>
+    </section>`;
+
+    // Mensajes recientes: DMs sin responder + comentarios pendientes, lo más nuevo primero
+    const ts = (x) => String(x.timestamp || x.createdAt || '');
+    const inbox = [
+      ...unreadDms(c).map(d => ({ kind: 'DM', user: d.username, text: d.message || d.text, at: ts(d) })),
+      ...(c.comments || []).filter(x => !x.status || x.status === 'pending').map(x => ({ kind: 'Comentario', user: x.username, text: x.text, at: ts(x) }))
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    const mrow = (m) => `<div class="kst-msg"><div style="min-width:0"><div style="display:flex;align-items:center;gap:6px"><span class="kst-t12">@${esc(String(m.user || 'usuario').replace(/^@/, ''))}</span><span class="ksx-pill ${m.kind === 'DM' ? 'soft' : 'sec'}">${m.kind}</span></div>
+      <p class="ksx-body-sm kst-ell" style="margin:0">${esc(String(m.text || '').slice(0, 140))}</p></div>
+      <a href="#" data-a="tab" data-k="mensajes" class="kst-ibtn${m.kind === 'DM' ? ' pri' : ''}" title="Responder" aria-label="Responder a ${esc(m.user || 'usuario')}">${ic('reply')}</a></div>`;
+    const messages = `<section class="kst-card kst-box kst-hot">
+      <div class="ksx-between"><div class="kst-ttl">${ic('forum', 'lg c-pri')}<h2>Mensajes recientes</h2></div><a href="#" data-a="tab" data-k="mensajes" class="kst-more">${inbox.length ? `Ver los ${inbox.length} →` : 'Abrir →'}</a></div>
+      <div class="kst-mlist">${inbox.length ? inbox.slice(0, 2).map(mrow).join('') : '<p class="ksx-body-sm" style="margin:0">Sin mensajes pendientes ✨</p>'}</div>
+    </section>`;
+
+    return `<main class="ksd-main ksx-main kst-main">${stats}${objectives}
+      <div class="kst-bento">
+        <div class="kst-col kst-c5">${queue}${bots}</div>
+        <div class="kst-col kst-c4">${material}${messages}</div>
+        ${igPhone(c, { followers, snap, acc })}
+      </div></main>`;
+  }
+
+  function postLikes(p) {
+    const raw = p?.likes ?? p?.metrics?.likes;
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+  function postHoverOverlay(p) {
+    const likes = postLikes(p);
+    const label = likes !== null ? shortN(likes) : 'Ver';
+    const icon = likes !== null
+      ? `<span class="material-symbols-outlined kst-heart" aria-hidden="true">favorite</span>`
+      : `<span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>`;
+    return `<span class="kst-cell-hover" aria-hidden="true">${icon}<strong>${esc(label)}</strong></span>`;
+  }
+  function openIgPostModal(c, p) {
+    if (!c || !p) return;
+    let dlg = $id('ksdPostDialog');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'ksdPostDialog';
+      dlg.className = 'kst-post-dlg';
+      dlg.setAttribute('closedby', 'any');
+      dlg.setAttribute('aria-labelledby', 'ksdPostDlgTitle');
+      document.body.appendChild(dlg);
+      dlg.addEventListener('close', () => {
+        dlg.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
+      });
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+          const r = dlg.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+        dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dlg.close(); });
+      }
+    }
+
+    const urls = Array.isArray(p.mediaUrls) && p.mediaUrls.length
+      ? p.mediaUrls.filter(Boolean)
+      : (p.mediaUrl ? [p.mediaUrl] : []);
+    const isVideo = p.type === 'reel' || p.type === 'video' || (urls[0] && window.karenIsVideoUrl?.(urls[0]));
+    const isDirectVideo = urls[0] && /\.(mp4|mov|webm|m4v)(\?|$|#)/i.test(urls[0]);
+    const poster = p.thumbnailUrl || '';
+    const safeUrl = (u) => (/^(https?:\/\/|\/|data:image\/)/i.test(String(u || '').trim()) ? String(u).trim() : '');
+
+    let mediaHtml = '';
+    if (isVideo && isDirectVideo && safeUrl(urls[0])) {
+      mediaHtml = `<video src="${esc(safeUrl(urls[0]))}"${safeUrl(poster) ? ` poster="${esc(safeUrl(poster))}"` : ''} controls playsinline preload="metadata"></video>`;
+    } else if (urls.length > 1) {
+      mediaHtml = `<img id="ksdPostSlideImg" src="${esc(safeUrl(urls[0]))}" alt="${esc(p.title || 'Publicación')}" referrerpolicy="no-referrer">
+        <button type="button" class="kst-slide-btn prev" id="ksdPostPrev" aria-label="Imagen anterior">‹</button>
+        <button type="button" class="kst-slide-btn next" id="ksdPostNext" aria-label="Siguiente imagen">›</button>
+        <span class="kst-slide-count" id="ksdPostCount">1 / ${urls.length}</span>`;
+    } else {
+      const imgSrc = safeUrl(poster || urls[0]);
+      mediaHtml = imgSrc
+        ? `<img src="${esc(imgSrc)}" alt="${esc(p.title || 'Publicación')}" referrerpolicy="no-referrer">`
+        : `<div class="kst-post-nomedia">${ic(isVideo ? 'movie' : 'image')}<span>Sin vista previa</span></div>`;
+    }
+
+    const numOrNull = (v) => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const statsList = [
+      ['favorite', 'Me gusta', numOrNull(p.likes ?? p.metrics?.likes), 'pri'],
+      ['chat_bubble', 'Comentarios', numOrNull(p.comments ?? p.metrics?.comments), ''],
+      ['visibility', 'Vistas', numOrNull(p.views ?? p.metrics?.views), 'sec'],
+      ['group', 'Alcance', numOrNull(p.reach), 'ter'],
+      ['bookmark', 'Guardados', numOrNull(p.saved ?? p.saves), ''],
+      ['share', 'Compartidos', numOrNull(p.shares), ''],
+      ['touch_app', 'Interacciones', numOrNull(p.totalInteractions), ''],
+      ['person_search', 'Visitas perfil', numOrNull(p.profileVisits), ''],
+      ['person_add', 'Nuevos seg.', numOrNull(p.follows), '']
+    ].filter(([, , val]) => val !== null);
+
+    const avgWatch = numOrNull(p.avgWatchSec);
+    if (avgWatch !== null && avgWatch > 0) {
+      statsList.push(['schedule', 'Retención prom.', `${avgWatch.toFixed(1).replace('.', ',')} s`, '']);
+    }
+
+    const likesFallback = statsList.length === 0;
+    const statsHtml = likesFallback
+      ? `<p class="kst-post-empty">Todavía no hay estadísticas sincronizadas para esta publicación.</p>`
+      : `<div class="kst-post-stats">${statsList.map(([icon, label, val, tone]) =>
+          `<div class="kst-pstat ${tone}"><span>${ic(icon)}<small>${esc(label)}</small></span><strong>${typeof val === 'number' ? fmtN(val) : esc(val)}</strong></div>`
+        ).join('')}</div>`;
+
+    const updatedAt = p.metricsUpdatedAt || p.metrics?.collectedAt;
+    const safeIgUrl = /^https?:\/\//i.test(String(p.igPostUrl || '').trim()) ? String(p.igPostUrl).trim() : '';
+    const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" referrerpolicy="no-referrer">` : initialsOf(c);
+    const caption = String(p.caption || '').trim();
+    const titleText = String(p.title || caption.split('\n')[0] || 'Publicación').trim().slice(0, 80);
+
+    dlg.innerHTML = `<div class="kst-post-shell">
+      <div class="kst-post-media">${mediaHtml}</div>
+      <div class="kst-post-side">
+        <div class="kst-post-head">
+          <div class="kst-post-author">
+            <div class="ksx-av kst-post-av"><div>${av}</div></div>
+            <div style="min-width:0">
+              <strong>${esc(handleOf(c))}</strong>
+              <small>${esc(typeLabel(p))} · ${esc(dayHs(p.publishedAt))}</small>
+            </div>
+          </div>
+          <form method="dialog" style="margin:0"><button type="submit" class="kst-dlg-close" aria-label="Cerrar" autofocus>✕</button></form>
+        </div>
+        <div class="kst-post-body">
+          <h1 id="ksdPostDlgTitle" class="kst-post-title">${esc(titleText)}</h1>
+          ${caption ? `<p class="kst-post-cap">${esc(caption)}</p>` : ''}
+          <div class="kst-post-sec">
+            <div class="kst-post-sec-head">
+              <strong>Estadísticas</strong>
+              ${updatedAt ? `<small>Act. ${esc(dayHs(updatedAt))}</small>` : ''}
+            </div>
+            ${statsHtml}
+          </div>
+        </div>
+        <div class="kst-post-foot">
+          ${safeIgUrl ? `<a href="${esc(safeIgUrl)}" target="_blank" rel="noopener noreferrer" class="kst-post-iglink">${ic('open_in_new')}Ver en Instagram</a>` : '<span></span>'}
+          <form method="dialog" style="margin:0"><button type="submit" class="kst-post-closebtn">Cerrar</button></form>
+        </div>
+      </div>
+    </div>`;
+
+    if (urls.length > 1) {
+      let idx = 0;
+      const img = dlg.querySelector('#ksdPostSlideImg');
+      const cnt = dlg.querySelector('#ksdPostCount');
+      const show = (next) => {
+        idx = (next + urls.length) % urls.length;
+        if (img) img.src = safeUrl(urls[idx]);
+        if (cnt) cnt.textContent = `${idx + 1} / ${urls.length}`;
+      };
+      dlg.querySelector('#ksdPostPrev')?.addEventListener('click', () => show(idx - 1));
+      dlg.querySelector('#ksdPostNext')?.addEventListener('click', () => show(idx + 1));
+    }
+
+    dlg.showModal();
+  }
+
+  // Celular con el perfil de Instagram del cliente (últimas 9 publicaciones)
+  function igPhone(c, { followers, snap, acc }) {
+    const pub = (c.posts || []).filter(p => p.status === 'published').sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || '')));
+    const postsTotal = Number(acc.mediaCount ?? acc.postsTotal ?? c.metrics?.igPostsTotal ?? snap.postsTotal ?? pub.length);
+    const following = Number(acc.following ?? snap.following ?? 0);
+    const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" referrerpolicy="no-referrer">` : initialsOf(c);
+    const bio = snap.biography || snap.bio || c.bio || '';
+    const hl = (Array.isArray(snap.highlights) ? snap.highlights : []).filter(h => h && (h.title || h.name)).slice(0, 4);
+    const HL_TONES = ['pri', 'sec', 'ter', 'pri'];
+    const tones = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const cells = [];
+    pub.slice(0, 9).forEach((p, i) => {
+      const likes = postLikes(p);
+      const aria = `${p.title || typeLabel(p)}${likes !== null ? ` — ${fmtN(likes)} me gusta` : ''} (ver publicación y estadísticas)`;
+      cells.push(`<button type="button" class="kst-cell t-${tones[i % 6]}" data-a="openIgPost" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}" aria-label="${esc(aria)}">${postThumb(p)}<span class="kst-cell-ic">${ic(p.type === 'reel' ? 'movie' : typeLabel(p) === 'Carrusel' ? 'filter_none' : p.type === 'story' ? 'auto_stories' : 'image')}</span>${p.title ? `<span class="kst-cell-t">${esc(String(p.title).slice(0, 18))}</span>` : ''}${postHoverOverlay(p)}</button>`);
+    });
+    while (cells.length < 9) cells.push(`<div class="kst-cell t-${tones[cells.length % 6]}"></div>`);
+    return `<aside class="kst-phone-wrap" aria-label="Instagram del cliente"><div class="kst-phone"><div class="kst-screen">
+      <div class="kst-status"><span>9:41</span><span class="kst-notch" aria-hidden="true"></span><span>${ic('signal_cellular_alt')}${ic('battery_full')}</span></div>
+      <div class="kst-ighead"><span class="kst-t12">${esc(handleOf(c).slice(1))}</span><span>${ic('add_box')}${ic('menu')}</span></div>
+      <div class="kst-igprof"><div class="ksx-av kst-igav"><div>${av}</div></div>
+        <div class="kst-igcounts"><div><strong>${shortN(postsTotal)}</strong><span>Posts</span></div><div><strong>${followers ? shortN(followers) : '—'}</strong><span>Seguid.</span></div><div><strong>${following ? shortN(following) : '—'}</strong><span>Seguidos</span></div></div></div>
+      <div class="kst-igbio"><strong>${esc(nameOf(c))}${c.city ? ` · ${esc(c.city)}` : ''}</strong>${bio ? `<p>${esc(String(bio).slice(0, 120))}</p>` : ''}</div>
+      ${hl.length ? `<div class="kst-hls">${hl.map((h, i) => `<div><span class="kst-hl ${HL_TONES[i]}">${h.coverUrl ? `<img src="${esc(h.coverUrl)}" alt="" referrerpolicy="no-referrer">` : ic('auto_awesome')}</span><small>${esc(String(h.title || h.name).slice(0, 10))}</small></div>`).join('')}</div>` : ''}
+      <div class="kst-grid">${cells.join('')}</div>
+    </div></div></aside>`;
+  }
+
+  // «Publicados»: lo publicado este mes con su link
+  function renderPublicados(c) {
+    const pub = publishedThisMonth(c).sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || '')));
+    const card = (p) => `<div class="kst-pub" data-a="preview" data-id="${esc(p.id)}" role="button" tabindex="0" style="cursor:pointer" title="Clic para ver esta publicación"><div class="kst-pub-media">${postThumb(p)}</div><div style="min-width:0;display:flex;flex-direction:column;gap:2px">
+      <span class="ksx-label c-pri">${typeLabel(p)} · ${esc(dayHs(p.publishedAt))}</span>
+      <p class="kst-t13 kst-ell">${esc(p.title || p.caption?.slice(0, 60) || 'Publicación')}</p>
+      ${p.igPostUrl ? `<a href="${esc(p.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="kst-more">Ver en Instagram ↗</a>` : ''}</div></div>`;
+    return `<main class="ksd-main ksx-main kst-main"><section class="kst-card kst-box">
+      <div class="ksx-between" style="flex-wrap:wrap"><h2 class="ksx-h2">Publicados este mes (${pub.length})</h2><a href="#" data-a="tab" data-k="estadisticas" class="kst-more">Ver estadísticas →</a></div>
+      ${pub.length ? `<div class="kst-pubs">${pub.map(card).join('')}</div>` : '<p class="ksx-body-sm" style="margin:0">Todavía no hay publicaciones este mes.</p>'}
+    </section></main>`;
   }
 
   const KS_TYPES_META = [
-    ['A', 'Problemas cotidianos'], ['B', 'Educación'], ['C', 'Mitos y realidades'],
-    ['D', 'Preguntas y debates'], ['E', 'Entretenimiento'], ['F', 'Demostraciones'], ['G', 'Historias reales']
+    ['A', 'Problemas cotidianos', 'pri'], ['B', 'Educación', 'ter'], ['C', 'Mitos y realidades', 'sec'],
+    ['D', 'Preguntas y debates', 'pri'], ['E', 'Entretenimiento', 'sec'], ['F', 'Demostraciones', 'ter'], ['G', 'Historias reales', 'pri']
   ];
+
+  const KS_DOSSIER_GROUPS = [
+    { key: 'base', label: 'Base y Dolores', blocks: [
+      { id: 'ksdDosFacts', key: 'verifiedFacts', title: 'Datos comprobados', icon: 'check_circle', tone: 'ter', tip: 'Editar datos', empty: 'Sin datos comprobados todavía. Tocá editar para agregar (1 por línea).', rows: 4 },
+      { id: 'ksdDosPain', key: 'painPoints', title: 'Dolores del público', icon: 'sentiment_dissatisfied', tone: 'pri', tip: 'Editar dolores', empty: 'Sin dolores cargados todavía. Tocá editar para agregar (1 por línea).', rows: 3 }
+    ]},
+    { key: 'dudas', label: 'Dudas y Errores', blocks: [
+      { id: 'ksdDosFreq', key: 'frequentQuestions', title: 'Preguntas frecuentes', icon: 'help', tone: 'sec', tip: 'Editar preguntas', empty: 'Sin preguntas frecuentes cargadas todavía.', rows: 3 },
+      { id: 'ksdDosMistakes', key: 'commonMistakes', title: 'Errores comunes', icon: 'warning', tone: 'sec', tip: 'Editar errores', empty: 'Sin errores comunes cargados todavía.', rows: 3 }
+    ]},
+    { key: 'mitos', label: 'Mitos y Debates', blocks: [
+      { id: 'ksdDosMyths', key: 'industryMyths', title: 'Mitos y realidades', icon: 'local_fire_department', tone: 'pri', tip: 'Editar mitos', empty: 'Sin mitos cargados todavía.', rows: 3 },
+      { id: 'ksdDosDebate', key: 'debateTopics', title: 'Temas de debate', icon: 'forum', tone: 'ter', tip: 'Editar debates', empty: 'Sin temas de debate cargados todavía.', rows: 3 }
+    ]},
+    { key: 'limites', label: 'Hipótesis y Límites', blocks: [
+      { id: 'ksdDosHyp', key: 'creativeHypotheses', title: 'Hipótesis creativas', icon: 'psychology', tone: 'ter', tip: 'Editar hipótesis', empty: 'Sin hipótesis creativas cargadas todavía.', rows: 4 },
+      { id: 'ksdDosNever', key: 'neverSay', title: 'Nunca decir en esta marca', icon: 'block', tone: 'err', tip: 'Editar prohibidos', empty: 'Sin frases prohibidas cargadas todavía.', rows: 3, danger: true }
+    ]}
+  ];
+
+  function dossierBlockItems(d, key) {
+    const raw = key === 'neverSay' ? d.voiceAndLimits?.neverSay : d[key];
+    if (Array.isArray(raw)) return raw.map(x => String(x || '').trim()).filter(Boolean);
+    return String(raw || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  }
+
+  function renderDossierListHtml(items, tone, empty, danger) {
+    if (!items.length) return `<p class="ksdos-empty">${esc(empty)}</p>`;
+    return `<ul class="ksdos-list${danger ? ' is-danger' : ''}">${items.map(item =>
+      `<li><span class="ksdos-bdot ${tone}" aria-hidden="true"></span><span>${esc(item)}</span></li>`
+    ).join('')}</ul>`;
+  }
 
   function renderEstrategia(c) {
     const d = c.nicheDossier || {};
@@ -496,69 +787,109 @@
     });
     const targets = d.contentMixTargets || { A: 3, B: 3, C: 3, D: 2, E: 3, F: 3, G: 3 };
     const series = Array.isArray(d.recurringSeries) ? d.recurringSeries : [];
-    const lines = (arr) => Array.isArray(arr) ? arr.join('\n') : String(arr || '');
-    const ta = (id, label, hint, v, rows = 3) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px"><strong>${label}</strong><span style="${T.muted}">${hint}</span><textarea id="${id}" rows="${rows}" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px;resize:vertical">${esc(v)}</textarea></label>`;
+    const activeGroup = KS_DOSSIER_GROUPS.some(g => g.key === S.dossierGroup) ? S.dossierGroup : 'base';
+    const showAll = Boolean(S.dossierShowAll);
+    const editing = S.dossierEditing || {};
+    const providerLabel = String(d.researchProvider || '').trim() || 'Gemini 2.5';
 
-    return `<div class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:20px 32px 60px;display:flex;flex-direction:column;gap:18px">
-      <section style="${T.card}">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
-          <div>
-            <h2 style="${T.h2}">📖 Dossier de Investigación del Nicho</h2>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-              <span style="${researched ? T.ok : T.bad}">${researched ? `✅ Investigado (${d.researchProvider || 'IA'})` : '⚠️ Falta investigar nicho'}</span>
-              <span style="${clientDone ? T.ok : 'padding:4px 10px;border-radius:999px;background:rgba(245,185,66,0.14);color:var(--ks-gold-text);font-size:12px'}">${clientDone ? '💬 Cliente cargó datos reales' : '⏳ Cliente aún no completó su ficha'}</span>
-            </div>
+    return `<main class="ksd-main ksdos-main">
+      <!-- 1. DOSSIER DE INVESTIGACIÓN DEL NICHO -->
+      <section class="ksdos-card">
+        <div class="ksdos-head">
+          <div class="ksdos-head-left">
+            ${ic('menu_book', 'ksdos-head-ic c-pri')}
+            <h2 class="ksdos-h2">Dossier de Investigación del Nicho</h2>
+            ${researched
+              ? `<span class="ksdos-pill ter">${ic('auto_awesome', 'ksdos-pill-ic')}${esc(providerLabel)}</span>`
+              : `<span class="ksdos-pill err">${ic('warning', 'ksdos-pill-ic')}Falta investigar</span>`}
+            <span class="ksdos-pill ${clientDone ? 'ter' : 'sec'}">${clientDone ? 'Datos reales cargados' : 'Ficha pendiente'}</span>
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button type="button" data-a="researchDossier" data-id="${esc(c.id)}" style="${T.btnGrad}">🔍 Investigar nicho con IA</button>
-            <button type="button" data-a="saveDossierAdmin" data-id="${esc(c.id)}" style="${T.btnGold}">💾 Guardar Dossier</button>
+          <div class="ksdos-head-actions">
+            <button type="button" data-a="researchDossier" data-id="${esc(c.id)}" class="ksdos-btn-sec">${ic('search', 'c-sec')}<span>Investigar con IA</span></button>
+            <button type="button" data-a="saveDossierAdmin" data-id="${esc(c.id)}" class="ksdos-btn-pri">${ic('save')}<span>Guardar Dossier</span></button>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:10px">
-          ${ta('ksdDosFacts', '✅ Datos comprobados (hechos reales)', 'Solo datos confirmados por el cliente, DMs o métricas reales (1 por línea).', lines(d.verifiedFacts), 4)}
-          ${ta('ksdDosHyp', '🧪 Hipótesis creativas (a validar)', 'Ángulos o dolores propuestos para testear con contenido.', lines(d.creativeHypotheses), 4)}
-          ${ta('ksdDosPain', '😣 Dolores del público', 'Frustraciones reales que vive la audiencia.', lines(d.painPoints))}
-          ${ta('ksdDosFreq', '❓ Preguntas frecuentes', 'Dudas que llegan por WhatsApp, DM o comentarios.', lines(d.frequentQuestions))}
-          ${ta('ksdDosMistakes', '⚠️ Errores comunes', 'Equivocaciones habituales antes de contratar/comprar.', lines(d.commonMistakes))}
-          ${ta('ksdDosMyths', '🔥 Mitos y realidades', 'Creencias falsas del rubro para desmentir.', lines(d.industryMyths))}
-          ${ta('ksdDosDebate', '💬 Temas de debate', 'Dilemas que generan opiniones y comentarios.', lines(d.debateTopics))}
-          ${ta('ksdDosNever', '🚫 Nunca decir en esta marca', 'Frases prohibidas, promesas irreales o palabras que no van.', lines(d.voiceAndLimits?.neverSay))}
+
+        <div class="ksdos-toolbar">
+          <div role="tablist" aria-label="Bloques del dossier" class="ksdos-seg">
+            ${KS_DOSSIER_GROUPS.map(grp => {
+              const on = !showAll && grp.key === activeGroup;
+              return `<button type="button" role="tab" aria-selected="${on}" data-a="dossierGroup" data-group="${grp.key}" class="ksdos-tab${on ? ' on' : ''}">${esc(grp.label)}</button>`;
+            }).join('')}
+          </div>
+          <button type="button" data-a="dossierToggleAll" class="ksdos-more">${showAll ? 'Ver resumido →' : 'Ver los 8 bloques →'}</button>
         </div>
+
+        ${KS_DOSSIER_GROUPS.map(grp => {
+          const visible = showAll || grp.key === activeGroup;
+          return `<div id="dossier-${grp.key}" class="ksdos-group"${visible ? '' : ' hidden'}>
+            ${grp.blocks.map(b => {
+              const items = dossierBlockItems(d, b.key);
+              const isEdit = Boolean(editing[b.id]);
+              return `<article class="ksdos-blk${b.danger ? ' is-danger' : ''}" data-block-id="${b.id}">
+                <div class="ksdos-blk-head">
+                  <div class="ksdos-blk-title">
+                    ${ic(b.icon, `c-${b.tone}`)}
+                    <h3>${esc(b.title)}</h3>
+                  </div>
+                  <button type="button" data-a="dossierEditBlock" data-target="${b.id}" data-tone="${b.tone}" data-empty="${esc(b.empty)}" data-danger="${b.danger ? '1' : ''}" data-tip="${isEdit ? 'Listo' : esc(b.tip)}" title="${isEdit ? 'Listo' : esc(b.tip)}" aria-label="${isEdit ? 'Terminar edición de ' + esc(b.title) : esc(b.tip)}" class="ksdos-edit-btn${isEdit ? ' is-active' : ''}">${ic(isEdit ? 'check' : 'edit')}</button>
+                </div>
+                <div class="ksdos-blk-view" id="${b.id}View"${isEdit ? ' hidden' : ''}>${renderDossierListHtml(items, b.tone, b.empty, b.danger)}</div>
+                <textarea id="${b.id}" class="ksdos-ta" rows="${b.rows}" placeholder="${esc(b.empty)}"${isEdit ? '' : ' hidden'}>${esc(items.join('\n'))}</textarea>
+              </article>`;
+            }).join('')}
+          </div>`;
+        }).join('')}
       </section>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
-        <section style="${T.card}">
-          <h2 style="${T.h2}">📊 Balance de los 7 tipos (últimos 30 días)</h2>
-          <p style="${T.muted}">La Biblia exige variar entre los 7 formatos (A–G) para no aburrir ni repetir plantillas.</p>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            ${KS_TYPES_META.map(([code, label]) => {
+      <!-- 2. BENTO INFERIOR EQUILIBRADO: BALANCE DE 7 FORMATOS + SERIES CON CONTINUIDAD -->
+      <div class="ksdos-bento">
+        <section class="ksdos-card ksdos-bento-card">
+          <div class="ksdos-bento-head">
+            <div class="ksdos-bento-title">
+              ${ic('bar_chart', 'c-sec')}
+              <h2 class="ksdos-h2-sm">Balance de los 7 formatos</h2>
+            </div>
+            <span class="ksdos-pill neu">Últimos 30 días</span>
+          </div>
+          <div class="ksdos-mix">
+            ${KS_TYPES_META.map(([code, label, tone]) => {
               const done = counts[code] || 0, tgt = Number(targets[code] ?? 3);
               const pct = tgt ? Math.min(100, Math.round((done / tgt) * 100)) : 100;
-              return `<div style="padding:8px 10px;border-radius:10px;background:var(--ks-navy)">
-                <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><strong>${code} · ${label}</strong><span style="color:${done < tgt ? 'var(--ks-gold-text)' : 'var(--ks-green-text)'}">${done} / ${tgt}</span></div>
-                <div style="height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.08);overflow:hidden"><div style="height:100%;width:${pct}%;background:${done < tgt ? '#f5b942' : '#10b981'}"></div></div>
+              return `<div class="ksdos-mix-row">
+                <span class="ksdos-mix-lbl">${code} · ${esc(label)}</span>
+                <div class="ksdos-track"><div class="ksdos-fill ${tone}" style="width:${pct}%"></div></div>
+                <span class="ksdos-mix-num">${done} / ${tgt}</span>
               </div>`;
             }).join('')}
           </div>
         </section>
 
-        <section style="${T.card}">
-          <h2 style="${T.h2}">🎬 Series con continuidad</h2>
-          <p style="${T.muted}">Personajes, escenarios o temas recurrentes para que la audiencia espere el próximo episodio.</p>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            ${series.length ? series.map((s, idx) => `<div style="${T.row};justify-content:space-between">
-              <div style="min-width:0"><strong>${esc(s.title)}</strong><div style="${T.muted}">${esc(s.premise || s.nextEpisodeIdea || '')}</div></div>
-              <button type="button" data-a="delSeries" data-id="${esc(c.id)}" data-idx="${idx}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;font-size:16px" title="Quitar serie">✕</button>
-            </div>`).join('') : `<div style="${T.muted}">Todavía no hay series activas. Creá una abajo o usá «Investigar nicho con IA».</div>`}
+        <section class="ksdos-card ksdos-bento-card">
+          <div class="ksdos-bento-head">
+            <div class="ksdos-bento-title">
+              ${ic('movie', 'c-pri')}
+              <h2 class="ksdos-h2-sm">Series con continuidad</h2>
+            </div>
+            <span class="ksdos-pill soft">${series.length} ${series.length === 1 ? 'activa' : 'activas'}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
-            <input id="ksdNewSeriesTitle" placeholder="Nombre de la serie (ej: Errores en el consultorio)" style="padding:10px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px">
-            <input id="ksdNewSeriesPremise" placeholder="Premisa o próximo episodio" style="padding:10px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px">
-            <button type="button" data-a="addSeries" data-id="${esc(c.id)}" style="${T.btnBox};align-self:flex-start">+ Agregar serie</button>
+          <div class="ksdos-series-list">
+            ${series.length ? series.map((s, idx) => `<div class="ksdos-series">
+              <div class="ksdos-series-copy">
+                <h3>${esc(s.title)}</h3>
+                <p>${esc(s.premise || s.nextEpisodeIdea || '')}</p>
+              </div>
+              <button type="button" data-a="delSeries" data-id="${esc(c.id)}" data-idx="${idx}" data-tip="Quitar serie" title="Quitar serie" aria-label="Quitar serie ${esc(s.title)}" class="ksdos-del-btn">${ic('close')}</button>
+            </div>`).join('') : `<p class="ksdos-empty ksdos-series-empty">Todavía no hay series activas. Creá una abajo o usá «Investigar con IA».</p>`}
+          </div>
+          <div class="ksdos-series-add">
+            <input id="ksdNewSeriesTitle" type="text" aria-label="Nombre de la nueva serie" placeholder="Nombre de la serie..." class="ksdos-in ksdos-in-title">
+            <input id="ksdNewSeriesPremise" type="text" aria-label="Premisa del próximo episodio" placeholder="Premisa o próximo episodio..." class="ksdos-in ksdos-in-premise">
+            <button type="button" data-a="addSeries" data-id="${esc(c.id)}" class="ksdos-btn-pri ksdos-btn-add">${ic('add')}<span>Agregar</span></button>
           </div>
         </section>
       </div>
-    </div>`;
+    </main>`;
   }
 
   // Contenido: material + celular
@@ -669,7 +1000,12 @@
       </div>
     </div>`;
   }
-  function phoneCell(html, i, nuevo) {
+  function phoneCell(html, i, nuevo, c, p) {
+    if (p && c) {
+      const likes = postLikes(p);
+      const aria = `${p.title || typeLabel(p)}${likes !== null ? ` — ${fmtN(likes)} me gusta` : ''} (ver publicación y estadísticas)`;
+      return `<button type="button" class="kst-cell" data-a="openIgPost" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}" aria-label="${esc(aria)}" style="aspect-ratio:4/5;background:${i % 2 ? '#1e2a52' : '#2a1d3f'}">${html || ''}${postHoverOverlay(p)}</button>`;
+    }
     return `<div style="aspect-ratio:4/5;background:${i % 2 ? '#1e2a52' : '#2a1d3f'};position:relative;overflow:hidden;${nuevo ? 'outline:2px solid #f5b942;outline-offset:-2px' : ''}">${html || ''}${nuevo ? '<span style="position:absolute;top:5px;right:5px;padding:1px 5px;border-radius:5px;background:#f5b942;color:#040712;font-size:9px;font-weight:800;z-index:2">NUEVO</span>' : ''}</div>`;
   }
   function phone(c, sel) {
@@ -686,7 +1022,7 @@
           : '');
       cells.push(phoneCell(cellMedia, 0, true));
     }
-    filt.slice().sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))).slice(0, 6 - cells.length).forEach(p => cells.push(phoneCell(postThumb(p), cells.length, false)));
+    filt.slice().sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))).slice(0, 6 - cells.length).forEach(p => cells.push(phoneCell(postThumb(p), cells.length, false, c, p)));
     while (cells.length < 6) cells.push(phoneCell('', cells.length, false));
     const tabBtn = (k, l) => `<div data-a="phoneTab" data-k="${k}" style="flex:1;padding:8px;cursor:pointer;${S.phoneTab === k ? 'border-bottom:2px solid #fff;font-weight:700' : 'color:var(--ks-text-muted)'}">${l}</div>`;
     const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #000;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:var(--ks-raised);border:2px solid #000;box-sizing:border-box"></div>`;
@@ -797,10 +1133,10 @@
             <div style="color:var(--ks-text-muted);font-size:12px;margin-top:2px">Cada video dura ~10 s y dice 3 frases sin usar (las tachadas ya salieron y no se repiten) con una pausa entre cada una, para cortarlo en 3 clips · explicando con gestos de manos · estudio difuminado.</div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
               <label style="display:inline-flex;align-items:center;gap:6px">🎙️ Voz
-                <select id="ksdAvatarVoice" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <select id="ksdAvatarVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
               <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
-                <select id="ksdAvatarLang" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <select id="ksdAvatarLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
@@ -830,7 +1166,7 @@
       const scriptPreview = String(u.cloneScript || u.notes || '').replace(/^MI clon[^:]*:\s*/i, '').trim();
       return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.5)">
         ${matCell(u, i, sel, false)}
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:var(--ks-violet-text)">
           <span>🎬 Video completo</span>
           <span style="color:var(--ks-text-muted);font-weight:600">${esc(clipsLabel)}${esc(durText)}</span>
         </div>
@@ -842,17 +1178,90 @@
     const label = Number.isInteger(u.clonePhraseIndex) ? `Frase ${u.clonePhraseIndex + 1}/${u.clonePhraseCount || 3}` : 'Clip';
     return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid ${picked ? '#a78bfa' : 'rgba(139,92,246,0.32)'}">
       ${matCell(u, i, sel, false)}
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:var(--ks-violet-text)">
         <span>🗣️ ${esc(label)}${esc(durText)}</span>
       </div>
       <div style="font-size:12px;line-height:1.35;color:var(--ks-text)">${phrase ? `“${esc(phrase)}”` : '<span style="color:var(--ks-text-muted)">Sin texto</span>'}</div>
-      <button type="button" data-a="pick" data-id="${esc(u.id)}" style="height:28px;border-radius:8px;border:1px solid rgba(139,92,246,0.45);background:${picked ? 'rgba(139,92,246,0.28)' : 'transparent'};color:${picked ? '#fff' : '#c4b5fd'};font-size:11px;font-weight:700;cursor:pointer">${picked ? `#${order + 1} elegido para unir` : '+ Elegir para unir'}</button>
+      <button type="button" data-a="pick" data-id="${esc(u.id)}" style="height:28px;border-radius:8px;border:1px solid rgba(139,92,246,0.45);background:${picked ? '#7c3aed' : 'transparent'};color:${picked ? '#fff' : 'var(--ks-violet-text)'};font-size:11px;font-weight:700;cursor:pointer">${picked ? `#${order + 1} elegido para unir` : '+ Elegir para unir'}</button>
+    </div>`;
+  }
+
+  // ── Charlas largas de MI clon: guion largo → se generan solas las frases que faltan → un video largo ──
+  const cloneTalksCache = new Map(); // clientId -> { talks, error, loading, editId }
+  let cloneTalksTimer = null;
+  async function loadCloneTalks(c, { quiet = false } = {}) {
+    const entry = cloneTalksCache.get(c.id) || { talks: [], error: '', editId: '' };
+    entry.loading = !quiet;
+    cloneTalksCache.set(c.id, entry);
+    try {
+      const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks`);
+      if (!r?.success) throw new Error(r?.error || 'No se pudieron leer las charlas');
+      entry.talks = r.talks || []; entry.error = '';
+    } catch (err) {
+      entry.error = /404|not found|no encontr/i.test(err.message) ? 'Las charlas largas corren en el puente de la PC: abrí el panel en la PC y, si recién se actualizó, reiniciá el puente (./reiniciar-servidor.sh).' : err.message;
+    }
+    entry.loading = false;
+    const typing = ['ksdTalkTitle', 'ksdTalkScript'].includes(document.activeElement?.id);
+    if (S.matFolder === 'folder_mi_clon' && S.clientId === c.id && !(quiet && typing)) renderScreen();
+    clearTimeout(cloneTalksTimer);
+    if (entry.talks.some(t => t.running)) {
+      cloneTalksTimer = setTimeout(() => { if (S.matFolder === 'folder_mi_clon' && S.clientId === c.id) loadCloneTalks(c, { quiet: true }).then(() => g('loadOverview')?.(true)); }, 10000);
+    }
+  }
+  const TALK_STATUS = { draft: ['Borrador', 'var(--ks-text-muted)'], generating: ['⏳ Generando frases', 'var(--ks-gold-text)'], composing: ['🎞️ Uniendo', 'var(--ks-gold-text)'], done: ['✅ Lista', 'var(--ks-green-text)'], error: ['⚠️ Se frenó', 'var(--ks-rose-text)'] };
+  function renderCloneTalksSection(c) {
+    const entry = cloneTalksCache.get(c.id);
+    if (!entry) { loadCloneTalks(c); }
+    const talks = entry?.talks || [];
+    const editing = entry?.editId ? talks.find(t => t.id === entry.editId) : null;
+    const draft = entry?.draft || { title: editing?.title || '', script: editing ? (editing.phrases || []).join('\n') : '', connectors: !editing };
+    const talkCard = (t) => {
+      const [stLabel, stColor] = TALK_STATUS[t.status] || TALK_STATUS.draft;
+      const withClip = (t.coverage || []).filter(x => x.uploadId).length;
+      const chips = (t.coverage || []).map(x => `<span title="${x.uploadId ? 'Ya tiene clip' : 'Se va a generar'}" style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px ${x.uploadId ? 'solid rgba(16,185,129,0.45)' : 'dashed rgba(139,92,246,0.5)'};color:${x.uploadId ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};background:var(--ks-card)">${x.uploadId ? '✓ ' : ''}${esc(x.phrase)}</span>`).join('');
+      const busy = t.running || t.status === 'generating' || t.status === 'composing';
+      return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.3)">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          <strong style="font-size:14px;color:var(--ks-text)">🎙️ ${esc(t.title)}</strong>
+          <span style="font-size:11px;font-weight:700;color:${stColor}">${stLabel}</span>
+          <span style="font-size:11px;color:var(--ks-text-muted)">${(t.phrases || []).length} frases · ${withClip} con clip${t.missingCount ? ` · faltan ${t.missingCount} (≈ ${t.takesNeeded} toma${t.takesNeeded === 1 ? '' : 's'} de Gemini)` : ''}</span>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            ${t.video ? `<button type="button" data-a="cloneTalkToFabrica" data-talk="${esc(t.id)}" style="${T.btnGold};height:30px;padding:0 10px;font-size:12px">🎬 Abrir en Fábrica</button><a href="${esc(t.video.url)}" target="_blank" rel="noopener" style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none">▶ Ver${t.video.durationSec ? ` (${Math.round(t.video.durationSec)} s)` : ''}</a>` : ''}
+            <button type="button" data-a="cloneTalkRun" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;${busy ? 'opacity:.5;cursor:not-allowed' : ''}">${t.video ? '↻ Rehacer video' : t.missingCount ? '🤖 Crear charla' : '🎞️ Unir charla'}</button>
+            <button type="button" data-a="cloneTalkEdit" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px">✏️</button>
+            <button type="button" data-a="cloneTalkDelete" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;color:var(--ks-rose-text)">🗑</button>
+          </div>
+        </div>
+        ${t.progress ? `<div style="font-size:12px;color:var(--ks-gold-text)">${esc(t.progress)}</div>` : ''}
+        ${t.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(t.error)}</div>` : ''}
+        <div style="display:flex;flex-wrap:wrap;gap:5px">${chips}</div>
+      </div>`;
+    };
+    return `<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.1),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.4)">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <strong style="color:var(--ks-violet-text);font-size:15px">🎙️ Charlas largas con tu clon</strong>
+        <span style="font-size:12px;color:var(--ks-text-soft)">Escribí la charla, tocá «Crear charla» y se generan solas las frases que falten (de a 3) y se unen en un video largo. Las frases que ya tienen clip se reutilizan.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <input id="ksdTalkTitle" type="text" maxlength="120" placeholder="Título (ej: 3 errores al vender por Instagram)" value="${esc(draft.title)}" style="height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
+        <textarea id="ksdTalkScript" rows="5" placeholder="Escribí la charla: una idea por renglón o en párrafos. Las oraciones largas se cortan solas en frases de ~3 s." style="padding:8px 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px;line-height:1.4;resize:vertical">${esc(draft.script)}</textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input id="ksdTalkConnectors" type="checkbox"${draft.connectors ? ' checked' : ''}> Intercalar conectores rioplatenses (arranque, «y aparte…», cierre)</label>
+          <div style="margin-left:auto;display:flex;gap:6px">
+            ${editing ? `<button type="button" data-a="cloneTalkCancelEdit" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px">Cancelar</button>` : ''}
+            <button type="button" data-a="cloneTalkSave" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)">💾 ${editing ? 'Guardar cambios' : 'Guardar guion'}</button>
+          </div>
+        </div>
+      </div>
+      ${entry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(entry.error)}</div>` : ''}
+      ${entry?.loading && !talks.length ? '<div style="font-size:12px;color:var(--ks-text-muted)">Cargando charlas…</div>' : ''}
+      ${talks.map(talkCard).join('')}
     </div>`;
   }
 
   function renderMiClonFolderPanel(c, all, sel) {
     const cloneItems = sortCloneItems(all.filter(isCloneUpload));
-    const cloneIdsSet = new Set(cloneItems.map(u => u.id));
+    const cloneIdsSet = new Set(cloneItems.filter(u => u.cloneType !== 'complete').map(u => u.id));
     const selectedCloneIds = [...sel].filter(id => cloneIdsSet.has(id));
     const cfg = c.cloneConfig || {};
     // Usa siempre la foto del Avatar subida por el cliente
@@ -882,18 +1291,18 @@
 
     const renderPill = (p) => {
       const used = usedKeys.has(clonePhraseKey(p));
-      return `<span title="${used ? 'Ya creada: no se vuelve a generar' : 'Pendiente de crear'}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid ${used ? 'rgba(var(--ks-ink-rgb),0.1)' : 'rgba(139,92,246,0.42)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : '#ddd6fe'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${used ? '✓ ' : ''}${esc(p)}<button type="button" data-a="cloneRemovePhrase" data-phrase="${esc(p)}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`;
+      return `<span title="${used ? 'Ya creada: no se vuelve a generar' : 'Pendiente de crear'}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid ${used ? 'rgba(var(--ks-ink-rgb),0.1)' : 'rgba(139,92,246,0.42)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-violet-text)'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${used ? '✓ ' : ''}${esc(p)}<button type="button" data-a="cloneRemovePhrase" data-phrase="${esc(p)}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`;
     };
 
     return `
       <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
-          <strong style="color:#c4b5fd;font-size:16px">🧬 MI clon (${cloneItems.length})</strong>
-          <span style="padding:3px 9px;border-radius:999px;background:rgba(139,92,246,0.18);color:#c4b5fd;font-size:11px;font-weight:700">${createdCount}/${activePhrases.length} frases creadas</span>
+          <strong style="color:var(--ks-violet-text);font-size:16px">🧬 MI clon (${cloneItems.length})</strong>
+          <span style="padding:3px 9px;border-radius:999px;background:rgba(139,92,246,0.18);color:var(--ks-violet-text);font-size:11px;font-weight:700">${createdCount}/${activePhrases.length} frases creadas</span>
           <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
             ${!photo ? `<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">📷 Ir a Avatar a subir foto</button>` : ''}
-            <button type="button" data-a="cloneCompose" ${selectedCloneIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:#ddd6fe;${selectedCloneIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedCloneIds.length})</button>
+            <button type="button" data-a="cloneCompose" ${selectedCloneIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text);${selectedCloneIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedCloneIds.length})</button>
             <button type="button" data-a="cloneGenerate" ${remainingCount > 0 ? '' : 'disabled'} style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px;${remainingCount > 0 ? '' : 'opacity:.5;cursor:not-allowed'}">🤖 Crear próximas 3 frases</button>
           </div>
         </div>
@@ -906,13 +1315,13 @@
             <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Igual que en <strong>Avatar</strong>: cada generación crea <strong>3 frases sin usar</strong> (las tachadas ya están creadas y no se repiten), las corta en clips y luego podés elegir 2 o más clips en orden para unirlos en un video completo.</div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
               <label style="display:inline-flex;align-items:center;gap:6px">🎙️ Voz
-                <select id="ksdCloneVoice" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <select id="ksdCloneVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
               <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
-                <select id="ksdCloneLang" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <select id="ksdCloneLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
               <label style="display:inline-flex;align-items:center;gap:6px">🎞️ Unión
-                <select id="ksdCloneJoinMode" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(CLONE_JOIN_MODES).map(([k, l]) => `<option value="${k}"${(cfg.joinMode || 'dinamico') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <select id="ksdCloneJoinMode" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(CLONE_JOIN_MODES).map(([k, l]) => `<option value="${k}"${(cfg.joinMode || 'dinamico') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
               <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
                 <input id="ksdCloneKeepBg" type="checkbox"${keepBg ? ' checked' : ''}>
@@ -920,7 +1329,7 @@
               </label>
             </div>
             <div style="display:flex;flex-direction:column;gap:8px">
-              <div style="font-size:12px;color:#c4b5fd;font-weight:700">${createdCount} / ${activePhrases.length} frases creadas · quedan ${remainingCount} sin crear</div>
+              <div style="font-size:12px;color:var(--ks-violet-text);font-weight:700">${createdCount} / ${activePhrases.length} frases creadas · quedan ${remainingCount} sin crear</div>
               ${groupedBuckets.map(b => `<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.04em">${esc(b.label)}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${b.items.map(renderPill).join('')}</div></div>`).join('')}
               <div style="display:flex;gap:6px;margin-top:4px;max-width:480px">
                 <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra frase o conector (ej: ¿Sabés qué es clave?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
@@ -930,6 +1339,7 @@
           </div>
         </div>
       </div>
+      ${renderCloneTalksSection(c)}
       ${cloneItems.length
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
         : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «🤖 Crear próximas 3 frases» para empezar con la foto del Avatar.</div>`}`;
@@ -948,6 +1358,7 @@
     const folderItems = S.matFolder ? all.filter(u => u.groupId === S.matFolder && u.status !== 'trashed') : [];
     let visibleGalleryItems = [];
     let visibleGalleryTitle = 'Material del cliente';
+    const rawGalleryPool = all.filter(u => u.status !== 'trashed');
     if (S.matFolder === 'folder_avatar') {
       visibleGalleryItems = all.filter(isAvatarUpload);
       visibleGalleryTitle = 'Carpeta Avatar';
@@ -986,7 +1397,7 @@
           loose.push(u);
         }
       });
-      visibleGalleryItems = [...Array.from(folders.values()).flat(), ...loose];
+      visibleGalleryItems = loose;
       const shownLoose = loose.slice(0, S.matLimit);
       hasMore = loose.length > shownLoose.length;
       moreCount = loose.length - shownLoose.length;
@@ -1014,10 +1425,10 @@
         <div data-a="openFolder" data-gid="folder_mi_clon" style="border-radius:14px;background:linear-gradient(135deg,rgba(139,92,246,0.2),var(--ks-card));border:1px solid rgba(139,92,246,0.55);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
           <div style="aspect-ratio:1/1;background:#1b1533;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
             ${(c.avatarConfig?.photoUrl || picOf(c)) ? `<img src="${esc(c.avatarConfig?.photoUrl || picOf(c))}" alt="MI clon" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.78">` : `<span style="font-size:44px">🧬</span>`}
-            <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:#c4b5fd;font-size:11px;font-weight:700;z-index:2">🧬 MI clon · ${cloneCount}</span>
+            <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-violet-text);font-size:11px;font-weight:700;z-index:2">🧬 MI clon · ${cloneCount}</span>
           </div>
           <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
-            <div style="font-size:12px;font-weight:700;color:#c4b5fd">Videos propios completos</div>
+            <div style="font-size:12px;font-weight:700;color:var(--ks-violet-text)">Videos propios completos</div>
             <span style="font-size:11px;color:var(--ks-text-soft)">🎬 Guion</span>
           </div>
         </div>` : '';
@@ -1026,16 +1437,18 @@
         : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.12);border-radius:14px;color:var(--ks-text-muted)">${emptyMsg}</div>`;
     }
     S.visibleGalleryItems = visibleGalleryItems;
+    S.visibleGalleryAll = (S.matFolder === 'folder_avatar' || S.matFolder === 'folder_mi_clon' || (S.matFolder && folderItems.length)) ? visibleGalleryItems : rawGalleryPool;
     S.visibleGalleryTitle = visibleGalleryTitle;
+    S.visibleGalleryInFolder = Boolean(S.matFolder);
 
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
       <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
         <section aria-label="Material" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:14px">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
-            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:var(--ks-gold-text);font-weight:700">🧑 Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(139,92,246,0.5);background:${S.matFolder === 'folder_mi_clon' ? 'rgba(139,92,246,0.22)' : 'transparent'};color:#c4b5fd;font-weight:700">🧬 MI clon · ${cloneCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}${chip('trashed', '🗑️ Papelera', counts.trashed)}
+            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:var(--ks-gold-text);font-weight:700">🧑 Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(139,92,246,0.5);background:${S.matFolder === 'folder_mi_clon' ? 'rgba(139,92,246,0.22)' : 'transparent'};color:var(--ks-violet-text);font-weight:700">🧬 MI clon · ${cloneCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}${chip('trashed', '🗑️ Papelera', counts.trashed)}
             <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" data-a="openGallery" ${visibleGalleryItems.length ? '' : 'disabled'} title="Abrir galería en pantalla completa" aria-label="Abrir galería en pantalla completa" style="${T.btnBox};${visibleGalleryItems.length ? '' : 'opacity:.45;cursor:not-allowed'}">⛶ Galería</button>
+              <button type="button" data-a="openGallery" ${S.visibleGalleryAll.length ? '' : 'disabled'} title="Abrir galería en pantalla completa" aria-label="Abrir galería en pantalla completa" style="${T.btnBox};${S.visibleGalleryAll.length ? '' : 'opacity:.45;cursor:not-allowed'}">⛶ Galería</button>
               <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
               <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
             </div>
@@ -1105,10 +1518,10 @@
       const isToday = ds === today, isSel = ds === sel;
       // Día cargado: más de 2 fotos/reels el mismo día (las historias no cuentan) le quita alcance a la cuenta
       const heavy = ps.filter(p => p.type !== 'story' && COUNTED.includes(p.status)).length > 2;
-      cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" ${heavy ? 'title="Día cargado: más de 2 publicaciones de feed/reel"' : ''} style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:var(--ks-navy);cursor:pointer;border:1px solid ${heavy ? '#fb7185' : isToday || isSel ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.05)'}">
+      cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="event.preventDefault();this.classList.remove('drag-over');window.handleCalendarDrop?.(event,'${ds}')" ${heavy ? 'title="Día cargado: más de 2 publicaciones de feed/reel"' : 'title="Clic para ver las publicaciones del día · Soltá acá para mover una publicación"'} style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:var(--ks-navy);cursor:pointer;border:1px solid ${heavy ? '#fb7185' : isToday || isSel ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.05)'}">
         <div style="font-size:12px;color:${isToday ? 'var(--ks-gold-text)' : 'var(--ks-text-soft)'};font-weight:700">${n}</div>
-        ${ps.slice(0, 2).map(p => { const [bg, fg] = COLORS[kindOf(p)]; return `<div style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${typeLabel(p)}</div>`; }).join('')}
-        ${ps.length > 2 ? `<div style="font-size:11px;color:var(--ks-text-muted)">+${ps.length - 2} más</div>` : ''}</div>`;
+        ${ps.slice(0, 2).map(p => { const [bg, fg] = COLORS[kindOf(p)]; const drag = p.status !== 'published'; return `<div ${drag ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId"` : ''} data-post-id="${esc(p.id)}" onclick="event.stopPropagation();window.openPendingPreviewModal?.(this.dataset.postId)" title="${esc((p.title || p.caption || typeLabel(p)).slice(0, 80))}${drag ? ' · Arrastrá a otro día para mover' : ''}" style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:${drag ? 'grab' : 'pointer'}">${typeLabel(p)}</div>`; }).join('')}
+        ${ps.length > 2 ? `<div style="font-size:11px;color:var(--ks-text-muted);font-weight:700">+${ps.length - 2} más</div>` : ''}</div>`;
     }
     const dayPosts = (byDay[sel] || []).slice().sort((a, b) => String(postDate(a)).localeCompare(String(postDate(b))));
     const sd = new Date(sel + 'T12:00:00');
@@ -1144,7 +1557,7 @@
           </div>
           <div style="${T.card};padding:18px;gap:8px">
             <h2 style="${T.h2}">Pendientes sin fecha</h2>
-            ${noDate.length ? noDate.map(p => `<div data-a="preview" data-id="${esc(p.id)}" style="font-size:14px;color:var(--ks-text-soft);cursor:pointer">${typeLabel(p)} «${esc(p.title || 'Publicación')}» · falta elegir día</div>`).join('') : `<div style="${T.muted}">No hay nada pendiente sin fecha.</div>`}
+            ${noDate.length ? noDate.map(p => `<div draggable="true" data-post-id="${esc(p.id)}" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId" data-a="preview" data-id="${esc(p.id)}" title="Arrastrá a un día del calendario para programar" style="font-size:14px;color:var(--ks-text-soft);cursor:grab">${typeLabel(p)} «${esc(p.title || 'Publicación')}» · falta elegir día</div>`).join('') : `<div style="${T.muted}">No hay nada pendiente sin fecha.</div>`}
           </div>
         </aside>
       </div></main>`;
@@ -1225,18 +1638,55 @@
       const icons = { newClientDialog: 'person_add', openGlobalConfigBtn: 'language', portalMusicDialog: 'music_note', quickNotesDialog: 'edit_note', '': 'visibility' };
       return `<main class="ksd-main ksx-main">
       <div id="ksFinanceMount"></div>
-      <section aria-label="Atajos de la agencia" class="ksx-card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:16px 24px">
-        <span class="ksx-label" style="margin-right:8px">Atajos</span>
-        ${p.tiles.map(([t, v, title, desc]) => `<a href="#" data-a="${t}" data-id="${v}" title="${desc}" class="ksx-act ghost" style="gap:4px"><span class="material-symbols-outlined ksx-ic c-sec" aria-hidden="true">${icons[v] || 'arrow_forward'}</span>${title.replace(/^\S+\s/, '')}</a>`).join('')}
+      <section aria-label="Atajos de la agencia" class="ksx-card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;border-radius:16px">
+        <span class="ksx-label" style="margin-right:6px">Atajos</span>
+        ${p.tiles.map(([t, v, title, desc]) => `<a href="#" data-a="${t}" data-id="${v}" title="${esc(desc)}" class="ksx-act ghost" style="gap:4px">${ic(icons[v] || 'arrow_forward', 'c-sec')}${esc(title.replace(/^\S+\s/, ''))}</a>`).join('')}
       </section>
       <div id="ksCatalogMount"></div></main>`;
     }
-    return `<main class="ksd-main" style="max-width:1280px;width:100%;box-sizing:border-box;margin:0 auto;padding:24px 24px 8px;display:flex;flex-direction:column;gap:22px">
-      <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:34px">${p.title}</h1><p style="margin:6px 0 0;color:var(--ks-text-muted);font-size:15px">${p.sub}</p></div>
-      ${k === 'agencia' ? '<div id="ksFinanceMount"></div><div id="ksCatalogMount"></div>' : ''}
-      ${p.tiles.length ? `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">${p.tiles.map(([t, v, title, desc]) => {
+    if (k === 'contenido') {
+      const cs = clients(), today = todayStr();
+      let apprN = 0, todayN = 0, wDone = 0, wTotal = 0, unschedN = 0;
+      const nowMs = Date.now();
+      cs.forEach(c => {
+        const ws = weekStats(c); wDone += ws.done; wTotal += ws.total;
+        let hasFuture = false;
+        (c.posts || []).forEach(post => {
+          if (post.status === 'pending_approval') apprN++;
+          if (post.scheduledAt && dayOf(post.scheduledAt) === today && PENDING.includes(post.status)) todayN++;
+          if (PENDING.includes(post.status) && post.scheduledAt && new Date(post.scheduledAt).getTime() >= nowMs - 3600000) hasFuture = true;
+        });
+        if (!hasFuture) unschedN++;
+      });
+      const tileIcons = { openFabricaReelsBtn: ['movie_edit', 'c-pri'], '': ['view_carousel', 'c-sec'], topMetaBtn: ['auto_awesome', 'c-ter'], topQueueBtn: ['queue_play_next', 'c-sec'] };
+      return `<main class="ksd-main ksx-main">
+        <section class="ksx-hero">
+          <div><h1>Producción de contenido. <em>Listo para crear.</em></h1>
+            <p>${esc(p.sub)}</p></div>
+          <span class="ksx-sync">${ic('palette', 'c-sec')}${cs.length} cuenta${cs.length === 1 ? '' : 's'} activa${cs.length === 1 ? '' : 's'}</span>
+        </section>
+        <section class="ksx-g4" aria-label="Resumen de contenido">
+          ${kpiCard('Para aprobar', apprN, 'esperando OK', 'c-sec', true, 'pending_actions', 'role="button" tabindex="0" data-a="statDetail" data-k="approvals" aria-label="Ver publicaciones para aprobar por cliente"')}
+          ${kpiCard('Programadas hoy', todayN, 'en agenda de hoy', 'c-ter', false, 'today', 'role="button" tabindex="0" data-a="todayPublished" aria-label="Ver agenda y publicadas de hoy"')}
+          ${kpiCard('Semana actual', `${wDone}/${wTotal}`, `${Math.max(0, wTotal - wDone)} restante${wTotal - wDone === 1 ? '' : 's'}`, 'c-sec', false, 'date_range', 'role="button" tabindex="0" data-a="statDetail" data-k="week" aria-label="Ver progreso semanal por cliente"')}
+          ${kpiCard('Sin programar', unschedN, `cuenta${unschedN === 1 ? '' : 's'} sin cola`, unschedN ? 'c-err' : 'c-ter', false, 'event_busy', 'role="button" tabindex="0" data-a="statDetail" data-k="unscheduled" aria-label="Ver cuentas sin publicaciones futuras programadas"')}
+        </section>
+        <section aria-label="Herramientas de producción" class="ksx-g2">
+          ${p.tiles.map(([t, v, title, desc]) => {
+            const [iconName, iconTone] = tileIcons[v] || ['auto_fix_high', 'c-sec'];
+            return `<a href="#" data-a="${t}" data-id="${v}" class="ksx-card ksx-banner ksx-click" style="text-decoration:none;flex-direction:row;align-items:center;gap:14px">
+              <div class="ksx-round" style="width:44px;height:44px;flex:0 0 auto">${ic(iconName, 'lg ' + iconTone)}</div>
+              <div style="flex:1;min-width:0"><h2 class="ksx-h2" style="font-size:18px;line-height:24px">${esc(title.replace(/^\S+\s/, ''))}</h2><p class="ksx-body-sm" style="margin:2px 0 0">${esc(desc)}</p></div>
+              ${ic('arrow_forward', 'ksx-hint-ic c-var')}</a>`;
+          }).join('')}
+        </section>
+      </main>`;
+    }
+    return `<main class="ksd-main ksx-main">
+      <section class="ksx-hero"><div><h1>${esc(p.title)}</h1><p>${esc(p.sub)}</p></div></section>
+      ${p.tiles.length ? `<div class="ksx-g2">${p.tiles.map(([t, v, title, desc]) => {
         const attrs = t === 'link' ? `href="${v}"` : `href="#" data-a="${t}" data-id="${v}"`;
-        return `<a ${attrs} style="${T.card};text-decoration:none;color:var(--ks-text);transition:border-color .15s"><h2 style="margin:0;font-family:'Playfair Display',serif;font-size:20px;color:var(--ks-gold-text)">${title}</h2><p style="margin:0;color:var(--ks-text-muted);font-size:13px">${desc}</p></a>`;
+        return `<a ${attrs} class="ksx-card ksx-banner ksx-click" style="text-decoration:none"><h2 class="ksx-h2" style="font-size:19px">${title}</h2><p class="ksx-body-sm" style="margin:0">${desc}</p></a>`;
       }).join('')}</div>` : ''}</main>`;
   }
 
@@ -1270,36 +1720,54 @@
     const by = (st) => rows.filter(r => st.includes(r.state));
     const run = by(['running']), wait = by(['waiting']), attn = by(['skipped', 'error']), done = by(['done']);
     const cs = clients();
-    const turn = run[0] ? `Turno actual: ${esc(run[0].title)}` : 'Ningún bot está usando Chrome ahora';
-    const empty = (t) => `<div style="color:var(--ks-text-muted);font-size:14px;padding:4px 2px">${t}</div>`;
-    return `<main class="ksd-main" style="max-width:1280px;width:100%;box-sizing:border-box;margin:0 auto;padding:24px 24px;display:flex;flex-direction:column;gap:22px">
-      <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:30px">Bots</h1>
-        <p style="margin:6px 0 0;color:var(--ks-text-muted);font-size:15px">Cada fila dice en una frase qué hace el bot, en qué cuenta, y si espera, por qué.</p></div>
-      <section aria-label="Tu Chrome" style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:16px 18px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.08)">
-        <strong>Tu Chrome</strong>
-        ${cs.length ? cs.map(c => { const ok = Boolean(c.chromeProfile?.loggedInAt); return `<span style="padding:6px 12px;border-radius:999px;font-size:13px;${ok ? 'background:rgba(16,185,129,0.12);color:var(--ks-green-text)' : 'background:rgba(245,185,66,0.14);color:var(--ks-text-soft)'}">Perfil KS-${esc(String(c.igHandle || '').replace(/^@/, ''))} · ${ok ? 'sesión iniciada' : 'sin preparar'}</span>`; }).join('') : ''}
-        <span style="margin-left:auto;color:var(--ks-text-muted);font-size:13px">Los bots usan Chrome de a uno. ${turn}</span>
+    const turn = run[0] ? `Turno actual: ${run[0].title}` : 'Ningún bot usando Chrome ahora';
+    const empty = (t) => `<p class="ksx-body-sm" style="margin:0">${t}</p>`;
+    return `<main class="ksd-main ksx-main">
+      <section class="ksx-hero">
+        <div><h1>Estado de los bots. <em>${attn.length ? `${attn.length} para revisar.` : run.length ? `${run.length} trabajando ahora.` : 'Todo en orden.'}</em></h1>
+          <p>Cada fila dice qué hace el bot, en qué cuenta y, si espera o se salteó, por qué.</p></div>
+        <div class="ksx-tools">
+          <span class="ksx-sync">${ic(run.length ? 'play_circle' : 'check_circle', run.length ? 'c-sec' : 'c-ter')}${esc(turn)}</span>
+          <button type="button" data-a="tech" class="ksx-act ghost">${ic('terminal')}Detalle técnico</button>
+        </div>
       </section>
-      <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
-        <section aria-label="Ahora" style="flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:10px">
-          <h2 style="margin:0;font-size:16px;color:var(--ks-gold-text)">Trabajando ahora · ${run.length}</h2>
-          ${run.length ? run.map(r => `<div ${clk(r.cid)} style="cursor:${r.cid ? 'pointer' : 'default'};padding:14px 16px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.35);display:flex;flex-direction:column;gap:8px">
-            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(r.title)}</strong><span style="color:var(--ks-text-muted);font-size:13px">${esc(ago(r.startedAt))}</span></div>
-            <div class="ksd-bar" style="height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.08);overflow:hidden"><div></div></div>
-            <div style="color:var(--ks-text-soft);font-size:13px">${esc(r.why)}</div></div>`).join('') : empty('Ningún bot trabajando ahora.')}
-          <h2 style="margin:10px 0 0;font-size:16px">Esperando turno · ${wait.length}</h2>
-          ${wait.length ? wait.map(r => `<div ${clk(r.cid)} style="cursor:${r.cid ? 'pointer' : 'default'};padding:14px 16px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.08)"><strong>${esc(r.title)}</strong><div style="color:var(--ks-text-muted);font-size:13px;margin-top:4px">${esc(r.who ? r.who + ' · ' : '')}${esc(r.why)}</div></div>`).join('') : empty('Nadie esperando turno.')}
-        </section>
-        <section aria-label="Salteados y errores" style="flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:10px">
-          <h2 style="margin:0;font-size:16px;color:var(--ks-gold-text)">Salteados · necesitan algo de vos</h2>
-          ${attn.length ? attn.map(r => `<div style="padding:14px 16px;border-radius:12px;background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.4);display:flex;flex-wrap:wrap;align-items:center;gap:12px">
-            <div style="flex:1 1 240px;min-width:0"><strong>${esc(r.title)}</strong><div style="color:var(--ks-gold-text);font-size:13px;margin-top:4px">${esc(r.why)}</div></div>
-            ${r.cid ? `<button type="button" data-a="client" data-id="${esc(r.cid)}" data-tab="ajustes" style="${T.btnGold}">Abrir su perfil</button>` : ''}</div>`).join('') : empty('Todo en orden ✨')}
-          <h2 style="margin:10px 0 0;font-size:16px">Terminados hoy · ${done.length}</h2>
-          ${done.length ? done.slice(0, 12).map(r => `<div ${clk(r.cid)} style="cursor:${r.cid ? 'pointer' : 'default'};padding:12px 16px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.08);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px"><span>${esc(r.title)}${r.who && !r.title.includes(r.who) ? ' · ' + esc(r.who) : ''}</span><span style="color:var(--ks-green-text)">OK</span></div>`).join('') : empty('Todavía nada terminado hoy.')}
-          <button type="button" data-a="tech" style="align-self:flex-start;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:transparent;color:var(--ks-text-soft)">Ver detalle técnico</button>
-        </section>
-      </div></main>`;
+      <section class="ksx-g4" aria-label="Resumen de bots">
+        ${kpiCard('Trabajando ahora', run.length, run.length ? 'en Chrome' : 'sin uso', 'c-sec', run.length > 0, 'play_circle', 'role="button" tabindex="0" data-a="statDetail" data-k="botsRun" aria-label="Ver bots trabajando ahora"')}
+        ${kpiCard('Esperando turno', wait.length, 'en cola', 'c-pri', false, 'schedule', 'role="button" tabindex="0" data-a="statDetail" data-k="botsWait" aria-label="Ver bots esperando turno"')}
+        ${kpiCard('Salteados / errores', attn.length, attn.length ? 'requieren acción' : 'sin alertas', attn.length ? 'c-err' : 'c-ter', false, 'warning', 'role="button" tabindex="0" data-a="statDetail" data-k="botsAttn" aria-label="Ver bots salteados o con errores"')}
+        ${kpiCard('Terminados hoy', done.length, 'ejecuciones OK', 'c-ter', false, 'task_alt', 'role="button" tabindex="0" data-a="statDetail" data-k="botsDone" aria-label="Ver bots terminados hoy"')}
+      </section>
+      <section aria-label="Tu Chrome" class="ksx-card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;border-radius:16px">
+        <span class="ksx-label" style="margin-right:6px">${ic('laptop_chromebook', 'c-sec')}Perfiles Chrome</span>
+        ${cs.length ? cs.map(c => { const ok = Boolean(c.chromeProfile?.loggedInAt); return `<a href="#" data-a="client" data-id="${esc(c.id)}" data-tab="ajustes" class="ksx-pill lg ${ok ? 'ter' : 'sec'}" style="text-decoration:none" title="Abrir ajustes de ${esc(nameOf(c))}">${esc(handleOf(c))} · ${ok ? 'OK' : 'sin preparar'}</a>`; }).join('') : empty('Sin cuentas')}
+      </section>
+      <section class="ksx-cols">
+        <div class="ksx-card">
+          <div class="ksx-between"><h2 class="ksx-h2">Trabajando ahora</h2><span class="ksx-pill ${run.length ? 'sec' : 'neu'}">${run.length}</span></div>
+          <div class="ksx-list">
+            ${run.length ? run.map(r => `<div ${clk(r.cid)} class="ksx-row" style="flex-direction:column;align-items:stretch;gap:6px">
+              <div class="ksx-between"><span class="ksx-title-md">${esc(r.title)}</span><span class="ksx-body-sm">${esc(ago(r.startedAt))}</span></div>
+              <div class="ksd-bar" style="height:5px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.08);overflow:hidden"><div></div></div>
+              <span class="ksx-body-sm">${esc(r.why)}</span></div>`).join('') : empty('Ningún bot trabajando ahora.')}
+          </div>
+          <div class="ksx-between" style="margin-top:8px;padding-top:12px;border-top:1px solid rgba(var(--md-on-surface-rgb),0.1)"><h2 class="ksx-h2" style="font-size:18px">Esperando turno</h2><span class="ksx-pill neu">${wait.length}</span></div>
+          <div class="ksx-list">
+            ${wait.length ? wait.map(r => `<div ${clk(r.cid)} class="ksx-row"><div class="ksx-row-t"><span class="ksx-title-md">${esc(r.title)}</span><span class="ksx-body-sm">${esc(r.who ? r.who + ' · ' : '')}${esc(r.why)}</span></div></div>`).join('') : empty('Nadie esperando turno.')}
+          </div>
+        </div>
+        <aside class="ksx-card">
+          <div class="ksx-between"><h2 class="ksx-h2">Salteados / errores</h2><span class="ksx-pill ${attn.length ? 'err' : 'ter'}">${attn.length}</span></div>
+          <div class="ksx-list">
+            ${attn.length ? attn.map(r => `<div class="ksx-row" style="cursor:default">
+              <div class="ksx-row-t"><span class="ksx-title-md">${esc(r.title)}</span><span class="ksx-body-sm c-sec">${esc(r.why)}</span></div>
+              ${r.cid ? `<button type="button" data-a="client" data-id="${esc(r.cid)}" data-tab="ajustes" class="ksx-act pri">Revisar</button>` : ''}</div>`).join('') : empty('Todo en orden ✨')}
+          </div>
+          <div class="ksx-between" style="margin-top:8px;padding-top:12px;border-top:1px solid rgba(var(--md-on-surface-rgb),0.1)"><h2 class="ksx-h2" style="font-size:18px">Terminados hoy</h2><span class="ksx-pill ter">${done.length}</span></div>
+          <div class="ksx-list">
+            ${done.length ? done.slice(0, 10).map(r => `<div ${clk(r.cid)} class="ksx-row"><span class="ksx-body-sm" style="color:var(--md-on-surface)">${esc(r.title)}${r.who && !r.title.includes(r.who) ? ' · ' + esc(r.who) : ''}</span><span class="ksx-pill ter">OK</span></div>`).join('') : empty('Todavía nada terminado hoy.')}
+          </div>
+        </aside>
+      </section></main>`;
   }
 
   // ── Pintar la pantalla que corresponde ────────────────────────────────────
@@ -1313,6 +1781,7 @@
       if (S.tab === 'todo') html += renderTodoSummary(c);
       else if (S.tab === 'contenido') html += renderContenido(c);
       else if (S.tab === 'estrategia') html += renderEstrategia(c);
+      else if (S.tab === 'publicados') html += renderPublicados(c);
       else if (S.tab === 'calendario') html += renderCalendario(c);
       else if (S.tab === 'ajustes') html += renderAjustes(c);
     } else if (S.section === 'inicio') html = renderInicio();
@@ -1371,6 +1840,7 @@
   function openClient(id, tab) {
     S.menuOpen = false;
     S.section = 'clientes'; S.clientId = id; S.tab = mapTab(tab); S.matLimit = 40; S.draft = null; S.calDay = '';
+    S.dossierGroup = 'base'; S.dossierShowAll = false; S.dossierEditing = {};
     const now = new Date(); S.calY = now.getFullYear(); S.calM = now.getMonth();
     const f = g('enterClientSpace');
     if (f) callOrig(f, id, {}); // carga los datos del cliente con la función de siempre
@@ -1417,6 +1887,7 @@
     });
   }
   window.ksInAppQuestion = inAppQuestion;
+  window.ksdRenderScreen = renderScreen;
   const ACTIONS = {
     photos: () => openPhotoStudio(),
     portal: () => window.open(portalHref(), '_blank', 'noopener'),
@@ -1525,7 +1996,7 @@
     cloneCompose: async () => {
       const c = clientById(S.clientId); if (!c) return;
       const sel = g('selectedUploadIds');
-      const cloneIdsSet = new Set((c.uploads || []).filter(isCloneUpload).map(u => u.id));
+      const cloneIdsSet = new Set((c.uploads || []).filter(u => isCloneUpload(u) && u.cloneType !== 'complete').map(u => u.id));
       const uploadIds = [...(sel || [])].filter(id => cloneIdsSet.has(id));
       if (uploadIds.length < 2) return toast('Elegí al menos 2 clips de MI clon para unir en un video completo.');
       try {
@@ -1543,10 +2014,132 @@
         await g('loadOverview')?.(true);
       } catch (err) { toast(err.message); }
     },
+    theme: () => { window.ksTheme?.toggle(); S.menuOpen = false; renderHeader(); },
+    focusAviso: () => { const i = $id('ksdAvisoInput'); if (i) { i.value = ''; i.focus(); } },
+    sendAviso: async (el) => {
+      const c = clientById(S.clientId), i = $id('ksdAvisoInput');
+      const txt = String(i?.value || '').trim();
+      if (!c || !txt) { i?.focus(); return toast('Escribí el aviso primero.'); }
+      el.disabled = true;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/recommendations`, { method: 'POST', body: JSON.stringify({ title: txt.slice(0, 80), severity: 'info', message: txt }) });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo enviar el aviso');
+        c.recommendations = res.recommendations || [res.recommendation, ...(c.recommendations || [])];
+        try { await window.pushBridgeToCloud?.(); } catch {}
+        toast(`✅ Aviso enviado al portal de ${handleOf(c)}`);
+        renderScreen();
+      } catch (err) { toast(String(err.message || err)); el.disabled = false; }
+    },
     openFabrica: () => {
+      const c = S.clientId ? clientById(S.clientId) : null;
+      if (typeof window.openFabricaReelsView === 'function') {
+        window.openFabricaReelsView(false, c ? { clientId: c.id } : {});
+      } else {
+        $id('openFabricaReelsBtn')?.click();
+      }
+    },
+    openMaterial: (el) => {
       const c = clientById(S.clientId);
-      if (c && typeof window.openFabricaReelsView === 'function') window.openFabricaReelsView(c.id);
-      else $id('openFabricaReelsBtn')?.click();
+      if (!c) return;
+      const kind = el?.dataset?.k || 'all';
+      const ups = (c.uploads || []).filter(u => u.status !== 'trashed' && (u.targetFormat || 'feed') !== 'photo_bank');
+      const weekAgo = Date.now() - 7 * 86400000;
+      const upDate = (u) => u.uploadedAt || u.createdAt || '';
+      let list = ups;
+      let title = 'Material del cliente';
+      let initialFilter = 'all';
+      let emptyMsg = 'No hay material en este cliente.';
+      if (kind === 'video') {
+        list = ups.filter(u => u.type === 'video');
+        title = 'Material del cliente · Videos';
+        emptyMsg = 'No hay videos en el material de este cliente.';
+      } else if (kind === 'photo') {
+        list = ups.filter(u => u.type !== 'video');
+        title = 'Material del cliente · Fotos';
+        emptyMsg = 'No hay fotos en el material de este cliente.';
+      } else if (kind === 'new') {
+        list = ups.filter(u => !(u.usageCount > 0) && u.status !== 'used' && new Date(upDate(u)).getTime() >= weekAgo);
+        title = 'Material del cliente · Nuevos (7 días)';
+        emptyMsg = 'No hay material nuevo sin usar de los últimos 7 días.';
+      }
+      if (!list.length) return toast(emptyMsg);
+      if (window.openAdminGalleryLightbox) {
+        window.openAdminGalleryLightbox(list, 0, {
+          initialView: list.length > 1 ? 'grid' : 'stage',
+          initialFilter,
+          title
+        });
+      }
+    },
+    cloneTalkSave: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const entry = cloneTalksCache.get(c.id) || { talks: [] };
+      const script = ($id('ksdTalkScript')?.value || '').trim();
+      if (!script) return toast('Escribí la charla primero (una idea por renglón o en párrafos).');
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks`, {
+          method: 'POST',
+          body: JSON.stringify({
+            id: entry.editId || undefined,
+            title: $id('ksdTalkTitle')?.value || '',
+            script,
+            withConnectors: Boolean($id('ksdTalkConnectors')?.checked),
+            joinMode: $id('ksdCloneJoinMode')?.value || c.cloneConfig?.joinMode || 'dinamico'
+          })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo guardar la charla');
+        entry.editId = ''; entry.draft = null;
+        cloneTalksCache.set(c.id, entry);
+        toast(`✅ Charla guardada: ${res.talk.phrases.length} frases, ${res.talk.missingCount} sin clip`);
+        await loadCloneTalks(c);
+      } catch (err) { toast(err.message); }
+    },
+    cloneTalkEdit: (el) => {
+      const c = clientById(S.clientId); const entry = c && cloneTalksCache.get(c.id); if (!entry) return;
+      entry.editId = el.dataset.talk; entry.draft = null;
+      renderScreen();
+      $id('ksdTalkScript')?.focus();
+    },
+    cloneTalkCancelEdit: () => {
+      const entry = cloneTalksCache.get(S.clientId); if (!entry) return;
+      entry.editId = ''; entry.draft = null;
+      renderScreen();
+    },
+    cloneTalkDelete: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const ok = await inAppQuestion({ title: 'Borrar charla', message: 'Se borra el guion. Los clips y el video ya creados quedan en MI clon.', confirmText: 'Borrar' });
+      if (ok === null || ok === false) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks/${encodeURIComponent(el.dataset.talk)}`, { method: 'DELETE' }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo borrar');
+        await loadCloneTalks(c);
+      } catch (err) { toast(err.message); }
+    },
+    cloneTalkRun: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      if (!(c.avatarConfig?.photoUrl || picOf(c))) return toast('Subí primero la foto en la carpeta Avatar para usarla en MI clon.');
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks/${encodeURIComponent(el.dataset.talk)}/run`, {
+          method: 'POST',
+          body: JSON.stringify({
+            voiceStyle: $id('ksdCloneVoice')?.value || c.cloneConfig?.voiceStyle || 'natural',
+            language: $id('ksdCloneLang')?.value || c.cloneConfig?.language || 'es-AR',
+            keepBackground: $id('ksdCloneKeepBg') ? $id('ksdCloneKeepBg').checked : (c.cloneConfig?.keepBackground !== false)
+          })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar la charla');
+        toast(res.message || '🎙️ Charla en marcha');
+        await loadCloneTalks(c);
+      } catch (err) { toast(err.message); }
+    },
+    cloneTalkToFabrica: (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const t = (cloneTalksCache.get(c.id)?.talks || []).find(x => x.id === el.dataset.talk);
+      if (!t?.video?.url) return toast('Esta charla todavía no tiene video.');
+      // La Fábrica (mismo sitio) lo levanta de acá y lo carga como video del reel
+      try { localStorage.setItem('ks-fabrica-clone-talk', JSON.stringify({ clientId: c.id, url: t.video.url, title: t.title, at: Date.now() })); } catch {}
+      ACTIONS.openFabrica();
+      toast('🎬 Abriendo la charla en la Fábrica…');
     },
     carRename: async (el) => {
       const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
@@ -1623,11 +2216,16 @@
       } catch (err) { toast(String(err.message || err)); }
     },
     openGallery: () => {
-      const list = Array.isArray(S.visibleGalleryItems) ? S.visibleGalleryItems : [];
+      const list = Array.isArray(S.visibleGalleryAll) && S.visibleGalleryAll.length
+        ? S.visibleGalleryAll
+        : (Array.isArray(S.visibleGalleryItems) ? S.visibleGalleryItems : []);
       if (!list.length) return;
       if (window.openAdminGalleryLightbox) {
+        const isSpecialFolder = S.matFolder === 'folder_avatar' || S.matFolder === 'folder_mi_clon';
         window.openAdminGalleryLightbox(list, 0, {
           initialView: list.length > 1 ? 'grid' : 'stage',
+          initialFilter: isSpecialFolder ? 'all' : 'available',
+          folderId: (S.matFolder && !isSpecialFolder) ? S.matFolder : '',
           title: S.visibleGalleryTitle || 'Material del cliente'
         });
       }
@@ -1651,6 +2249,216 @@
     },
     toggleSelectMode: () => { S.selectMode = !S.selectMode; if (!S.selectMode) g('selectedUploadIds')?.clear?.(); renderScreen(); },
     bulkEditSelected: () => window.editAdminPhotosBulk?.([...g('selectedUploadIds')]),
+    statDetail: (el) => {
+      const kind = el?.dataset?.k || '';
+      const cs = clients();
+      let dlg = $id('ksdStatDetailDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'ksdStatDetailDialog';
+        dlg.setAttribute('closedby', 'any');
+        dlg.setAttribute('aria-labelledby', 'ksdStatDetailTitle');
+        dlg.className = 'premium-dialog';
+        dlg.style.cssText = 'max-width:760px;width:95vw;background:rgba(var(--ks-ground-rgb),0.97);border:1px solid rgba(var(--md-on-surface-rgb),0.18);padding:20px;';
+        document.body.appendChild(dlg);
+      }
+      const goBtn = (cid, tab, label, cls = 'ghost') =>
+        `<button type="button" class="ksx-act ${cls}" data-go-cid="${esc(cid)}" data-go-tab="${esc(tab)}">${esc(label)}</button>`;
+      const emptyBox = (txt) => `<div style="padding:14px;color:var(--ks-text-muted);font-size:13px;border:1px dashed rgba(var(--ks-ink-rgb),0.12);border-radius:12px;">${txt}</div>`;
+      const rowWrap = (c, middle, right) => `
+        <div style="${T.row};align-items:center;justify-content:space-between;gap:12px;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+            ${miniAvatar(c, 38)}
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(nameOf(c))}</span>
+                <span class="ksx-body-sm">${esc(handleOf(c))}</span>
+              </div>
+              <div style="margin-top:3px;">${middle}</div>
+            </div>
+          </div>
+          <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;">${right}</div>
+        </div>`;
+
+      let title = 'Detalle';
+      let subtitle = '';
+      let bodyHtml = '';
+
+      if (kind === 'approvals') {
+        const rows = cs.map(c => {
+          const list = (c.posts || []).filter(p => p.status === 'pending_approval')
+            .sort((a, b) => String(a.scheduledAt || '').localeCompare(String(b.scheduledAt || '')));
+          return { c, list };
+        }).filter(x => x.list.length > 0).sort((a, b) => b.list.length - a.list.length);
+        const total = rows.reduce((s, r) => s + r.list.length, 0);
+        title = `Para aprobar (${total})`;
+        subtitle = 'Ordenado por clientes con más publicaciones esperando tu OK.';
+        bodyHtml = rows.length ? rows.map(({ c, list }) => {
+          const preview = list.slice(0, 2).map(p => `${typeLabel(p)}${p.scheduledAt ? ' · ' + whenLabel(p.scheduledAt) : ''}`).join(' — ');
+          return rowWrap(c,
+            `<span class="ksx-body-sm">${esc(preview)}${list.length > 2 ? ` · +${list.length - 2} más` : ''}</span>`,
+            `<span class="ksx-pill sec lg">${list.length}</span>${goBtn(c.id, 'calendario', 'Revisar', 'pri')}`
+          );
+        }).join('') : emptyBox('No hay publicaciones pendientes de aprobación en ninguna cuenta. ✨');
+      } else if (kind === 'messages') {
+        const rows = cs.map(c => {
+          const dms = unreadDms(c).length;
+          const com = pendingComments(c);
+          return { c, dms, com, total: dms + com };
+        }).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
+        const totalAll = rows.reduce((s, r) => s + r.total, 0);
+        title = `Mensajes sin responder (${totalAll})`;
+        subtitle = 'Ordenado por clientes con más DMs y comentarios pendientes.';
+        bodyHtml = rows.length ? rows.map(({ c, dms, com, total }) => {
+          const detail = `${dms} DM${dms === 1 ? '' : 's'} · ${com} comentario${com === 1 ? '' : 's'}`;
+          return rowWrap(c,
+            `<span class="ksx-body-sm">${detail}</span>`,
+            `<span class="ksx-pill pri lg">${total}</span>${goBtn(c.id, 'mensajes', 'Responder', 'pri')}`
+          );
+        }).join('') : emptyBox('Todos los DMs y comentarios están respondidos. ✨');
+      } else if (kind === 'week') {
+        const rows = cs.map(c => {
+          const w = weekStats(c);
+          const rem = Math.max(0, w.total - w.done);
+          const pct = w.total ? Math.round(w.done / w.total * 100) : 0;
+          return { c, w, rem, pct };
+        }).sort((a, b) => b.rem - a.rem || b.w.total - a.w.total);
+        const totalDone = rows.reduce((s, r) => s + r.w.done, 0);
+        const totalAll = rows.reduce((s, r) => s + r.w.total, 0);
+        title = `Progreso semanal (${totalDone} de ${totalAll})`;
+        subtitle = 'Ordenado por clientes con más piezas restantes hasta el domingo.';
+        bodyHtml = rows.length ? rows.map(({ c, w, rem, pct }) => {
+          const bar = w.total
+            ? `<div style="display:flex;align-items:center;gap:8px;"><span class="ksx-body-sm">${w.done} de ${w.total} hechas (${pct}%) · ${rem > 0 ? `<strong class="c-sec">${rem} restante${rem === 1 ? '' : 's'}</strong>` : '<strong class="c-ter">Completa</strong>'}</span><div class="ksx-bar sm${pct < 70 ? ' gold' : ''}"><div style="width:${pct}%"></div></div></div>`
+            : `<span class="ksx-body-sm">Sin publicaciones programadas esta semana</span>`;
+          return rowWrap(c, bar, goBtn(c.id, 'calendario', 'Abrir calendario', rem > 0 ? 'pri' : 'ghost'));
+        }).join('') : emptyBox('Todavía no hay clientes cargados.');
+      } else if (kind === 'billing') {
+        const soon = [];
+        const others = [];
+        cs.forEach(c => {
+          const b = billingInfo(c);
+          if (b.days != null && b.days >= 0 && b.days <= 7) soon.push({ c, b });
+          else if (b.text !== 'Al día') others.push({ c, b });
+        });
+        soon.sort((a, b) => (a.b.days ?? 99) - (b.b.days ?? 99));
+        others.sort((a, b) => (a.b.days ?? 999) - (b.b.days ?? 999));
+        title = `Cobros por vencer (${soon.length})`;
+        subtitle = 'El contador muestra clientes que vencen en los próximos 7 días.';
+        const soonHtml = soon.length ? soon.map(({ c, b }) => rowWrap(c,
+          `<span class="ksx-body-sm">${esc(c.billing?.dueDate ? 'Vence: ' + c.billing.dueDate : 'Sin fecha')}</span>`,
+          `<span class="ksx-pill sec lg">${esc(b.text)}</span>${goBtn(c.id, 'ajustes', 'Abrir ajustes', 'pri')}`
+        )).join('') : emptyBox('No hay cobros que venzan en los próximos 7 días.');
+        const othersHtml = others.length ? `
+          <h3 style="margin:16px 0 8px;font-size:13.5px;color:var(--ks-gold-text);">Otros pagos pendientes / vencidos (${others.length})</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${others.map(({ c, b }) => rowWrap(c,
+              `<span class="ksx-body-sm">${esc(c.billing?.dueDate ? 'Vencimiento: ' + c.billing.dueDate : 'Sin fecha asignada')}</span>`,
+              `<span class="ksx-pill ${b.text === 'Vencido' ? 'err' : 'sec'} lg">${esc(b.text)}</span>${goBtn(c.id, 'ajustes', 'Gestionar', 'ghost')}`
+            )).join('')}
+          </div>` : '';
+        bodyHtml = `<h3 style="margin:0 0 8px;font-size:13.5px;color:var(--md-on-surface);">Próximos 7 días (${soon.length})</h3><div style="display:flex;flex-direction:column;gap:8px;">${soonHtml}</div>${othersHtml}`;
+      } else if (kind === 'accounts') {
+        const rows = cs.map(c => {
+          const appr = (c.posts || []).filter(p => p.status === 'pending_approval').length;
+          const dms = unreadDms(c).length;
+          const com = pendingComments(c);
+          return { c, appr, dms, com, score: appr * 2 + dms + com };
+        }).sort((a, b) => b.score - a.score || nameOf(a.c).localeCompare(nameOf(b.c)));
+        title = `Cuentas activas (${rows.length})`;
+        subtitle = 'Ordenadas por mayor demanda (aprobaciones, DMs y comentarios pendientes).';
+        bodyHtml = rows.length ? rows.map(({ c, appr, dms, com }) => {
+          const tags = [
+            appr ? `<span class="ksx-pill sec">${appr} por aprobar</span>` : '',
+            dms ? `<span class="ksx-pill pri">${dms} DM${dms === 1 ? '' : 's'}</span>` : '',
+            com ? `<span class="ksx-pill neu">${com} com.</span>` : '',
+            !isConnected(c) ? `<span class="ksx-pill err">Sin IG</span>` : ''
+          ].filter(Boolean).join(' ') || `<span class="ksx-body-sm c-ter">Todo al día</span>`;
+          return rowWrap(c, `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${tags}</div>`, goBtn(c.id, 'todo', 'Abrir ficha', appr || dms ? 'pri' : 'ghost'));
+        }).join('') : emptyBox('Todavía no hay clientes cargados.');
+      } else if (kind === 'igStatus') {
+        const disc = cs.filter(c => !isConnected(c));
+        const conn = cs.filter(c => isConnected(c));
+        title = `Conexión de Instagram (${conn.length} de ${cs.length})`;
+        subtitle = 'Primero las cuentas sin conectar para resolverlas rápido.';
+        const discHtml = disc.length ? disc.map(c => rowWrap(c,
+          `<span class="ksx-body-sm c-err">Falta vincular Meta API, Composio o Chrome</span>`,
+          goBtn(c.id, 'ajustes', 'Conectar', 'pri')
+        )).join('') : emptyBox('Todas las cuentas tienen Instagram conectado. ✨');
+        const connHtml = conn.length ? `<h3 style="margin:16px 0 8px;font-size:13.5px;color:var(--ks-green-text);">Conectadas (${conn.length})</h3><div style="display:flex;flex-direction:column;gap:8px;">${conn.map(c => {
+          const [, label] = connChip(c);
+          return rowWrap(c, `<span class="ksx-pill ter">${esc(label)}</span>`, goBtn(c.id, 'ajustes', 'Ajustes', 'ghost'));
+        }).join('')}</div>` : '';
+        bodyHtml = `<h3 style="margin:0 0 8px;font-size:13.5px;color:var(--md-error);">Sin conectar (${disc.length})</h3><div style="display:flex;flex-direction:column;gap:8px;">${discHtml}</div>${connHtml}`;
+      } else if (kind === 'billingAll') {
+        const manage = [], ok = [];
+        cs.forEach(c => {
+          const b = billingInfo(c);
+          if (b.text === 'Al día') ok.push({ c, b });
+          else manage.push({ c, b });
+        });
+        manage.sort((a, b) => (a.b.days ?? 999) - (b.b.days ?? 999));
+        title = `Abonos y cobros (${ok.length} al día)`;
+        subtitle = 'Primero los clientes con pago vencido o pendiente de gestionar.';
+        const mHtml = manage.length ? manage.map(({ c, b }) => rowWrap(c,
+          `<span class="ksx-body-sm">${esc(c.billing?.dueDate ? 'Vencimiento: ' + c.billing.dueDate : 'Sin fecha asignada')}</span>`,
+          `<span class="ksx-pill ${b.text === 'Vencido' ? 'err' : 'sec'} lg">${esc(b.text)}</span>${goBtn(c.id, 'ajustes', 'Gestionar', 'pri')}`
+        )).join('') : emptyBox('Todos los abonos están al día. ✨');
+        const okHtml = ok.length ? `<h3 style="margin:16px 0 8px;font-size:13.5px;color:var(--ks-green-text);">Al día (${ok.length})</h3><div style="display:flex;flex-direction:column;gap:8px;">${ok.map(({ c }) => rowWrap(c,
+          `<span class="ksx-body-sm c-ter">Plan ${esc(c.plan?.name || 'Mensual')}</span>`,
+          goBtn(c.id, 'ajustes', 'Ver ficha', 'ghost')
+        )).join('')}</div>` : '';
+        bodyHtml = `<h3 style="margin:0 0 8px;font-size:13.5px;color:var(--ks-gold-text);">Por gestionar (${manage.length})</h3><div style="display:flex;flex-direction:column;gap:8px;">${mHtml}</div>${okHtml}`;
+      } else if (kind === 'unscheduled') {
+        const nowMs = Date.now();
+        const unsched = cs.filter(c => !(c.posts || []).some(p => PENDING.includes(p.status) && p.scheduledAt && new Date(p.scheduledAt).getTime() >= nowMs - 3600000));
+        title = `Sin programar (${unsched.length})`;
+        subtitle = 'Cuentas que no tienen publicaciones futuras en la cola.';
+        bodyHtml = unsched.length ? unsched.map(c => rowWrap(c,
+          `<span class="ksx-body-sm">${isConnected(c) ? 'Sin cola próxima' : 'Además espera conexión de IG'}</span>`,
+          goBtn(c.id, 'contenido', 'Crear contenido', 'pri')
+        )).join('') : emptyBox('Todas las cuentas tienen publicaciones futuras programadas. ✨');
+      } else if (kind.startsWith('bots')) {
+        const rows = botRows();
+        const map = {
+          botsRun: ['Trabajando ahora', ['running'], 'Bots usando Chrome en este momento.'],
+          botsWait: ['Esperando turno', ['waiting'], 'Bots en cola esperando a que se libere Chrome.'],
+          botsAttn: ['Salteados / errores', ['skipped', 'error'], 'Ejecuciones que requieren revisar la cuenta o el perfil.'],
+          botsDone: ['Terminados hoy', ['done'], 'Ejecuciones completadas correctamente hoy.']
+        };
+        const [t, states, sub] = map[kind] || ['Bots', [], ''];
+        const filtered = rows.filter(r => states.includes(r.state));
+        title = `${t} (${filtered.length})`;
+        subtitle = sub;
+        bodyHtml = filtered.length ? filtered.map(r => `<div style="${T.row};align-items:center;justify-content:space-between;gap:12px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:13.5px;">${esc(r.title)}${r.who && !r.title.includes(r.who) ? ` · <span class="ksx-body-sm">${esc(r.who)}</span>` : ''}</div>
+            <div class="ksx-body-sm" style="margin-top:2px;">${esc(r.why || (r.startedAt ? ago(r.startedAt) : ''))}</div>
+          </div>
+          ${r.cid ? goBtn(r.cid, 'ajustes', 'Abrir cuenta', states.includes('skipped') || states.includes('error') ? 'pri' : 'ghost') : ''}
+        </div>`).join('') : emptyBox('No hay bots en este estado.');
+      } else {
+        return;
+      }
+
+      dlg.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;">
+          <div>
+            <h2 id="ksdStatDetailTitle" style="margin:0;font-family:'Playfair Display',serif;font-style:italic;font-size:21px;">${esc(title)}</h2>
+            ${subtitle ? `<p class="ksx-body-sm" style="margin:4px 0 0;">${esc(subtitle)}</p>` : ''}
+          </div>
+          <button type="button" id="ksdStatDetailCloseBtn" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;">${bodyHtml}</div>`;
+      dlg.querySelector('#ksdStatDetailCloseBtn').onclick = () => dlg.close();
+      dlg.querySelectorAll('[data-go-cid]').forEach(btn => {
+        btn.onclick = () => {
+          dlg.close();
+          openClient(btn.dataset.goCid, btn.dataset.goTab || 'todo');
+        };
+      });
+      dlg.showModal();
+    },
     todayPublished: () => {
       const pubList = window._ksdTodayPublished || [];
       const pendList = window._ksdTodayPending || [];
@@ -1676,6 +2484,7 @@
                 <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(handleOf(c))} · ${typeLabel(p)}</div>
                 <div style="${T.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.publishedAt ? hhmm(p.publishedAt) + ' hs · ' : ''}${esc(p.title || p.caption || 'Publicación')}</div>
               </div>
+              <button type="button" class="ksx-act ghost" data-go-cid="${esc(c.id)}" data-go-tab="publicados">Abrir</button>
               ${link}
             </div>`;
           }).join('')
@@ -1687,6 +2496,7 @@
                 <span style="color:var(--ks-gold-strong);font-weight:700;width:48px;">${hhmm(p.scheduledAt)}</span>
                 <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(handleOf(c))} · ${typeLabel(p)} · ${esc(p.title || 'Publicación')}</span>
                 <span style="font-size:11px;color:var(--ks-text-soft);">${p.status === 'pending_approval' ? 'Por aprobar' : 'Programada'}</span>
+                <button type="button" class="ksx-act ${p.status === 'pending_approval' ? 'pri' : 'ghost'}" data-go-cid="${esc(c.id)}" data-go-tab="calendario">${p.status === 'pending_approval' ? 'Revisar' : 'Abrir'}</button>
               </div>`).join('')}
             </div></div>`
         : '';
@@ -1699,6 +2509,12 @@
         <div style="display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow-y:auto;">${pubRows}</div>
         ${pendRows}`;
       dlg.querySelector('#ksdTodayPubCloseBtn').onclick = () => dlg.close();
+      dlg.querySelectorAll('[data-go-cid]').forEach(btn => {
+        btn.onclick = () => {
+          dlg.close();
+          openClient(btn.dataset.goCid, btn.dataset.goTab || 'calendario');
+        };
+      });
       dlg.showModal();
     },
     carAdd: (el) => {
@@ -1776,10 +2592,24 @@
       dlg.showModal();
     },
     phoneTab: (el) => { S.phoneTab = el.dataset.k; renderScreen(); },
+    openIgPost: (el) => {
+      const c = clientById(el.dataset.cid) || clientById(S.clientId);
+      const p = c && (c.posts || []).find(x => String(x.id) === String(el.dataset.pid));
+      if (c && p) openIgPostModal(c, p);
+    },
     pick: (el) => { window.toggleUploadSelection?.(el.dataset.id); renderScreen(); },
     clearSel: () => { $id('clearSelectedUploadsBtn')?.click(); renderScreen(); },
     calMonth: (el) => { S.calM += Number(el.dataset.d); if (S.calM < 0) { S.calM = 11; S.calY--; } if (S.calM > 11) { S.calM = 0; S.calY++; } renderScreen(); },
-    calDay: (el) => { S.calDay = el.dataset.d; renderScreen(); },
+    calDay: (el) => {
+      const ds = el.dataset.d;
+      S.calDay = ds;
+      renderScreen();
+      const c = clientById(S.clientId);
+      const hasPosts = (c?.posts || []).some(p => dayOf(postDate(p)) === ds);
+      if (hasPosts && typeof window.openAdminCalendarDayModal === 'function') {
+        window.openAdminCalendarDayModal(ds);
+      }
+    },
     preview: (el) => window.openPendingPreviewModal?.(el.dataset.id),
     republish: (el) => window.republishClientPost?.(el.dataset.id, 'now'),
     schedule: (el) => {
@@ -1837,16 +2667,84 @@
           <h3 style="color:var(--ks-text);margin:14px 0 6px">Autocontrol de Calidad (10 puntos antes de entregar)</h3><ul style="margin:0;padding-left:18px">${checkHtml}</ul>`;
       } catch (e) { const body = $id('ksdBibleBody'); if (body) body.textContent = 'No se pudo cargar la Biblia: ' + e.message; }
     },
+    dossierGroup: (el) => {
+      const grp = el.dataset.group;
+      if (!grp) return;
+      S.dossierGroup = grp;
+      S.dossierShowAll = false;
+      const root = el.closest('.ksdos-card');
+      if (!root) return renderScreen();
+      root.querySelectorAll('.ksdos-tab').forEach(b => {
+        const on = b.dataset.group === grp;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      root.querySelectorAll('.ksdos-group').forEach(g => {
+        if (g.id === 'dossier-' + grp) g.removeAttribute('hidden');
+        else g.setAttribute('hidden', '');
+      });
+      const more = root.querySelector('.ksdos-more');
+      if (more) more.textContent = 'Ver los 8 bloques →';
+    },
+    dossierToggleAll: (el) => {
+      S.dossierShowAll = !S.dossierShowAll;
+      const root = el.closest('.ksdos-card');
+      if (!root) return renderScreen();
+      const activeGroup = S.dossierGroup || 'base';
+      root.querySelectorAll('.ksdos-group').forEach(g => {
+        if (S.dossierShowAll || g.id === 'dossier-' + activeGroup) g.removeAttribute('hidden');
+        else g.setAttribute('hidden', '');
+      });
+      root.querySelectorAll('.ksdos-tab').forEach(b => {
+        const on = !S.dossierShowAll && b.dataset.group === activeGroup;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      el.textContent = S.dossierShowAll ? 'Ver resumido →' : 'Ver los 8 bloques →';
+    },
+    dossierEditBlock: (el) => {
+      const target = el.dataset.target;
+      if (!target) return;
+      const ta = $id(target);
+      const view = $id(target + 'View');
+      if (!ta || !view) return;
+      S.dossierEditing = S.dossierEditing || {};
+      const next = !S.dossierEditing[target];
+      S.dossierEditing[target] = next;
+      if (next) {
+        view.setAttribute('hidden', '');
+        ta.removeAttribute('hidden');
+        el.classList.add('is-active');
+        el.innerHTML = ic('check');
+        el.dataset.tip = 'Listo';
+        el.title = 'Listo';
+        const blockTitle = el.closest('.ksdos-blk')?.querySelector('h3')?.textContent || '';
+        el.setAttribute('aria-label', blockTitle ? 'Terminar edición de ' + blockTitle : 'Listo');
+        ta.focus();
+      } else {
+        const items = String(ta.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        view.innerHTML = renderDossierListHtml(items, el.dataset.tone || 'ter', el.dataset.empty || '', el.dataset.danger === '1');
+        ta.setAttribute('hidden', '');
+        view.removeAttribute('hidden');
+        el.classList.remove('is-active');
+        el.innerHTML = ic('edit');
+        const tip = el.closest('.ksdos-blk')?.querySelector('h3')?.textContent || 'Editar';
+        el.dataset.tip = 'Editar ' + tip.toLowerCase();
+        el.title = el.dataset.tip;
+        el.setAttribute('aria-label', el.dataset.tip);
+      }
+    },
     researchDossier: async (el) => {
       const cid = el.dataset.id; const c = clientById(cid); if (!c) return;
-      el.disabled = true; const prev = el.textContent; el.textContent = '⏳ Investigando nicho...';
+      el.disabled = true; const prev = el.innerHTML; el.innerHTML = `${ic('hourglass_top', 'c-sec')}<span>Investigando...</span>`;
       try {
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${cid}/dossier/research`, { method: 'POST', body: JSON.stringify({}) });
         if (!res.success) throw new Error(res.error || 'No se pudo investigar');
         c.nicheDossier = res.dossier;
+        S.dossierEditing = {};
         toast(`✅ Nicho investigado con ${res.provider || 'IA'}`);
         renderScreen();
-      } catch (err) { toast('❌ ' + (err.message || err)); el.disabled = false; el.textContent = prev; }
+      } catch (err) { toast('❌ ' + (err.message || err)); el.disabled = false; el.innerHTML = prev; }
     },
     saveDossierAdmin: async (el) => {
       const cid = el.dataset.id; const c = clientById(cid); if (!c) return;
@@ -1866,6 +2764,7 @@
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${cid}/dossier`, { method: 'PUT', body: JSON.stringify(payload) });
         if (!res.success) throw new Error(res.error || 'Error guardando dossier');
         c.nicheDossier = res.dossier;
+        S.dossierEditing = {};
         toast('✅ Dossier guardado');
         renderScreen();
       } catch (err) { toast('❌ ' + (err.message || err)); }
@@ -1914,12 +2813,26 @@
         ACTIONS.cloneAddPhrase?.();
         return;
       }
-      if (e.key !== 'Enter' || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
-      const el = e.target.closest('[role="link"][data-a]');
-      if (el) ACTIONS[el.dataset.a]?.(el);
+      if (e.key === 'Enter' && (e.target.id === 'ksdNewSeriesTitle' || e.target.id === 'ksdNewSeriesPremise')) {
+        e.preventDefault();
+        const addBtn = e.target.closest('.ksdos-series-add')?.querySelector('[data-a="addSeries"]');
+        if (addBtn) ACTIONS.addSeries?.(addBtn);
+        return;
+      }
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+      const el = e.target.closest('[role="link"][data-a], [role="button"][data-a]');
+      if (el) {
+        if (e.key === ' ') e.preventDefault();
+        ACTIONS[el.dataset.a]?.(el);
+      }
     });
     root.addEventListener('input', (e) => {
       if (e.target.id === 'ksdSearch') { S.search = e.target.value; const b = $id('ksdClientsBody'); if (b) b.innerHTML = clientRows(); }
+      // Borrador de la charla: sobrevive a los repintados del panel
+      if (e.target.id === 'ksdTalkTitle' || e.target.id === 'ksdTalkScript' || e.target.id === 'ksdTalkConnectors') {
+        const entry = cloneTalksCache.get(S.clientId);
+        if (entry) entry.draft = { title: $id('ksdTalkTitle')?.value || '', script: $id('ksdTalkScript')?.value || '', connectors: Boolean($id('ksdTalkConnectors')?.checked) };
+      }
     });
     root.addEventListener('change', async (e) => {
       if (e.target.dataset?.a === 'moveSel') {
@@ -2047,7 +2960,7 @@
     if (typeof origEnter === 'function' && !origEnter.__ksd) {
       const w = function (id, opts = {}) {
         const r = origEnter.apply(this, arguments);
-        if (!inside) { S.section = 'clientes'; S.clientId = id; S.tab = mapTab(opts?.tab); S.draft = null; S.calDay = ''; renderAll(); }
+        if (!inside) { S.section = 'clientes'; S.clientId = id; S.tab = mapTab(opts?.tab); S.draft = null; S.calDay = ''; S.dossierGroup = 'base'; S.dossierShowAll = false; S.dossierEditing = {}; renderAll(); }
         return r;
       };
       w.__ksd = true; window.enterClientSpace = w; try { enterClientSpace = w; } catch {}

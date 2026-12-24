@@ -1179,6 +1179,8 @@ export function createClientFromQuote(payload) {
     sessionFile: `instagram_auth_${cleanHandle}.json`,
     brandTone: payload.brandTone || '',
     targetAudience: payload.targetAudience || '',
+    category: payload.category || '',
+    accountType: payload.accountType === 'personal' ? 'personal' : (payload.accountType === 'business' ? 'business' : (String(payload.category || '').trim().toLowerCase() === 'marca personal' ? 'personal' : '')),
     niche: payload.niche || '',
     nicheDossier: payload.nicheDossier ? normalizeNicheDossier(payload.nicheDossier, { niche: payload.niche || '' }) : null,
     accessNotes: payload.accessNotes || '',
@@ -1622,26 +1624,41 @@ async function resolveImageToBase64(imageUrl) {
   return null;
 }
 
+export function isPersonalAccount(client = {}) {
+  if (client?.accountType === 'personal') return true;
+  if (client?.accountType === 'business') return false;
+  const cat = String(client?.category || '').trim().toLowerCase();
+  return cat === 'marca personal' || cat === 'cuenta personal' || cat === 'personal';
+}
+
 export async function analyzeImageAndDraftCopy({ imageUrl, client, format = 'feed', notes = '' }) {
-  const cacheKey = crypto.createHash('sha256').update(`${client?.id}|${format}|${imageUrl}|${notes}`).digest('hex').slice(0, 16);
+  const isPersonal = isPersonalAccount(client);
+  const cacheKey = crypto.createHash('sha256').update(`${client?.id}|${isPersonal ? 'p' : 'b'}|${format}|${imageUrl}|${notes}|${client?.niche || ''}|${client?.aiContentBrief || ''}`).digest('hex').slice(0, 16);
   const cache = readVisionCache();
   if (cache[cacheKey]) {
     return { ...cache[cacheKey], cached: true };
   }
 
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
-  const biz = client?.businessName || 'nuestra marca';
-  const category = client?.category || client?.niche || 'servicios';
-  const niche = client?.niche || 'servicios';
-  const tone = client?.brandTone || 'cercano, elegante y profesional';
+  const biz = client?.businessName || (isPersonal ? 'esta cuenta personal' : 'nuestra marca');
+  const category = client?.category || (isPersonal ? 'Marca personal' : (client?.niche || 'servicios'));
+  const niche = String(client?.niche || '').trim() || (isPersonal ? '' : 'servicios');
+  const tone = client?.brandTone || (isPersonal ? 'natural, cercano y auténtico en primera persona' : 'cercano, elegante y profesional');
   const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
-  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
+  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
   let result = null;
   if (geminiKey) {
     try {
       const img = await resolveImageToBase64(imageUrl);
-      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Analizá la imagen adjunta para el cliente "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${notes ? `Indicaciones: ${notes}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase","title":"título corto","caption":"copy persuasivo de 3 párrafos breves acorde a lo que muestra la foto + CTA directo a DM","ctaDm":"frase CTA a DM"}`;
+      const promptText = isPersonal
+        ? `Sos redactor de contenido para la CUENTA PERSONAL "${biz}" (tipo: cuenta personal / no comercial, tono: ${tone}, idioma: ${lang}, formato: ${format})${niche ? `. Temas habituales declarados: ${niche}` : ''}. ${notes ? `Indicaciones: ${notes}.` : ''}${aiBrief}
+Reglas obligatorias:
+- Escribí en primera persona, natural y auténtico, acorde EXCLUSIVAMENTE a lo que se ve en la imagen y las indicaciones.
+- NO hables de estética, clínica, tratamientos, servicios ni vendas nada salvo que la imagen o las indicaciones lo pidan explícitamente.
+- NO pongas CTA comercial de venta ni "escribinos por DM y te asesoramos".
+Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase","title":"título corto","caption":"descripción breve y natural en primera persona acorde a la foto + pregunta opcional para conversar","ctaDm":""}`
+        : `Sos el Director Creativo de Marketing de Karen Studio. Analizá la imagen adjunta para el cliente "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${notes ? `Indicaciones: ${notes}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase","title":"título corto","caption":"copy persuasivo de 3 párrafos breves acorde a lo que muestra la foto + CTA directo a DM","ctaDm":"frase CTA a DM"}`;
 
       const parts = [{ text: promptText }];
       if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
@@ -1668,14 +1685,23 @@ export async function analyzeImageAndDraftCopy({ imageUrl, client, format = 'fee
   }
 
   if (!result) {
-    result = {
-      visualSummary: notes ? `Pieza visual del cliente sobre: ${notes}` : `Contenido visual de ${biz} (${niche}) listo para publicar`,
-      title: notes ? notes.slice(0, 65) : `Claves y resultados en ${niche}`,
-      caption: `Cada detalle habla por ${biz} ✨\n\n${notes ? notes + '\n\n' : ''}Cuando trabajás con constancia y propósito, tu marca se vuelve la primera opción en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
-      ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
-      engine: 'Aurora CMO Fallback',
-      cached: false
-    };
+    result = isPersonal
+      ? {
+          visualSummary: notes ? `Momento personal: ${notes}` : `Publicación personal de ${biz}`,
+          title: notes ? notes.slice(0, 65) : `Un momento con ${biz}`,
+          caption: notes ? `${notes} ✨` : `Un nuevo momento compartido con ustedes ✨`,
+          ctaDm: '',
+          engine: 'Aurora CMO Fallback',
+          cached: false
+        }
+      : {
+          visualSummary: notes ? `Pieza visual del cliente sobre: ${notes}` : `Contenido visual de ${biz} (${niche}) listo para publicar`,
+          title: notes ? notes.slice(0, 65) : `Claves y resultados en ${niche}`,
+          caption: `Cada detalle habla por ${biz} ✨\n\n${notes ? notes + '\n\n' : ''}Cuando trabajás con constancia y propósito, tu marca se vuelve la primera opción en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
+          ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
+          engine: 'Aurora CMO Fallback',
+          cached: false
+        };
   }
 
   cache[cacheKey] = result;
@@ -1692,16 +1718,19 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
   }
 
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
-  const biz = client?.businessName || 'la marca';
-  const category = client?.category || client?.niche || 'marketing y ventas';
-  const niche = client?.niche || 'marketing y ventas';
-  const tone = client?.brandTone || 'estratégico, elegante y cercano';
-  const audience = client?.targetAudience || 'clientes ideales';
-  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
+  const isPersonal = isPersonalAccount(client);
+  const biz = client?.businessName || (isPersonal ? 'esta cuenta personal' : 'la marca');
+  const category = client?.category || (isPersonal ? 'Marca personal' : (client?.niche || 'marketing y ventas'));
+  const niche = String(client?.niche || '').trim() || (isPersonal ? 'cuenta personal' : 'marketing y ventas');
+  const tone = client?.brandTone || (isPersonal ? 'natural, cercano y auténtico' : 'estratégico, elegante y cercano');
+  const audience = client?.targetAudience || (isPersonal ? 'seguidores y comunidad' : 'clientes ideales');
+  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
   if (geminiKey) {
     try {
-      const sysPrompt = `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
+      const sysPrompt = isPersonal
+        ? `Sos el Asistente de Contenido de Karen Studio. Esta es una CUENTA PERSONAL (no comercial): ${biz} | Categoría: ${category} | Temas: ${niche} | Tono: ${tone} | Comunidad: ${audience} | Formato foco: ${format}.${aiBrief} No propongas ventas, turnos ni mensajes de estética/servicios que no correspondan a la cuenta. Pedido del admin: ${cleanPrompt}`
+        : `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
       const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1727,17 +1756,27 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
 
 export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'feed', brief = '', imageUrl = '' }) {
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
-  const biz = client?.businessName || 'nuestra marca';
-  const category = client?.category || client?.niche || 'servicios';
-  const niche = client?.niche || 'servicios';
-  const tone = client?.brandTone || 'estratégico, elegante y cercano';
+  const isPersonal = isPersonalAccount(client);
+  const biz = client?.businessName || (isPersonal ? 'esta cuenta personal' : 'nuestra marca');
+  const category = client?.category || (isPersonal ? 'Marca personal' : (client?.niche || 'servicios'));
+  const niche = String(client?.niche || '').trim() || (isPersonal ? '' : 'servicios');
+  const tone = client?.brandTone || (isPersonal ? 'natural, cercano y auténtico en primera persona' : 'estratégico, elegante y cercano');
   const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
-  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
+  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
   const targetTopic = String(topic || niche || biz).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
 
   if (geminiKey) {
     try {
-      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
+      const promptText = isPersonal
+        ? `Sos redactor de captions para la CUENTA PERSONAL "${biz}" (tipo: cuenta personal / NO comercial, categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format})${niche ? `. Temas habituales declarados: ${niche}` : ''}. ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
+Reglas obligatorias:
+- Escribí en primera persona, natural y humano, conectando directamente con lo que se ve en la imagen y las indicaciones.
+- NO menciones estética, clínica, tratamientos, servicios ni vendas nada salvo que la imagen o las indicaciones lo pidan explícitamente.
+- NO uses frases comerciales ni CTAs de venta/turnos/DM como "escribinos por DM y te asesoramos".
+- Podés cerrar con una pregunta natural para conversar en comentarios y entre 3 y 5 hashtags relevantes a lo que realmente muestra el post.
+- NO uses nombres de archivo ni pongas título/prefijos como "FEED:" o "REEL:".
+Respondé SOLO JSON válido: {"title":"","hook":"primera frase natural","caption":"descripción completa lista para Instagram en primera persona","ctaDm":""}`
+        : `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
 Reglas obligatorias:
 - Describí o conectá directamente con lo que se ve en la imagen.
 - Incluí una pregunta natural al final para hacer participar a los seguidores en los comentarios.
@@ -1778,8 +1817,12 @@ Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption"
 
   // Fallback multi-proveedor (estilo TradeShare Bitácora: Groq -> OpenRouter)
   const textRaw = await callTradeShareMultiAI({
-    systemPrompt: 'Sos el Director Creativo de Marketing de Karen Studio. Respondé SOLO JSON válido sin markdown.',
-    userPrompt: `Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} JSON: {"title":"título corto atractivo sin prefijos FEED/REEL","hook":"gancho","caption":"copy persuasivo con CTA a DM","ctaDm":"CTA a DM"}`,
+    systemPrompt: isPersonal
+      ? 'Sos redactor de captions para una cuenta personal (no comercial). Escribí en primera persona, sin vender servicios ni asumir rubros como estética. Respondé SOLO JSON válido sin markdown.'
+      : 'Sos el Director Creativo de Marketing de Karen Studio. Respondé SOLO JSON válido sin markdown.',
+    userPrompt: isPersonal
+      ? `Generá un caption natural en primera persona para la cuenta personal "${biz}" (categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format}${niche ? `, temas habituales: ${niche}` : ''}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} NO vendas servicios ni pongas CTA comercial a DM. JSON: {"title":"título corto sin prefijos FEED/REEL","hook":"primera frase","caption":"descripción personal natural","ctaDm":""}`
+      : `Generá una pieza para "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} JSON: {"title":"título corto atractivo sin prefijos FEED/REEL","hook":"gancho","caption":"copy persuasivo con CTA a DM","ctaDm":"CTA a DM"}`,
     temperature: 0.75,
     maxTokens: 550
   });

@@ -1290,6 +1290,8 @@ app.post('/api/agency/quotes', async (req, res) => {
     sessionFile: `instagram_auth_${cleanHandle}.json`,
     brandTone: payload.brandTone || '',
     targetAudience: payload.targetAudience || '',
+    category: payload.category || '',
+    accountType: payload.accountType === 'personal' ? 'personal' : (payload.accountType === 'business' ? 'business' : (String(payload.category || '').trim().toLowerCase() === 'marca personal' ? 'personal' : '')),
     niche: payload.niche || '',
     nicheDossier: payload.nicheDossier ? normalizeNicheDossier(payload.nicheDossier, { niche: payload.niche || '' }) : null,
     accessNotes: payload.accessNotes || '',
@@ -1390,14 +1392,17 @@ app.put('/api/agency/client/account', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { igHandle, niche, brandTone, targetAudience, accessNotes, storyAutoOverlays } = req.body || {};
+  const { igHandle, niche, category, accountType, brandTone, targetAudience, aiContentBrief, accessNotes, storyAutoOverlays } = req.body || {};
   if (igHandle) {
     client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
     client.sessionFile = `instagram_auth_${client.igHandle}.json`;
   }
-  if (niche !== undefined) client.niche = String(niche);
-  if (brandTone !== undefined) client.brandTone = String(brandTone);
-  if (targetAudience !== undefined) client.targetAudience = String(targetAudience);
+  if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
+  if (category !== undefined) client.category = String(category).trim().slice(0, 80);
+  if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
+  if (brandTone !== undefined) client.brandTone = String(brandTone).trim().slice(0, 240);
+  if (targetAudience !== undefined) client.targetAudience = String(targetAudience).trim().slice(0, 240);
+  if (aiContentBrief !== undefined) client.aiContentBrief = String(aiContentBrief).trim().slice(0, 1000);
   if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
   if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
 
@@ -2218,8 +2223,18 @@ app.post('/api/agency/client/upload', async (req, res) => {
       const geminiKey = process.env.GEMINI_API_KEY || '';
       if (geminiKey) {
         try {
+          const isPersonalUpload = client.accountType === 'personal' || (client.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(client.category || '').trim().toLowerCase()));
+          const uploadAiBrief = client.aiContentBrief ? ` Instrucciones permanentes: ${client.aiContentBrief}.` : '';
           const parts = [{
-            text: `Sos el Director Creativo de "${client.businessName}" (rubro: ${client.niche || 'servicios'}, tono: ${client.brandTone || 'cercano y profesional'}). Mirá la imagen adjunta y redactá una descripción única y atractiva para Instagram (${validFormat}). ${notes ? `Indicaciones del cliente: ${notes}.` : ''}
+            text: isPersonalUpload
+              ? `Sos redactor de captions para la CUENTA PERSONAL "${client.businessName}" (cuenta personal / NO comercial, tono: ${client.brandTone || 'natural, cercano y auténtico en primera persona'})${client.niche ? `. Temas habituales declarados: ${client.niche}` : ''}. Mirá la imagen adjunta y redactá una descripción única para Instagram (${validFormat}). ${notes ? `Indicaciones: ${notes}.` : ''}${uploadAiBrief}
+Reglas:
+- Escribí en primera persona conectando EXCLUSIVAMENTE con lo que se ve en la imagen y las indicaciones.
+- NO hables de estética, clínica, tratamientos ni vendas servicios salvo que la foto o las indicaciones lo pidan explícitamente.
+- NO pongas CTA comercial a DM ni frases de "asesoramos".
+- Podés cerrar con una pregunta natural y 3 a 5 hashtags relevantes.
+- NO menciones nombres de archivos ni pongas título.`
+              : `Sos el Director Creativo de "${client.businessName}" (categoría: ${client.category || client.niche || 'servicios'}, rubro: ${client.niche || 'servicios'}, tono: ${client.brandTone || 'cercano y profesional'}). Mirá la imagen adjunta y redactá una descripción única y atractiva para Instagram (${validFormat}). ${notes ? `Indicaciones del cliente: ${notes}.` : ''}${uploadAiBrief}
 Reglas:
 - Conectá directamente con lo que se ve en la imagen.
 - Cerrá con una pregunta para hacer participar a la gente en los comentarios.
@@ -2405,17 +2420,40 @@ app.put('/api/agency/client/avatar-config', async (req, res) => {
     if (up?.url) b.photoUrl = up.url;
   }
   const cur = client.avatarConfig || {};
+  const prevPhoto = String(cur.photoUrl || '').trim();
+  const nextPhoto = b.photoUrl !== undefined ? String(b.photoUrl || '').trim() : prevPhoto;
+  const photoChanged = Boolean(nextPhoto && nextPhoto !== prevPhoto);
   client.avatarConfig = {
-    enabled: b.enabled !== undefined ? Boolean(b.enabled) : (cur.enabled !== false),
-    photoUrl: b.photoUrl !== undefined ? String(b.photoUrl || '').trim() : (cur.photoUrl || ''),
+    enabled: b.enabled !== undefined ? Boolean(b.enabled) : (photoChanged ? true : (cur.enabled !== false)),
+    photoUrl: nextPhoto,
     niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
     customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
     style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
     ...avatarVoicePatch(b, cur),
+    ...(photoChanged && b.requested === undefined ? { requested: true } : {}),
     updatedAt: new Date().toISOString()
   };
+  let notice = null;
+  if (photoChanged) {
+    notice = notifyAdminCloud(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'avatar_updated',
+      message: prevPhoto
+        ? `🧑 ${client.businessName} (@${client.igHandle}) cambió su foto de Avatar Real. Ya quedó configurada automáticamente.`
+        : `🧑 ${client.businessName} (@${client.igHandle}) cargó su foto de Avatar Real. Ya quedó configurada automáticamente.`
+    });
+  } else if (b.notifyRequest === true && nextPhoto) {
+    notice = notifyAdminCloud(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'avatar_updated',
+      message: `🧑 ${client.businessName} (@${client.igHandle}) avisó que quiere videos de Avatar Real (su foto ya está configurada automáticamente).`
+    });
+  }
   await saveDB(db);
-  res.json({ success: true, avatarConfig: client.avatarConfig, client: sanitizeClient(client) });
+  if (notice) await notice;
+  res.json({ success: true, avatarConfig: client.avatarConfig, photoChanged, client: sanitizeClient(client) });
 });
 
 // Estilo de voz e idioma del Avatar (mismas claves que avatar-hooks.mjs del puente).
@@ -2532,6 +2570,23 @@ app.get('/api/agency/clone-phrases', (req, res) => {
   });
 });
 
+const vercelClonePhraseKey = (p = '') => String(p || '')
+  .replace(/×/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9%]+/g, ' ').trim();
+
+function dedupeClonePhrases(list = [], max = 80) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const clean = String(raw || '').replace(/×/g, '').trim();
+    const k = vercelClonePhraseKey(clean);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(clean);
+  }
+  return out.slice(-max);
+}
+
 app.put('/api/agency/admin/clients/:id/clone-config', async (req, res) => {
   const db = await readDB();
   const client = (db.clients || []).find(c => c.id === req.params.id);
@@ -2548,10 +2603,10 @@ app.put('/api/agency/admin/clients/:id/clone-config', async (req, res) => {
     keepBackground: b.keepBackground !== undefined ? Boolean(b.keepBackground) : (cur.keepBackground !== false),
     toneNotes: b.toneNotes !== undefined ? String(b.toneNotes || '').trim().slice(0, 240) : (cur.toneNotes || ''),
     customPhrases: Array.isArray(b.customPhrases)
-      ? b.customPhrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean).slice(0, 80)
+      ? dedupeClonePhrases(b.customPhrases, 80)
       : (Array.isArray(cur.customPhrases) ? cur.customPhrases : []),
     usedPhrases: Array.isArray(b.usedPhrases)
-      ? b.usedPhrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean).slice(-500)
+      ? dedupeClonePhrases(b.usedPhrases, 500)
       : (Array.isArray(cur.usedPhrases) ? cur.usedPhrases : []),
     updatedAt: new Date().toISOString()
   };
@@ -3605,17 +3660,20 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
+  const isPersonal = client.accountType === 'personal' || (client.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(client.category || '').trim().toLowerCase()));
   const { topic, format = 'feed', brief = '', imageUrl = '' } = req.body || {};
   const targetTopic = String(topic || client.niche || client.businessName).replace(/^(REEL|FEED|STORY):\s*/i, '').trim();
-  const biz = client.businessName || 'nuestra marca';
-  const category = client.category || client.niche || 'servicios';
-  const niche = client.niche || 'servicios';
-  const tone = client.brandTone || 'cercano, elegante y persuasivo';
+  const biz = client.businessName || (isPersonal ? 'esta cuenta personal' : 'nuestra marca');
+  const category = client.category || (isPersonal ? 'Marca personal' : (client.niche || 'servicios'));
+  const niche = String(client.niche || '').trim() || (isPersonal ? '' : 'servicios');
+  const tone = client.brandTone || (isPersonal ? 'natural, cercano y auténtico en primera persona' : 'cercano, elegante y persuasivo');
   const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
-  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
+  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
   const aiRaw = await callGeminiAI({
-    promptText: `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (categoría: ${category}, rubro específico: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"descripción lista para publicar en Instagram, relacionada con lo que se ve en la imagen y con el tema, con primera línea gancho, 2-4 párrafos cortos con espaciado limpio, emojis con moderación, CTA al final hacia DM y 4-6 hashtags relevantes del rubro y la ciudad","ctaDm":"frase CTA directa a DM"}. No inventes precios, promociones ni datos que no estén en el brief.`,
+    promptText: isPersonal
+      ? `Sos redactor de captions para la CUENTA PERSONAL "${biz}" (tipo: cuenta personal / NO comercial, categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format})${niche ? `. Temas habituales declarados: ${niche}` : ''}. Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"title":"título corto natural","hook":"primera frase","caption":"descripción personal en primera persona lista para Instagram, acorde exclusivamente a lo que se ve en la imagen y el tema, sin vender servicios ni hablar de estética/clínica salvo que el tema lo pida, con pregunta opcional y 3-5 hashtags relevantes","ctaDm":""}. No inventes precios, promociones ni datos que no estén en el brief.`
+      : `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (categoría: ${category}, rubro específico: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"descripción lista para publicar en Instagram, relacionada con lo que se ve en la imagen y con el tema, con primera línea gancho, 2-4 párrafos cortos con espaciado limpio, emojis con moderación, CTA al final hacia DM y 4-6 hashtags relevantes del rubro y la ciudad","ctaDm":"frase CTA directa a DM"}. No inventes precios, promociones ni datos que no estén en el brief.`,
     imageUrl,
     jsonMode: true
   });
@@ -3647,15 +3705,18 @@ app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
   const upload = uploadId ? (client.uploads || []).find(u => u.id === uploadId) : null;
   const targetUrl = upload?.url || imageUrl;
   const finalNotes = notes || upload?.notes || '';
-  const biz = client.businessName || 'nuestra marca';
-  const category = client.category || client.niche || 'marca';
-  const niche = client.niche || 'marca';
-  const tone = client.brandTone || 'elegante y cercano';
+  const isPersonal = client.accountType === 'personal' || (client.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(client.category || '').trim().toLowerCase()));
+  const biz = client.businessName || (isPersonal ? 'esta cuenta personal' : 'nuestra marca');
+  const category = client.category || (isPersonal ? 'Marca personal' : (client.niche || 'marca'));
+  const niche = String(client.niche || '').trim() || (isPersonal ? '' : 'marca');
+  const tone = client.brandTone || (isPersonal ? 'natural, cercano y auténtico en primera persona' : 'elegante y cercano');
   const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español';
-  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
+  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
   const aiRaw = await callGeminiAI({
-    promptText: `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''}${aiBrief} No pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto atractivo del post","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
+    promptText: isPersonal
+      ? `Sos redactor de captions para la CUENTA PERSONAL "${biz}" (cuenta personal / NO comercial, categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format})${niche ? `. Temas habituales: ${niche}` : ''}. ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''}${aiBrief} NO hables de estética, clínica, tratamientos ni vendas servicios salvo que la imagen o las indicaciones lo pidan. No pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto natural","caption":"descripción personal breve en primera persona acorde a la imagen","ctaDm":""}`
+      : `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''}${aiBrief} No pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto atractivo del post","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
     imageUrl: targetUrl,
     jsonMode: true
   });
@@ -3672,13 +3733,21 @@ app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
 
   res.json({
     success: true,
-    analysis: {
-      visualSummary: finalNotes ? `Pieza visual: ${finalNotes}` : `Imagen de ${biz} (${niche})`,
-      title: finalNotes ? finalNotes.slice(0, 65) : `Claves y resultados en ${niche}`,
-      caption: `Cada detalle habla por ${biz} ✨\n\n${finalNotes ? finalNotes + '\n\n' : ''}Constancia y dirección estratégica para destacar en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
-      ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
-      engine: 'Karen Studio CMO Fallback'
-    }
+    analysis: isPersonal
+      ? {
+          visualSummary: finalNotes ? `Momento personal: ${finalNotes}` : `Imagen personal de ${biz}`,
+          title: finalNotes ? finalNotes.slice(0, 65) : `Un momento con ${biz}`,
+          caption: finalNotes ? `${finalNotes} ✨` : `Compartiendo un nuevo momento ✨`,
+          ctaDm: '',
+          engine: 'Karen Studio CMO Fallback'
+        }
+      : {
+          visualSummary: finalNotes ? `Pieza visual: ${finalNotes}` : `Imagen de ${biz} (${niche})`,
+          title: finalNotes ? finalNotes.slice(0, 65) : `Claves y resultados en ${niche}`,
+          caption: `Cada detalle habla por ${biz} ✨\n\n${finalNotes ? finalNotes + '\n\n' : ''}Constancia y dirección estratégica para destacar en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
+          ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
+          engine: 'Karen Studio CMO Fallback'
+        }
   });
 });
 
@@ -3687,14 +3756,17 @@ app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   const { prompt = '', format = 'feed' } = req.body || {};
-  const biz = client.businessName || 'la marca';
-  const category = client.category || client.niche || 'marca';
-  const niche = client.niche || 'marca';
-  const tone = client.brandTone || 'cercano y profesional';
-  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
+  const isPersonal = client.accountType === 'personal' || (client.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(client.category || '').trim().toLowerCase()));
+  const biz = client.businessName || (isPersonal ? 'esta cuenta personal' : 'la marca');
+  const category = client.category || (isPersonal ? 'Marca personal' : (client.niche || 'marca'));
+  const niche = String(client.niche || '').trim() || (isPersonal ? 'cuenta personal' : 'marca');
+  const tone = client.brandTone || (isPersonal ? 'natural, cercano y auténtico' : 'cercano y profesional');
+  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
   const aiAnswer = await callGeminiAI({
-    promptText: `Sos el Agente Especialista en Marketing de Karen Studio. Cliente: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Formato: ${format}.${aiBrief} Pedido del admin: ${prompt}. Respondé de forma concisa, accionable y orientada a conversión por DM.`
+    promptText: isPersonal
+      ? `Sos el Asistente de Contenido de Karen Studio. Esta es una CUENTA PERSONAL (no comercial): ${biz} | Categoría: ${category} | Temas: ${niche} | Tono: ${tone} | Formato: ${format}.${aiBrief} No propongas ventas, turnos ni mensajes de estética/servicios que no correspondan. Pedido del admin: ${prompt}.`
+      : `Sos el Agente Especialista en Marketing de Karen Studio. Cliente: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Formato: ${format}.${aiBrief} Pedido del admin: ${prompt}. Respondé de forma concisa, accionable y orientada a conversión por DM.`
   });
 
   if (aiAnswer) {
@@ -3777,7 +3849,10 @@ function clientMediaPayload(client) {
     category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
     isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
     avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
-    avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || ''
+    avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
+    isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
+    clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
+    cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null
   }));
   const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
   return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -5202,7 +5277,8 @@ app.put('/api/agency/admin/clients/:id/profile', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-  const { category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+  const { accountType, category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+  if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
   if (category !== undefined) client.category = String(category).trim().slice(0, 80);
   if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
   if (brandTone !== undefined) client.brandTone = String(brandTone).trim().slice(0, 240);

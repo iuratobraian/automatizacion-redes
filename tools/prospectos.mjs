@@ -69,22 +69,34 @@ function agencyAccount(db) {
 }
 
 /**
- * Un solo comando de prospectos por vez usa tu Chrome. Si ya hay otro corriendo, este falla al instante
- * (en vez de quedarse "esperando su turno") para que la IA espere y no lance comandos en paralelo.
+ * Permite hasta KS_MAX_CHROME_WINDOWS (por defecto 2) comandos de prospectos usando Chrome al mismo tiempo.
+ * Si ya hay 2 corriendo, el 3.º falla al instante con OCUPADO para que la IA no lance procesos en paralelo sin sentido.
  */
 const CLI_LOCK = path.join(DATA_DIR, 'prospectos-cli.lock');
+const MAX_CLI_SLOTS = Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2);
 function takeCliLock(label) {
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  let active = [];
   try {
     const cur = JSON.parse(fs.readFileSync(CLI_LOCK, 'utf8'));
-    if (cur.pid !== process.pid && alive(cur.pid)) {
-      const secs = Math.round((Date.now() - cur.at) / 1000);
-      throw new Error(`OCUPADO: ya hay otro comando usando tu Chrome ("${cur.label}", hace ${secs} s). Esperá a que ese comando termine y recién ahí corré el siguiente. Los comandos que usan Chrome (hashtag, perfil, agregar) van DE A UNO, nunca en paralelo.`);
-    }
-  } catch (err) { if (/^OCUPADO/.test(err.message)) throw err; }
+    const raw = Array.isArray(cur?.slots) ? cur.slots : (cur?.pid ? [cur] : []);
+    active = raw.filter(s => s?.pid && s.pid !== process.pid && alive(s.pid));
+  } catch {}
+  if (active.length >= MAX_CLI_SLOTS) {
+    const who = active.map(s => `"${s.label}" (hace ${Math.round((Date.now() - s.at) / 1000)} s)`).join(', ');
+    throw new Error(`OCUPADO: ya hay ${active.length}/${MAX_CLI_SLOTS} comandos usando Chrome (${who}). Esperá a que alguno termine y recién ahí corré el siguiente.`);
+  }
   fs.mkdirSync(path.dirname(CLI_LOCK), { recursive: true });
-  fs.writeFileSync(CLI_LOCK, JSON.stringify({ pid: process.pid, label, at: Date.now() }));
-  const release = () => { try { if (JSON.parse(fs.readFileSync(CLI_LOCK, 'utf8')).pid === process.pid) fs.unlinkSync(CLI_LOCK); } catch {} };
+  fs.writeFileSync(CLI_LOCK, JSON.stringify({ slots: [...active, { pid: process.pid, label, at: Date.now() }] }));
+  const release = () => {
+    try {
+      const cur = JSON.parse(fs.readFileSync(CLI_LOCK, 'utf8'));
+      const raw = Array.isArray(cur?.slots) ? cur.slots : (cur?.pid ? [cur] : []);
+      const left = raw.filter(s => s?.pid && s.pid !== process.pid && alive(s.pid));
+      if (left.length) fs.writeFileSync(CLI_LOCK, JSON.stringify({ slots: left }));
+      else if (fs.existsSync(CLI_LOCK)) fs.unlinkSync(CLI_LOCK);
+    } catch {}
+  };
   process.once('exit', release);
   return release;
 }
@@ -119,7 +131,7 @@ async function withInstagram(fn) {
   takeCliLock(process.argv.slice(2).join(' ').slice(0, 80));
   // Si en 10 minutos no terminó (Chrome sin conectar, Instagram colgado), corta con un error claro
   setTimeout(() => { out({ error: 'Se cortó a los 10 minutos: tu Chrome no respondió. Revisá que esté abierto con la cuenta de la agencia en instagram.com y Playwriter en verde, y reintentá UNA vez.' }); process.exit(1); }, 10 * 60_000).unref();
-  const { context, page } = await launchClientBrowserContext(acc, { myChrome: true });
+  const { context, page } = await launchClientBrowserContext(acc, { myChrome: true, minimized: true });
   try {
     if (!/instagram\.com/.test(page.url())) {
       await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });

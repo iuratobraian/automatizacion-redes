@@ -42,4 +42,62 @@
     if (e.key === KEY) { root.setAttribute('data-theme', saved()); paint(); }
   });
   document.addEventListener('DOMContentLoaded', paint);
+
+  /* ── Modo de vista para pantallas anchas (34"): Dual vs Compacta ─────── */
+  var LAYOUT_KEY = 'ks-studio-layout';
+  function savedLayout() {
+    try { return localStorage.getItem(LAYOUT_KEY) === 'compact' ? 'compact' : 'dual'; } catch (_) { return 'dual'; }
+  }
+  function paintLayout() {
+    var mode = root.getAttribute('data-studio-layout') === 'compact' ? 'compact' : 'dual';
+    var btns = document.querySelectorAll('[data-studio-layout-toggle]');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('data-ic', mode === 'dual' ? 'view_column' : 'width_normal');
+      btns[i].setAttribute('data-tip', mode === 'dual' ? 'Vista Dual activa · Clic para Vista Compacta' : 'Vista Compacta centrada · Clic para Vista Dual (34")');
+      btns[i].setAttribute('aria-label', mode === 'dual' ? 'Cambiar a Vista Compacta centrada' : 'Cambiar a Vista Dual de 3 columnas');
+    }
+  }
+  function ensureDualRightTab() {
+    if (root.getAttribute('data-studio-layout') !== 'dual' || window.innerWidth < 1700) return;
+    var tl = document.getElementById('timelineCard');
+    if (tl && tl.tagName === 'DETAILS' && !tl.open) tl.open = true;
+    var rightIds = ['scriptsCard', 'designCard', 'exportCard'];
+    var hasRight = rightIds.some(function (id) {
+      var el = document.getElementById(id);
+      return el && el.classList.contains('is-active');
+    });
+    if (!hasRight) {
+      var btn = document.querySelector('.ws-step-btn[data-ws-target="scriptsCard"]');
+      if (btn) btn.click();
+    }
+  }
+  function setLayout(mode) {
+    var next = mode === 'compact' ? 'compact' : 'dual';
+    root.setAttribute('data-studio-layout', next);
+    try { localStorage.setItem(LAYOUT_KEY, next); } catch (_) { /* sin almacenamiento */ }
+    paintLayout();
+    ensureDualRightTab();
+  }
+
+  root.setAttribute('data-studio-layout', savedLayout());
+  paintLayout();
+
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest && e.target.closest('[data-studio-layout-toggle]');
+    if (!el) return;
+    e.preventDefault();
+    setLayout(root.getAttribute('data-studio-layout') === 'dual' ? 'compact' : 'dual');
+  });
+  window.addEventListener('storage', function (e) {
+    if (e.key === LAYOUT_KEY) { root.setAttribute('data-studio-layout', savedLayout()); paintLayout(); ensureDualRightTab(); }
+  });
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(ensureDualRightTab, 120);
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    paintLayout();
+    setTimeout(ensureDualRightTab, 0);
+  });
 })();

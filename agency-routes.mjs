@@ -12,12 +12,16 @@ import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabric
 import { buildSceneReelHtml } from './fabrica de reels/hyperframes-scenes.mjs';
 import { splitAvatarVideo } from './avatar-split.mjs';
 import {
-  parseCloneScriptPhrases,
-  groupClonePhrases,
+  CLONE_PHRASE_GROUPS,
+  CLONE_DEFAULT_PHRASES,
+  pickUnusedClonePhrases,
+  markClonePhrasesUsed,
   buildCloneVideoPrompt,
-  splitAndJoinCloneVideos,
+  splitCloneVideoToClips,
+  joinCloneClipFiles,
   normalizeCloneJoinMode
 } from './clone-video.mjs';
+import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas } from './clone-talks.mjs';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
@@ -47,6 +51,7 @@ import {
   extractYoutubeVideoId,
   uploadBase64ToCloudinary,
   generateCopyAndCtaWithAI,
+  isPersonalAccount,
   getClientProfileMediaDirs,
   getClientProfileSlug,
   upsertClientMonthlyStats,
@@ -1216,14 +1221,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-    const { igHandle, niche, brandTone, targetAudience, accessNotes, storyAutoOverlays } = req.body || {};
+    const { igHandle, niche, category, accountType, brandTone, targetAudience, aiContentBrief, accessNotes, storyAutoOverlays } = req.body || {};
     if (igHandle) {
       client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
       client.sessionFile = `instagram_auth_${client.igHandle}.json`;
     }
-    if (niche !== undefined) client.niche = String(niche);
-    if (brandTone !== undefined) client.brandTone = String(brandTone);
-    if (targetAudience !== undefined) client.targetAudience = String(targetAudience);
+    if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
+    if (category !== undefined) client.category = String(category).trim().slice(0, 80);
+    if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
+    if (brandTone !== undefined) client.brandTone = String(brandTone).trim().slice(0, 240);
+    if (targetAudience !== undefined) client.targetAudience = String(targetAudience).trim().slice(0, 240);
+    if (aiContentBrief !== undefined) client.aiContentBrief = String(aiContentBrief).trim().slice(0, 1000);
     if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
     if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
 
@@ -3889,26 +3897,41 @@ export function mountAgencyRoutes(app, orchestrator) {
         return res.json({ success: true, ...aiResult });
       }
 
+      const isPersonal = isPersonalAccount(client);
       const targetTopic = String(topic || client.niche || client.businessName).replace(/^(REEL|FEED|STORY):\s*/i, '');
       const L = client.language === 'pt' ? 'pt' : client.language === 'en' ? 'en' : 'es';
-      const HOOKS = {
-        es: [`3 errores que se cometen con ${targetTopic} (y cómo evitarlos)`, `Lo que nadie te cuenta sobre ${targetTopic}`, `Si te interesa ${targetTopic}, mirá esto antes de decidir`, `Guardá esto: tu guía simple de ${targetTopic}`],
-        pt: [`3 erros que se comete com ${targetTopic} (e como evitar)`, `O que ninguém te conta sobre ${targetTopic}`, `Se você se interessa por ${targetTopic}, veja isto antes de decidir`, `Salve isto: seu guia simples de ${targetTopic}`],
-        en: [`3 mistakes people make with ${targetTopic} (and how to avoid them)`, `What nobody tells you about ${targetTopic}`, `If you care about ${targetTopic}, watch this before deciding`, `Save this: your simple guide to ${targetTopic}`]
-      };
-      const BODY = {
-        es: `${brief ? brief + '\n\n' : ''}En ${client.businessName} (${client.niche || 'marca profesional'}) cuidamos cada detalle con un enfoque ${client.brandTone || 'estratégico y cercano'} ✨`,
-        pt: `${brief ? brief + '\n\n' : ''}Na ${client.businessName} cuidamos de cada detalhe para você ✨`,
-        en: `${brief ? brief + '\n\n' : ''}At ${client.businessName} we care about every detail for you ✨`
-      };
-      const CTA_DM = {
-        es: `💬 Escribinos "${targetTopic.split(' ')[0].toUpperCase()}" por DM y te asesoramos personalmente al instante.`,
-        pt: `💬 Chame no DM com "${targetTopic.split(' ')[0].toUpperCase()}" e te atendemos pessoalmente.`,
-        en: `💬 DM us "${targetTopic.split(' ')[0].toUpperCase()}" and we will guide you personally.`
-      };
+      const HOOKS = isPersonal
+        ? {
+            es: [`Un momento que vale la pena compartir ✨`, `${targetTopic}: así lo vivo hoy`, `Pequeños detalles de ${targetTopic}`],
+            pt: [`Um momento que vale a pena compartilhar ✨`, `${targetTopic}: como vivo isso hoje`, `Pequenos detalhes de ${targetTopic}`],
+            en: [`A moment worth sharing ✨`, `${targetTopic}: how I live it today`, `Little details of ${targetTopic}`]
+          }
+        : {
+            es: [`3 errores que se cometen con ${targetTopic} (y cómo evitarlos)`, `Lo que nadie te cuenta sobre ${targetTopic}`, `Si te interesa ${targetTopic}, mirá esto antes de decidir`, `Guardá esto: tu guía simple de ${targetTopic}`],
+            pt: [`3 erros que se comete com ${targetTopic} (e como evitar)`, `O que ninguém te conta sobre ${targetTopic}`, `Se você se interessa por ${targetTopic}, veja isto antes de decidir`, `Salve isto: seu guia simples de ${targetTopic}`],
+            en: [`3 mistakes people make with ${targetTopic} (and how to avoid them)`, `What nobody tells you about ${targetTopic}`, `If you care about ${targetTopic}, watch this before deciding`, `Save this: your simple guide to ${targetTopic}`]
+          };
+      const BODY = isPersonal
+        ? {
+            es: `${brief ? brief + '\n\n' : ''}Compartiendo un poco de mi día a día desde @${client.igHandle || client.businessName}.`,
+            pt: `${brief ? brief + '\n\n' : ''}Compartilhando um pouco do meu dia a dia em @${client.igHandle || client.businessName}.`,
+            en: `${brief ? brief + '\n\n' : ''}Sharing a bit of my day to day from @${client.igHandle || client.businessName}.`
+          }
+        : {
+            es: `${brief ? brief + '\n\n' : ''}En ${client.businessName} (${client.niche || 'marca profesional'}) cuidamos cada detalle con un enfoque ${client.brandTone || 'estratégico y cercano'} ✨`,
+            pt: `${brief ? brief + '\n\n' : ''}Na ${client.businessName} cuidamos de cada detalhe para você ✨`,
+            en: `${brief ? brief + '\n\n' : ''}At ${client.businessName} we care about every detail for you ✨`
+          };
+      const CTA_DM = isPersonal
+        ? { es: '', pt: '', en: '' }
+        : {
+            es: `💬 Escribinos "${targetTopic.split(' ')[0].toUpperCase()}" por DM y te asesoramos personalmente al instante.`,
+            pt: `💬 Chame no DM com "${targetTopic.split(' ')[0].toUpperCase()}" e te atendemos pessoalmente.`,
+            en: `💬 DM us "${targetTopic.split(' ')[0].toUpperCase()}" and we will guide you personally.`
+          };
       const hooks = HOOKS[L];
       const bestHook = hooks[Math.floor(Math.random() * hooks.length)];
-      const rawCaption = `${bestHook}\n\n${BODY[L]}\n\n${CTA_DM[L]}`;
+      const rawCaption = [bestHook, BODY[L], CTA_DM[L]].filter(Boolean).join('\n\n');
 
       let finalCaption = rawCaption;
       let hookScore = null;
@@ -4080,7 +4103,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
       isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
       avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
-      avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || ''
+      avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
+      isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
+      clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
+      cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null
     }));
     const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
     return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -6356,7 +6382,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const { category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+    const { accountType, category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+    if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
     if (category !== undefined) client.category = String(category).trim().slice(0, 80);
     if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
     if (brandTone !== undefined) client.brandTone = String(brandTone).trim().slice(0, 240);
@@ -9038,13 +9065,37 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = (db.clients || []).find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
     const body = { ...(req.body || {}) };
+    const prevPhoto = String(client.avatarConfig?.photoUrl || '').trim();
     if (body.photoDataUrl && String(body.photoDataUrl).startsWith('data:image/')) {
       const up = await uploadBase64ToCloudinary(body.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
       if (up?.url) body.photoUrl = up.url;
     }
+    const nextPhoto = body.photoUrl !== undefined ? String(body.photoUrl || '').trim() : prevPhoto;
+    const photoChanged = Boolean(nextPhoto && nextPhoto !== prevPhoto);
+    if (photoChanged) {
+      if (body.enabled === undefined) body.enabled = true;
+      if (body.requested === undefined) body.requested = true;
+    }
     const avatarConfig = applyAvatarConfigPatch(client, body);
+    if (photoChanged) {
+      addAdminNotification(db, {
+        clientId: client.id,
+        clientName: client.businessName,
+        type: 'avatar_updated',
+        message: prevPhoto
+          ? `🧑 ${client.businessName} (@${client.igHandle}) cambió su foto de Avatar Real. Ya quedó configurada automáticamente.`
+          : `🧑 ${client.businessName} (@${client.igHandle}) cargó su foto de Avatar Real. Ya quedó configurada automáticamente.`
+      });
+    } else if (body.notifyRequest === true && avatarConfig.photoUrl) {
+      addAdminNotification(db, {
+        clientId: client.id,
+        clientName: client.businessName,
+        type: 'avatar_updated',
+        message: `🧑 ${client.businessName} (@${client.igHandle}) avisó que quiere videos de Avatar Real (su foto ya está configurada automáticamente).`
+      });
+    }
     saveAgencyDB(db);
-    res.json({ success: true, avatarConfig, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, avatarConfig, photoChanged, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
@@ -9127,7 +9178,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       } else if (/^https?:\/\//i.test(photoUrl)) {
         const imgRes = await fetch(photoUrl, { signal: AbortSignal.timeout(15000) });
         if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
-        fs.writeFileSync(photoPath, Buffer.from(await imgRes.arrayBuffer()));
+        const ctype = String(imgRes.headers.get('content-type') || '').toLowerCase();
+        if (ctype && !ctype.startsWith('image/')) throw new Error(`Tipo de archivo inválido (${ctype})`);
+        const imgBuf = Buffer.from(await imgRes.arrayBuffer());
+        if (imgBuf.length > 15 * 1024 * 1024) throw new Error('La foto excede 15 MB');
+        fs.writeFileSync(photoPath, imgBuf);
       } else if (photoUrl.startsWith('/uploads/')) {
         const localSrc = path.resolve(CLIENT_UPLOADS_DIR, photoUrl.slice('/uploads/'.length));
         fs.copyFileSync(localSrc, photoPath);
@@ -9286,17 +9341,27 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
   }
 
-  // ── Sector «MI clon»: videos propios completos (separados de la carpeta Avatar de ganchos cortos) ──
+  // ── Sector «MI clon»: frases rioplatenses sin repetir (usa la foto del Avatar del cliente) ──
+  app.get('/api/agency/clone-phrases', (req, res) => {
+    res.json({ success: true, groups: CLONE_PHRASE_GROUPS, phrases: CLONE_DEFAULT_PHRASES });
+  });
+
   function applyCloneConfigPatch(client, body = {}) {
     const cur = client.cloneConfig || {};
+    const customPhrases = Array.isArray(body.customPhrases)
+      ? body.customPhrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean).slice(0, 80)
+      : (Array.isArray(cur.customPhrases) ? cur.customPhrases : []);
+    const usedPhrases = Array.isArray(body.usedPhrases)
+      ? markClonePhrasesUsed([], body.usedPhrases)
+      : (Array.isArray(cur.usedPhrases) ? cur.usedPhrases : []);
     client.cloneConfig = {
-      photoUrl: body.photoUrl !== undefined ? String(body.photoUrl || '').trim() : (cur.photoUrl || ''),
       voiceStyle: normalizeAvatarVoice(body.voiceStyle !== undefined ? body.voiceStyle : cur.voiceStyle),
       language: normalizeAvatarLanguage(body.language !== undefined ? body.language : cur.language),
       joinMode: normalizeCloneJoinMode(body.joinMode !== undefined ? body.joinMode : cur.joinMode),
       keepBackground: body.keepBackground !== undefined ? Boolean(body.keepBackground) : (cur.keepBackground !== false),
       toneNotes: body.toneNotes !== undefined ? String(body.toneNotes || '').trim().slice(0, 240) : (cur.toneNotes || ''),
-      script: body.script !== undefined ? String(body.script || '').slice(0, 1500) : (cur.script || ''),
+      customPhrases,
+      usedPhrases,
       updatedAt: new Date().toISOString()
     };
     return client.cloneConfig;
@@ -9306,57 +9371,72 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const body = { ...(req.body || {}) };
-    if (body.photoDataUrl && String(body.photoDataUrl).startsWith('data:image/')) {
-      const up = await uploadBase64ToCloudinary(body.photoDataUrl, `mi-clon-${client.id}.jpg`, 'image');
-      if (up?.url) body.photoUrl = up.url;
-    }
-    const cloneConfig = applyCloneConfigPatch(client, body);
+    const cloneConfig = applyCloneConfigPatch(client, req.body || {});
     saveAgencyDB(db);
     res.json({ success: true, cloneConfig, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/clone/generate', cloneGenerateHandler);
   async function cloneGenerateHandler(req, res) {
-    const db = readAgencyDB();
-    const client = (db.clients || []).find(c => c.id === req.params.id);
-    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const r = await startCloneGeneration(req.params.id, req.body || {});
+    res.status(r.status).json(r.body);
+  }
 
-    const b = req.body || {};
-    const photoUrl = String(b.photoUrl || client.cloneConfig?.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
-    if (!photoUrl) {
-      return res.status(400).json({ success: false, error: 'Falta la foto base para generar el video en MI clon.' });
-    }
-    const rawScript = String(b.script !== undefined ? b.script : (client.cloneConfig?.script || '')).trim();
-    const phrases = parseCloneScriptPhrases(rawScript, 12);
-    if (!phrases.length) {
-      return res.status(400).json({ success: false, error: 'Escribí al menos una frase en el guion propio de MI clon.' });
-    }
+  /**
+   * Arranca una toma de MI clon (hasta 3 frases) en Gemini con el perfil de Chrome del cliente.
+   * Devuelve { status, body } para la respuesta HTTP; `opts.onDone({ savedClips, error })` avisa al terminar.
+   * `opts.force` deja volver a crear frases ya marcadas como creadas (una charla cuyo clip se borró).
+   */
+  async function startCloneGeneration(clientId, body = {}, opts = {}) {
+    const onDone = typeof opts.onDone === 'function' ? opts.onDone : () => {};
+    const db0 = readAgencyDB();
+    const client0 = (db0.clients || []).find(c => c.id === clientId);
+    if (!client0) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
 
-    const igAccount = String(client.igHandle || '').replace(/^@/, '').trim();
+    const igAccount = String(client0.igHandle || '').replace(/^@/, '').trim();
     if (!igAccount) {
-      return res.status(409).json({ success: false, error: 'El cliente no tiene @usuario de Instagram: lo necesito para abrir su perfil de Chrome (KS-usuario).' });
+      return { status: 409, body: { success: false, error: 'El cliente no tiene @usuario de Instagram: lo necesito para abrir su perfil de Chrome (KS-usuario).' } };
     }
-    const { chromeProfileNameFor } = await import('./chrome-profiles.mjs');
-    const chromeProfile = client.chromeProfile?.name || chromeProfileNameFor(client);
-    const account = { ownerId: client.id, label: `Chrome ${chromeProfile}` };
-    if (activeBrowsers.has(account.ownerId)) {
-      return res.status(409).json({ success: false, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' });
+    // Reservar el perfil de forma atómica ANTES de cualquier await/import/fetch/spawn para evitar carreras.
+    if (activeBrowsers.has(clientId)) {
+      return { status: 409, body: { success: false, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' } };
     }
-    // Reservar el perfil de forma atómica antes de cualquier await/fetch/spawn para evitar carreras.
-    activeBrowsers.set(account.ownerId, { status: 'mi_clon', startedAt: new Date().toISOString() });
+    activeBrowsers.set(clientId, { status: 'mi_clon', startedAt: new Date().toISOString() });
 
-    const outDir = path.join(DATA_DIR, 'mi-clon-tmp', `${client.id}-${Date.now().toString(36)}`);
+    const outDir = path.join(DATA_DIR, 'mi-clon-tmp', `${clientId}-${Date.now().toString(36)}`);
     const releaseEarly = () => {
-      activeBrowsers.delete(account.ownerId);
+      activeBrowsers.delete(clientId);
       try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
     };
 
-    let cloneConfig;
+    let db, client, b, photoUrl, freshPhrases, chromeProfile, account, cloneConfig;
     try {
+      const { chromeProfileNameFor } = await import('./chrome-profiles.mjs');
+      db = readAgencyDB();
+      client = (db.clients || []).find(c => c.id === clientId);
+      if (!client) {
+        releaseEarly();
+        return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
+      }
+      b = body || {};
+      // Usa siempre la misma foto del Avatar elegida por el cliente
+      photoUrl = String(client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
+      if (!photoUrl) {
+        releaseEarly();
+        return { status: 400, body: { success: false, error: 'Falta la foto del Avatar del cliente. Subila en la carpeta Avatar para usarla también en MI clon.' } };
+      }
+      const candidates = Array.isArray(b.phrases) && b.phrases.length
+        ? b.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean)
+        : (client.cloneConfig?.customPhrases?.length ? client.cloneConfig.customPhrases : CLONE_DEFAULT_PHRASES);
+      const usedPhrases = opts.force ? [] : (Array.isArray(client.cloneConfig?.usedPhrases) ? client.cloneConfig.usedPhrases : []);
+      freshPhrases = pickUnusedClonePhrases(candidates, usedPhrases, 3);
+      if (!freshPhrases.length) {
+        releaseEarly();
+        return { status: 409, body: { success: false, error: 'Ya se crearon todas las frases del listado de MI clon. Agregá frases nuevas para seguir generando.' } };
+      }
+      chromeProfile = client.chromeProfile?.name || chromeProfileNameFor(client);
+      account = { ownerId: client.id, label: `Chrome ${chromeProfile}` };
       cloneConfig = applyCloneConfigPatch(client, {
-        photoUrl,
-        script: rawScript,
         voiceStyle: b.voiceStyle,
         language: b.language,
         joinMode: b.joinMode,
@@ -9366,22 +9446,21 @@ export function mountAgencyRoutes(app, orchestrator) {
       saveAgencyDB(db);
     } catch (err) {
       releaseEarly();
-      return res.status(500).json({ success: false, error: `No se pudo guardar la configuración de MI clon: ${err.message}` });
+      return { status: 500, body: { success: false, error: `No se pudo preparar MI clon: ${err.message}` } };
     }
 
-    const groups = groupClonePhrases(phrases, 3).slice(0, 4);
-    const hooks = groups.map((group, idx) => ({
-      index: idx,
-      hook: group.join(' | '),
-      phrases: group,
+    const hooks = [{
+      index: 0,
+      hook: freshPhrases.join(' | '),
+      phrases: freshPhrases,
       prompt: buildCloneVideoPrompt({
-        phrases: group,
+        phrases: freshPhrases,
         voiceStyle: cloneConfig.voiceStyle,
         language: cloneConfig.language,
         keepBackground: cloneConfig.keepBackground,
         toneNotes: cloneConfig.toneNotes
       })
-    }));
+    }];
 
     const photoPath = path.join(outDir, `ref-${Date.now().toString(36)}.jpg`);
     try {
@@ -9392,16 +9471,23 @@ export function mountAgencyRoutes(app, orchestrator) {
       } else if (/^https?:\/\//i.test(photoUrl)) {
         const imgRes = await fetch(photoUrl, { signal: AbortSignal.timeout(15000) });
         if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
-        fs.writeFileSync(photoPath, Buffer.from(await imgRes.arrayBuffer()));
+        const ctype = String(imgRes.headers.get('content-type') || '').toLowerCase();
+        if (ctype && !ctype.startsWith('image/')) throw new Error(`Tipo de archivo inválido (${ctype})`);
+        const imgBuf = Buffer.from(await imgRes.arrayBuffer());
+        if (imgBuf.length > 15 * 1024 * 1024) throw new Error('La foto excede 15 MB');
+        fs.writeFileSync(photoPath, imgBuf);
       } else if (photoUrl.startsWith('/uploads/')) {
         const localSrc = path.resolve(CLIENT_UPLOADS_DIR, photoUrl.slice('/uploads/'.length));
+        if (!localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep)) {
+          throw new Error('Ruta de foto inválida');
+        }
         fs.copyFileSync(localSrc, photoPath);
       } else {
         throw new Error('Formato de foto no soportado');
       }
     } catch (err) {
       releaseEarly();
-      return res.status(400).json({ success: false, error: `No se pudo descargar la foto base de MI clon: ${err.message}` });
+      return { status: 400, body: { success: false, error: `No se pudo descargar la foto del Avatar: ${err.message}` } };
     }
 
     const jobFile = path.join(outDir, `clone-job-${Date.now().toString(36)}.json`);
@@ -9417,7 +9503,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }));
     } catch (err) {
       releaseEarly();
-      return res.status(500).json({ success: false, error: `No se pudo preparar el job de MI clon: ${err.message}` });
+      return { status: 500, body: { success: false, error: `No se pudo preparar el job de MI clon: ${err.message}` } };
     }
 
     const key = `${client.id}:mi_clon`;
@@ -9425,8 +9511,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       status: 'running',
       startedAt: new Date().toISOString(),
       logs: [
-        `🧬 MI clon iniciado para ${client.businessName} (${phrases.length} frase(s) en ${hooks.length} toma(s), unión ${cloneConfig.joinMode}, perfil ${account.label})...`,
-        `📝 Guion: ${phrases.join(' / ')}`
+        `🧬 MI clon iniciado para ${client.businessName} (${freshPhrases.length} frase(s) sin crear, perfil ${account.label})...`,
+        `🗣️ Frases: ${freshPhrases.join(' | ')}`
       ]
     });
 
@@ -9443,7 +9529,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const p = activeProcesses.get(key);
       if (p) p.status = 'error';
       releaseEarly();
-      return res.status(500).json({ success: false, error: `No se pudo iniciar el proceso de MI clon: ${err.message}` });
+      return { status: 500, body: { success: false, error: `No se pudo iniciar el proceso de MI clon: ${err.message}` } };
     }
     const proc = activeProcesses.get(key);
     if (proc) proc.pid = child.pid;
@@ -9455,6 +9541,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const p = activeProcesses.get(key);
       if (p) p.status = 'error';
       releaseEarly();
+      onDone({ savedClips: 0, error: err.message });
     });
     const collected = [];
     let buf = '';
@@ -9463,12 +9550,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (v) {
         try {
           const info = JSON.parse(v[1]);
-          const matched = hooks.find(h => h.hook === info.hook) || hooks[collected.length];
-          collected.push({
-            file: info.file,
-            phrases: matched?.phrases || String(info.hook || '').split(' | ').map(s => s.trim()).filter(Boolean)
-          });
-          appendLog(key, `⬇️ Toma ${collected.length}/${hooks.length} descargada.`);
+          collected.push({ file: info.file, phrases: freshPhrases });
+          appendLog(key, `⬇️ Toma de MI clon descargada (${freshPhrases.length} frase/s).`);
         } catch (e) {
           appendLog(key, `⚠️ No se pudo leer toma descargada: ${e.message}`);
         }
@@ -9482,38 +9565,43 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (settled) return;
       settled = true;
       if (buf.trim()) onLine(buf.trim());
+      let savedClips = 0;
+      let doneError = '';
       try {
+        const createdPhrases = [];
         if (collected.length) {
           if (code !== 0) {
-            appendLog(key, `⚠️ El bot terminó con código ${code}, pero se descargaron ${collected.length}/${hooks.length} toma(s); armo el video con lo disponible.`);
+            appendLog(key, `⚠️ El bot terminó con código ${code}, pero se descargó la toma; corto y guardo los clips.`);
           }
-          const finalPath = path.join(outDir, `mi-clon-${Date.now().toString(36)}.mp4`);
-          appendLog(key, `🎬 Cortando y uniendo ${collected.length} toma(s) en modo ${cloneConfig.joinMode}...`);
-          const joined = await splitAndJoinCloneVideos({
-            rawVideos: collected,
-            outFile: finalPath,
-            joinMode: cloneConfig.joinMode,
-            workDir: path.join(outDir, 'work')
+          const item = collected[0];
+          const parts = await splitCloneVideoToClips({
+            file: item.file,
+            phrases: item.phrases,
+            outDir: path.join(outDir, 'clips')
           });
-          const buffer = fs.readFileSync(joined.outFile);
-          let finalUrl = '';
-          let provider = 'mi-clon';
-          try {
-            const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), path.basename(joined.outFile), 'video');
-            if (cld?.url) { finalUrl = cld.url; provider = 'cloudinary'; }
-          } catch {}
-          const fresh = readAgencyDB();
-          const fc = (fresh.clients || []).find(c => c.id === client.id);
-          if (fc) {
-            const savedFile = saveRawClientUploadFile(fc.id, path.basename(joined.outFile), buffer);
+          const sourceId = `clonsrc_${Date.now().toString(36)}`;
+          for (const piece of parts) {
+            await new Promise(r => setTimeout(r, 5));
+            const buffer = fs.readFileSync(piece.file);
+            let finalUrl = '';
+            let provider = 'mi-clon';
+            try {
+              const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), path.basename(piece.file), 'video');
+              if (cld?.url) { finalUrl = cld.url; provider = 'cloudinary'; }
+            } catch {}
+            const fresh = readAgencyDB();
+            const fc = (fresh.clients || []).find(c => c.id === client.id);
+            if (!fc) break;
+            const savedFile = saveRawClientUploadFile(fc.id, path.basename(piece.file), buffer);
             if (!finalUrl) finalUrl = savedFile.url;
+            const phraseLabel = piece.phrase || item.phrases.join(' | ');
             const result = registerAdminClientUpload({
               db: fresh,
               client: fc,
               finalUrl,
               filename: savedFile.filename,
               isVideo: true,
-              notes: `MI clon (${joined.clipCount} clips · ${cloneConfig.joinMode}): ${phrases.join(' ')}`.slice(0, 480),
+              notes: `MI clon frase ${piece.index + 1}/${parts.length}: ${phraseLabel}`.slice(0, 480),
               processingMode: 'edit',
               targetFormat: 'reel',
               groupId: 'folder_mi_clon',
@@ -9528,27 +9616,44 @@ export function mountAgencyRoutes(app, orchestrator) {
             if (up) {
               up.category = 'mi_clon';
               up.isCloneVideo = true;
-              up.cloneType = 'complete';
-              up.cloneScript = rawScript.slice(0, 1500);
-              up.cloneJoinMode = cloneConfig.joinMode;
-              up.cloneClipCount = joined.clipCount;
-              up.durationSec = joined.durationSec;
+              up.cloneType = 'clip';
+              up.clonePhrase = phraseLabel.slice(0, 200);
+              up.clonePhraseIndex = piece.index;
+              up.clonePhraseCount = parts.length;
+              up.cloneSourceId = sourceId;
+              up.durationSec = piece.durationSec;
               up.aiGenerated = true;
               saveAgencyDB(db2);
             }
-            const d3 = readAgencyDB();
-            const c3 = (d3.clients || []).find(c => c.id === client.id);
+            savedClips++;
+            if (piece.phrase && !piece.phrase.includes(' | ')) createdPhrases.push(piece.phrase);
+          }
+          // Marcar frases como creadas solo si efectivamente se guardó al menos 1 clip
+          if (savedClips > 0) {
+            const unsplitFull = parts.length === 1 && freshPhrases.length > 1;
+            const toMark = createdPhrases.length ? createdPhrases : freshPhrases;
+            const db3 = readAgencyDB();
+            const c3 = (db3.clients || []).find(c => c.id === client.id);
             if (c3) {
-              addAdminNotification(d3, {
+              c3.cloneConfig = c3.cloneConfig || {};
+              c3.cloneConfig.usedPhrases = markClonePhrasesUsed(c3.cloneConfig.usedPhrases || [], toMark);
+              c3.cloneConfig.updatedAt = new Date().toISOString();
+              addAdminNotification(db3, {
                 clientId: c3.id,
                 clientName: c3.businessName,
                 type: 'mi_clon',
-                message: `🧬 ${c3.businessName}: video completo de MI clon (${joined.clipCount} clips, ${joined.durationSec}s) listo en la carpeta MI clon.`
+                message: unsplitFull
+                  ? `🧬 ${c3.businessName}: toma de MI clon guardada entera (no se detectaron pausas para cortar); las ${toMark.length} frases se marcaron como creadas.`
+                  : `🧬 ${c3.businessName}: ${savedClips} clip(s) de MI clon listos y frases marcadas como creadas.`
               });
-              saveAgencyDB(d3);
+              saveAgencyDB(db3);
             }
+            appendLog(key, unsplitFull
+              ? `✅ Toma de MI clon guardada entera (sin pausas detectadas) y ${toMark.length} frases marcadas como creadas.`
+              : `✅ ${savedClips} clip(s) de MI clon guardados y frases marcadas como creadas.`);
+          } else {
+            appendLog(key, '⚠️ No se pudo guardar ningún clip de MI clon; no se marcaron frases como creadas.');
           }
-          appendLog(key, `✅ Video completo de MI clon guardado (${joined.clipCount} clips, ${joined.durationSec}s).`);
         } else if (code === 2) {
           const d3 = readAgencyDB();
           const c3 = (d3.clients || []).find(c => c.id === client.id);
@@ -9557,31 +9662,307 @@ export function mountAgencyRoutes(app, orchestrator) {
               clientId: c3.id,
               clientName: c3.businessName,
               type: 'mi_clon',
-              message: `🔐 ${c3.businessName}: iniciá sesión en gemini.google.com en su perfil "${chromeProfile}" (pestaña abierta) y volvé a generar el video en MI clon.`
+              message: `🔐 ${c3.businessName}: iniciá sesión en gemini.google.com en su perfil "${chromeProfile}" (pestaña abierta) y volvé a generar en MI clon.`
             });
             saveAgencyDB(d3);
           }
         }
         const p = activeProcesses.get(key);
-        if (p) p.status = collected.length > 0 ? 'completed' : 'error';
+        if (p) p.status = savedClips > 0 ? 'completed' : 'error';
+        if (!savedClips) doneError = code === 2 ? 'Gemini pide iniciar sesión en el perfil de Chrome del cliente.' : `La toma no llegó a guardarse (código ${code}).`;
       } catch (err) {
-        appendLog(key, `⚠️ Error armando video final de MI clon: ${err.message}`);
+        appendLog(key, `⚠️ Error procesando clips de MI clon: ${err.message}`);
         const p = activeProcesses.get(key);
         if (p) p.status = 'error';
+        doneError = err.message;
       } finally {
         releaseEarly();
+        onDone({ savedClips, error: doneError });
       }
     });
 
-    res.json({
+    return { status: 200, body: {
       success: true,
       started: true,
-      takesCount: hooks.length,
-      phrasesCount: phrases.length,
+      phrases: freshPhrases,
+      phrasesCount: freshPhrases.length,
       account: account.label,
-      message: `🧬 MI clon iniciado: ${phrases.length} frase(s) en ${hooks.length} toma(s) desde ${account.label}.`
-    });
+      message: `🧬 MI clon iniciado: generando ${freshPhrases.length} frase(s) nueva(s) con la foto del Avatar desde ${account.label}.`
+    } };
   }
+
+  app.post('/api/agency/admin/clients/:id/clone/compose', async (req, res) => {
+    const r = await composeCloneUploads(req.params.id, req.body || {});
+    res.status(r.status).json(r.body);
+  });
+
+  /**
+   * Une clips de MI clon (en el orden de `uploadIds`; pueden repetirse, ej. el mismo conector dos veces)
+   * en un video completo. `b.talkId`/`b.title` lo dejan asociado a una charla larga. Devuelve { status, body }.
+   */
+  async function composeCloneUploads(clientId, b = {}) {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
+
+    const uploadIds = (Array.isArray(b.uploadIds) ? b.uploadIds : []).map(id => String(id || '').trim()).filter(Boolean).slice(0, 80);
+    if (new Set(uploadIds).size < 2) {
+      return { status: 400, body: { success: false, error: 'Elegí al menos 2 clips distintos de MI clon para unir en un video completo.' } };
+    }
+    const joinMode = normalizeCloneJoinMode(b.joinMode || client.cloneConfig?.joinMode || 'dinamico');
+    const selected = uploadIds
+      .map(id => (client.uploads || []).find(u => u.id === id && u.status !== 'trashed' && u.cloneType !== 'complete' && (u.groupId === 'folder_mi_clon' || u.category === 'mi_clon' || u.isCloneVideo)))
+      .filter(Boolean);
+    if (new Set(selected.map(u => u.id)).size < 2) {
+      return { status: 400, body: { success: false, error: 'No encontré suficientes clips individuales válidos de MI clon para unir.' } };
+    }
+
+    const tmpDir = path.join(DATA_DIR, 'mi-clon-compose', `${client.id}-${Date.now().toString(36)}`);
+    fs.mkdirSync(tmpDir, { recursive: true });
+    try {
+      const clientDir = path.resolve(CLIENT_UPLOADS_DIR, client.id);
+      const clipFiles = [];
+      for (let i = 0; i < selected.length; i++) {
+        const u = selected[i];
+        let file = '';
+        if (u.filename) {
+          const candidate = path.resolve(clientDir, path.basename(String(u.filename)));
+          if (candidate.startsWith(clientDir + path.sep) && fs.existsSync(candidate)) {
+            file = candidate;
+          }
+        }
+        if (!file && /^https?:\/\//i.test(u.url || '')) {
+          const r = await fetch(u.url, { signal: AbortSignal.timeout(60_000) });
+          if (!r.ok) throw new Error(`No pude descargar uno de los clips (HTTP ${r.status}).`);
+          const ctype = String(r.headers.get('content-type') || '').toLowerCase();
+          if (ctype && !ctype.startsWith('video/') && !ctype.startsWith('application/octet-stream')) {
+            throw new Error(`Tipo de archivo inválido para clip (${ctype}).`);
+          }
+          const clipBuf = Buffer.from(await r.arrayBuffer());
+          if (clipBuf.length > 100 * 1024 * 1024) throw new Error('Uno de los clips excede 100 MB.');
+          const dl = path.join(tmpDir, `in-${i}.mp4`);
+          fs.writeFileSync(dl, clipBuf);
+          file = dl;
+        }
+        if (!file) throw new Error(`No encontré el archivo de uno de los clips (${u.clonePhrase || u.id}).`);
+        clipFiles.push(file);
+      }
+
+      const outFile = path.join(tmpDir, `mi-clon-completo-${Date.now().toString(36)}.mp4`);
+      const joined = await joinCloneClipFiles({
+        clipFiles,
+        outFile,
+        joinMode,
+        workDir: path.join(tmpDir, 'work')
+      });
+
+      const buffer = fs.readFileSync(joined.outFile);
+      let finalUrl = '';
+      let provider = 'mi-clon';
+      try {
+        const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), path.basename(joined.outFile), 'video');
+        if (cld?.url) { finalUrl = cld.url; provider = 'cloudinary'; }
+      } catch {}
+
+      const fresh = readAgencyDB();
+      const fc = (fresh.clients || []).find(c => c.id === client.id);
+      if (!fc) return { status: 404, body: { success: false, error: 'Cliente no encontrado al guardar el video.' } };
+      const savedFile = saveRawClientUploadFile(fc.id, path.basename(joined.outFile), buffer);
+      if (!finalUrl) finalUrl = savedFile.url;
+      const scriptJoined = selected.map(u => String(u.clonePhrase || '').split(' | ').join(' ')).filter(Boolean).join(' ');
+      const talkTitle = String(b.title || '').trim().slice(0, 120);
+      const result = registerAdminClientUpload({
+        db: fresh,
+        client: fc,
+        finalUrl,
+        filename: savedFile.filename,
+        isVideo: true,
+        notes: `MI clon${talkTitle ? ` «${talkTitle}»` : ''} (${joined.clipCount} clips · ${joinMode}): ${scriptJoined}`.slice(0, 480),
+        processingMode: 'edit',
+        targetFormat: 'reel',
+        groupId: 'folder_mi_clon',
+        groupName: 'MI clon',
+        sizeBytes: savedFile.sizeBytes,
+        provider,
+        autoCreateReel: false
+      });
+      const db2 = readAgencyDB();
+      const c2 = (db2.clients || []).find(c => c.id === client.id);
+      const up = (c2?.uploads || []).find(u => u.id === result.upload.id);
+      if (up) {
+        up.category = 'mi_clon';
+        up.isCloneVideo = true;
+        up.cloneType = 'complete';
+        up.cloneScript = scriptJoined.slice(0, 1500);
+        up.cloneJoinMode = joinMode;
+        up.cloneClipCount = joined.clipCount;
+        up.durationSec = joined.durationSec;
+        up.aiGenerated = true;
+        if (b.talkId) up.cloneTalkId = String(b.talkId).slice(0, 60);
+        if (talkTitle) up.cloneTalkTitle = talkTitle;
+        saveAgencyDB(db2);
+      }
+      return { status: 200, body: { success: true, upload: up || result.upload, clipCount: joined.clipCount, durationSec: joined.durationSec } };
+    } catch (err) {
+      return { status: 500, body: { success: false, error: `No se pudo unir el video de MI clon: ${err.message}` } };
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    }
+  }
+
+  // ── Charlas largas de MI clon ──────────────────────────────────────────────
+  // Un guion de muchas frases: se generan solas las que no tienen clip (de a 3 por toma) y después
+  // se unen en orden en un único video largo, que la Fábrica de Reels abre para sumarle subtítulos y apoyo.
+  const cloneTalkRuns = new Map(); // clientId -> talkId en curso
+
+  function talkView(client, talk) {
+    const coverage = talkCoverage(talk.phrases, client.uploads || []);
+    const missing = missingTalkPhrases(coverage);
+    const done = talk.uploadId ? (client.uploads || []).find(u => u.id === talk.uploadId && u.status !== 'trashed') : null;
+    const running = cloneTalkRuns.get(client.id) === talk.id;
+    // Quedó «generando» pero no hay nada corriendo: se reinició el puente a mitad de camino.
+    const stale = !running && (talk.status === 'generating' || talk.status === 'composing');
+    return {
+      ...talk,
+      ...(stale ? { status: 'error', error: 'Se cortó (se reinició el puente). Tocá «Crear charla» para seguir: lo ya generado se reutiliza.', progress: '' } : {}),
+      coverage: coverage.map(c => ({ phrase: c.phrase, uploadId: c.uploadId, multi: c.multi })),
+      missingCount: missing.length,
+      takesNeeded: Math.ceil(missing.length / 3),
+      running,
+      video: done ? { id: done.id, url: done.url, durationSec: done.durationSec || null } : null
+    };
+  }
+
+  function saveTalkPatch(clientId, talkId, patch) {
+    const db = readAgencyDB();
+    const c = (db.clients || []).find(x => x.id === clientId);
+    const t = (c?.cloneTalks || []).find(x => x.id === talkId);
+    if (!t) return null;
+    Object.assign(t, patch, { updatedAt: new Date().toISOString() });
+    saveAgencyDB(db);
+    return t;
+  }
+
+  app.get('/api/agency/admin/clients/:id/clone/talks', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    res.json({ success: true, talks: (client.cloneTalks || []).map(t => talkView(client, t)), runningTalkId: cloneTalkRuns.get(client.id) || '' });
+  });
+
+  /** Crea o actualiza una charla. `ideas` + `withConnectors` intercala conectores rioplatenses; si no, usa `script` tal cual. */
+  app.post('/api/agency/admin/clients/:id/clone/talks', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const b = req.body || {};
+    const talks = Array.isArray(client.cloneTalks) ? client.cloneTalks : [];
+    const prev = b.id ? talks.find(t => t.id === String(b.id)) : null;
+    if (prev && cloneTalkRuns.get(client.id) === prev.id) {
+      return res.status(409).json({ success: false, error: 'Esa charla se está generando: esperá a que termine para editarla.' });
+    }
+    let phrases;
+    if (b.withConnectors) {
+      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || []).filter(c => c.uploadId && !c.multi).map(c => c.key));
+      phrases = buildTalkPhrases({ ideas: parseTalkIdeas(b.script || ''), availableKeys: available, withConnectors: true });
+    } else {
+      phrases = parseTalkScript(b.script || '');
+    }
+    if (phrases.length < 2) return res.status(400).json({ success: false, error: 'Escribí al menos 2 frases (una por renglón o separadas por punto).' });
+    const talk = normalizeTalk({
+      ...(prev || {}),
+      id: prev?.id,
+      title: b.title,
+      phrases,
+      joinMode: b.joinMode || prev?.joinMode || client.cloneConfig?.joinMode,
+      // Si cambió el guion, el video viejo ya no corresponde
+      status: 'draft', progress: '', error: '', uploadId: ''
+    });
+    client.cloneTalks = prev ? talks.map(t => (t.id === prev.id ? talk : t)) : [talk, ...talks].slice(0, 60);
+    saveAgencyDB(db);
+    res.json({ success: true, talk: talkView(client, talk) });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/clone/talks/:talkId', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (cloneTalkRuns.get(client.id) === req.params.talkId) {
+      return res.status(409).json({ success: false, error: 'Esa charla se está generando: esperá a que termine para borrarla.' });
+    }
+    client.cloneTalks = (client.cloneTalks || []).filter(t => t.id !== req.params.talkId);
+    saveAgencyDB(db);
+    res.json({ success: true });
+  });
+
+  /**
+   * «Crear charla»: genera en segundo plano las frases sin clip (una toma de Gemini por cada 3)
+   * y, cuando están todas, une los clips en orden en un video largo. Responde enseguida.
+   */
+  app.post('/api/agency/admin/clients/:id/clone/talks/:talkId/run', (req, res) => {
+    const clientId = req.params.id;
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const talk = (client.cloneTalks || []).find(t => t.id === req.params.talkId);
+    if (!talk) return res.status(404).json({ success: false, error: 'Charla no encontrada' });
+    if (cloneTalkRuns.has(clientId)) return res.status(409).json({ success: false, error: 'Ya hay una charla de este cliente generándose.' });
+    if (!client.avatarConfig?.photoUrl && !client.profilePicUrl) {
+      return res.status(400).json({ success: false, error: 'Falta la foto del Avatar del cliente. Subila en la carpeta Avatar.' });
+    }
+    const b = req.body || {};
+    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground };
+    const view = talkView(client, talk);
+    cloneTalkRuns.set(clientId, talk.id);
+    saveTalkPatch(clientId, talk.id, { status: view.missingCount ? 'generating' : 'composing', error: '', progress: view.missingCount ? `Faltan ${view.missingCount} frases (${view.takesNeeded} tomas)` : 'Uniendo clips…' });
+
+    const MAX_TAKES = 15; // tope de seguridad: 45 frases
+    (async () => {
+      let takes = 0;
+      try {
+        for (;;) {
+          const fresh = readAgencyDB();
+          const fc = (fresh.clients || []).find(c => c.id === clientId);
+          const ft = (fc?.cloneTalks || []).find(t => t.id === talk.id);
+          if (!fc || !ft) throw new Error('La charla ya no existe.');
+          const coverage = talkCoverage(ft.phrases, fc.uploads || []);
+          const missing = missingTalkPhrases(coverage);
+          if (!missing.length) {
+            saveTalkPatch(clientId, talk.id, { status: 'composing', progress: `Uniendo ${coverage.length} frases en un video…` });
+            const r = await composeCloneUploads(clientId, { uploadIds: talkClipOrder(coverage), joinMode: ft.joinMode, talkId: ft.id, title: ft.title });
+            if (r.status !== 200) throw new Error(r.body?.error || 'No se pudo unir la charla.');
+            saveTalkPatch(clientId, talk.id, { status: 'done', progress: `Listo: ${r.body.durationSec || '?'} s`, uploadId: r.body.upload?.id || '' });
+            const d = readAgencyDB();
+            const c = (d.clients || []).find(x => x.id === clientId);
+            if (c) { addAdminNotification(d, { clientId, clientName: c.businessName, type: 'mi_clon', message: `🎙️ ${c.businessName}: la charla «${ft.title}» de MI clon está lista (${r.body.durationSec || '?'} s).` }); saveAgencyDB(d); }
+            return;
+          }
+          if (++takes > MAX_TAKES) throw new Error('Se llegó al tope de tomas por charla. Revisá las frases que faltan.');
+          const batch = missing.slice(0, 3);
+          saveTalkPatch(clientId, talk.id, { status: 'generating', progress: `Toma ${takes}: ${batch.join(' | ')} · faltan ${missing.length} frases` });
+          const before = missing.length;
+          const result = await new Promise((resolve) => {
+            startCloneGeneration(clientId, { ...voice, phrases: batch }, { force: true, onDone: resolve })
+              .then(r => { if (r.status !== 200) resolve({ savedClips: 0, error: r.body?.error || 'No se pudo iniciar la toma.' }); })
+              .catch(err => resolve({ savedClips: 0, error: err.message }));
+          });
+          if (!result.savedClips) throw new Error(result.error || 'La toma no se guardó.');
+          // Si la toma salió sin cortar, sus frases quedan cubiertas por la toma entera: igual avanza.
+          const after = missingTalkPhrases(talkCoverage(ft.phrases, ((readAgencyDB().clients || []).find(c => c.id === clientId)?.uploads) || [])).length;
+          if (after >= before) throw new Error('La toma no cubrió ninguna frase nueva (revisá que el clon diga las frases tal cual).');
+        }
+      } catch (err) {
+        saveTalkPatch(clientId, talk.id, { status: 'error', error: err.message, progress: '' });
+      } finally {
+        cloneTalkRuns.delete(clientId);
+      }
+    })();
+
+    res.json({ success: true, started: true, missingCount: view.missingCount, takesNeeded: view.takesNeeded,
+      message: view.missingCount
+        ? `🎙️ Charla en marcha: ${view.takesNeeded} toma(s) para ${view.missingCount} frases nuevas y después se une sola.`
+        : '🎙️ Todas las frases ya tenían clip: uniendo la charla…' });
+  });
 
   app.get('/api/agency/admin/clients/:id/meta-ai', (req, res) => {
     const db = readAgencyDB();
@@ -9663,7 +10044,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         return;
       }
 
-      const nicheBrief = `${c0.businessName} (${c0.niche || 'marca comercial'}, tono ${c0.brandTone || 'cercano y profesional'}). ${vid.notes || ''}`.trim();
+      const nicheBrief = `${c0.businessName} (${isPersonalAccount(c0) ? 'cuenta personal / no comercial' : (c0.niche || 'marca comercial')}${isPersonalAccount(c0) && c0.niche ? `, temas: ${c0.niche}` : ''}, tono ${c0.brandTone || 'natural y cercano'})${c0.aiContentBrief ? `. Instrucciones: ${c0.aiContentBrief}` : ''}. ${vid.notes || ''}`.trim();
       const aiIdeas = await generateReelIdeasForFactory({ count: 1, brief: nicheBrief, client: c0 }).catch(() => ({ ok: false }));
       const script = (aiIdeas?.ok && aiIdeas.ideas?.[0]) ? aiIdeas.ideas[0] : fallbackReelScripts(c0, 1)[0];
 
@@ -9959,7 +10340,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
 
       // Generate niche-tailored Reel scripts via Gemini (with clean local fallback)
-      const nicheBrief = `${client.businessName} (${client.niche || 'marca comercial'}, tono ${client.brandTone || 'cercano y profesional'}). ${brief}`.trim();
+      const nicheBrief = `${client.businessName} (${isPersonalAccount(client) ? 'cuenta personal / no comercial' : (client.niche || 'marca comercial')}${isPersonalAccount(client) && client.niche ? `, temas: ${client.niche}` : ''}, tono ${client.brandTone || 'natural y cercano'})${client.aiContentBrief ? `. Instrucciones: ${client.aiContentBrief}` : ''}. ${brief}`.trim();
       const aiIdeas = await generateReelIdeasForFactory({
         count: selected.length,
         brief: nicheBrief,

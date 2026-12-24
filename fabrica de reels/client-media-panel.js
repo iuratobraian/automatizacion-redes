@@ -91,7 +91,11 @@
   }
 
   // ── Panel ──
-  const state = { items: [], filter: 'all', selected: new Set() };
+  const state = { items: [], filter: 'all', usage: 'all', selected: new Set(), loadSeq: 0 };
+
+  function isUsed(it) {
+    return Boolean(it && (it.status === 'used' || it.status === 'published'));
+  }
 
   function buildButton() {
     const toolsPanel = document.getElementById('toolsMenuPanel');
@@ -100,14 +104,24 @@
     const btn = document.createElement('button');
     btn.id = 'cmOpenBtn';
     btn.type = 'button';
-    btn.className = toolsPanel ? 'dropdown-item' : 'secondary-btn cm-open-btn';
-    if (toolsPanel) btn.setAttribute('role', 'menuitem');
-    btn.textContent = CLIENT_ID ? '📁 Material del cliente' : '📁 Material (abrí un cliente)';
+    btn.className = host ? 'secondary-btn cm-open-btn fx-pillbtn' : 'dropdown-item';
+    if (!host && toolsPanel) btn.setAttribute('role', 'menuitem');
+    btn.textContent = CLIENT_ID ? '📂 Ver contenido' : '📂 Ver contenido (abrí un cliente)';
     btn.disabled = !CLIENT_ID;
-    btn.title = CLIENT_ID ? `Fotos, videos y audios de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto no se muestra material';
-    btn.onclick = () => { document.getElementById('toolsMenuDropdown')?.removeAttribute('open'); state.filter = 'all'; open(); };
-    if (toolsPanel) toolsPanel.appendChild(btn);
-    else host.querySelector('.upload-cta-btn')?.after(btn);
+    btn.title = CLIENT_ID ? `Ver y elegir fotos, videos y audios de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto no se muestra material';
+    btn.onclick = () => {
+      document.getElementById('toolsMenuDropdown')?.removeAttribute('open');
+      state.filter = 'all';
+      state.usage = 'all';
+      open();
+    };
+    if (host) {
+      const uploadBtn = host.querySelector('.upload-cta-btn');
+      if (uploadBtn) uploadBtn.after(btn);
+      else host.prepend(btn);
+    } else {
+      toolsPanel.appendChild(btn);
+    }
 
     if (!$('cmAvatarQuickBtn')) {
       const avBtn = document.createElement('button');
@@ -118,7 +132,12 @@
       avBtn.textContent = '🧑 Avatares del cliente';
       avBtn.disabled = !CLIENT_ID;
       avBtn.title = CLIENT_ID ? `Clips de Avatar Real (3s) de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto';
-      avBtn.onclick = () => { document.getElementById('toolsMenuDropdown')?.removeAttribute('open'); state.filter = 'avatar'; open(); };
+      avBtn.onclick = () => {
+        document.getElementById('toolsMenuDropdown')?.removeAttribute('open');
+        state.filter = 'avatar';
+        state.usage = 'all';
+        open();
+      };
       if (toolsPanel) toolsPanel.appendChild(avBtn);
       else btn.after(avBtn);
     }
@@ -131,35 +150,64 @@
     d.className = 'cm-dialog';
     d.innerHTML = `
       <div class="cm-head">
-        <div><small>Material de</small><strong>${esc(CLIENT_NAME || 'cliente')}</strong></div>
+        <div><small>Contenido de</small><strong>${esc(CLIENT_NAME || 'cliente')}</strong></div>
         <button type="button" class="cm-x" id="cmClose" aria-label="Cerrar">✕</button>
       </div>
       <div class="cm-tabs" id="cmTabs">
         <button type="button" data-f="all" class="is-on">Todo</button>
-        <button type="button" data-f="avatar">🧑 Avatar</button>
         <button type="button" data-f="video">🎬 Videos</button>
         <button type="button" data-f="image">🖼 Fotos</button>
+        <button type="button" data-f="avatar">🧑 Avatar</button>
         <button type="button" data-f="voice">🎙 Voces</button>
         <button type="button" data-f="music">🎵 Música</button>
-        <button type="button" data-f="unused">Sin usar</button>
       </div>
-      <div class="cm-grid" id="cmGrid"><div class="cm-empty">Cargando…</div></div>
+      <div class="cm-usage-bar" id="cmUsageTabs" role="group" aria-label="Filtrar por estado de uso">
+        <span class="cm-usage-label">Estado:</span>
+        <button type="button" data-u="all" class="is-on">Todos</button>
+        <button type="button" data-u="unused">No usados</button>
+        <button type="button" data-u="used">Usados</button>
+        <button type="button" class="cm-sec-action cm-clear-sel" id="cmClearSel" hidden>Limpiar selección</button>
+      </div>
+      <div class="cm-body" id="cmGrid"><div class="cm-empty">Cargando…</div></div>
       <div class="cm-foot">
         <span id="cmStatus" class="cm-status"></span>
-        <button type="button" class="secondary-btn" id="cmRefresh">↻</button>
+        <button type="button" class="secondary-btn" id="cmRefresh" title="Actualizar contenido">↻</button>
         <button type="button" class="primary-btn" id="cmAdd" disabled>Agregar a la Fábrica</button>
       </div>`;
     document.body.appendChild(d);
     $('cmClose').onclick = () => d.close();
     $('cmRefresh').onclick = load;
+    $('cmClearSel').onclick = () => {
+      state.selected.clear();
+      render();
+    };
     $('cmTabs').onclick = e => {
       const b = e.target.closest('[data-f]');
       if (!b) return;
       state.filter = b.dataset.f;
-      [...$('cmTabs').children].forEach(x => x.classList.toggle('is-on', x === b));
+      if (state.filter === 'voice' || state.filter === 'music') state.usage = 'all';
+      render();
+    };
+    $('cmUsageTabs').onclick = e => {
+      const b = e.target.closest('[data-u]');
+      if (!b) return;
+      state.usage = b.dataset.u;
       render();
     };
     $('cmGrid').onclick = e => {
+      const secToggle = e.target.closest('[data-sec-toggle]');
+      if (secToggle) {
+        let ids = [];
+        try { ids = JSON.parse(secToggle.dataset.secIds || '[]'); } catch { ids = []; }
+        ids = Array.isArray(ids) ? ids.filter(Boolean) : [];
+        const allSelected = ids.length > 0 && ids.every(id => state.selected.has(id));
+        ids.forEach(id => {
+          if (allSelected) state.selected.delete(id);
+          else state.selected.add(id);
+        });
+        render();
+        return;
+      }
       const del = e.target.closest('[data-del]');
       if (del) { e.stopPropagation(); return removeAudio(del.dataset.del); }
       const edit = e.target.closest('[data-edit-photo]');
@@ -169,6 +217,13 @@
       const id = card.dataset.id;
       state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
       card.classList.toggle('is-sel', state.selected.has(id));
+      const secBtn = card.closest('.cm-section')?.querySelector('[data-sec-toggle]');
+      if (secBtn) {
+        let ids = [];
+        try { ids = JSON.parse(secBtn.dataset.secIds || '[]'); } catch { ids = []; }
+        ids = Array.isArray(ids) ? ids.filter(Boolean) : [];
+        secBtn.textContent = ids.length > 0 && ids.every(x => state.selected.has(x)) ? 'Quitar todos' : 'Seleccionar todos';
+      }
       updateFoot();
     };
     $('cmAdd').onclick = addSelected;
@@ -178,18 +233,58 @@
     return Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook));
   }
 
-  function filtered() {
-    const f = state.filter;
-    return state.items.filter(it => f === 'all' ? true
+  function matchesType(it, f) {
+    return f === 'all' ? true
       : f === 'avatar' ? isAvatarItem(it)
         : f === 'voice' ? it.kind === 'audio' && it.role !== 'music'
           : f === 'music' ? it.kind === 'audio' && it.role === 'music'
-            : f === 'unused' ? it.kind !== 'audio' && it.status !== 'used'
-              : it.kind === f);
+            : it.kind === f;
+  }
+
+  function matchesUsage(it, u) {
+    if (u === 'all' || it.kind === 'audio') return true;
+    return u === 'used' ? isUsed(it) : !isUsed(it);
+  }
+
+  function filtered() {
+    return state.items.filter(it => matchesType(it, state.filter) && matchesUsage(it, state.usage));
+  }
+
+  function syncTabCounts() {
+    const tabs = $('cmTabs');
+    if (tabs) {
+      const labels = { all: 'Todo', video: '🎬 Videos', image: '🖼 Fotos', avatar: '🧑 Avatar', voice: '🎙 Voces', music: '🎵 Música' };
+      [...tabs.querySelectorAll('[data-f]')].forEach(b => {
+        const f = b.dataset.f;
+        const n = state.items.filter(it => matchesType(it, f)).length;
+        b.textContent = `${labels[f] || f} (${n})`;
+        b.classList.toggle('is-on', f === state.filter);
+      });
+    }
+    const uTabs = $('cmUsageTabs');
+    if (uTabs) {
+      const isAudioOnly = state.filter === 'voice' || state.filter === 'music';
+      const base = state.items.filter(it => matchesType(it, state.filter) && it.kind !== 'audio');
+      const usedN = base.filter(isUsed).length;
+      const unusedN = base.length - usedN;
+      const uLabels = {
+        all: `Todos (${base.length})`,
+        unused: `No usados (${unusedN})`,
+        used: `Usados (${usedN})`
+      };
+      [...uTabs.querySelectorAll('[data-u]')].forEach(b => {
+        const u = b.dataset.u;
+        b.textContent = uLabels[u] || u;
+        b.disabled = isAudioOnly;
+        b.classList.toggle('is-on', !isAudioOnly && u === state.usage);
+      });
+    }
   }
 
   function card(it) {
+    const used = it.kind !== 'audio' && isUsed(it);
     const sel = state.selected.has(it.id) ? ' is-sel' : '';
+    const usedCls = used ? ' is-used' : '';
     const when = (it.uploadedAt || it.createdAt) ? new Date(it.uploadedAt || it.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
     let media = '';
     if (it.kind === 'image') media = `<img loading="lazy" src="${esc(it.url)}" alt="">`;
@@ -197,13 +292,26 @@
     else media = `<div class="cm-audio"><span>${it.role === 'music' ? '🎵' : '🎙'}</span><audio src="${esc(it.url)}" controls preload="none"></audio></div>`;
     const label = it.kind === 'audio' ? (it.text || it.filename) : (it.avatarHook ? `🧑 ${it.avatarHook}` : (it.notes || it.filename));
     const photoState = it.photoEnhancement;
-    return `<div class="cm-card${sel}" data-id="${esc(it.id)}" title="${esc(label)}">
+    return `<div class="cm-card${sel}${usedCls}" data-id="${esc(it.id)}" title="${esc(label)}">
       ${media}
-      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${isAvatarItem(it) ? ' · Avatar 3s' : ''}${it.status === 'used' ? ' · usado' : ''}${it.aiGenerated ? ' · IA' : ''}</small></div>
+      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${isAvatarItem(it) ? ' · Avatar 3s' : ''}${used ? ' · usado' : (it.kind !== 'audio' ? ' · sin usar' : '')}${it.aiGenerated ? ' · IA' : ''}</small></div>
       ${it.kind === 'image' ? `<span class="cm-photo-state" title="${photoState ? 'Foto ya mejorada' + (photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}">${photoState?.enhanced ? '✨' : ''}${photoState?.filter && photoState.filter !== 'none' ? '🎨' : ''}</span><button type="button" class="cm-edit-photo" data-edit-photo="${esc(it.id)}" title="Editar foto">✏️</button>` : ''}
       ${it.kind === 'audio' ? `<button type="button" class="cm-del" data-del="${esc(it.id)}" title="Borrar de la biblioteca">🗑</button>` : ''}
       <span class="cm-check">✓</span>
     </div>`;
+  }
+
+  function renderSection(title, items, toneClass = '') {
+    if (!items.length) return '';
+    const ids = items.map(it => it.id);
+    const allSel = ids.every(id => state.selected.has(id));
+    return `<section class="cm-section${toneClass ? ' ' + toneClass : ''}">
+      <div class="cm-section-head">
+        <strong>${esc(title)} <span class="cm-count">${items.length}</span></strong>
+        <button type="button" class="cm-sec-action" data-sec-toggle="1" data-sec-ids="${esc(JSON.stringify(ids))}">${allSel ? 'Quitar todos' : 'Seleccionar todos'}</button>
+      </div>
+      <div class="cm-grid">${items.map(card).join('')}</div>
+    </section>`;
   }
 
   async function editPhoto(id) {
@@ -228,8 +336,33 @@
   }
 
   function render() {
+    syncTabCounts();
     const list = filtered();
-    $('cmGrid').innerHTML = list.length ? list.map(card).join('') : '<div class="cm-empty">No hay material en esta categoría.</div>';
+    if (!list.length) {
+      $('cmGrid').innerHTML = '<div class="cm-empty">No hay contenido en esta categoría.</div>';
+      updateFoot();
+      return;
+    }
+    const f = state.filter;
+    if (f === 'voice' || f === 'music') {
+      $('cmGrid').innerHTML = renderSection(f === 'music' ? '🎵 Música' : '🎙 Voces', list);
+    } else {
+      const videosUnused = list.filter(it => it.kind === 'video' && !isUsed(it));
+      const videosUsed = list.filter(it => it.kind === 'video' && isUsed(it));
+      const imagesUnused = list.filter(it => it.kind === 'image' && !isUsed(it));
+      const imagesUsed = list.filter(it => it.kind === 'image' && isUsed(it));
+      const voices = list.filter(it => it.kind === 'audio' && it.role !== 'music');
+      const music = list.filter(it => it.kind === 'audio' && it.role === 'music');
+      const html = [
+        renderSection('🎬 Videos · No usados', videosUnused, 'is-unused'),
+        renderSection('🎬 Videos · Usados', videosUsed, 'is-used'),
+        renderSection('🖼 Fotos · No usadas', imagesUnused, 'is-unused'),
+        renderSection('🖼 Fotos · Usadas', imagesUsed, 'is-used'),
+        (f === 'all' && state.usage === 'all') ? renderSection('🎙 Voces', voices) : '',
+        (f === 'all' && state.usage === 'all') ? renderSection('🎵 Música', music) : ''
+      ].join('');
+      $('cmGrid').innerHTML = html || '<div class="cm-empty">No hay contenido en esta categoría.</div>';
+    }
     updateFoot();
   }
 
@@ -237,19 +370,25 @@
     const n = state.selected.size;
     $('cmAdd').disabled = !n;
     $('cmAdd').textContent = n ? `Agregar ${n} a la Fábrica` : 'Agregar a la Fábrica';
+    const clearBtn = $('cmClearSel');
+    if (clearBtn) clearBtn.hidden = !n;
   }
 
   async function load() {
+    const seq = ++state.loadSeq;
     $('cmGrid').innerHTML = '<div class="cm-empty">Cargando…</div>';
     try {
       const data = await api(`/api/agency/admin/clients/${encodeURIComponent(CLIENT_ID)}/media`);
+      if (seq !== state.loadSeq) return;
       state.items = (data.items || []).filter(x => x.status !== 'trashed');
       state.selected.clear();
       const c = state.items.reduce((a, it) => { a[it.kind] = (a[it.kind] || 0) + 1; return a; }, {});
       $('cmStatus').textContent = `${c.video || 0} videos · ${c.image || 0} fotos · ${c.audio || 0} audios`;
       render();
     } catch (err) {
+      if (seq !== state.loadSeq) return;
       $('cmGrid').innerHTML = `<div class="cm-empty">❌ ${esc(err.message)}</div>`;
+      syncTabCounts();
     }
   }
 
@@ -298,8 +437,7 @@
   function open() {
     if (!CLIENT_ID) return;
     buildDialog();
-    const tabs = $('cmTabs');
-    if (tabs) [...tabs.children].forEach(x => x.classList.toggle('is-on', x.dataset.f === state.filter));
+    syncTabCounts();
     $('cmDialog').showModal();
     load();
   }
