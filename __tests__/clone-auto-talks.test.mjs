@@ -88,6 +88,7 @@ test('voz fija: misma persona, misma voz (Avatar y MI clon)', () => {
   assert.ok(av.includes(avatarVoiceCode('c1')));
   assert.match(av, /selfi/);
   assert.ok(av.includes(AVATAR_SCENE_CLOSERS[1].gesture));
+  assert.match(av, /Nunca sin remera/); // los cierres salían sin remera: la ropa va fija en todo video del avatar
   const cl = buildCloneVideoPrompt({ phrases: ['hola che'], voiceSeed: 'c1', angle: 'escritorio' });
   assert.ok(cl.includes(avatarVoiceCode('c1')));
   assert.match(cl, /escritorio/);

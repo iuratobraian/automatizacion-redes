@@ -207,6 +207,12 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
   return groups;
 }
 
+/**
+ * Ropa fija en todos los videos del avatar (ganchos y cierres). Sin esto, cuando la foto muestra solo la cara,
+ * Gemini inventaba el torso y a veces lo hacía sin remera o con ropa de entrecasa.
+ */
+export const AVATAR_WARDROBE_LINE = 'Vestimenta: la persona lleva la misma ropa que se ve en la foto de referencia. Si en la foto no se ve la ropa (solo la cara), vestila con una camisa o una remera lisa de color neutro, limpia y bien puesta, con un look prolijo y profesional, como alguien que presenta su marca. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma ropa durante todo el video y en todos los videos de esta persona.';
+
 export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', closers = [] } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
     .map(h => String(h || '').trim()).filter(Boolean);
@@ -228,12 +234,13 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
     : `Es un gancho de entrada para armar reels largos con texto después: la persona dice la frase "${phrases[0]}"${brand}.`;
   return [
     'Usá la foto de perfil adjunta como referencia exacta de la persona real (mismo rostro, rasgos y expresión natural).',
+    AVATAR_WARDROBE_LINE,
     cam
       ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Aunque la foto de referencia muestre solo la cara, las manos entran en cuadro cuando gesticula.`
       : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
     'La persona habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos y realistas, sin exagerar y sin deformar la cara ni las manos. En cada pausa entre frases baja las manos y se queda quieta.',
     cam && cam.id.startsWith('selfie')
-      ? 'Fondo real y cotidiano acorde al ángulo (casa, oficina o calle), suavemente desenfocado por la cámara del celular, luz natural. Mismo encuadre, luz y fondo durante todo el video.'
+      ? 'Fondo real, ordenado y prolijo acorde al ángulo (oficina, living ordenado o calle), suavemente desenfocado por la cámara del celular, luz natural. Mismo encuadre, luz y fondo durante todo el video.'
       : 'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga. Mismo encuadre, luz y fondo durante todo el video.',
     script,
     closing,
