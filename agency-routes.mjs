@@ -23,7 +23,7 @@ import {
   normalizeCloneJoinMode
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas } from './clone-talks.mjs';
-import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase } from './avatar-scenes.mjs';
+import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, buildAutoTalkPrompt, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR } from './clone-auto-talks.mjs';
 import {
   PRICING_CONFIG,
@@ -9183,24 +9183,32 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!freshHooks.length) {
       return res.status(409).json({ success: false, error: 'No quedan ganchos para el avatar: agregá ganchos nuevos en la carpeta Avatar.' });
     }
-    // Cada video con otro encuadre (selfi a mano, de cerca, caminando…): rota según cuántos videos ya se hicieron.
+    // Cada video con otro encuadre, lugar y estilo (lo elegido en el panel o, en automático, rota según
+    // cuántos videos ya se hicieron) para que el material no salga siempre igual.
     const videosDone = Math.floor(usedHooks.length / 3);
-    const hooks = groupAvatarHooks(freshHooks).slice(0, maxVideos).map((group, gi) => ({
-      hook: group.join(' | '),
-      phrases: group,
-      angle: (findAvatarAngle(b.angle) || pickAvatarAngle(videosDone + gi)).id,
-      prompt: buildAvatarVideoPrompt({
-        angle: findAvatarAngle(b.angle) || pickAvatarAngle(videosDone + gi),
-        closers: closersMode ? group.map(findCloserByPhrase).filter(Boolean) : [],
-        hooks: group,
-        businessName: client.businessName || client.name || '',
-        niche,
-        style: b.style || client.avatarConfig?.style || '',
-        voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
-        language: b.language || client.avatarConfig?.language,
-        voiceSeed: client.id
-      })
-    }));
+    const hooks = groupAvatarHooks(freshHooks).slice(0, maxVideos).map((group, gi) => {
+      const scene = pickAvatarScene(videosDone + gi, { angle: b.angle, location: b.location, mood: b.mood });
+      return {
+        hook: group.join(' | '),
+        phrases: group,
+        angle: scene.angle.id,
+        location: scene.location.id,
+        mood: scene.mood.id,
+        prompt: buildAvatarVideoPrompt({
+          angle: scene.angle,
+          location: scene.location,
+          mood: scene.mood,
+          closers: closersMode ? group.map(findCloserByPhrase).filter(Boolean) : [],
+          hooks: group,
+          businessName: client.businessName || client.name || '',
+          niche,
+          style: b.style || client.avatarConfig?.style || '',
+          voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
+          language: b.language || client.avatarConfig?.language,
+          voiceSeed: client.id
+        })
+      };
+    });
 
     const outDir = path.join(DATA_DIR, 'avatar-tmp', client.id);
     fs.mkdirSync(outDir, { recursive: true });
@@ -9341,6 +9349,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           try {
             const db3 = readAgencyDB();
             const c3 = (db3.clients || []).find(c => c.id === client.id);
+              if (jobHook?.location) up.avatarLocation = jobHook.location;
+              if (jobHook?.mood) up.avatarMood = jobHook.mood;
             if (c3) {
               c3.avatarConfig = c3.avatarConfig || {};
               c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], phrases.length ? phrases : [info.hook]);
