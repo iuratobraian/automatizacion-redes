@@ -98,6 +98,102 @@ export const AVATAR_HOOKS_BY_NICHE = {
     'Mirá esto si necesitás claridad hoy',
     'El primer paso dura solo 3 segundos'
   ],
+  moda: [
+    'Tenés el placard lleno y nada que ponerte', 'No es tu cuerpo, es el calce errado',
+    '3 señales para detectar una tela de mala calidad', '¿Pagás marca o pagás costura y buena tela?',
+    'El error silencioso que arruina tus zapatillas blancas', 'Con 5 básicos armás looks para toda la semana',
+    'Antes de comprar en liquidación, mirá la etiqueta', 'Lo barato en calzado te sale carísimo después'
+  ],
+  belleza: [
+    'Tu pelo no se arruina solo en casa', 'Antes de decolorarte el pelo, escuchá esto',
+    'Si tu esmaltado dura tres días, mirá esto', 'No es falta de producto, es mala técnica',
+    '¿Por qué tu color cambia a las semanas?', 'Arrancarte el semipermanente destruye tu uña natural',
+    'Tres errores con la planchita que queman puntas', 'Un buen corte se nota cuando crece solo'
+  ],
+  servicios: [
+    'Lo barato en tu casa termina saliendo carísimo', 'Antes de contratar por precio, preguntá estas cosas',
+    '¿Sentís olor a gas? Hacé esto primero', '3 señales de que tu instalación eléctrica peligra',
+    'El error que arruina tu aire acondicionado nuevo', 'No es humedad de afuera, es pérdida interna',
+    'Cómo saber si un presupuesto es realmente honesto', 'Esto reviso primero cuando entro a una urgencia'
+  ],
+  emprendimiento: [
+    'Cobrás barato porque te da miedo perder clientes', 'Tu negocio factura bien pero vos vivís sin plata',
+    'Si no podés tomarte vacaciones, tenés un autoempleo', '3 señales de que estás regalando tu trabajo',
+    'No te faltan clientes, te falta proceso de venta', 'Antes de contratar gente, ordená tus números básicos',
+    'Crecer sin estructura solo multiplica el caos diario', 'POV: trabajás doce horas y seguís tapado'
+  ],
+  finanzas: [
+    'No te falta sueldo, te falta un plan', 'Pagar el mínimo de la tarjeta te hunde',
+    'Tus gastos hormiga se llevan el ahorro mensual', '¿Sabés adónde se fue tu plata este mes?',
+    'Las cuotas chicas juntas arman una deuda gigante', 'Sin fondo de emergencia, cualquier imprevisto es deuda',
+    'Hablar de plata en pareja evita peleas futuras', 'Ahorrar lo que sobra casi nunca funciona'
+  ],
+  productividad: [
+    'No te falta tiempo, te falta foco diario', 'Estar ocupado todo el día no es avanzar',
+    'Tres prioridades reales valen más que veinte tareas', 'Si todo es urgente, nada se termina bien',
+    'Tu celular decide en qué gastás tu atención', 'Dormir poco destruye tu claridad al otro día',
+    'Tu agenda debería reflejar lo que realmente importa', 'Ordenar tu mañana lleva solo cinco minutos'
+  ],
+  psicologia: [
+    'No es pereza, muchas veces es agotamiento emocional', 'POV: sonreís afuera mientras por dentro estás agotado',
+    '¿Te cuesta decir no sin sentir culpa después?', '3 señales de que estás cargando demasiado estrés',
+    'Ir a terapia no es solo para crisis graves', 'Si todo te sobrepasa últimamente, frená y escuchate',
+    'El duelo no siempre tiene un orden prolijo', 'Esto aprendí tras años escuchando historias en consulta'
+  ],
+  creadores: [
+    'Subís videos todos los días y nadie te ve', 'No te falta carisma, te falta un buen gancho',
+    '3 señales de que estás regalando tu trabajo', 'POV: grabaste diez tomas y odiaste todas',
+    'Lo que aprendí después de cien videos sin vistas', 'Antes de aceptar otro canje, escuchá esto',
+    '¿Creás contenido para tu audiencia o para colegas?', 'Mil seguidores fieles valen más que cien mil'
+  ],
+  ia: [
+    '¿Todavía hacés esta tarea a mano?', 'La IA no te reemplaza, te potencia',
+    'Tres tareas que podés automatizar hoy', 'POV: terminás tu trabajo en dos horas',
+    'Usar IA mal te hace perder tiempo', 'Un buen pedido cambia todo el resultado',
+    'Si le temés a la IA, escuchá esto', 'No es magia, es saber pedir bien'
+  ],
+  mascotas: [
+    '¿Tu perro te pide ayuda y no lo ves?', 'Tres señales de alerta que muchos pasan por alto',
+    'No es capricho, es conducta mal entendida', 'Lo que comés vos puede enfermar a tu gato',
+    'Si tu cachorro muerde, esto te interesa', 'POV: volvés del paseo y no revisás sus patas',
+    'Antes del calor, revisá esto en tu perro', 'Ese ladrido te está diciendo algo importante'
+  ],
+  educacion: [
+    '¿Tu hijo estudia horas y no rinde?', 'Estudiar más no siempre es estudiar mejor',
+    'Aprender un idioma no es memorizar listas', 'Tres errores que te traban al estudiar',
+    'Nadie te enseñó a estudiar de verdad', 'Antes de elegir curso, mirá esto',
+    'Si te cuesta inglés, esto te pasa', 'El examen no te ganó, te desordenó'
+  ],
+  turismo: [
+    '¿Estás planificando tu viaje como un error?', 'Lo barato al reservar sale caro',
+    'No es el destino, es la planificación', 'Antes de reservar, mirá este detalle clave',
+    'Si viajás con chicos, esto importa', 'El peor momento para sacar pasajes',
+    'Tu escapada falla por esta decisión', '¿Sabés cuál es la mejor temporada real?'
+  ],
+  automotor: [
+    'Ese ruido en tu auto no es normal', '¿Tu mecánico te explicó qué te cobró?',
+    'Antes de comprar ese usado, revisá esto', 'Tres señales de que te están chamuyando',
+    'No es el auto, es el mantenimiento', 'POV: ignoraste el ruido y salió caro',
+    'Lo barato en repuestos termina saliendo caro', 'Si te vibra el volante, escuchá esto'
+  ],
+  construccion: [
+    '¿Tu obra va a costar el doble?', 'La humedad no se tapa, se arregla',
+    'Ese presupuesto barato te va a doler', 'Antes de romper, mirá bien los planos',
+    '¿Tu albañil te dio fechas o excusas?', 'Tres errores que encarecen cualquier reforma',
+    'Ampliar tu casa también puede arruinarla', 'El material barato se paga dos veces'
+  ],
+  legal: [
+    '¿Tu monotributo todavía encaja con tu realidad?', 'Firmaste ese contrato sin entenderlo del todo',
+    'Heredar también puede convertirse en un problema', 'Facturar mal te puede complicar todo después',
+    'Ese alquiler verbal te deja desprotegido hoy', '¿Tu marca está registrada a tu nombre?',
+    'Sin socios claros, el negocio se complica', 'Un despido mal manejado duele a los dos'
+  ],
+  eventos: [
+    'Tu evento se arruina por mala planificación', 'El proveedor barato termina saliendo carísimo',
+    'Tres errores que te arruinan la fiesta', 'No es el salón, es la organización',
+    'POV: el DJ llegó tarde a tu evento', 'Un imprevisto puede desarmar todo tu evento',
+    'La fecha no es lo primero a definir', 'Antes de pagar, revisá esto del contrato'
+  ],
   general: [
     '¿Sabías que...?',
     'Prestá mucha atención a esto',
@@ -110,18 +206,44 @@ export const AVATAR_HOOKS_BY_NICHE = {
   ]
 };
 
+/**
+ * Rubro a partir de lo que escribió el cliente (sin tildes ni mayúsculas). Van de lo más puntual a lo más amplio y
+ * gana la primera regla que coincide: "peluquería canina" es mascotas, "agencia de viajes" es turismo y "ropa
+ * deportiva" es moda. Cada clave de AVATAR_HOOKS_BY_NICHE coincide con su propia regla.
+ */
+const AVATAR_NICHE_RULES = [
+  ['mascotas', /mascota|veterin|pet ?shop|\bpets?\b|perro|\bgatos?\b|canin|felin|adiestr/],
+  ['turismo', /turis|viaje|travel|hotel|hostel|hosped|alojamiento|cabana|excursion/],
+  ['eventos', /evento|fiesta|casamiento|\bbodas?\b|wedding|cumplea|\bquince\b|\b15 anos|catering|\bdj\b|cotillon|ambientacion/],
+  ['legal', /abogad|legal|juridic|contador|contab|impuest|escriban|notari|monotribut|\bafip\b|tributar|gestoria|sucesion/],
+  ['automotor', /automotor|automovil|\bautos?\b|concesionar|mecanic|\bmotos?\b|vehicul|neumatic|gomeria|repuesto|car ?wash|detailing|^taller$/],
+  ['construccion', /construc|arquitect|reforma|remodel|alban|corralon|durlock|steel ?frame|ferreter|interiorism|disenos? de interior/],
+  ['ia', /inteligencia artificial|\bia\b|\bai\b|chatgpt|\bgpt\b|chatbot|tecnolog|software|saas|programac|desarrollo web/],
+  ['psicologia', /psico|\bterapeuta|terapia de pareja|^terapia$|psiquiatr|salud mental|ansiedad|autoestima/],
+  ['estetica', /estet|piel|facial|\bspa\b|dermat|depil|botox|cosmiatr/],
+  ['belleza', /bellez|beauty|peluq|barber|cabello|\bpelo\b|^unas$|unas (esculpid|de gel|acril)|esmaltad|kapping|capilar|\bnails?\b|manicur|pedicur|makeup|maquill|cejas|pestan|lashes/],
+  ['moda', /\bmoda\b|(?<!(lavadero|lavanderia|lavado) de )\bropa\b|indument|boutique|fashion|calzado|zapat|joyer|bijou|lenceria|outfit|showroom/],
+  ['fitness', /\bfit\b|fitness|gym|gimnas|entren|deport|pilates|yoga|crossfit|musculac/],
+  ['gastronomia', /gastro|restaur|comida|\bcafe|pastel|\bbar(es)?\b|cocina|food|panader|parrill|pizz|helader|cerveceria|vianda/],
+  ['salud', /salud|medic|odonto|dentist|nutri|kine|fisio|rehabilit|terapia fisica|clinica|consultorio|farmac|optica|bienestar/],
+  ['inmobiliaria', /inmob|propied|venta de casas|casas en venta|depto|real\s*estate|bienes r|alquileres|alquiler de (casa|depart|depto|propied|local)|loteo/],
+  ['trading', /trad(?!ic|uc)|cripto|crypto|bitcoin|bolsa de valores|\bbolsa\b(?! de)|forex|inversion|cedear/],
+  ['finanzas', /finanz|financ|ahorro|deuda|credito|prestamo|\bseguros?\b|jubilac/],
+  ['marketing', /market|agencia de (marketing|publicidad|comunicacion|redes|contenido|disen)|^agencia$|redes|social media|disen|publicid|branding|community|\bseo\b/],
+  ['creadores', /creador|creator|influenc|youtub|stream|tiktok|\bugc\b|podcast|blogger|vlog|contenido/],
+  ['ecommerce', /tienda|ecom|shop|ventas? online|venta de productos|venta por mayor|venta minorista|^ventas?$|catalog|retail|mayorist|dropship|almacen|kiosco|\bdeco\b|decoracion|muebl/],
+  ['educacion', /educ|escuela|colegio|jardin de infantes|jardin maternal|docente|profesor|\bprofes?\b|clases|idioma|ingles|academia|tutor|apoyo escolar|universi|instituto|capacitac/],
+  ['coaching', /coach|mentor|curso|desarroll|lider|motivac|mentalidad/],
+  ['servicios', /servicio|plomer|gasista|electricist|cerrajer|limpieza|fumigac|mudanza|tecnico|reparac|mantenimiento|jardiner|pintor|refrigeracion|lavanderia|lavadero|fletes|oficio/],
+  ['productividad', /productiv|gestion del tiempo|organizacion personal|habito|agenda|\bfoco\b/],
+  ['emprendimiento', /emprend|pyme|startup|negocio propio|founder|franquicia|freelance|independiente/]
+];
+
 export function normalizeAvatarNiche(raw = '') {
   const s = String(raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   if (!s) return 'general';
-  if (/trad|cripto|crypto|bolsa|forex|finanz|inversion/.test(s)) return 'trading';
-  if (/estet|bellez|beauty|piel|facial|peluq|nail|spa|makeup/.test(s)) return 'estetica';
-  if (/market|agencia|redes|social|diseñ|content|creador/.test(s)) return 'marketing';
-  if (/gastro|restaur|comida|cafe|pastel|bar|cocina|food/.test(s)) return 'gastronomia';
-  if (/fit|gym|entren|deport|pilates|yoga|crossfit/.test(s)) return 'fitness';
-  if (/inmob|propied|casa|depto|real\s*estate|bienes/.test(s)) return 'inmobiliaria';
-  if (/tienda|ecom|ropa|indum|shop|venta|catalog|retail/.test(s)) return 'ecommerce';
-  if (/salud|medic|odonto|nutri|kine|psico|clinica/.test(s)) return 'salud';
-  if (/coach|mentor|curso|educ|desarroll|lider/.test(s)) return 'coaching';
+  const rule = AVATAR_NICHE_RULES.find(([k, re]) => AVATAR_HOOKS_BY_NICHE[k] && re.test(s));
+  if (rule) return rule[0];
   return AVATAR_HOOKS_BY_NICHE[s] ? s : 'general';
 }
 

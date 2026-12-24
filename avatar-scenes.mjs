@@ -7,6 +7,7 @@
  * - Lugares y estilos: prompts predeterminados de dónde está la persona y con qué actitud habla. Se eligen
  *   en la carpeta Avatar o rotan solos (pickAvatarScene) para tener material distinto en cada video.
  */
+import fs from 'node:fs';
 
 export const AVATAR_CAMERA_ANGLES = [
   { id: 'selfie_mano', label: 'Selfi a mano', prompt: 'grabado en modo selfi con la cámara frontal del celular sostenido con el brazo extendido, apenas por encima de la altura de los ojos, con el leve movimiento natural de la mano (sin temblores bruscos), como alguien que habla a su propio celular' },
@@ -79,7 +80,13 @@ function moreClosers() {
     reloj: 'mientras lo dice se toca la muñeca con dos dedos, como señalando que el tiempo corre',
     volver: 'mientras lo dice dibuja con el índice un pequeño círculo en el aire, como pidiendo volver a mirar',
     secreto: 'al terminar lleva el índice a los labios como guardando un secreto y sonríe',
-    cerrar: 'al terminar junta las palmas frente al pecho y hace una leve inclinación de cabeza'
+    cerrar: 'al terminar junta las palmas frente al pecho y hace una leve inclinación de cabeza',
+    invitar: 'al terminar extiende la mano abierta hacia la cámara con la palma hacia arriba, como invitando a pasar',
+    contar: 'mientras lo dice cuenta con los dedos de una mano, uno por uno, y al final la baja',
+    manos: 'al terminar entrelaza los dedos frente al pecho y asiente con calma',
+    agenda: 'mientras lo dice marca con el índice un punto en la palma de la otra mano, como anotando una fecha',
+    ok: 'al terminar hace el gesto de OK con la mano a la altura del pecho y una sonrisa breve',
+    telefono: 'mientras lo dice lleva la mano junto a la cara con el gesto de teléfono (pulgar y meñique) y vuelve a mirar a cámara'
   };
   const L = [
     ['guardalo_necesitar', 'Guardalo, lo vas a necesitar', 'guardar'], ['volver_principio', 'Volvé al principio y fijate de nuevo', 'volver'], ['un_abrazo', 'Un abrazo y nos vemos pronto', 'saludo'],
@@ -103,7 +110,12 @@ function moreClosers() {
     ['consulta', 'Consultanos sin compromiso', 'escribir'], ['ultima_semana', 'Es la última semana, aprovechala', 'reloj'], ['cuidate', 'Cuidate mucho, nos vemos', 'pecho'],
     ['probalo_conta', 'Probalo y contame cómo te fue', 'comentar'], ['no_es_suerte', 'No es suerte, es constancia', 'asentir'], ['activa_notis', 'Activá las notificaciones y nos vemos', 'perfil']
   ];
-  return L.map(([id, phrase, g]) => ({ id, phrase, gesture: G[g] }));
+  // Más tríos en avatar-hooks-bank/_cierres.json ([id, frase, gesto]); un gesto desconocido descarta ese cierre.
+  let extra = [];
+  try { extra = JSON.parse(fs.readFileSync(new URL('./avatar-hooks-bank/_cierres.json', import.meta.url), 'utf8')); } catch {}
+  return [...L, ...(Array.isArray(extra) ? extra : [])]
+    .filter(c => Array.isArray(c) && c[0] && c[1] && G[c[2]])
+    .map(([id, phrase, g]) => ({ id, phrase, gesture: G[g] }));
 }
 
 export function findCloserByPhrase(phrase = '') {
