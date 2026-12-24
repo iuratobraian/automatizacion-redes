@@ -10401,6 +10401,7 @@
     const tabFilter = {
       mstudio: c => Boolean(c.motionScene),
       cinematic: c => Boolean(c.cinematicFx),
+      animtext: c => c.category === 'Textos animados' || c.category === 'Elásticos',
       social3d: c => Boolean(c.socialCta && c.social3d),
       social: c => Boolean(c.socialCta && !c.social3d),
       favs: c => Boolean(window.DynamicFX?.isFavorite?.(c.id))

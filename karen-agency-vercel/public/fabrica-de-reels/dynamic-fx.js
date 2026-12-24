@@ -3283,15 +3283,18 @@
     return { w, h };
   }
 
+  // Widgets externos (textos animados, elásticos…) que el autopiloto puede usar como titular.
+  const AUTO_HEADLINE = [];
   function registerWidget(spec = {}) {
     const id = String(spec.id || `external-${Date.now().toString(36)}`).replace(/[^a-z0-9_-]/gi, '-');
     const item = {
       id, icon: spec.icon || '🧩', label: spec.label || 'Widget importado', desc: spec.desc || 'Widget externo convertido a Motion Studio', category: spec.category || 'Importados',
       defaultX: Number(spec.defaultX) || .5, defaultY: Number(spec.defaultY) || .42, defaultDur: Number(spec.defaultDur) || 3.2, defaultScale: Number(spec.defaultScale) || .92,
       externalWidget: spec.render ? undefined : (spec.externalWidget || {}), render: typeof spec.render === 'function' ? spec.render : undefined,
-      motionScene: Boolean(spec.motionScene), defaults: { title: '¿Cómo funciona?', subtitle: 'Te explico en un mensaje', value: 'QUIERO INFO', badge: 'MENSAJE NUEVO', theme: 'dark', ...(spec.defaults || {}) }
+      motionScene: Boolean(spec.motionScene), autoHeadline: Boolean(spec.autoHeadline), defaults: { title: '¿Cómo funciona?', subtitle: 'Te explico en un mensaje', value: 'QUIERO INFO', badge: 'MENSAJE NUEVO', theme: 'dark', ...(spec.defaults || {}) }
     };
     byId[id] = item;
+    if (item.autoHeadline && !AUTO_HEADLINE.includes(id)) AUTO_HEADLINE.push(id);
     const ix = CATALOG.findIndex(x => x.id === id);
     if (ix >= 0) CATALOG[ix] = item; else CATALOG.push(item);
     return item;
@@ -3478,7 +3481,7 @@
     } else {
       pool = ['cinematic-headline', 'spotlight-reveal', 'portal-reveal', 'particle-reveal', ...SIMPLE_HEADLINE];
     }
-    return choose(pool, 'headline', rnd);
+    return choose([...pool, ...AUTO_HEADLINE.filter(id => byId[id])], 'headline', rnd);
   }
 
   function pickMidProofFx(text, rnd) {
