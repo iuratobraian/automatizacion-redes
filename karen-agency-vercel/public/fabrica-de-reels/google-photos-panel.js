@@ -45,7 +45,12 @@
     throw lastErr || new Error('No se pudo conectar con el servidor.');
   }
 
-  const st = { items: [], selected: new Map(), busy: false };
+  // El álbum vive solo en memoria: sigue disponible para armar más reels hasta cerrar o recargar la página.
+  // Solo se bajan las fotos elegidas (como mucho MAX_PICK por vez) y la grilla muestra de a PAGE miniaturas,
+  // para no cargar cientos de archivos de una y colgar la Fábrica o la PC.
+  const MAX_PICK = 20;
+  const PAGE = 60;
+  const st = { items: [], selected: new Map(), used: new Set(), shown: PAGE, url: '', busy: false };
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const css = `
@@ -61,6 +66,10 @@
   #gphotosDlg .gp-vid{position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;font-weight:700}
   #gphotosDlg .gp-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;position:sticky;bottom:-16px;background:var(--surface,#11131a);padding:10px 0}
   #gphotosDlg .gp-note{font-size:11.5px;color:var(--muted);line-height:1.5}
+  #gphotosDlg .gp-ask{margin:6px 0 10px;padding:10px 12px;border-radius:10px;background:var(--pink-soft);border:1px solid var(--pink);font-size:13px;font-weight:700}
+  #gphotosDlg .gp-item.used img{opacity:.45}
+  #gphotosDlg .gp-used{position:absolute;left:6px;top:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:10px;font-weight:700}
+  #gpChip{position:fixed;left:14px;bottom:14px;z-index:900;padding:9px 13px;border-radius:999px;border:1px solid var(--pink,#e91e63);background:var(--surface,#11131a);color:var(--ink,#fff);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.35)}
   `;
 
   function build() {
@@ -78,12 +87,15 @@
         <button id="gpLoad" type="button" class="primary-btn">Abrir álbum</button>
       </div>
       <div id="gpStatus" class="gp-note"></div>
+      <div id="gpAsk" class="gp-ask" hidden>¿Qué fotos o videos querés usar para este reel? Tocá hasta ${MAX_PICK}. El álbum queda abierto para armar más reels después.</div>
       <div id="gpGrid" class="gp-grid"></div>
+      <div style="text-align:center;margin-top:8px"><button id="gpMore" type="button" class="secondary-btn" hidden>Mostrar más fotos</button></div>
       <div class="gp-foot">
         <div class="gp-note"><span id="gpSelCount">0 seleccionados</span></div>
         <div style="display:flex;gap:6px">
-          <button id="gpAll" type="button" class="secondary-btn" hidden>Seleccionar todo</button>
-          <button id="gpAdd" type="button" class="primary-btn" disabled>➕ Agregar a la Fábrica</button>
+          <button id="gpForget" type="button" class="secondary-btn" hidden>Cerrar álbum</button>
+          <button id="gpClear" type="button" class="secondary-btn" hidden>Limpiar selección</button>
+          <button id="gpAdd" type="button" class="primary-btn" disabled>➕ Usar en el reel</button>
         </div>
       </div>`;
     document.body.appendChild(dlg);
@@ -92,19 +104,19 @@
     $('gpLoad').onclick = loadAlbum;
     $('gpUrl').addEventListener('keydown', e => { if (e.key === 'Enter') loadAlbum(); });
     try { $('gpUrl').value = localStorage.getItem(LAST_KEY) || ''; } catch {}
-    $('gpAll').onclick = () => {
-      const all = st.selected.size < st.items.length;
-      st.selected.clear();
-      if (all) st.items.forEach(it => st.selected.set(it.id, it));
-      render();
-      syncSel();
-    };
+    $('gpClear').onclick = () => { st.selected.clear(); render(); syncSel(); };
+    $('gpMore').onclick = () => { st.shown += PAGE; render(); };
+    $('gpForget').onclick = forgetAlbum;
     $('gpAdd').onclick = addSelected;
     $('gpGrid').addEventListener('click', e => {
       const card = e.target.closest('[data-id]');
       if (!card) return;
       const item = st.items.find(x => x.id === card.dataset.id);
       if (!item) return;
+      if (!st.selected.has(item.id) && st.selected.size >= MAX_PICK) {
+        toast(`Máximo ${MAX_PICK} por reel. Agregá estas y después elegí más.`);
+        return;
+      }
       if (st.selected.has(item.id)) st.selected.delete(item.id); else st.selected.set(item.id, item);
       card.classList.toggle('sel', st.selected.has(item.id));
       card.querySelector('.gp-check').textContent = st.selected.has(item.id) ? '✓' : '';
@@ -114,19 +126,64 @@
   }
 
   function syncSel() {
-    $('gpSelCount').textContent = `${st.selected.size} seleccionado${st.selected.size === 1 ? '' : 's'} de ${st.items.length}`;
+    const used = st.used.size ? ` · ${st.used.size} ya usada${st.used.size === 1 ? '' : 's'}` : '';
+    $('gpSelCount').textContent = `${st.selected.size}/${MAX_PICK} elegida${st.selected.size === 1 ? '' : 's'} · álbum de ${st.items.length}${used}`;
     $('gpAdd').disabled = !st.selected.size || st.busy;
-    $('gpAll').hidden = !st.items.length;
-    $('gpAll').textContent = st.selected.size < st.items.length ? 'Seleccionar todo' : 'Quitar selección';
+    $('gpClear').hidden = !st.selected.size;
+    $('gpForget').hidden = !st.items.length;
+    $('gpAsk').hidden = !st.items.length;
+    syncChip();
   }
 
   function render() {
-    $('gpGrid').innerHTML = st.items.map(it => `
-      <div class="gp-item${st.selected.has(it.id) ? ' sel' : ''}" data-id="${esc(it.id)}">
-        <img src="${esc(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
-        <span class="gp-check">${st.selected.has(it.id) ? '✓' : ''}</span>
+    $('gpGrid').innerHTML = st.items.slice(0, st.shown).map(it => {
+      const sel = st.selected.has(it.id);
+      const used = st.used.has(it.id);
+      return `
+      <div class="gp-item${sel ? ' sel' : ''}${used ? ' used' : ''}" data-id="${esc(it.id)}">
+        <img src="${esc(it.thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        <span class="gp-check">${sel ? '✓' : ''}</span>
+        ${used ? '<span class="gp-used">Ya usada</span>' : ''}
         ${it.type === 'video' ? '<span class="gp-vid">▶ Video</span>' : ''}
-      </div>`).join('');
+      </div>`;
+    }).join('');
+    $('gpMore').hidden = st.items.length <= st.shown;
+    $('gpMore').textContent = `Mostrar más fotos (${st.items.length - Math.min(st.shown, st.items.length)} restantes)`;
+  }
+
+  /** Botón flotante para volver al álbum mientras esté abierto en esta sesión. */
+  function syncChip() {
+    let chip = $('gpChip');
+    if (!st.items.length) { chip?.remove(); return; }
+    if (!chip) {
+      chip = document.createElement('button');
+      chip.type = 'button';
+      chip.id = 'gpChip';
+      chip.title = 'Elegir más fotos del álbum de Google Fotos para otro reel';
+      chip.onclick = openDialog;
+      document.body.appendChild(chip);
+    }
+    chip.textContent = `📷 Álbum abierto · ${st.items.length} fotos${st.used.size ? ` (${st.used.size} usadas)` : ''}`;
+  }
+
+  function forgetAlbum() {
+    st.items = [];
+    st.selected.clear();
+    st.used.clear();
+    st.shown = PAGE;
+    st.url = '';
+    render();
+    $('gpStatus').textContent = 'Álbum cerrado. Pegá otro enlace para trabajar con otras fotos.';
+    syncSel();
+  }
+
+  let dlgRef = null;
+  function openDialog() {
+    dlgRef = dlgRef || build();
+    if (!dlgRef.open) dlgRef.showModal();
+    if (st.items.length) $('gpStatus').textContent = 'El álbum sigue abierto: elegí las fotos para el próximo reel.';
+    syncSel();
+    setTimeout(() => (st.items.length ? $('gpAdd') : $('gpUrl'))?.focus(), 50);
   }
 
   async function loadAlbum() {
@@ -141,12 +198,15 @@
       const res = await apiFetch(`/api/agency/admin/google-photos/album?url=${encodeURIComponent(url)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
+      if (url !== st.url) st.used.clear();
       st.items = data.items || [];
       st.selected.clear();
+      st.shown = PAGE;
+      st.url = url;
       try { localStorage.setItem(LAST_KEY, url); } catch {}
       render();
       const vids = st.items.filter(it => it.type === 'video').length;
-      $('gpStatus').textContent = `✅ ${st.items.length} elemento(s)${vids ? ` (${vids} video${vids === 1 ? '' : 's'})` : ''}${data.total > st.items.length ? ` · se muestran los primeros ${st.items.length} de ${data.total}` : ''}. Tocá las que quieras usar.`;
+      $('gpStatus').textContent = `✅ Álbum abierto: ${st.items.length} elemento(s)${vids ? ` (${vids} video${vids === 1 ? '' : 's'})` : ''}${data.total > st.items.length ? ` · se leen los primeros ${st.items.length} de ${data.total}` : ''}. Todavía no se bajó ninguna.`;
     } catch (err) {
       $('gpStatus').textContent = `❌ ${err.message}`;
     } finally {
@@ -193,6 +253,8 @@
         const isVideo = it.type === 'video' || String(blob.type).startsWith('video/');
         const ext = isVideo ? 'mp4' : (String(blob.type).includes('png') ? 'png' : String(blob.type).includes('webp') ? 'webp' : 'jpg');
         files.push(new File([blob], `gfotos-${i}-${it.id.slice(-8)}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
+        st.used.add(it.id);
+        st.selected.delete(it.id);
       } catch (err) {
         failed.push(`${it.type === 'video' ? 'video' : 'foto'} ${i}: ${err.message}`);
       }
@@ -204,14 +266,13 @@
       return;
     }
     injectFiles(files);
-    toast(`📷 ${files.length} medio(s) de Google Fotos agregados (no se guardaron en Material)`);
+    toast(`📷 ${files.length} medio(s) agregados al reel. El álbum sigue abierto: tocá «📷 Álbum abierto» para elegir más.`);
+    render();
     if (failed.length) {
-      $('gpStatus').textContent = `⚠️ Se agregaron ${files.length}; fallaron ${failed.length}: ${failed.slice(0, 2).join(' · ')}`;
+      $('gpStatus').textContent = `⚠️ Se agregaron ${files.length}; fallaron ${failed.length} (siguen marcadas): ${failed.slice(0, 2).join(' · ')}`;
       syncSel();
       return;
     }
-    st.selected.clear();
-    render();
     syncSel();
     $('gphotosDlg').close();
   }
@@ -228,12 +289,9 @@
     if (toolsPanel) btn.setAttribute('role', 'menuitem');
     btn.title = 'Usar fotos de un álbum compartido de Google Fotos sin subirlas a Material';
     btn.textContent = '📷 Álbum de Google Fotos';
-    let dlg = null;
     btn.onclick = () => {
       document.getElementById('toolsMenuDropdown')?.removeAttribute('open');
-      dlg = dlg || build();
-      dlg.showModal();
-      setTimeout(() => $('gpUrl')?.focus(), 50);
+      openDialog();
     };
     if (toolsPanel) toolsPanel.appendChild(btn);
     else anchor.insertAdjacentElement('afterend', btn);
