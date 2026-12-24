@@ -116,7 +116,7 @@ import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWra
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import { SHOTS_DIR as PROSPECT_SHOTS_DIR, SHOT_FILE_RE } from './prospect-screenshots.mjs';
-import { planForPanel, todaysSearch, normalizeCustomNiche, nicheList, buildOutreachMessage, recommendServices, detectCountry, MESSAGE_VERSION } from './prospect-search-plan.mjs';
+import { planForPanel, todaysSearch, normalizeCustomNiche, nicheList, buildOutreachMessage, recommendServices, detectCountry, capProspects, MESSAGE_VERSION } from './prospect-search-plan.mjs';
 import { buildFollowUpMessage, isFollowUpDue, localDay, isSameLocalDay } from './prospect-messages.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
@@ -7438,7 +7438,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       `--exclude=${known.join(',')}`
     ];
     activeBrowsers.set(acc.id, { status: 'prospect_hunt', startedAt: new Date().toISOString() });
-    const child = spawn('node', args, { cwd: __dirname, env: process.env });
+    const child = spawn(process.execPath, args, { cwd: __dirname, env: process.env });
     const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`🎯 Buscando prospectos (${origin === 'auto' ? 'automático diario' : 'manual'}): #${tags.split(',').join(' #')}`] };
     activeProcesses.set(key, procInfo);
     let buffer = '';
@@ -7448,6 +7448,17 @@ export function mountAgencyRoutes(app, orchestrator) {
       const r = (fresh.agencyProspectRuns || []).find(x => x.id === run.id);
       if (r) { Object.assign(r, patch); saveAgencyDB(fresh); }
     };
+    // Si la búsqueda se cuelga, la cuenta quedaba ocupada (activeBrowsers) hasta reiniciar el puente.
+    watchChild(child, {
+      timeoutMs: BOT_PROCESS_TIMEOUT_MS,
+      onTimeout: () => appendLog(key, `⏱️ La búsqueda pasó ${BOT_PROCESS_TIMEOUT_MS / 60_000} min: la corto.`),
+      onError: (err) => {
+        appendLog(key, `ERR: no pude lanzar la búsqueda: ${err.message}`);
+        activeBrowsers.delete(acc.id);
+        procInfo.status = 'error';
+        saveRun({ status: 'error', found, error: String(err.message).slice(0, 200) });
+      }
+    });
     child.stdout.on('data', d => {
       buffer += d.toString();
       const lines = buffer.split('\n');
@@ -7461,7 +7472,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           if (!fresh.agencyProspects.some(x => x.username === p.username)) {
             found++;
             fresh.agencyProspects.unshift({ ...p, status: 'new', message: buildOutreachMessage({ ...p, niche: run.niche }, agencyName), messageVersion: MESSAGE_VERSION, foundAt: new Date().toISOString(), runId: run.id, niche: run.niche, ...(customTags ? {} : { nicheId: plan.niche }), addedBy: 'bot' });
-            fresh.agencyProspects = fresh.agencyProspects.slice(0, 1000);
+            fresh.agencyProspects = capProspects(fresh.agencyProspects);
             const r = (fresh.agencyProspectRuns || []).find(x => x.id === run.id);
             if (r) r.found = found;
             saveAgencyDB(fresh);

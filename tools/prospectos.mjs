@@ -27,7 +27,8 @@ import { daemonStatus } from '../playwriter-helper.mjs';
 import { readProfile, collectAuthorsFromHashtag } from '../agency-prospect-hunter.mjs';
 import { discoverProfile, discoveryConfig } from '../meta-business-discovery.mjs';
 import { captureProspectShots } from '../prospect-screenshots.mjs';
-import { scoreProspect, detectCountry, matchesNiche, buildOutreachMessage, assignmentFor, AI_HUNTERS, AI_DAILY_MAX, SEARCH_PLAN_STEPS, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
+import { scoreProspect, detectCountry, matchesNiche, buildOutreachMessage, assignmentFor, capProspects, AI_HUNTERS, AI_DAILY_MAX, SEARCH_PLAN_STEPS, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
+import { localDay, isSameLocalDay } from '../prospect-messages.mjs';
 
 const MIN_SCORE = 45;
 const USER_RE = /^[a-z0-9._]{1,30}$/;
@@ -44,7 +45,8 @@ function parseArgs(argv) {
 }
 const out = (obj) => console.log(JSON.stringify(obj, null, 2));
 const cleanUser = (u) => String(u || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').toLowerCase();
-const today = () => new Date().toISOString().slice(0, 10);
+// Día local: con la fecha UTC, desde las 21 h (AR) "hoy" ya era mañana y el relevo de las 22 h veía todas las porciones vacías.
+const today = () => localDay();
 const MAX_CHROME_WAIT_MS = 6 * 60_000;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -222,7 +224,7 @@ function iaAndAssignment(flags) {
   return { ia, assignment: cubre || ia };
 }
 /** Prospectos de hoy de esa porción (los viejos sin "assignment" cuentan por quién los trajo). */
-const ofAssignment = (db, a) => (db.agencyProspects || []).filter(p => (p.assignment || p.addedBy) === a && String(p.foundAt || '').startsWith(today()));
+const ofAssignment = (db, a) => (db.agencyProspects || []).filter(p => (p.assignment || p.addedBy) === a && isSameLocalDay(p.foundAt));
 
 const commands = {
   plan({ flags }) {
@@ -296,7 +298,7 @@ const commands = {
       };
       prospect.message = buildOutreachMessage(prospect, agencyName);
       prospect.messageVersion = MESSAGE_VERSION;
-      db.agencyProspects = [prospect, ...(db.agencyProspects || [])].slice(0, 1000);
+      db.agencyProspects = capProspects([prospect, ...(db.agencyProspects || [])]);
       known2.add(r.username.toLowerCase());
       added.push({ username: r.username, score: r.score, country: r.country, services: r.services.map(s => s.label), externalUrl: r.externalUrl, webPresence: r.webPresence });
     }
@@ -349,7 +351,7 @@ const commands = {
 
   resumen({ flags }) {
     const db = readAgencyDB();
-    const list = (db.agencyProspects || []).filter(p => String(p.foundAt || '').startsWith(today()) && (!flags.ia || p.addedBy === flags.ia) && (!flags.asignacion || (p.assignment || p.addedBy) === flags.asignacion));
+    const list = (db.agencyProspects || []).filter(p => isSameLocalDay(p.foundAt) && (!flags.ia || p.addedBy === flags.ia) && (!flags.asignacion || (p.assignment || p.addedBy) === flags.asignacion));
     out({ fecha: today(), total: list.length, porIA: list.reduce((a, p) => (a[p.addedBy || 'bot'] = (a[p.addedBy || 'bot'] || 0) + 1, a), {}), prospectos: list.map(p => ({ username: p.username, score: p.score, country: p.country, addedBy: p.addedBy || 'bot' })) });
   }
 };
