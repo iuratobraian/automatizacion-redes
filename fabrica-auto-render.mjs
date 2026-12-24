@@ -68,6 +68,8 @@ function withTimeout(promise, ms, label) {
 
 let context;
 let exitCode = 1;
+let okCount = 0;
+let reported = 0;
 try {
   console.log(`🏭 Fábrica automática para ${job.businessName}: ${job.videos.length} video(s), salida "${job.kind}".`);
   context = await launch();
@@ -82,6 +84,13 @@ try {
   const page = context.pages()[0] || await context.newPage();
   page.on('console', m => { if (m.type() === 'error') console.log(`[página] ${m.text().slice(0, 220)}`); });
   page.on('pageerror', e => console.log(`[página] error: ${String(e.message).slice(0, 220)}`));
+  // Cada pieza se informa apenas se guarda (el puente lee las líneas SAVED a medida que llegan):
+  // si el lote se corta por tiempo, lo ya subido no se pierde ni se vuelve a hacer.
+  await page.exposeFunction('__fabricaGuardada', s => {
+    console.log(`SAVED:${JSON.stringify(s)}`);
+    reported++;
+    if (s?.ok) okCount++;
+  });
 
   const qs = new URLSearchParams({ client: job.businessName || '', clientId: job.clientId || '', handle: job.handle || '', topic: job.topic || '' });
   await page.goto(`${job.baseUrl}/fabrica-de-reels/?${qs}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -200,18 +209,27 @@ try {
       }
     });
     const templateOf = i => { try { return R.value ? String(R.value(i, 'style') || '') : ''; } catch { return ''; } };
+    const report = async s => { try { await window.__fabricaGuardada(s); } catch {} return s; };
 
-    const exported = await api.exportBatch({ autoDownload: false });
-    if (st._musicPending) {
-      try { await st._musicPending; } catch {}
-    }
-    const out = [];
-    for (const it of exported || []) {
-      if (!it?.blob) continue;
+    // Node corta las cabeceras de más de ~16 KB (error 431 y el reel no se guarda): se achican los datos opcionales
+    const fitHeaders = headers => {
+      const size = () => Object.entries(headers).reduce((n, [k, v]) => n + k.length + String(v).length + 4, 0);
+      for (const k of ['X-Premium-Evaluation', 'X-QC-Report']) if (size() > 12_000) headers[k] = '';
+      if (size() > 12_000) {
+        // Cortar sin dejar una letra con tilde a medias (%C3 suelto): el servidor haría decodeURIComponent y fallaría
+        let cap = headers['X-Caption'].slice(0, 6000).replace(/%[0-9A-F]?$/i, '');
+        for (let k = 0; k < 4; k++) { try { decodeURIComponent(cap); break; } catch { cap = cap.replace(/%[0-9A-F]{2}$/i, ''); } }
+        headers['X-Caption'] = cap;
+      }
+      return headers;
+    };
+
+    // Sube UNA pieza al perfil del cliente apenas se graba (no se juntan todos los videos en memoria)
+    const saveOne = async it => {
+      if (!it?.blob) return report({ ok: false, index: it?.index, format: it?.format || 'reel', filename: it?.filename, error: 'La grabación no devolvió el video.' });
       // Frenado por calidad (grabación a saltos, etc.): no se sube al perfil del cliente
       if (it.heldForReview) {
-        out.push({ ok: false, index: it.index, format: it.format || 'reel', filename: it.filename, qcStatus: 'intervencion', error: it.idea?.production?.error || 'Necesita revisión' });
-        continue;
+        return report({ ok: false, index: it.index, format: it.format || 'reel', filename: it.filename, qcStatus: 'intervencion', error: it.idea?.production?.error || 'Necesita revisión' });
       }
       const rowIdx = Number.isFinite(Number(it.index)) ? Number(it.index) : 0;
       const members = Array.isArray(it.idea?._members) && it.idea._members.length ? it.idea._members : [Number(it.idea?.cfg?.video) || 0];
@@ -241,13 +259,15 @@ try {
         'X-Archetype': encodeURIComponent(idea.premiumEvaluation?.archetype || idea.cfg?.archetype || ''),
         'X-Premium-Evaluation': idea.premiumEvaluation ? encodeURIComponent(JSON.stringify(idea.premiumEvaluation)) : '',
         // Informe del control de calidad (VQC): estado, puntaje y lo que se reparó
-        'X-QC-Report': idea.qcReport ? encodeURIComponent(JSON.stringify({ status: idea.qcReport.status, score: idea.qcReport.score, issues: idea.qcReport.issues.map(x => x.code), repairs: idea.qcReport.repairs || [] })) : ''
+        'X-QC-Report': idea.qcReport ? encodeURIComponent(JSON.stringify({ status: idea.qcReport.status, score: idea.qcReport.score, issues: (idea.qcReport.issues || []).map(x => x.code), repairs: idea.qcReport.repairs || [] })) : ''
       };
       if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
+      fitHeaders(headers);
       try {
-        const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob });
+        // Con tiempo máximo: una subida colgada no frena el resto del lote
+        const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob, signal: AbortSignal.timeout(5 * 60_000) });
         const j = await r.json().catch(() => ({}));
-        out.push({
+        return report({
           ok: Boolean(j.success),
           postId: j.post?.id || '',
           templateId: templateOf(rowIdx),
@@ -261,25 +281,30 @@ try {
           error: j.error || (r.ok ? '' : `HTTP ${r.status}`)
         });
       } catch (e) {
-        out.push({ ok: false, uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
+        return report({ ok: false, uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
+      }
+    };
+
+    // La música del tema se baja aparte: esperarla ANTES de grabar, si no los reels salen sin música
+    if (st._musicPending) {
+      try { await st._musicPending; } catch {}
+    }
+    const exported = await api.exportBatch({ autoDownload: false, onItem: saveOne });
+    // Reels que no salieron: los frenó el control de calidad o falló la grabación. Quedan informados para
+    // reintentarlos solos, sin rehacer el lote (antes un reel que fallaba al grabar desaparecía sin rastro).
+    const exportedIdx = new Set((exported || []).map(it => Number(it.index)));
+    for (const [idx, row] of (st.rows || []).entries()) {
+      if (!row || exportedIdx.has(idx)) continue;
+      if (row.qcReport?.status === 'rechazado') {
+        await report({ ok: false, index: idx, qcStatus: 'rechazado', qcScore: row.qcReport.score, error: `Control de calidad: ${(row.qcReport.critical || []).map(x => x.code).join(', ')}` });
+      } else {
+        await report({ ok: false, index: idx, error: row.production?.error || 'No se pudo grabar este reel.' });
       }
     }
-    // Reels que el control de calidad frenó: quedan informados para reintentarlos solos, sin rehacer el lote
-    const exportedIdx = new Set((exported || []).map(it => Number(it.index)));
-    (st.rows || []).forEach((row, idx) => {
-      if (row?.qcReport?.status === 'rechazado' && !exportedIdx.has(idx)) {
-        out.push({ ok: false, index: idx, qcStatus: 'rechazado', qcScore: row.qcReport.score, error: `Control de calidad: ${row.qcReport.critical.map(x => x.code).join(', ')}` });
-      }
-    });
-    return out;
+    return (exported || []).length;
   }, cfg), TIMEOUT_MS, 'Render de la Fábrica');
 
-  let okCount = 0;
-  for (const s of saved) {
-    console.log(`SAVED:${JSON.stringify(s)}`);
-    if (s.ok) okCount++;
-  }
-  console.log(okCount ? `✅ ${okCount} pieza(s) guardada(s) en el perfil del cliente.` : '❌ No se pudo guardar ninguna pieza.');
+  console.log(okCount ? `✅ ${okCount} pieza(s) guardada(s) en el perfil del cliente (${saved} grabada(s)).` : '❌ No se pudo guardar ninguna pieza.');
   exitCode = okCount ? 0 : 1;
 } catch (err) {
   console.error(`❌ ${err.message}`);

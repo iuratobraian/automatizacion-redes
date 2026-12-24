@@ -321,7 +321,23 @@ function parseQualitySpec(spec) {
   };
 }
 
-function runHyperframesRender({ htmlPath, mp4Path, fps, quality }) {
+// Mata el proceso hijo si pasa el tiempo máximo o si el cliente corta (AbortSignal)
+function guardChild(child, { timeoutMs, signal, onFail, label }) {
+  // SIGTERM primero: el CLI de HyperFrames cierra su Chrome y su ffmpeg; si no termina en 5 s, SIGKILL
+  const kill = () => {
+    try { child.kill('SIGTERM'); } catch {}
+    setTimeout(() => { if (child.exitCode === null && child.signalCode !== 'SIGKILL') { try { child.kill('SIGKILL'); } catch {} } }, 5000).unref();
+  };
+  const timer = setTimeout(() => { kill(); onFail(new Error(`${label} tardó más de ${Math.round(timeoutMs / 1000)} s y se canceló.`)); }, timeoutMs);
+  const onAbort = () => { kill(); onFail(new Error('Cancelado: el cliente cerró la conexión.')); };
+  if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }
+  child.on('close', () => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
+}
+
+const HF_RENDER_TIMEOUT_MS = Number(process.env.HF_RENDER_TIMEOUT_MS) || 10 * 60_000;
+const FFMPEG_MUX_TIMEOUT_MS = 5 * 60_000;
+
+function runHyperframesRender({ htmlPath, mp4Path, fps, quality, signal }) {
   return new Promise((resolve, reject) => {
     const bin = getHyperframesBin();
     if (!bin) return reject(new Error('HyperFrames no está instalado. Ejecuta `npm install` en la carpeta del proyecto.'));
@@ -336,6 +352,7 @@ function runHyperframesRender({ htmlPath, mp4Path, fps, quality }) {
     child.stdout.on('data', d => { out += d.toString(); });
     child.stderr.on('data', d => { err += d.toString(); });
     child.on('error', e => reject(e));
+    guardChild(child, { timeoutMs: HF_RENDER_TIMEOUT_MS, signal, onFail: reject, label: 'El render de HyperFrames' });
     child.on('close', code => {
       if (code === 0 && existsSync(mp4Path)) {
         resolve({ stdout: out, stderr: err });
@@ -382,23 +399,33 @@ async function renderHyperframes(req, res) {
     .replace(/[^a-zA-Z0-9_-]/g, '_')
     .slice(0, 64) || 'reel-001';
   const uniqueName = `${safeBase}-${Date.now().toString(36)}.mp4`;
-  const jobDir = path.join(HF_RENDERS_DIR, safeBase);
+  // Carpeta de trabajo única: dos renders con el mismo nombre no se pisan el index.html
+  const jobDir = path.join(HF_RENDERS_DIR, `${safeBase}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
   mkdirSync(jobDir, { recursive: true });
   cleanupStaleHyperframes();
+  // Si el cliente corta antes de la respuesta, se mata el render
+  const abort = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) abort.abort(); });
 
   const htmlPath = path.join(jobDir, 'index.html');
   const mp4Path = path.join(HF_RENDERS_DIR, uniqueName);
-  const html = input.engine === 'scenes'
-    ? buildSceneReelHtml({ ...input, width, height, isPreview: false })
-    : buildHyperframesHtml({ ...input, width, height, isPreview: false });
-  writeFileSync(htmlPath, html, 'utf8');
-
+  let html;
   try {
+    html = input.engine === 'scenes'
+      ? buildSceneReelHtml({ ...input, width, height, isPreview: false })
+      : buildHyperframesHtml({ ...input, width, height, isPreview: false });
+  } catch (err) {
+    try { rmSync(jobDir, { recursive: true, force: true }); } catch {}
+    throw err;
+  }
+  try {
+    writeFileSync(htmlPath, html, 'utf8');
     await runHyperframesRender({
       htmlPath,
       mp4Path,
       fps,
-      quality: width >= 1080 ? 'high' : 'standard'
+      quality: width >= 1080 ? 'high' : 'standard',
+      signal: abort.signal
     });
     const size = statSync(mp4Path).size;
     const videoSeconds = Number(/data-duration="([\d.]+)"/.exec(html)?.[1]) || null;
@@ -416,7 +443,12 @@ async function renderHyperframes(req, res) {
       theme: resolveTheme(input.theme, input.style)
     });
   } catch (err) {
+    try { rmSync(mp4Path, { force: true }); } catch {}
+    if (res.writableEnded || res.destroyed) return;
     return send(res, 500, { error: `Error al renderizar con HyperFrames: ${err.message}` });
+  } finally {
+    // El mp4 final vive en HF_RENDERS_DIR (fuera de jobDir): solo se borran los archivos de trabajo
+    try { rmSync(jobDir, { recursive: true, force: true }); } catch {}
   }
 }
 
@@ -481,7 +513,7 @@ async function voiceoverGenerate(req, res) {
   return send(res, out.status, out.data);
 }
 
-function runFfmpegMux({ videoPath, audioPath, outPath }) {
+function runFfmpegMux({ videoPath, audioPath, outPath, timeoutMs = FFMPEG_MUX_TIMEOUT_MS }) {
   return new Promise((resolve, reject) => {
     const ffmpegBin = getFfmpegPath() || 'ffmpeg';
     const args = ['-y', '-i', videoPath, '-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', outPath];
@@ -489,6 +521,7 @@ function runFfmpegMux({ videoPath, audioPath, outPath }) {
     let err = '';
     child.stderr.on('data', d => { err += d.toString(); });
     child.on('error', reject);
+    guardChild(child, { timeoutMs, onFail: reject, label: 'ffmpeg' });
     child.on('close', code => {
       if (code === 0 && existsSync(outPath)) return resolve();
       reject(new Error((err || `ffmpeg salió con código ${code}`).trim().split('\n').slice(-6).join(' | ')));
@@ -517,7 +550,8 @@ async function addAudioToRender(req, res) {
 
   const tmpId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const audioPath = path.join(HF_RENDERS_DIR, `.vo-${tmpId}.wav`);
-  const outName = safe.replace(/\.mp4$/i, '') + '-voz.mp4';
+  // Sufijo único: dos mezclas simultáneas del mismo render no se pisan
+  const outName = safe.replace(/\.mp4$/i, '') + `-voz-${tmpId}.mp4`;
   const outPath = path.join(HF_RENDERS_DIR, outName);
   try {
     writeFileSync(audioPath, Buffer.from(cleanBase64, 'base64'));
@@ -533,6 +567,7 @@ async function addAudioToRender(req, res) {
       size
     });
   } catch (err) {
+    try { rmSync(outPath, { force: true }); } catch {}
     return send(res, 500, { error: `No se pudo mezclar la voz en off con ffmpeg: ${err.message}` });
   } finally {
     try { if (existsSync(audioPath)) rmSync(audioPath); } catch {}
@@ -548,8 +583,24 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4'
 };
-const server = createServer(async (req, res) => {
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+function hostnameOf(hostHeader) {
+  const h = String(hostHeader || '').trim().toLowerCase();
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1);
+  return h.split(':')[0];
+}
+async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
+  // Anti DNS-rebinding: la API solo responde si el Host es local
+  if (url.pathname.startsWith('/api/') && !LOCAL_HOSTS.has(hostnameOf(req.headers.host))) {
+    return send(res, 403, { success: false, error: 'Host no permitido.' });
+  }
+  // CSRF mínimo: un POST/PUT/DELETE desde una web ajena (Origin no local) se rechaza
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin) {
+    let originHost = '';
+    try { originHost = new URL(req.headers.origin).hostname.toLowerCase(); } catch {}
+    if (!LOCAL_HOSTS.has(originHost)) return send(res, 403, { success: false, error: 'Origen no permitido.' });
+  }
   if (req.method === 'GET' && (url.pathname === '/api/status' || url.pathname === '/api/hyperframes/status')) {
     const voxPort = await findVoxstudioPort();
     return send(res, 200, {
@@ -696,7 +747,15 @@ const server = createServer(async (req, res) => {
   const stream = createReadStream(target);
   stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
   stream.pipe(res);
+}
+const server = createServer((req, res) => {
+  handleRequest(req, res).catch(err => {
+    console.error('[fabrica] error en', req.method, req.url, err);
+    if (!res.headersSent) { try { send(res, 500, { success: false, error: err?.message || 'Error interno.' }); } catch { res.destroy(); } }
+    else res.destroy();
+  });
 });
+process.on('unhandledRejection', e => console.error('[fabrica] promesa sin manejar:', e));
 
 cleanupStaleHyperframes();
 server.listen(PORT, HOST, () => console.log(`Fábrica de Reels disponible en http://${HOST}:${PORT} (HyperFrames: ${getHyperframesBin() ? 'OK' : 'no instalado'})`));

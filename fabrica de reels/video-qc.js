@@ -4,7 +4,7 @@
  * medibles, no con una nota inventada por la IA. Los errores críticos bloquean la aprobación aunque el resto sea
  * perfecto. repair() corrige lo seguro (sin tocar nada manual ni bloqueado) con un límite de pasadas.
  *
- *   ReelQC.evaluate(row, { total, voiceRequired, maxDuration }) → { status, score, critical[], issues[], categories }
+ *   ReelQC.evaluate(row, { total, voiceRequired, maxDuration, clipDuration }) → { status, score, critical[], issues[], categories }
  *   ReelQC.repair(row, opts)  → { report, repairs[] }   (muta row solo en lo autorizado)
  *
  * status: 'aprobado' | 'aprobado-con-observaciones' | 'requiere-revision' | 'rechazado'
@@ -32,7 +32,15 @@
     return shared / Math.min(A.size, B.size);
   }
 
-  const clipDur = c => Math.max(0, num(c.trimEnd) - num(c.trimStart)) / Math.max(0.25, num(c.speed, 1) || 1);
+  // Duración de un clip en el reel. Las fotos usan `duration` y un video sin recorte dura lo que el archivo
+  // (que acá no se conoce): la Fábrica pasa opts.clipDuration con su propio cálculo. Sin eso, NaN = desconocida.
+  const clipDur = (c, durOf) => {
+    const fromApp = typeof durOf === 'function' ? Number(durOf(c)) : NaN;
+    if (Number.isFinite(fromApp) && fromApp >= 0) return fromApp;
+    if (c?.type === 'image') return Math.max(0.5, num(c.duration, 1.8));
+    const span = num(c?.trimEnd) - num(c?.trimStart);
+    return span > 0 ? span / Math.max(0.25, num(c?.speed, 1) || 1) : NaN;
+  };
 
   /** Textos editoriales con tiempo (tarjetas del Director/Premium y textos extra). */
   function editorialTexts(row) {
@@ -56,13 +64,15 @@
     }, 0);
   }
 
-  function evaluate(row, { total, voiceRequired = false, maxDuration = 90 } = {}) {
+  function evaluate(row, { total, voiceRequired = false, maxDuration = 90, clipDuration = null } = {}) {
     const issues = [];
     const add = (category, severity, code, message, fix = '') => issues.push({ category, severity, code, message, fix });
     const cfg = row?.cfg || {};
     const clips = Array.isArray(row?.clips) ? row.clips : [];
     const vEnd = voiceEnd(row);
-    const clipsTotal = clips.reduce((s, c) => s + clipDur(c), 0);
+    const durs = clips.map(c => clipDur(c, clipDuration));
+    const clipsKnown = durs.every(Number.isFinite); // con alguna duración desconocida no se puede afirmar que falte imagen
+    const clipsTotal = durs.reduce((s, d) => s + (Number.isFinite(d) ? d : 0), 0);
     const T = num(total) || Math.max(clipsTotal, vEnd, num(row?.directorPlan?.total)) || 0;
 
     /* ---------- Audio ---------- */
@@ -107,8 +117,8 @@
     // Sin clips el reel es plantilla sobre fondo: en piezas largas quedan tramos sin nada que mirar
     const imgCount = (row?.cfg?.images || row?.images || []).length;
     if (!clips.length && !imgCount && T > 10) add('visual', 'warning', 'sin-material', `${T.toFixed(0)} s sin clips ni fotos: gran parte del reel es fondo vacío con subtítulos.`, 'Sumar material del cliente o de Pixabay.');
-    if (clips.length && T > 0 && clipsTotal < T - 0.6) add('visual', 'critical', 'fondo-vacio', `Los clips cubren ${clipsTotal.toFixed(1)} s de ${T.toFixed(1)} s: el final queda sin imagen.`, 'Sumar o alargar clips.');
-    const tiny = clips.filter(c => clipDur(c) > 0 && clipDur(c) < 0.35);
+    if (clips.length && clipsKnown && T > 0 && clipsTotal < T - 0.6) add('visual', 'critical', 'fondo-vacio', `Los clips cubren ${clipsTotal.toFixed(1)} s de ${T.toFixed(1)} s: el final queda sin imagen.`, 'Sumar o alargar clips.');
+    const tiny = durs.filter(d => d > 0 && d < 0.35);
     if (tiny.length) add('visual', 'warning', 'corte-flash', `${tiny.length} corte(s) de menos de 0,35 s (se ven como un parpadeo).`);
     for (let i = 1; i < clips.length; i++) {
       const a = clips[i - 1], b = clips[i];
@@ -117,8 +127,8 @@
         break;
       }
     }
-    if (clips.length >= 5) {
-      const d = clips.map(clipDur);
+    if (clips.length >= 5 && clipsKnown) {
+      const d = durs;
       const mean = d.reduce((s, x) => s + x, 0) / d.length;
       const sd = Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / d.length);
       if (mean > 0 && sd / mean < 0.12) add('movimiento', 'warning', 'ritmo-monotono', 'Todos los cortes duran casi lo mismo: el ritmo se siente mecánico.');

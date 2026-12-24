@@ -237,11 +237,20 @@
 
   /* ---------- Cargar / quitar ---------- */
 
+  // Con tope de 10 s: un audio que nunca avisa no deja colgada la carga de la voz o la música
   const probeDuration = url => new Promise(resolve => {
     const probe = new Audio();
+    let timer = 0;
+    const finish = d => {
+      clearTimeout(timer);
+      probe.onloadedmetadata = probe.onerror = null;
+      try { probe.removeAttribute('src'); probe.load(); } catch (_) {}
+      resolve(d);
+    };
     probe.preload = 'metadata';
-    probe.onloadedmetadata = () => resolve(Number.isFinite(probe.duration) ? probe.duration : 0);
-    probe.onerror = () => resolve(0);
+    probe.onloadedmetadata = () => finish(Number.isFinite(probe.duration) ? probe.duration : 0);
+    probe.onerror = () => finish(0);
+    timer = setTimeout(() => finish(0), 10_000);
     probe.src = url;
   });
 

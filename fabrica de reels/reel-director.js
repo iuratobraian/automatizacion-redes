@@ -565,11 +565,14 @@
     const ov = overrideOf(row, 'subtitle');
     const top = plan.style === 'asistente' && beat.kind === 'broll';
     const y0 = top ? H * 0.12 : H * 0.64;
+    // Pasado el último tramo el valor da negativo y el canvas lo ignoraría (dejaría el texto a opacidad plena)
+    const alpha = Math.max(0, Math.min(1, (t - beat.start) / 0.2, (beat.start + beat.dur - t) / 0.2 + 0.2));
+    if (alpha <= 0) return;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
-    ctx.globalAlpha = Math.min(1, (t - beat.start) / 0.2, (beat.start + beat.dur - t) / 0.2 + 0.2);
+    ctx.globalAlpha = alpha;
     ctx.translate(W / 2 + ov.dx, y0 + ov.dy);
     ctx.scale(ov.scale, ov.scale);
     ctx.translate(-W / 2, -y0);

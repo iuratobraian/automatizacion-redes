@@ -2023,6 +2023,19 @@
   // La plantilla recupera el protagonismo entre medios. Estos segmentos son
   // virtuales: no alteran los clips guardados y permiten intercalar video,
   // imagen y diseño sin duplicar archivos ni romper proyectos anteriores.
+  /** Duración de cada clip tal como la usa la línea de tiempo (para el control de calidad). */
+  function qcClipDuration(i) {
+    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
+    return clip => {
+      let d = clipEffectiveDuration(clip, speed);
+      // Las plantillas intercaladas (y la del final) también tienen imagen: cuentan como cobertura del clip anterior
+      const entries = mediaTimelineEntries(i);
+      const k = entries.findIndex(e => e.kind === 'media' && e.clip === clip);
+      if (k >= 0 && entries[k + 1]?.kind === 'template') d += Number(entries[k + 1].duration) || 0;
+      return d;
+    };
+  }
+
   function mediaTimelineEntries(i) {
     const clips = getClipsForRow(i);
     if (!clips.length) return [];
@@ -2380,16 +2393,25 @@
           if (!state.playing && !state.exporting) drawCurrent(state.scrubT);
         };
         if (clipVid.readyState < 2) {
-          const onCanPlayOrSeek = () => {
-            if (Math.abs((clipVid.currentTime || 0) - targetTime) > 0.12 && !clipVid.seeking) {
-              try { clipVid.currentTime = targetTime; } catch (_) {}
-            }
-            if (state.playing || opts.exporting) clipVid.play().catch(() => {});
-            else redrawWhenReady();
-          };
-          clipVid.addEventListener('canplay', onCanPlayOrSeek, { once: true });
-          clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
-          if (clipVid.networkState === 0) clipVid.load();
+          // Una sola espera por reproductor: antes se sumaban 2 oyentes por cuadro mientras cargaba
+          // (decenas al grabar) y al llegar disparaban todos juntos, con saltos de posición repetidos.
+          if (!clipVid._waitingReady) {
+            clipVid._waitingReady = true;
+            const onCanPlayOrSeek = () => {
+              clipVid._waitingReady = false;
+              const target = clipVid._readyTarget ?? targetTime;
+              if (Math.abs((clipVid.currentTime || 0) - target) > 0.12 && !clipVid.seeking) {
+                try { clipVid.currentTime = target; } catch (_) {}
+                clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
+              }
+              if (state.playing || opts.exporting) clipVid.play().catch(() => {});
+              else redrawWhenReady();
+            };
+            clipVid.addEventListener('canplay', onCanPlayOrSeek, { once: true });
+            clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
+            if (clipVid.networkState === 0) clipVid.load();
+          }
+          clipVid._readyTarget = targetTime; // la posición que corresponde AHORA, no la del primer cuadro
         } else if (state.playing || opts.exporting) {
           // No re-asignar currentTime mientras seeking === true (evita seek-thrashing y pantallas grises)
           const drift = Math.abs((clipVid.currentTime || 0) - targetTime);
@@ -2441,15 +2463,22 @@
       const probe = document.createElement('video');
       probe.preload = 'metadata';
       probe.muted = true;
-      probe.onloadedmetadata = () => {
-        resolve({
-          width: probe.videoWidth || 0,
-          height: probe.videoHeight || 0,
-          duration: Number.isFinite(probe.duration) ? probe.duration : 0
-        });
-        probe.src = '';
+      // Un archivo que no avisa ni carga ni error dejaba colgada la subida entera: a los 10 s se sigue sin datos.
+      // Al terminar se suelta el reproductor (src = '' no alcanza para liberarlo).
+      let timer = 0;
+      const finish = info => {
+        clearTimeout(timer);
+        probe.onloadedmetadata = probe.onerror = null;
+        try { probe.removeAttribute('src'); probe.load(); } catch (_) {}
+        resolve(info);
       };
-      probe.onerror = () => resolve({ width: 0, height: 0, duration: 0 });
+      probe.onloadedmetadata = () => finish({
+        width: probe.videoWidth || 0,
+        height: probe.videoHeight || 0,
+        duration: Number.isFinite(probe.duration) ? probe.duration : 0
+      });
+      probe.onerror = () => finish({ width: 0, height: 0, duration: 0 });
+      timer = setTimeout(() => finish({ width: 0, height: 0, duration: 0 }), 10_000);
       probe.src = url;
     });
   }
@@ -6044,6 +6073,17 @@
     drawCurrent(0, { pixelWidth: pxW, pixelHeight: pxH, exporting: true, still: true });
 
     const canvasStream = canvas.captureStream(fps);
+    let recorder = null;
+    // Pase lo que pase (navegador sin códec, error de dibujo, grabación frenada), no quedan la captura,
+    // el grabador, los videos ni el audio andando debajo del próximo reel del lote.
+    const cleanup = () => {
+      try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (_) {}
+      try { video.pause(); } catch (_) {}
+      pauseAllClipVideos();
+      window.StudioAudio?.stop();
+      canvasStream.getTracks().forEach(t => t.stop());
+    };
+    try {
     const tracks = [...canvasStream.getVideoTracks()];
 
     const opts = options(i);
@@ -6097,7 +6137,7 @@
 
     const recOpts = { mimeType: mime, videoBitsPerSecond: bps };
     if (hasAudioTrack) recOpts.audioBitsPerSecond = 256_000;
-    const recorder = new MediaRecorder(stream, recOpts);
+    recorder = new MediaRecorder(stream, recOpts);
     const chunks = [];
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     const done = new Promise(resolve => recorder.onstop = resolve);
@@ -6117,9 +6157,17 @@
     let frames = 0;
     let lastNow = start;
     let maxGap = 0;
+    let watchdog = 0;
+    let loopDone = false; // si el watchdog corta, el bucle viejo no sigue dibujando encima del reel siguiente
     try {
       await new Promise((resolve, reject) => {
+        // Con la pestaña oculta o minimizada el navegador deja de dibujar (requestAnimationFrame se pausa)
+        // y la promesa no terminaba nunca: el lote quedaba colgado con el grabador andando.
+        watchdog = setInterval(() => {
+          if (performance.now() - lastNow > 8000) reject(new Error('La grabación se frenó: el navegador dejó de dibujar (¿pestaña oculta o minimizada?). Grabá con la Fábrica visible.'));
+        }, 1000);
         const tick = now => {
+          if (loopDone) return;
           try {
             const elapsed = (now - start) / 1000;
             maxGap = Math.max(maxGap, now - lastNow);
@@ -6138,25 +6186,23 @@
         };
         requestAnimationFrame(tick);
       });
-    } catch (err) {
-      try { recorder.stop(); } catch (_) {}
-      video.pause();
-      pauseAllClipVideos();
-      window.StudioAudio?.stop();
-      canvasStream.getTracks().forEach(t => t.stop());
-      throw err;
+    } finally {
+      loopDone = true;
+      clearInterval(watchdog);
     }
     const realSecs = Math.max(0.1, (performance.now() - start) / 1000);
     if (state.rows[i]) state.rows[i].lastRender = { fps: Math.round((frames / realSecs) * 10) / 10, targetFps: fps, maxGapMs: Math.round(maxGap), seconds: Math.round(realSecs * 10) / 10, at: new Date().toISOString() };
 
+    // Un respiro antes de parar: el último cuadro y la cola del audio llegan al grabador con unos ms de retraso
+    await new Promise(r => setTimeout(r, 120));
     recorder.stop();
-    await done;
-    video.pause();
-    pauseAllClipVideos();
-    window.StudioAudio?.stop();
-    canvasStream.getTracks().forEach(t => t.stop());
-
+    // Si el grabador nunca avisa que terminó, no se cuelga el lote: se usa lo que ya llegó
+    await Promise.race([done, new Promise(r => setTimeout(r, 8000))]);
+    if (!chunks.length) throw new Error('La grabación salió vacía (el navegador no entregó datos del video).');
     return new Blob(chunks, { type: mime });
+    } finally {
+      cleanup();
+    }
   }
 
   /* Direct Manipulation on Preview Canvas (Drag, Resize, Snap, Double-Click Inline Edit) */
@@ -9113,7 +9159,7 @@
       } else {
         PQ()?.mark(row, 'control');
         if (window.ReelQC) {
-          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice), maxDuration: 90 }); // se pidió voz: si no se generó, el reel no se aprueba
+          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice), maxDuration: 90, clipDuration: qcClipDuration(i) }); // se pidió voz: si no se generó, el reel no se aprueba
           row.qcReport = report;
           PQ()?.afterQc(row, report);
         } else PQ()?.mark(row, 'listo');
@@ -9804,7 +9850,9 @@
       }
     }
 
-    async function exportRange({ from, to, autoDownload = true } = {}) {
+    /* `onItem(item)`: si viene, cada pieza se entrega apenas se graba y NO se guarda el video en memoria
+     * (un lote de 30 reels eran más de 2 GB vivos en la página). Lo devuelto trae solo los datos de cada pieza. */
+    async function exportRange({ from, to, autoDownload = true, onItem = null } = {}) {
       if (!state.rows.length) {
         throw new Error('Sube videos o importa frases antes de exportar.');
       }
@@ -9873,7 +9921,8 @@
             const { report } = window.ReelQC.repair(state.rows[i], {
               total: fullTotal,
               voiceRequired: Boolean(state.rows[i].directorPlan?.premium && (state.rows[i].voice || state.lastBatchPrefs?.useVoice)),
-              maxDuration: 90
+              maxDuration: 90,
+              clipDuration: qcClipDuration(i)
             });
             state.rows[i].qcReport = report;
             window.ProductionQueue?.afterQc(state.rows[i], report);
@@ -9934,7 +9983,15 @@
           const idea = state.rows[i] || {};
           // Un reel frenado por calidad (p. ej. grabado a saltos) se descarga para revisarlo, pero NO se programa ni se publica
           const heldForReview = idea.production?.stage === 'intervencion';
-          blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl, format: kind, heldForReview });
+          const item = { blob, filename, index: i, idea, thumbnailDataUrl, format: kind, heldForReview };
+          if (typeof onItem === 'function') {
+            let delivered = null;
+            try { delivered = await onItem(item); }
+            catch (err) { delivered = { ok: false, error: String(err?.message || err) }; }
+            blobs.push({ filename, index: i, idea, format: kind, heldForReview, mime: blob.type, size: blob.size, delivered });
+          } else {
+            blobs.push(item);
+          }
           if (autoDownload) {
             download(blob, filename);
             if (heldForReview) {
@@ -9972,12 +10029,12 @@
           exports: blobs.map(x => ({
             filename: x.filename,
             index: x.index + 1,
-            mime: x.blob.type,
-            size: x.blob.size
+            mime: x.blob?.type ?? x.mime,
+            size: x.blob?.size ?? x.size
           }))
         };
         emit('reels:exported', { project: manifest, files: blobs });
-        const fmtLabel = blobs.every(x => String(x.blob?.type || '').toLowerCase().includes('mp4')) ? 'MP4 (100% calidad)' : 'video';
+        const fmtLabel = blobs.every(x => String(x.blob?.type ?? x.mime ?? '').toLowerCase().includes('mp4')) ? 'MP4 (100% calidad)' : 'video';
         status(`Exportados ${blobs.length} ${fmtLabel}.`);
         return blobs;
       } finally {
@@ -10962,11 +11019,11 @@
       await handleVideoFiles(files);
       return files.length;
     },
-    async exportBatch({ autoDownload = false, maxCount = 0 } = {}) {
+    async exportBatch({ autoDownload = false, maxCount = 0, onItem = null } = {}) {
       if (!state.rows.length) throw new Error('No hay reels en la lista para exportar.');
       if (typeof state._exportRange !== 'function') throw new Error('Editor aún inicializando.');
       const total = maxCount > 0 ? Math.min(state.rows.length, maxCount) : state.rows.length;
-      return state._exportRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload) });
+      return state._exportRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload), onItem });
     },
     async exportHyperframesBatch({ autoDownload = true, maxCount = 0 } = {}) {
       if (!state.rows.length) throw new Error('No hay reels en la lista para renderizar.');

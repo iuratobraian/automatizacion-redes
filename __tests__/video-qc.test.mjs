@@ -47,6 +47,16 @@ test('clips que no cubren el reel: fondo vacío crítico', () => {
   assert.ok(r.critical.some(x => x.code === 'fondo-vacio'));
 });
 
+test('fotos y videos sin recorte no cuentan como fondo vacío', () => {
+  const row = goodRow();
+  row.clips = [{ type: 'image', mediaIndex: 0, duration: 5 }, { type: 'image', mediaIndex: 1, duration: 5 }];
+  assert.ok(!QC.evaluate(row, { total: 10 }).critical.some(x => x.code === 'fondo-vacio'));
+  row.clips = [{ type: 'video', mediaIndex: 0 }];
+  assert.ok(!QC.evaluate(row, { total: 10 }).critical.some(x => x.code === 'fondo-vacio'));
+  // Con la duración real que pasa la Fábrica sí se detecta el faltante
+  assert.ok(QC.evaluate(row, { total: 10, clipDuration: () => 4 }).critical.some(x => x.code === 'fondo-vacio'));
+});
+
 test('voz obligatoria ausente: crítico', () => {
   const row = goodRow();
   delete row.voice;
