@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.karenstudio.app",
+      "sha256_cert_fingerprints": [
+        "D3:F2:EB:AB:6C:FB:84:48:17:FE:73:01:19:92:A9:14:09:AA:44:AA:3E:5D:37:80:C5:B4:0F:AE:6C:6E:20:8D"
+      ]
+    }
+  }
+]

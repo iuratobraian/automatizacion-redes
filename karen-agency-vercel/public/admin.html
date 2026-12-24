@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223e" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223o" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ground-rgb), 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
@@ -207,7 +207,7 @@
         font-size: 11.5px !important;
         white-space: nowrap;
       }
-      #workspaceView[data-mobile-tab]:not([data-mobile-tab="all"]) #unifiedObjectivesCard { display: none !important; }
+      #workspaceView[data-mobile-tab]:not([data-mobile-tab="all"]) #objectivesDualRow { display: none !important; }
       #workspaceView[data-mobile-tab="material"] [data-admin-sec]:not([data-admin-sec="material"]),
       #workspaceView[data-mobile-tab="pending"] [data-admin-sec]:not([data-admin-sec="pending"]),
       #workspaceView[data-mobile-tab="published"] [data-admin-sec]:not([data-admin-sec="published"]),
@@ -232,7 +232,7 @@
       .workspace-action-bar > #openComposerModalBtn { flex: 1; justify-content: center; }
       .workspace-action-bar > .action-menu-wrap { flex: 1; display: flex; }
       .workspace-action-bar > .action-menu-wrap > #actionsMenuBtn { width: 100%; justify-content: center; }
-      #unifiedObjectivesCard { padding: 9px 11px !important; }
+      #unifiedObjectivesCard, #dailyObjectivesCard { padding: 9px 11px !important; }
       #workspaceView .gallery-toolbar-glass {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
@@ -274,6 +274,56 @@
     .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.02); border:1px solid rgba(var(--ks-ink-rgb),.06); margin-bottom:14px; }
     .ig-trend-bar-col { flex:1; min-width:10px; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
     .ig-trend-bar-fill { width:100%; border-radius:4px 4px 2px 2px; background:linear-gradient(180deg, #f5b942, #e11d89); min-height:4px; transition:height .25s ease; }
+
+    /* ── Objetivos duales (Mes 50% / Día 50%) & Popups de Tareas ── */
+    .objectives-dual-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      width: 100%;
+    }
+    .objectives-dual-row > article { min-width: 0; }
+    .growth-bar-fill.is-daily {
+      background: linear-gradient(90deg, #10b981, #38bdf8, #34d399, #10b981);
+      background-size: 200% 100%;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+    }
+    .daily-task-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(var(--ks-ink-rgb), .035);
+      border: 1px solid var(--border-subtle);
+      transition: border-color .2s, background .2s, opacity .2s;
+    }
+    .daily-task-item.is-priority-1 {
+      border-color: rgba(251, 113, 133, .45);
+      background: rgba(251, 113, 133, .06);
+    }
+    .daily-task-item.is-done {
+      opacity: .62;
+      border-color: rgba(16, 185, 129, .3);
+      background: rgba(16, 185, 129, .05);
+    }
+    .daily-task-item.is-done .daily-task-label {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+    .next-client-card {
+      padding: 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(245, 185, 66, .10), rgba(225, 29, 137, .08));
+      border: 1px solid rgba(245, 185, 66, .35);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    @media (max-width: 680px) {
+      .objectives-dual-row { grid-template-columns: 1fr; gap: 8px; }
+    }
 
     /* ── Fábrica de Reels Full-Viewport Workspace & Blur Loader ── */
     .fabrica-reels-workspace {
@@ -405,6 +455,7 @@
               <button type="button" id="openGlobalConfigBtn" class="ks-menu-item">⚙️ Configuración</button>
               <a href="/agency" class="ks-menu-item">🌐 Portal público</a>
               <button type="button" class="ks-menu-item" data-install-app hidden>📲 Instalar app</button>
+              <a href="/downloads/karen-studio.apk" class="ks-menu-item" download="karen-studio.apk">📥 Descargar APK (Android)</a>
               <hr />
               <button type="button" id="adminLogoutBtn" class="ks-menu-item ks-danger">🚪 Salir</button>
             </div>
@@ -1057,21 +1108,36 @@
             <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:12px;"></div>
           </section>
 
-          <!-- 1. PROGRESO UNIFICADO DE OBJETIVOS & CAMBIOS (CLICK PARA ABRIR DETALLE) -->
-          <article class="glass-card" id="unifiedObjectivesCard" onclick="document.getElementById('objectivesDetailDialog').showModal()" style="padding:12px 16px; cursor:pointer;" title="Clic para ver el detalle de todos los objetivos y solicitudes">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-              <strong style="font-size:13px;">🎯 Objetivos<span class="mobile-hide-compact"> &amp; Seguidores</span></strong>
-              <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
-                <span>👥 <strong id="kFollowers" class="tabular" style="color:var(--ks-text);">0</strong></span>
-                <button type="button" id="kFollowersGainPill" class="growth-pill hidden" onclick="event.stopPropagation()">+0</button>
-                <span class="mobile-hide-compact">Ver detalle ▾</span>
+          <!-- 1. OBJETIVOS DEL MES (50%) + OBJETIVOS DIARIOS (50%) -->
+          <div id="objectivesDualRow" class="objectives-dual-row">
+            <article class="glass-card" id="unifiedObjectivesCard" onclick="document.getElementById('objectivesDetailDialog').showModal()" style="padding:12px 16px; cursor:pointer;" title="Clic para ver el detalle de todos los objetivos propuestos del mes y solicitudes">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                <strong style="font-size:13px;">🎯 Objetivos propuestos del mes</strong>
+                <div style="display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--text-muted);">
+                  <span id="unifiedObjectivesPctBadge" class="tabular" style="font-weight:700; color:var(--ks-text);">0%</span>
+                  <span>👥 <strong id="kFollowers" class="tabular" style="color:var(--ks-text);">0</strong></span>
+                  <button type="button" id="kFollowersGainPill" class="growth-pill hidden" onclick="event.stopPropagation()">+0</button>
+                </div>
               </div>
-            </div>
-            <div class="growth-bar-track" style="height:9px;">
-              <div id="unifiedObjectivesFill" class="growth-bar-fill" style="width:0%; transition:width .7s ease;"></div>
-            </div>
-            <div class="growth-bar-track hidden"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
-          </article>
+              <div class="growth-bar-track" style="height:9px;">
+                <div id="unifiedObjectivesFill" class="growth-bar-fill" style="width:0%; transition:width .7s ease;"></div>
+              </div>
+              <div class="growth-bar-track hidden"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
+            </article>
+
+            <article class="glass-card" id="dailyObjectivesCard" onclick="openDailyTaskPopup()" style="padding:12px 16px; cursor:pointer;" title="Clic para ver y finalizar las tareas de hoy de este cliente">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                <strong style="font-size:13px;">📅 Objetivos diarios</strong>
+                <div style="display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--text-muted);">
+                  <span id="dailyObjectivesSummary" class="tabular" style="font-weight:700; color:var(--ks-text);">0/0</span>
+                  <span id="dailyObjectivesPctBadge" class="tabular" style="font-weight:700; color:var(--ks-green-text);">0%</span>
+                </div>
+              </div>
+              <div class="growth-bar-track" style="height:9px;">
+                <div id="dailyObjectivesFill" class="growth-bar-fill is-daily" style="width:0%; transition:width .7s ease;"></div>
+              </div>
+            </article>
+          </div>
 
           <!-- 2. MATERIAL DEL CLIENTE (IGUAL QUE TU GALERÍA & MATERIAL DEL CLIENTE) -->
           <section class="glass-card material-card-mobile" data-admin-sec="material" style="padding:18px 20px; flex:1; display:flex; flex-direction:column; min-height:460px;">
@@ -1754,8 +1820,12 @@
       <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes &amp; Preferencias</button>
     </form>
     <form id="clientAiProfileForm" class="admin-mobile-stack" style="display:flex; flex-direction:column; gap:8px; margin:12px 0; padding:12px; border:1px solid rgba(245,185,66,.22); border-radius:12px; background:rgba(245,185,66,.05);">
-      <strong style="font-size:12.5px; color:var(--gold-light);">🎯 Categoría y voz personalizada para la IA</strong>
+      <strong style="font-size:12.5px; color:var(--gold-light);">🎯 Tipo de cuenta, categoría y voz para la IA</strong>
       <span style="font-size:11.5px; color:var(--text-muted);">Estos datos se incluyen en cada descripción, caption, idea y recomendación generada para este cliente.</span>
+      <select id="clientAccountType" aria-label="Tipo de cuenta">
+        <option value="business">Negocio / Marca comercial (puede vender y usar CTA a DM)</option>
+        <option value="personal">Cuenta personal (primera persona, sin venta ni rubros comerciales)</option>
+      </select>
       <div style="display:grid; grid-template-columns:1fr 1.5fr; gap:8px;">
         <select id="clientCategory" aria-label="Categoría del cliente">
           <option value="Belleza y bienestar">Belleza y bienestar</option>
@@ -1771,6 +1841,7 @@
         </select>
         <input id="clientNiche" placeholder="Rubro específico / subcategoría" />
       </div>
+      <div id="clientPersonalNicheWarn" hidden style="font-size:11.5px; padding:7px 10px; border-radius:8px; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.35); color:#fbbf24;"></div>
       <input id="clientBrandTone" placeholder="Tono: cálido, directo, premium, divertido..." />
       <input id="clientTargetAudience" placeholder="Público ideal: quién compra y qué busca" />
       <textarea id="clientAiContentBrief" rows="3" maxlength="1000" placeholder="Instrucciones permanentes para la IA: palabras que usar, palabras prohibidas, servicios, CTA, diferenciales, ubicación, estilo..."></textarea>
@@ -1912,12 +1983,14 @@
         <span id="adminLightboxCounter" class="ag-counter" hidden></span>
       </div>
       <div class="ag-actions">
+        <button type="button" id="adminLightboxSelectToggle" class="ag-btn ag-btn-select" aria-pressed="false" hidden>☑️ Seleccionar</button>
         <button type="button" id="adminLightboxViewToggle" class="ag-btn" aria-label="Cambiar entre vista única y grilla" hidden>⊞ Grilla</button>
         <a id="adminLightboxOpenLink" class="ag-btn ag-btn-icon" href="#" target="_blank" rel="noopener noreferrer" title="Abrir archivo original" aria-label="Abrir archivo original" hidden>↗</a>
         <button type="button" id="adminLightboxFullscreenBtn" class="ag-btn ag-btn-icon" title="Pantalla completa del navegador" aria-label="Pantalla completa del navegador" hidden>⛶</button>
         <button type="button" id="adminLightboxCloseBtn" class="ag-btn ag-btn-close" aria-label="Cerrar galería">✕ Cerrar</button>
       </div>
     </div>
+    <div id="adminLightboxFeedback" class="ag-feedback" role="status" aria-live="polite" hidden></div>
     <div id="adminLightboxStage" class="ag-stage">
       <button type="button" id="adminLightboxPrev" class="ag-nav ag-nav-prev" aria-label="Anterior" hidden>‹</button>
       <div id="adminLightboxMedia" class="ag-media"></div>
@@ -1925,7 +1998,41 @@
     </div>
     <div id="adminLightboxCaption" class="ag-caption"></div>
     <div id="adminLightboxThumbs" class="ag-thumbs" aria-label="Miniaturas de la galería" hidden></div>
+    <div id="adminLightboxFilters" class="ag-filters" aria-label="Filtrar material de la galería" hidden>
+      <div id="adminLightboxFolderBar" class="ag-folder-bar" hidden>
+        <button type="button" id="adminLightboxFolderBackBtn" class="ag-chip">← Volver</button>
+        <strong id="adminLightboxFolderTitle" class="ag-folder-title">🧩 Carrusel</strong>
+        <span id="adminLightboxFolderCount" class="ag-folder-count"></span>
+        <button type="button" id="adminLightboxFolderReadyBtn" class="ag-btn ag-btn-ready" style="height:30px; font-size:11.5px; margin-left:auto;">✅ Listo para publicar</button>
+      </div>
+      <div id="adminLightboxFilterChips" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; width:100%;">
+        <button type="button" class="ag-chip is-on" data-ag-filter="available">Sin usar</button>
+        <button type="button" class="ag-chip" data-ag-filter="scheduled">Programados</button>
+        <button type="button" class="ag-chip" data-ag-filter="published">Publicados</button>
+        <button type="button" class="ag-chip" data-ag-filter="all">Todos</button>
+      </div>
+    </div>
     <div id="adminLightboxGrid" class="ag-grid" aria-label="Vista en grilla del material"></div>
+    <div id="adminLightboxSelBar" class="ag-selbar" hidden>
+      <div id="adminLightboxSelCount" class="ag-sel-info">Elegí fotos o videos</div>
+      <div class="ag-sel-actions">
+        <button type="button" id="adminLightboxReadyBtn" class="ag-btn ag-btn-ready" disabled>✅ Listo para publicar</button>
+        <button type="button" id="adminLightboxUnreadyBtn" class="ag-btn" hidden>↩ Sacar de Listos</button>
+        <button type="button" id="adminLightboxCarouselBtn" class="ag-btn ag-btn-gold" disabled>🧩 Crear carrusel</button>
+        <button type="button" id="adminLightboxCreateBtn" class="ag-btn" disabled title="Abre la publicación con la descripción escrita por la IA">✍️ Crear</button>
+        <select id="adminLightboxMoveSelect" class="ag-select" disabled title="Mover material seleccionado" aria-label="Mover material seleccionado">
+          <option value="">📂 Mover a…</option>
+          <option value="feed">⊞ Feed</option>
+          <option value="story">◎ Historias</option>
+          <option value="reel">▶ Reels</option>
+          <option value="logo_business">🏢 Logo</option>
+          <option value="photo_bank">📸 Banco Fotos</option>
+          <option value="ready">✅ Listos para publicar</option>
+          <option value="trashed">🗑️ Papelera</option>
+        </select>
+        <button type="button" id="adminLightboxClearSelBtn" class="ag-btn" hidden>Limpiar</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="newClientDialog" class="premium-dialog" style="max-width:460px;">
@@ -2122,6 +2229,56 @@
     <div id="adminChangeRequestsWrap" style="margin-top:14px; border-top:1px solid var(--border-subtle); padding-top:10px;">
       <strong style="font-size:11px; color:var(--text-muted); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
       <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
+  </dialog>
+
+  <!-- POPUP: TAREAS DE HOY AL ENTRAR AL CLIENTE -->
+  <dialog id="clientTodayTaskDialog" class="premium-dialog" style="max-width:560px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+      <div>
+        <h2 class="font-serif" style="margin:0; font-size:1.2rem;">📅 Tarea de hoy</h2>
+        <div id="todayPopupClientMeta" style="font-size:12px; color:var(--text-muted); margin-top:2px;"></div>
+      </div>
+      <button type="button" onclick="document.getElementById('clientTodayTaskDialog').close()" class="btn btn-outline btn-sm" aria-label="Cerrar">✕</button>
+    </div>
+    <div style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:4px;">
+        <span style="color:var(--text-muted);">Progreso de objetivos diarios</span>
+        <strong id="todayPopupProgressLabel" class="tabular">0/0 · 0%</strong>
+      </div>
+      <div class="growth-bar-track" style="height:8px;">
+        <div id="todayPopupProgressFill" class="growth-bar-fill is-daily" style="width:0%;"></div>
+      </div>
+    </div>
+    <div id="todayPopupTaskList" style="display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow-y:auto;"></div>
+    <div id="todayPopupFooter" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px; padding-top:10px; border-top:1px solid var(--border-subtle);">
+      <span style="font-size:11.5px; color:var(--text-muted);">Al finalizar una tarea te sugerimos el próximo cliente.</span>
+      <button type="button" onclick="document.getElementById('clientTodayTaskDialog').close()" class="btn btn-outline btn-sm">Cerrar</button>
+    </div>
+  </dialog>
+
+  <!-- POPUP: TAREA FINALIZADA + RECOMENDACIÓN DE PRÓXIMO CLIENTE -->
+  <dialog id="taskDoneDialog" class="premium-dialog" style="max-width:520px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+      <div>
+        <h2 class="font-serif" style="margin:0; font-size:1.25rem; color:var(--ks-green-text);">🎉 ¡Tarea finalizada!</h2>
+        <div id="taskDoneSubtitle" style="font-size:12.5px; color:var(--text-soft); margin-top:3px;"></div>
+      </div>
+      <button type="button" onclick="document.getElementById('taskDoneDialog').close()" class="btn btn-outline btn-sm" aria-label="Cerrar">✕</button>
+    </div>
+    <div style="margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:4px;">
+        <span style="color:var(--text-muted);">Objetivos diarios de este cliente</span>
+        <strong id="taskDoneProgressLabel" class="tabular">0/0 · 0%</strong>
+      </div>
+      <div class="growth-bar-track" style="height:8px;">
+        <div id="taskDoneProgressFill" class="growth-bar-fill is-daily" style="width:0%;"></div>
+      </div>
+    </div>
+    <div id="taskDoneNextClientWrap"></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px;">
+      <button type="button" id="taskDoneMoreHereBtn" class="btn btn-outline btn-sm hidden" onclick="document.getElementById('taskDoneDialog').close(); openDailyTaskPopup();">Ver otra tarea acá</button>
+      <button type="button" onclick="document.getElementById('taskDoneDialog').close()" class="btn btn-outline btn-sm" style="margin-left:auto;">Seguir en este cliente</button>
     </div>
   </dialog>
 
@@ -3450,6 +3607,13 @@
       const portalUrl = `/client?admin=1&client=${encodeURIComponent(id)}`;
       $('adminClientPortalLink')?.setAttribute('href', portalUrl);
       $('adminClientPortalLinkMobile')?.setAttribute('href', portalUrl);
+      if (!opts.skipTodayPopup && typeof openDailyTaskPopup === 'function') {
+        setTimeout(() => {
+          if (activeClientId === id && !document.querySelector('dialog[open]')) {
+            openDailyTaskPopup({ auto: true });
+          }
+        }, 120);
+      }
     };
 
     function showOverviewView(opts = {}) {
@@ -3887,7 +4051,8 @@
         ? Math.round(objs.reduce((acc, o) => acc + Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target || 1)) * 100)), 0) / objs.length)
         : 0;
       if ($('unifiedObjectivesFill')) $('unifiedObjectivesFill').style.width = `${avgPct}%`;
-      if ($('unifiedObjectivesPctBadge')) $('unifiedObjectivesPctBadge').textContent = `${avgPct}% (${objs.length})`;
+      if ($('unifiedObjectivesPctBadge')) $('unifiedObjectivesPctBadge').textContent = `${avgPct}%`;
+      if (typeof renderDailyObjectivesBar === 'function') renderDailyObjectivesBar(c);
 
       if ($('adminObjectivesList')) {
         $('adminObjectivesList').innerHTML = objs.length ? objs.map((o, idx) => {
@@ -3976,14 +4141,420 @@
     window.completeChangeRequest = async (reqId) => {
       const c = currentClient();
       if (!c) return;
+      const reqObj = (c.contentRequests || []).find(r => r.id === reqId);
       const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/content-requests/${reqId}`, {
         method: 'PUT',
         body: JSON.stringify({ status: 'completed' })
       });
       if (res.success) {
         showToast('✅ Solicitud marcada como completada');
+        if (typeof markDailyTaskDoneInStore === 'function') {
+          markDailyTaskDoneInStore(c.id, `pedido:${reqId}`, `Pedido: ${reqObj?.topic || reqObj?.notes || 'Solicitud'}`);
+        }
         await loadOverview(true);
+        if (typeof showTaskDonePopup === 'function') {
+          showTaskDonePopup(c.id, `Pedido: ${reqObj?.topic || reqObj?.notes || 'Solicitud'}`);
+        }
       }
+    };
+
+    // ── Objetivos diarios por cliente + Popups "Tarea de hoy" y "Tarea finalizada" ──
+    const KS_DAILY_TZ = 'America/Argentina/Buenos_Aires';
+    const KS_DAY_MS = 86_400_000;
+    const DAILY_TASK_ICONS = {
+      cambios: '✏️',
+      errores: '⚠️',
+      pedidos: '📝',
+      aprobar: '✅',
+      material: '📦',
+      huecos: '🗓️',
+      desconectados: '🔌',
+      hoy: '🚀'
+    };
+
+    function ksTodayKey() {
+      try {
+        return new Date().toLocaleDateString('en-CA', { timeZone: KS_DAILY_TZ });
+      } catch {
+        return new Date().toISOString().slice(0, 10);
+      }
+    }
+
+    function ksDailyStorageKey() {
+      return `ks_daily_objectives_v1_${ksTodayKey()}`;
+    }
+
+    function readDailyTaskStore() {
+      try {
+        const raw = localStorage.getItem(ksDailyStorageKey());
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function writeDailyTaskStore(store) {
+      try {
+        localStorage.setItem(ksDailyStorageKey(), JSON.stringify(store));
+      } catch {}
+    }
+
+    function markDailyTaskDoneInStore(clientId, taskKey, label) {
+      if (!clientId || !taskKey) return;
+      const store = readDailyTaskStore();
+      if (!store[clientId]) store[clientId] = { done: {}, seen: {} };
+      if (!store[clientId].done) store[clientId].done = {};
+      if (!store[clientId].seen) store[clientId].seen = {};
+      store[clientId].done[taskKey] = { label: label || taskKey, at: new Date().toISOString() };
+      if (!store[clientId].seen[taskKey]) {
+        store[clientId].seen[taskKey] = { label: label || taskKey, kind: String(taskKey).split(':')[0] || 'hoy', priority: 2 };
+      }
+      writeDailyTaskStore(store);
+    }
+
+    function isActiveAgencyClient(c) {
+      return Boolean(c && !c.isDemo && c.id !== 'cli_palermo_ba' && c.token !== 'tok_palermo_demo' && !['archived', 'cancelled', 'deleted'].includes(c.status));
+    }
+
+    function getClientDailyTasksRaw(c) {
+      if (!c) return [];
+      const now = Date.now();
+      const today = ksTodayKey();
+      const tasks = [];
+      const posts = Array.isArray(c.posts) ? c.posts : [];
+      const uploads = Array.isArray(c.uploads) ? c.uploads : [];
+
+      const changes = posts.filter(p => p.clientApproval === 'changes' && p.status !== 'published');
+      changes.forEach(p => tasks.push({
+        key: `cambios:${p.id}`,
+        kind: 'cambios',
+        priority: 1,
+        label: `Cambios pedidos: "${String(p.clientComment || 'revisar post').slice(0, 75)}"`,
+        action: 'pending'
+      }));
+
+      const failed = posts.filter(p => p.publishState === 'error' && p.status !== 'published');
+      if (failed.length) {
+        tasks.push({
+          key: 'errores',
+          kind: 'errores',
+          priority: 1,
+          label: `Corregir ${failed.length} publicación(es) con error al publicar`,
+          action: 'pending'
+        });
+      }
+
+      const requests = (c.contentRequests || []).filter(r => !['completed', 'cancelled', 'rejected'].includes(r.status));
+      requests.forEach(r => tasks.push({
+        key: `pedido:${r.id}`,
+        kind: 'pedidos',
+        priority: 2,
+        label: `Pedido: ${String(r.topic || r.notes || 'Solicitud del cliente').slice(0, 75)}`,
+        action: 'requests',
+        reqId: r.id
+      }));
+
+      const toApprove = posts.filter(p => p.status === 'pending_approval');
+      if (toApprove.length) {
+        tasks.push({
+          key: 'aprobar',
+          kind: 'aprobar',
+          priority: 2,
+          label: `Aprobar ${toApprove.length} publicación(es) pendiente(s)`,
+          action: 'pending'
+        });
+      }
+
+      const fresh = uploads.filter(u => u.status !== 'used' && u.status !== 'trashed');
+      if (fresh.length) {
+        tasks.push({
+          key: 'material',
+          kind: 'material',
+          priority: 2,
+          label: `Revisar ${fresh.length} archivo(s) nuevo(s) sin usar`,
+          action: 'material'
+        });
+      }
+
+      const next3 = posts.some(p => ['scheduled', 'pending_publish', 'pending_approval'].includes(p.status) && p.scheduledAt && Date.parse(p.scheduledAt) >= now && Date.parse(p.scheduledAt) < now + 3 * KS_DAY_MS);
+      if (!next3) {
+        tasks.push({
+          key: 'huecos',
+          kind: 'huecos',
+          priority: 2,
+          label: 'Programar contenido (próximos 3 días vacíos)',
+          action: 'calendar'
+        });
+      }
+
+      if (!c.igConnected) {
+        tasks.push({
+          key: 'desconectados',
+          kind: 'desconectados',
+          priority: 2,
+          label: 'Conectar sesión de Instagram',
+          action: 'connect'
+        });
+      }
+
+      const todays = posts.filter(p => p.status === 'scheduled' && p.scheduledAt && new Date(p.scheduledAt).toLocaleDateString('en-CA', { timeZone: KS_DAILY_TZ }) === today);
+      if (todays.length) {
+        tasks.push({
+          key: 'hoy',
+          kind: 'hoy',
+          priority: 3,
+          label: `Revisar ${todays.length} publicación(es) programada(s) para hoy`,
+          action: 'calendar'
+        });
+      }
+
+      tasks.sort((a, b) => a.priority - b.priority);
+      return tasks;
+    }
+
+    function getClientDailyProgress(c, { recordSeen = false } = {}) {
+      if (!c) return { tasks: [], pendingTasks: [], doneCount: 0, totalCount: 0, pct: 0, allDone: true };
+      const store = readDailyTaskStore();
+      const entry = store[c.id] || { done: {}, seen: {} };
+      const doneMap = entry.done || {};
+      const seenMap = entry.seen || {};
+      const liveTasks = getClientDailyTasksRaw(c);
+      const liveKeys = new Set(liveTasks.map(t => t.key));
+
+      if (recordSeen && liveTasks.length) {
+        let changed = false;
+        const nextSeen = { ...seenMap };
+        for (const t of liveTasks) {
+          if (!nextSeen[t.key] || nextSeen[t.key].label !== t.label) {
+            nextSeen[t.key] = { label: t.label, kind: t.kind, priority: t.priority, action: t.action };
+            changed = true;
+          }
+        }
+        if (changed) {
+          store[c.id] = { done: doneMap, seen: nextSeen };
+          writeDailyTaskStore(store);
+        }
+      }
+
+      const mergedMap = new Map();
+      for (const [k, meta] of Object.entries(seenMap)) {
+        if (!liveKeys.has(k)) {
+          mergedMap.set(k, {
+            key: k,
+            kind: meta.kind || String(k).split(':')[0] || 'hoy',
+            priority: Number(meta.priority) || 2,
+            label: meta.label || k,
+            action: meta.action || 'material',
+            done: true
+          });
+        }
+      }
+      for (const t of liveTasks) {
+        mergedMap.set(t.key, {
+          ...t,
+          done: Boolean(doneMap[t.key])
+        });
+      }
+
+      const tasks = Array.from(mergedMap.values()).sort((a, b) => Number(a.done) - Number(b.done) || a.priority - b.priority);
+      const pendingTasks = tasks.filter(t => !t.done);
+      const doneCount = tasks.filter(t => t.done).length;
+      const totalCount = tasks.length;
+      const pct = totalCount === 0 ? 100 : Math.round((doneCount / totalCount) * 100);
+      return {
+        tasks,
+        pendingTasks,
+        doneCount,
+        totalCount,
+        pct,
+        allDone: pendingTasks.length === 0
+      };
+    }
+
+    window.getClientDailyProgress = getClientDailyProgress;
+
+    function renderDailyObjectivesBar(c) {
+      if (!c) return;
+      const prog = getClientDailyProgress(c, { recordSeen: true });
+      const fill = $('dailyObjectivesFill');
+      const summary = $('dailyObjectivesSummary');
+      const pctBadge = $('dailyObjectivesPctBadge');
+      if (fill) fill.style.width = `${prog.pct}%`;
+      if (summary) summary.textContent = prog.totalCount === 0 ? 'Al día' : `${prog.doneCount}/${prog.totalCount} tareas`;
+      if (pctBadge) pctBadge.textContent = `${prog.pct}%`;
+    }
+
+    function findNextClientWithPendingTasks(excludeClientId) {
+      const candidates = [];
+      for (const c of (overviewData.clients || [])) {
+        if (!isActiveAgencyClient(c) || c.id === excludeClientId) continue;
+        const prog = getClientDailyProgress(c);
+        if (prog.pendingTasks.length > 0) {
+          candidates.push({
+            client: c,
+            nextTask: prog.pendingTasks[0],
+            pendingCount: prog.pendingTasks.length,
+            topPriority: prog.pendingTasks[0].priority || 2,
+            progress: prog
+          });
+        }
+      }
+      candidates.sort((a, b) => a.topPriority - b.topPriority || b.pendingCount - a.pendingCount);
+      return candidates[0] || null;
+    }
+
+    window.jumpToDailyTaskSection = (action) => {
+      $('clientTodayTaskDialog')?.close();
+      if (action === 'requests') {
+        $('objectivesDetailDialog')?.showModal();
+        return;
+      }
+      if (action === 'connect') {
+        $('igConnectBtn')?.click();
+        return;
+      }
+      const sec = action === 'pending' ? 'pending' : action === 'calendar' ? 'calendar' : 'material';
+      if (window.innerWidth <= 960 && typeof setAdminMobileTab === 'function') {
+        setAdminMobileTab(sec);
+      }
+      const el = document.querySelector(`#workspaceView [data-admin-sec="${sec}"]`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    window.openDailyTaskPopup = (opts = {}) => {
+      const c = currentClient();
+      if (!c) return;
+      const dlg = $('clientTodayTaskDialog');
+      if (!dlg) return;
+      const prog = getClientDailyProgress(c, { recordSeen: true });
+      renderDailyObjectivesBar(c);
+
+      if ($('todayPopupClientMeta')) {
+        const handle = c.igHandle ? ` · @${c.igHandle.replace(/^@/, '')}` : '';
+        $('todayPopupClientMeta').textContent = `${c.businessName || 'Cliente'}${handle}`;
+      }
+      if ($('todayPopupProgressLabel')) {
+        $('todayPopupProgressLabel').textContent = prog.totalCount === 0
+          ? 'Todo al día · 100%'
+          : `${prog.doneCount}/${prog.totalCount} completadas · ${prog.pct}%`;
+      }
+      if ($('todayPopupProgressFill')) {
+        $('todayPopupProgressFill').style.width = `${prog.pct}%`;
+      }
+
+      const listEl = $('todayPopupTaskList');
+      if (listEl) {
+        if (!prog.tasks.length) {
+          const next = findNextClientWithPendingTasks(c.id);
+          listEl.innerHTML = `
+            <div class="next-client-card">
+              <div style="font-size:13.5px; font-weight:700; color:var(--ks-green-text);">✨ ¡Este cliente no tiene tareas pendientes hoy!</div>
+              <div style="font-size:12px; color:var(--text-soft);">Todo está al día para <b>${escapeHtml(c.businessName || 'esta cuenta')}</b>.</div>
+              ${next ? `
+                <div style="font-size:12px; color:var(--gold-light); margin-top:4px;">
+                  Siguiente recomendado: <b>${escapeHtml(next.client.businessName)}</b> — ${escapeHtml(next.nextTask.label)}
+                </div>
+                <button type="button" class="btn btn-gold btn-sm" style="align-self:flex-start;" onclick="goToRecommendedClient('${escapeHtml(next.client.id)}')">🚀 Ir a ${escapeHtml(next.client.businessName)} →</button>
+              ` : ''}
+            </div>`;
+        } else {
+          listEl.innerHTML = prog.tasks.map((t, idx) => `
+            <div class="daily-task-item ${t.done ? 'is-done' : (t.priority === 1 ? 'is-priority-1' : '')}">
+              <div style="display:flex; align-items:flex-start; gap:9px; min-width:0; flex:1;">
+                <span style="font-size:16px; line-height:1.2;">${t.done ? '✅' : (DAILY_TASK_ICONS[t.kind] || '•')}</span>
+                <div style="min-width:0;">
+                  <div class="daily-task-label" style="font-size:12.5px; font-weight:600; line-height:1.35;">${escapeHtml(t.label)}</div>
+                  ${!t.done && t.priority === 1 ? '<span class="badge badge-danger" style="font-size:9.5px; margin-top:3px;">Urgente</span>' : (!t.done ? '<span class="badge badge-gold" style="font-size:9.5px; margin-top:3px;">Hoy</span>' : '<span class="badge badge-success" style="font-size:9.5px; margin-top:3px;">Finalizada</span>')}
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+                ${!t.done ? `<button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" onclick="jumpToDailyTaskSection('${escapeHtml(t.action || 'material')}')">Ver</button>` : ''}
+                ${!t.done ? `<button type="button" class="btn btn-primary btn-sm" style="padding:4px 9px; font-size:11px;" data-task-key="${escapeHtml(t.key)}" data-task-label="${escapeHtml(t.label)}" onclick="completeDailyTask(this.dataset.taskKey, this.dataset.taskLabel)">✅ Finalizar</button>` : ''}
+              </div>
+            </div>`).join('');
+        }
+      }
+
+      if (!dlg.open) {
+        dlg.showModal();
+      } else if (!opts.auto) {
+        dlg.focus();
+      }
+    };
+
+    window.showTaskDonePopup = (clientId, taskLabel) => {
+      const c = (overviewData.clients || []).find(x => x.id === clientId) || currentClient();
+      const dlg = $('taskDoneDialog');
+      if (!dlg || !c) return;
+      const prog = getClientDailyProgress(c);
+      renderDailyObjectivesBar(c);
+
+      if ($('taskDoneSubtitle')) {
+        $('taskDoneSubtitle').textContent = `Completaste "${taskLabel || 'la tarea de hoy'}" en ${c.businessName || 'este cliente'}.`;
+      }
+      if ($('taskDoneProgressLabel')) {
+        $('taskDoneProgressLabel').textContent = prog.totalCount === 0
+          ? '100% · Todo al día'
+          : `${prog.doneCount}/${prog.totalCount} completadas · ${prog.pct}%`;
+      }
+      if ($('taskDoneProgressFill')) {
+        $('taskDoneProgressFill').style.width = `${prog.pct}%`;
+      }
+
+      $('taskDoneMoreHereBtn')?.classList.toggle('hidden', prog.pendingTasks.length === 0);
+
+      const nextWrap = $('taskDoneNextClientWrap');
+      if (nextWrap) {
+        const next = findNextClientWithPendingTasks(c.id);
+        if (next) {
+          const nc = next.client;
+          const handle = nc.igHandle ? `@${nc.igHandle.replace(/^@/, '')}` : '';
+          nextWrap.innerHTML = `
+            <div class="next-client-card">
+              <div style="font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--gold-light); font-weight:700;">💡 Te recomendamos seguir con otro cliente</div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div style="min-width:0;">
+                  <div style="font-size:15px; font-weight:800; color:var(--ks-text);">${escapeHtml(nc.businessName || handle || 'Próximo cliente')}</div>
+                  ${handle ? `<div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(handle)} · ${next.pendingCount} tarea(s) pendiente(s)</div>` : `<div style="font-size:11.5px; color:var(--text-muted);">${next.pendingCount} tarea(s) pendiente(s)</div>`}
+                </div>
+                <span class="badge ${next.topPriority === 1 ? 'badge-danger' : 'badge-gold'}" style="font-size:10px;">${next.topPriority === 1 ? 'Urgente' : 'Siguiente'}</span>
+              </div>
+              <div style="font-size:12.5px; color:var(--text-soft); padding:8px 10px; border-radius:10px; background:rgba(0,0,0,.22); border:1px solid rgba(var(--ks-ink-rgb),.08);">
+                ${DAILY_TASK_ICONS[next.nextTask.kind] || '•'} <b>Próxima tarea:</b> ${escapeHtml(next.nextTask.label)}
+              </div>
+              <button type="button" class="btn btn-gold" style="width:100%; justify-content:center; font-size:13.5px; padding:10px 14px;" onclick="goToRecommendedClient('${escapeHtml(nc.id)}')">
+                🚀 Ir a ${escapeHtml(nc.businessName || 'próximo cliente')} →
+              </button>
+            </div>`;
+        } else {
+          nextWrap.innerHTML = `
+            <div class="next-client-card" style="border-color:rgba(16,185,129,.4); background:rgba(16,185,129,.08);">
+              <div style="font-size:14px; font-weight:800; color:var(--ks-green-text);">🏆 ¡Todos los clientes están al día por hoy!</div>
+              <div style="font-size:12px; color:var(--text-soft);">No quedan otros clientes con tareas pendientes en este momento.</div>
+              <button type="button" class="btn btn-primary btn-sm" style="align-self:flex-start;" onclick="document.getElementById('taskDoneDialog').close(); showOverviewView();">Volver al inicio</button>
+            </div>`;
+        }
+      }
+
+      $('clientTodayTaskDialog')?.close();
+      if (!dlg.open) dlg.showModal();
+    };
+
+    window.completeDailyTask = (taskKey, taskLabel) => {
+      const c = currentClient();
+      if (!c) return;
+      markDailyTaskDoneInStore(c.id, taskKey, taskLabel);
+      renderDailyObjectivesBar(c);
+      window.dispatchEvent(new Event('ks-overview'));
+      showTaskDonePopup(c.id, taskLabel);
+    };
+
+    window.goToRecommendedClient = (clientId) => {
+      if (!clientId) return;
+      $('taskDoneDialog')?.close();
+      $('clientTodayTaskDialog')?.close();
+      enterClientSpace(clientId);
     };
 
     let activeCarouselFormat = 'all';
@@ -4059,8 +4630,130 @@
       } catch (err) { showToast(err.message); }
     };
 
-    const adminGalleryState = { items: [], idx: 0, mode: 'stage', listTitle: 'Galería de material', thumbsBuilt: false, gridBuilt: false };
+    const adminGalleryState = {
+      allItems: [],
+      items: [],
+      folders: new Map(),
+      loose: [],
+      idx: 0,
+      mode: 'stage',
+      filter: 'available',
+      folderId: '',
+      listTitle: 'Galería de material',
+      thumbsBuilt: false,
+      gridBuilt: false,
+      selectMode: false,
+      hasClientUploads: false,
+      busy: false,
+      scopedToInitialFolder: false
+    };
     let adminGalleryBound = false;
+    let adminGalleryFeedbackTimer = null;
+
+    function getAdminUploadWorkState(c, u) {
+      if (!u) return 'available';
+      if (u.status === 'trashed') return 'trashed';
+      const info = c ? getAdminUploadPostInfo(c, u) : null;
+      if (info?.state === 'published') return 'published';
+      if (info?.state === 'scheduled') return 'scheduled';
+      if (u.status === 'used' || (u.usageCount || 0) > 0) return 'published';
+      return 'available';
+    }
+
+    function buildAdminGalleryGroupStates(c, list) {
+      const groupState = new Map();
+      for (const u of (list || [])) {
+        if (!u || !u.groupId || u.status === 'trashed') continue;
+        const st = getAdminUploadWorkState(c, u);
+        const prev = groupState.get(u.groupId);
+        if (!prev || st === 'published' || (st === 'scheduled' && prev === 'available')) {
+          groupState.set(u.groupId, st);
+        }
+      }
+      return groupState;
+    }
+
+    function getEffectiveAdminGalleryState(item, groupStates) {
+      if (!item) return 'available';
+      if (item.isTrashed) return 'trashed';
+      if (item.groupId && item.groupId !== 'folder_avatar' && item.groupId !== 'folder_mi_clon') {
+        return groupStates.get(item.groupId) || item.workState || 'available';
+      }
+      return item.workState || 'available';
+    }
+
+    function recomputeAdminGalleryCollections() {
+      const pool = adminGalleryState.allItems.filter(it => !it.isTrashed);
+      const groupStates = new Map();
+      for (const it of pool) {
+        if (!it.groupId || it.groupId === 'folder_avatar' || it.groupId === 'folder_mi_clon') continue;
+        const st = it.workState || 'available';
+        const prev = groupStates.get(it.groupId);
+        if (!prev || st === 'published' || (st === 'scheduled' && prev === 'available')) {
+          groupStates.set(it.groupId, st);
+        }
+      }
+      const counts = { available: 0, scheduled: 0, published: 0, all: 0 };
+      const filtered = [];
+      for (const it of pool) {
+        const eff = getEffectiveAdminGalleryState(it, groupStates);
+        counts.all++;
+        if (counts[eff] !== undefined) counts[eff]++;
+        if (adminGalleryState.filter === 'all' || eff === adminGalleryState.filter) {
+          filtered.push({ ...it, effectiveState: eff });
+        }
+      }
+      adminGalleryState.counts = counts;
+      adminGalleryState.groupStates = groupStates;
+
+      const folders = new Map();
+      const loose = [];
+      for (const it of filtered) {
+        if (it.groupId) {
+          if (!folders.has(it.groupId)) folders.set(it.groupId, []);
+          folders.get(it.groupId).push(it);
+        } else {
+          loose.push(it);
+        }
+      }
+      adminGalleryState.folders = folders;
+      adminGalleryState.loose = loose;
+
+      if (adminGalleryState.folderId) {
+        const fItems = folders.get(adminGalleryState.folderId) || [];
+        if (!fItems.length && !adminGalleryState.scopedToInitialFolder) {
+          adminGalleryState.folderId = '';
+          adminGalleryState.items = loose;
+        } else {
+          adminGalleryState.items = fItems;
+        }
+      } else {
+        adminGalleryState.items = loose;
+      }
+    }
+
+    function showAdminGalleryFeedback(msg, ms = 3600) {
+      const el = $('adminLightboxFeedback');
+      if (!el) return;
+      if (adminGalleryFeedbackTimer) clearTimeout(adminGalleryFeedbackTimer);
+      el.textContent = msg;
+      el.hidden = false;
+      adminGalleryFeedbackTimer = setTimeout(() => { el.hidden = true; }, ms);
+    }
+
+    function getAdminGallerySelectableIds() {
+      const c = currentClient();
+      if (!c) return [];
+      const valid = new Map((c.uploads || []).map(u => [String(u.id), u]));
+      return [...selectedUploadIds].filter(id => {
+        const u = valid.get(String(id));
+        return u && u.status !== 'trashed';
+      });
+    }
+
+    function isAdminGalleryItemSelectable(item) {
+      return Boolean(adminGalleryState.hasClientUploads && item?.uploadId && !item.isTrashed);
+    }
 
     function safeAdminMediaUrl(raw) {
       const s = String(raw || '').trim();
@@ -4097,14 +4790,24 @@
         caption = parts.join(' · ');
       }
       const thumb = safeAdminMediaUrl(u.thumbnailUrl) || (isVideo ? '' : url);
+      const hasRealId = Boolean(u.id && c && (c.uploads || []).some(x => String(x.id) === String(u.id)));
+      const isTrashed = u.status === 'trashed';
+      const workState = getAdminUploadWorkState(c, u);
+      const isReady = Boolean(u.readyToPublish) && !isTrashed && workState !== 'published';
       return {
         id: u.id != null ? String(u.id) : url,
+        uploadId: hasRealId ? String(u.id) : '',
         url,
         thumbnailUrl: thumb,
         title: String(u.title || u.filename || u.notes || u.groupName || (isVideo ? 'Video' : 'Material')),
         caption,
         type: isVideo ? 'video' : 'image',
         isVideo,
+        isTrashed,
+        isReady,
+        workState,
+        groupId: u.groupId ? String(u.groupId) : '',
+        groupName: u.groupName ? String(u.groupName) : '',
         formatLabel: fmtLabel
       };
     }
@@ -4135,10 +4838,18 @@
       const dlg = $('adminLightboxDialog');
       if (dlg?.open) dlg.close();
       clearAdminGalleryAllMedia();
+      adminGalleryState.allItems = [];
       adminGalleryState.items = [];
+      adminGalleryState.folders = new Map();
+      adminGalleryState.loose = [];
+      adminGalleryState.folderId = '';
+      adminGalleryState.filter = 'available';
       adminGalleryState.idx = 0;
       adminGalleryState.thumbsBuilt = false;
       adminGalleryState.gridBuilt = false;
+      adminGalleryState.selectMode = false;
+      adminGalleryState.hasClientUploads = false;
+      adminGalleryState.scopedToInitialFolder = false;
       window._adminClassicGalleryItems = [];
     }
 
@@ -4172,28 +4883,283 @@
         const inner = item.thumbnailUrl
           ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`
           : `<video src="${escapeHtml(item.url)}#t=0.5" preload="none" muted playsinline onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🎬', '')"></video>`;
-        return `<button type="button" class="ag-thumb" data-ag-idx="${i}" aria-label="Ver ${escapeHtml(item.title)} (${i + 1} de ${items.length})" aria-current="${i === adminGalleryState.idx ? 'true' : 'false'}">${inner}${item.isVideo ? '<span class="ag-thumb-vid">▶</span>' : ''}</button>`;
+        return `<button type="button" class="ag-thumb" data-ag-idx="${i}" aria-label="Ver ${escapeHtml(item.title)} (${i + 1} de ${items.length})" aria-current="${i === adminGalleryState.idx ? 'true' : 'false'}">${inner}<span class="ag-thumb-sel" hidden></span>${item.isVideo ? '<span class="ag-thumb-vid">▶</span>' : ''}</button>`;
       }).join('');
+      syncAdminGallerySelectionDOM();
+    }
+
+    function renderAdminGalleryFilterBar() {
+      const bar = $('adminLightboxFilters');
+      if (!bar) return;
+      const showFilters = adminGalleryState.hasClientUploads && adminGalleryState.mode === 'grid';
+      bar.hidden = !showFilters;
+      if (!showFilters) return;
+      const counts = adminGalleryState.counts || { available: 0, scheduled: 0, published: 0, all: 0 };
+      const chipsWrap = $('adminLightboxFilterChips');
+      if (chipsWrap) {
+        chipsWrap.hidden = Boolean(adminGalleryState.folderId && adminGalleryState.scopedToInitialFolder);
+        const labels = {
+          available: `Sin usar · ${counts.available}`,
+          scheduled: `Programados · ${counts.scheduled}`,
+          published: `Publicados · ${counts.published}`,
+          all: `Todos · ${counts.all}`
+        };
+        chipsWrap.querySelectorAll('[data-ag-filter]').forEach(btn => {
+          const k = btn.dataset.agFilter;
+          btn.classList.toggle('is-on', adminGalleryState.filter === k);
+          if (labels[k]) btn.textContent = labels[k];
+          btn.disabled = Boolean(adminGalleryState.busy);
+        });
+      }
+      const folderBar = $('adminLightboxFolderBar');
+      if (folderBar) {
+        const fid = adminGalleryState.folderId;
+        folderBar.hidden = !fid;
+        if (fid) {
+          const fItems = adminGalleryState.folders.get(fid) || [];
+          const isSpecial = fid === 'folder_avatar' || fid === 'folder_mi_clon';
+          const icon = fid === 'folder_avatar' ? '🧑' : fid === 'folder_mi_clon' ? '🧬' : '🧩';
+          const fName = fid === 'folder_avatar' ? 'Carpeta Avatar' : fid === 'folder_mi_clon' ? 'MI clon' : (fItems[0]?.groupName || 'Carrusel');
+          if ($('adminLightboxFolderTitle')) $('adminLightboxFolderTitle').textContent = `${icon} ${fName}`;
+          if ($('adminLightboxFolderCount')) $('adminLightboxFolderCount').textContent = `(${fItems.length} ${fItems.length === 1 ? 'archivo' : 'archivos'})`;
+          const backBtn = $('adminLightboxFolderBackBtn');
+          if (backBtn) backBtn.hidden = Boolean(adminGalleryState.scopedToInitialFolder);
+          const readyBtn = $('adminLightboxFolderReadyBtn');
+          if (readyBtn) {
+            readyBtn.hidden = isSpecial || !fItems.length;
+            const allReady = fItems.length > 0 && fItems.every(it => it.isReady);
+            readyBtn.textContent = allReady ? '↩ Sacar de Listos' : '✅ Listo para publicar';
+            readyBtn.dataset.readyAction = allReady ? 'unready' : 'ready';
+            readyBtn.disabled = Boolean(adminGalleryState.busy);
+          }
+        }
+      }
     }
 
     function renderAdminGalleryGrid() {
       const grid = $('adminLightboxGrid');
       if (!grid) return;
       stopVideosInContainer(grid);
-      const items = adminGalleryState.items;
-      grid.innerHTML = items.map((item, i) => {
+      renderAdminGalleryFilterBar();
+
+      const folderId = adminGalleryState.folderId;
+      const inFolder = Boolean(folderId);
+      const tileHtml = (item, i) => {
         const inner = item.thumbnailUrl
           ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🖼️</span><span>Sin vista previa</span></div>'" />`
           : `<video src="${escapeHtml(item.url)}#t=0.5" preload="metadata" muted playsinline onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🎬</span><span>Video</span></div>'"></video>`;
-        return `<button type="button" class="ag-tile" data-ag-idx="${i}" aria-label="Abrir ${escapeHtml(item.title)} (${i + 1} de ${items.length})">
-          <div class="ag-tile-media">
-            ${inner}
-            ${item.formatLabel ? `<span class="ag-tile-fmt">${escapeHtml(item.formatLabel)}</span>` : ''}
-            ${item.isVideo ? '<span class="ag-tile-vid">▶ Video</span>' : ''}
-            <div class="ag-tile-foot">${escapeHtml(item.title)}</div>
-          </div>
-        </button>`;
+        const selectable = isAdminGalleryItemSelectable(item);
+        const eff = item.effectiveState || item.workState || 'available';
+        const statusBadge = item.isReady
+          ? `<span class="ag-tile-status is-ready">✅ Listo</span>`
+          : eff === 'scheduled'
+            ? `<span class="ag-tile-status is-group">⏰ Programado</span>`
+            : eff === 'published'
+              ? `<span class="ag-tile-status is-ready">✓ Publicado</span>`
+              : '';
+        return `<div class="ag-tile-wrap" data-ag-wrap="${i}">
+          <button type="button" class="ag-tile" data-ag-idx="${i}" aria-label="Abrir ${escapeHtml(item.title)} (${i + 1})">
+            <div class="ag-tile-media">
+              ${inner}
+              ${item.formatLabel ? `<span class="ag-tile-fmt">${escapeHtml(item.formatLabel)}</span>` : ''}
+              ${item.isVideo ? `<span class="ag-tile-vid${selectable ? ' ag-tile-vid-with-check' : ''}">▶ Video</span>` : ''}
+              ${statusBadge}
+              <div class="ag-tile-foot">${escapeHtml(item.title)}</div>
+            </div>
+          </button>
+          ${selectable ? `<button type="button" class="ag-check" data-ag-toggle="${i}" aria-label="Seleccionar ${escapeHtml(item.title)}" aria-pressed="false" title="Seleccionar"></button>` : ''}
+        </div>`;
+      };
+
+      if (inFolder) {
+        const items = adminGalleryState.items;
+        grid.innerHTML = items.length
+          ? items.map((item, i) => tileHtml(item, i)).join('')
+          : `<div class="ag-empty">Sin archivos en esta carpeta con el filtro actual.</div>`;
+        syncAdminGallerySelectionDOM();
+        return;
+      }
+
+      const folderCards = [...adminGalleryState.folders.entries()].map(([gid, fItems]) => {
+        const cover = fItems[0];
+        const isAvatar = gid === 'folder_avatar';
+        const isClone = gid === 'folder_mi_clon';
+        const icon = isAvatar ? '🧑' : isClone ? '🧬' : '🧩';
+        const fName = isAvatar ? 'Carpeta Avatar' : isClone ? 'MI clon' : (cover.groupName || `Carrusel ${fItems.length} fotos`);
+        const inner = cover.thumbnailUrl
+          ? `<img src="${escapeHtml(cover.thumbnailUrl)}" alt="${escapeHtml(fName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>${icon}</span><span>${escapeHtml(fName)}</span></div>'" />`
+          : `<video src="${escapeHtml(cover.url)}#t=0.5" preload="metadata" muted playsinline onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>${icon}</span><span>${escapeHtml(fName)}</span></div>'"></video>`;
+        const eff = adminGalleryState.groupStates?.get(gid) || cover.effectiveState || 'available';
+        const anyReady = fItems.some(it => it.isReady);
+        const statusBadge = anyReady
+          ? `<span class="ag-tile-status is-ready">✅ Listo</span>`
+          : eff === 'scheduled'
+            ? `<span class="ag-tile-status is-group">⏰ Programado</span>`
+            : eff === 'published'
+              ? `<span class="ag-tile-status is-ready">✓ Publicado</span>`
+              : '';
+        return `<div class="ag-folder-wrap">
+          <button type="button" class="ag-tile ag-folder" data-ag-folder="${escapeHtml(gid)}" aria-label="Abrir carpeta ${escapeHtml(fName)} (${fItems.length} archivos)">
+            <div class="ag-tile-media">
+              ${inner}
+              <span class="ag-folder-badge">${icon} ${fItems.length} ${fItems.length === 1 ? 'archivo' : 'fotos'}</span>
+              ${statusBadge}
+              <div class="ag-tile-foot">${escapeHtml(fName)} →</div>
+            </div>
+          </button>
+        </div>`;
       }).join('');
+
+      const looseCards = adminGalleryState.items.map((item, i) => tileHtml(item, i)).join('');
+      const emptyLabel = adminGalleryState.filter === 'available'
+        ? 'No hay material sin usar, sin programar ni publicar en esta vista.<br>Probá cambiar a <strong>Programados</strong>, <strong>Publicados</strong> o <strong>Todos</strong>.'
+        : adminGalleryState.filter === 'scheduled'
+          ? 'No hay material programado.'
+          : adminGalleryState.filter === 'published'
+            ? 'No hay material publicado.'
+            : 'Sin material en esta vista.';
+      grid.innerHTML = (folderCards + looseCards) || `<div class="ag-empty">${emptyLabel}</div>`;
+      syncAdminGallerySelectionDOM();
+    }
+
+    function syncAdminGallerySelectionDOM() {
+      const items = adminGalleryState.items;
+      const selIds = [...selectedUploadIds].map(String);
+      const selOrder = new Map(selIds.map((id, idx) => [id, idx + 1]));
+      const activeIds = getAdminGallerySelectableIds();
+      const count = activeIds.length;
+      const isGrid = adminGalleryState.mode === 'grid' && items.length > 1;
+      const cur = items[adminGalleryState.idx];
+
+      // Header select button
+      const selToggle = $('adminLightboxSelectToggle');
+      if (selToggle) {
+        const showToggle = adminGalleryState.hasClientUploads && (isGrid ? items.length > 0 : isAdminGalleryItemSelectable(cur));
+        selToggle.hidden = !showToggle;
+        if (isGrid) {
+          selToggle.classList.toggle('is-on', adminGalleryState.selectMode);
+          selToggle.setAttribute('aria-pressed', adminGalleryState.selectMode ? 'true' : 'false');
+          selToggle.textContent = adminGalleryState.selectMode ? '✓ Listo selección' : '☑️ Seleccionar';
+        } else if (cur) {
+          const order = cur.uploadId ? selOrder.get(cur.uploadId) : 0;
+          selToggle.classList.toggle('is-on', Boolean(order));
+          selToggle.setAttribute('aria-pressed', order ? 'true' : 'false');
+          selToggle.textContent = order ? `✓ Elegido (${order})` : '☐ Elegir';
+        }
+      }
+
+      // Grid wraps + checks
+      const grid = $('adminLightboxGrid');
+      if (grid && adminGalleryState.gridBuilt) {
+        grid.querySelectorAll('.ag-tile-wrap').forEach((wrap) => {
+          const i = Number(wrap.dataset.agWrap);
+          const item = items[i];
+          const order = item?.uploadId ? (selOrder.get(item.uploadId) || 0) : 0;
+          wrap.classList.toggle('is-selected', order > 0);
+          const chk = wrap.querySelector('.ag-check');
+          if (chk) {
+            chk.setAttribute('aria-pressed', order > 0 ? 'true' : 'false');
+            chk.textContent = order > 0 ? String(order) : '';
+            chk.title = order > 0 ? `Quitar de la selección (#${order})` : 'Seleccionar';
+          }
+        });
+      }
+
+      // Thumb strip badges
+      const strip = $('adminLightboxThumbs');
+      if (strip && adminGalleryState.thumbsBuilt) {
+        strip.querySelectorAll('.ag-thumb').forEach((btn) => {
+          const i = Number(btn.dataset.agIdx);
+          const item = items[i];
+          const order = item?.uploadId ? (selOrder.get(item.uploadId) || 0) : 0;
+          btn.classList.toggle('is-selected', order > 0);
+          const badge = btn.querySelector('.ag-thumb-sel');
+          if (badge) {
+            badge.hidden = !order;
+            badge.textContent = order ? String(order) : '';
+          }
+        });
+      }
+
+      // Bottom selection action bar
+      const selBar = $('adminLightboxSelBar');
+      if (selBar) {
+        const showBar = adminGalleryState.hasClientUploads && (count > 0 || adminGalleryState.selectMode);
+        selBar.hidden = !showBar;
+      }
+      const selCountEl = $('adminLightboxSelCount');
+      if (selCountEl) {
+        selCountEl.textContent = count > 0
+          ? `${count} ${count === 1 ? 'elegido' : 'elegidos'}${count > 20 ? ' · máx. 20 carrusel' : ''}`
+          : 'Tocá fotos o videos para seleccionar';
+      }
+      const c = currentClient();
+      const byId = new Map((c?.uploads || []).map(u => [String(u.id), u]));
+      const allSelectedReady = count > 0 && activeIds.every(id => Boolean(byId.get(String(id))?.readyToPublish));
+      const busy = Boolean(adminGalleryState.busy);
+      const readyBtn = $('adminLightboxReadyBtn');
+      const unreadyBtn = $('adminLightboxUnreadyBtn');
+      if (readyBtn) {
+        readyBtn.disabled = busy || count === 0;
+        readyBtn.hidden = allSelectedReady;
+      }
+      if (unreadyBtn) {
+        unreadyBtn.disabled = busy || count === 0;
+        unreadyBtn.hidden = !allSelectedReady;
+      }
+      const carBtn = $('adminLightboxCarouselBtn');
+      if (carBtn) {
+        carBtn.disabled = busy || count < 2 || count > 20;
+        carBtn.textContent = count > 20 ? '🧩 Máx. 20 fotos' : '🧩 Crear carrusel';
+      }
+      const createBtn = $('adminLightboxCreateBtn');
+      if (createBtn) createBtn.disabled = busy || count === 0;
+      const moveSel = $('adminLightboxMoveSelect');
+      if (moveSel) moveSel.disabled = busy || count === 0;
+      const clearBtn = $('adminLightboxClearSelBtn');
+      if (clearBtn) {
+        clearBtn.hidden = count === 0;
+        clearBtn.disabled = busy;
+      }
+    }
+
+    function toggleAdminGalleryItemSelection(idx) {
+      if (adminGalleryState.busy) return;
+      const item = adminGalleryState.items[idx];
+      if (!isAdminGalleryItemSelectable(item)) return;
+      const c = currentClient();
+      const raw = (c?.uploads || []).find(u => String(u.id) === String(item.uploadId));
+      const id = raw ? raw.id : item.uploadId;
+      if (selectedUploadIds.has(id)) selectedUploadIds.delete(id);
+      else if (selectedUploadIds.has(String(id))) selectedUploadIds.delete(String(id));
+      else selectedUploadIds.add(id);
+      syncAdminGallerySelectionDOM();
+    }
+
+    function refreshAdminGalleryItemsFromClient() {
+      const c = currentClient();
+      if (!c) return;
+      const byId = new Map((c.uploads || []).map(u => [String(u.id), u]));
+      adminGalleryState.allItems = adminGalleryState.allItems.map(item => {
+        if (!item.uploadId) return item;
+        const fresh = byId.get(item.uploadId);
+        if (!fresh) return null;
+        return normalizeAdminGalleryItem(fresh, c);
+      }).filter(Boolean);
+      recomputeAdminGalleryCollections();
+      if (!adminGalleryState.allItems.length) {
+        $('adminLightboxDialog')?.close();
+        return;
+      }
+      if (adminGalleryState.items.length) {
+        adminGalleryState.idx = Math.min(adminGalleryState.idx, adminGalleryState.items.length - 1);
+      } else {
+        adminGalleryState.idx = 0;
+        adminGalleryState.mode = 'grid';
+      }
+      adminGalleryState.thumbsBuilt = false;
+      adminGalleryState.gridBuilt = false;
+      renderAdminGalleryDialog({ rebuildCollection: true });
     }
 
     function syncActiveAdminGalleryThumb() {
@@ -4210,10 +5176,14 @@
       const dlg = $('adminLightboxDialog');
       if (!dlg) return;
       const items = adminGalleryState.items;
-      if (!items.length) return;
+      const hasFolders = adminGalleryState.folders.size > 0 && !adminGalleryState.folderId;
+      const hasAnyGridEntries = items.length > 0 || hasFolders;
+      if (!hasAnyGridEntries && adminGalleryState.allItems.length === 0) return;
+
       const total = items.length;
-      adminGalleryState.idx = ((adminGalleryState.idx % total) + total) % total;
-      const isGrid = adminGalleryState.mode === 'grid' && total > 1;
+      if (total > 0) adminGalleryState.idx = ((adminGalleryState.idx % total) + total) % total;
+      else adminGalleryState.idx = 0;
+      const isGrid = adminGalleryState.mode === 'grid' || total === 0;
       dlg.dataset.mode = isGrid ? 'grid' : 'stage';
 
       const cur = items[adminGalleryState.idx];
@@ -4227,22 +5197,34 @@
       const captionEl = $('adminLightboxCaption');
       const mediaWrap = $('adminLightboxMedia');
 
-      if (titleEl) titleEl.textContent = isGrid ? (adminGalleryState.listTitle || 'Galería de material') : cur.title;
+      const folderLabel = adminGalleryState.folderId
+        ? (adminGalleryState.folderId === 'folder_avatar' ? 'Carpeta Avatar'
+          : adminGalleryState.folderId === 'folder_mi_clon' ? 'MI clon'
+          : (items[0]?.groupName || 'Carrusel'))
+        : (adminGalleryState.listTitle || 'Galería de material');
+      if (titleEl) titleEl.textContent = isGrid ? folderLabel : (cur?.title || folderLabel);
       if (fmtEl) {
-        fmtEl.hidden = isGrid || !cur.formatLabel;
-        fmtEl.textContent = cur.formatLabel || '';
+        fmtEl.hidden = isGrid || !cur?.formatLabel;
+        fmtEl.textContent = cur?.formatLabel || '';
       }
       if (counterEl) {
-        counterEl.hidden = total <= 1;
-        counterEl.textContent = isGrid ? `${total} ${total === 1 ? 'archivo' : 'archivos'}` : `${adminGalleryState.idx + 1} / ${total}`;
+        const fCount = !adminGalleryState.folderId ? adminGalleryState.folders.size : 0;
+        const counterText = isGrid
+          ? (fCount > 0
+            ? `${fCount} ${fCount === 1 ? 'carpeta' : 'carpetas'}${total ? ` · ${total} suelto${total === 1 ? '' : 's'}` : ''}`
+            : `${total} ${total === 1 ? 'archivo' : 'archivos'}`)
+          : (total > 1 ? `${adminGalleryState.idx + 1} / ${total}` : '');
+        counterEl.hidden = !counterText;
+        counterEl.textContent = counterText;
       }
       if (toggleBtn) {
-        toggleBtn.hidden = total <= 1;
+        toggleBtn.hidden = !(total > 1 || hasFolders || Boolean(adminGalleryState.folderId));
         toggleBtn.textContent = isGrid ? '⊡ Vista' : '⊞ Grilla';
+        toggleBtn.disabled = isGrid && total === 0;
         toggleBtn.setAttribute('aria-label', isGrid ? 'Ver elemento ampliado' : 'Ver todos en grilla');
       }
       if (openLink) {
-        const showOpen = !isGrid && /^https?:\/\//i.test(cur.url);
+        const showOpen = !isGrid && cur && /^https?:\/\//i.test(cur.url);
         openLink.hidden = !showOpen;
         if (showOpen) openLink.href = cur.url;
       }
@@ -4274,7 +5256,8 @@
       if (isGrid) {
         stopAdminGalleryMedia();
         if (captionEl) captionEl.textContent = '';
-      } else {
+        renderAdminGalleryFilterBar();
+      } else if (cur) {
         if (captionEl) captionEl.textContent = cur.caption || (total > 1 ? 'Usá las flechas ‹ › del teclado o tocá los botones para navegar · Esc para cerrar' : 'Presioná Esc para cerrar');
         if (mediaWrap) {
           stopAdminGalleryMedia();
@@ -4286,6 +5269,7 @@
         }
         syncActiveAdminGalleryThumb();
       }
+      syncAdminGallerySelectionDOM();
       updateAdminGalleryFullscreenBtn();
     }
 
@@ -4321,12 +5305,208 @@
         renderAdminGalleryDialog();
       });
 
+      $('adminLightboxFilterChips')?.addEventListener('click', (e) => {
+        if (adminGalleryState.busy) return;
+        const chip = e.target.closest('[data-ag-filter]');
+        if (!chip) return;
+        adminGalleryState.filter = chip.dataset.agFilter || 'available';
+        adminGalleryState.folderId = '';
+        adminGalleryState.idx = 0;
+        recomputeAdminGalleryCollections();
+        renderAdminGalleryDialog({ rebuildCollection: true });
+      });
+
+      $('adminLightboxFolderBackBtn')?.addEventListener('click', () => {
+        if (adminGalleryState.busy) return;
+        adminGalleryState.folderId = '';
+        adminGalleryState.scopedToInitialFolder = false;
+        adminGalleryState.idx = 0;
+        adminGalleryState.mode = 'grid';
+        recomputeAdminGalleryCollections();
+        renderAdminGalleryDialog({ rebuildCollection: true });
+      });
+
+      $('adminLightboxFolderReadyBtn')?.addEventListener('click', async () => {
+        if (adminGalleryState.busy || !adminGalleryState.folderId) return;
+        const fItems = adminGalleryState.folders.get(adminGalleryState.folderId) || [];
+        const ids = fItems.map(it => it.uploadId).filter(Boolean);
+        if (!ids.length) return;
+        const makeReady = $('adminLightboxFolderReadyBtn')?.dataset.readyAction !== 'unready';
+        adminGalleryState.busy = true;
+        renderAdminGalleryFilterBar();
+        syncAdminGallerySelectionDOM();
+        showAdminGalleryFeedback(makeReady ? '⏳ Enviando carrusel a «Listos para publicar»…' : '⏳ Sacando carrusel de «Listos»…', 15000);
+        try {
+          const res = await window.markAdminUploadsReady(ids, makeReady);
+          if (res?.staleBackend) {
+            showAdminGalleryFeedback('⚠️ El servidor no guardó algunos archivos. Reiniciá el puente local.', 5500);
+            if (res.ok > 0) refreshAdminGalleryItemsFromClient();
+          } else if (res?.ok) {
+            showAdminGalleryFeedback(makeReady ? `✅ Carrusel enviado a «Listos para publicar»` : '↩ Carrusel sacado de «Listos»', 4500);
+            refreshAdminGalleryItemsFromClient();
+          } else {
+            showAdminGalleryFeedback('No se pudo actualizar el carrusel.', 4500);
+          }
+        } finally {
+          adminGalleryState.busy = false;
+          renderAdminGalleryFilterBar();
+          syncAdminGallerySelectionDOM();
+        }
+      });
+
       $('adminLightboxGrid')?.addEventListener('click', (e) => {
+        const folderBtn = e.target.closest('[data-ag-folder]');
+        if (folderBtn) {
+          if (adminGalleryState.busy) return;
+          adminGalleryState.folderId = folderBtn.dataset.agFolder || '';
+          adminGalleryState.idx = 0;
+          adminGalleryState.mode = 'grid';
+          recomputeAdminGalleryCollections();
+          renderAdminGalleryDialog({ rebuildCollection: true });
+          return;
+        }
+        const toggleBtn = e.target.closest('[data-ag-toggle]');
+        if (toggleBtn) {
+          e.stopPropagation();
+          toggleAdminGalleryItemSelection(Number(toggleBtn.dataset.agToggle));
+          return;
+        }
         const btn = e.target.closest('[data-ag-idx]');
         if (!btn) return;
-        adminGalleryState.idx = Number(btn.dataset.agIdx) || 0;
+        const idx = Number(btn.dataset.agIdx) || 0;
+        if (adminGalleryState.selectMode && isAdminGalleryItemSelectable(adminGalleryState.items[idx])) {
+          toggleAdminGalleryItemSelection(idx);
+          return;
+        }
+        adminGalleryState.idx = idx;
         adminGalleryState.mode = 'stage';
         renderAdminGalleryDialog();
+      });
+
+      $('adminLightboxSelectToggle')?.addEventListener('click', () => {
+        if (adminGalleryState.busy) return;
+        const isGrid = adminGalleryState.mode === 'grid' && adminGalleryState.items.length > 1;
+        if (isGrid) {
+          adminGalleryState.selectMode = !adminGalleryState.selectMode;
+          syncAdminGallerySelectionDOM();
+        } else {
+          toggleAdminGalleryItemSelection(adminGalleryState.idx);
+        }
+      });
+
+      $('adminLightboxClearSelBtn')?.addEventListener('click', () => {
+        if (adminGalleryState.busy) return;
+        selectedUploadIds.clear();
+        syncAdminGallerySelectionDOM();
+      });
+
+      $('adminLightboxReadyBtn')?.addEventListener('click', async () => {
+        if (adminGalleryState.busy) return;
+        const ids = getAdminGallerySelectableIds();
+        if (!ids.length) return;
+        adminGalleryState.busy = true;
+        syncAdminGallerySelectionDOM();
+        showAdminGalleryFeedback('⏳ Enviando a «Listos para publicar»…', 15000);
+        try {
+          const res = await window.markAdminUploadsReady(ids, true);
+          if (res?.staleBackend) {
+            showAdminGalleryFeedback(res.ok > 0
+              ? `⚠️ ${res.ok} guardados, pero el servidor no guardó algunos. Reiniciá el puente local.`
+              : '⚠️ El servidor no guardó «Listos para publicar». Reiniciá el puente local.', 5500);
+            if (res.ok > 0) refreshAdminGalleryItemsFromClient();
+          } else if (res?.ok) {
+            showAdminGalleryFeedback(res.failed > 0
+              ? `✅ ${res.ok} archivo(s) listos (${res.failed} no se pudieron guardar).`
+              : `✅ ${res.ok} archivo(s) en «Listos para publicar». Programando…`, 4500);
+            refreshAdminGalleryItemsFromClient();
+          } else {
+            showAdminGalleryFeedback('No se pudo mover a «Listos para publicar».', 5000);
+          }
+        } finally {
+          adminGalleryState.busy = false;
+          syncAdminGallerySelectionDOM();
+        }
+      });
+
+      $('adminLightboxUnreadyBtn')?.addEventListener('click', async () => {
+        if (adminGalleryState.busy) return;
+        const ids = getAdminGallerySelectableIds();
+        if (!ids.length) return;
+        adminGalleryState.busy = true;
+        syncAdminGallerySelectionDOM();
+        showAdminGalleryFeedback('⏳ Sacando de «Listos para publicar»…', 15000);
+        try {
+          const res = await window.markAdminUploadsReady(ids, false);
+          if (res?.staleBackend) {
+            showAdminGalleryFeedback('⚠️ El servidor no actualizó algunos archivos. Reiniciá el puente local.', 5000);
+            if (res.ok > 0) refreshAdminGalleryItemsFromClient();
+          } else if (res?.ok) {
+            showAdminGalleryFeedback(`↩ ${res.ok} archivo(s) sacado(s) de «Listos»`, 3500);
+            refreshAdminGalleryItemsFromClient();
+          } else {
+            showAdminGalleryFeedback('No se pudo actualizar.', 4000);
+          }
+        } finally {
+          adminGalleryState.busy = false;
+          syncAdminGallerySelectionDOM();
+        }
+      });
+
+      $('adminLightboxCarouselBtn')?.addEventListener('click', async () => {
+        if (adminGalleryState.busy) return;
+        const ids = getAdminGallerySelectableIds();
+        if (ids.length < 2 || ids.length > 20) return;
+        adminGalleryState.busy = true;
+        syncAdminGallerySelectionDOM();
+        try {
+          const res = await createAdminCarouselFromIds(ids, { onFeedback: showAdminGalleryFeedback });
+          if (res?.success) {
+            showAdminGalleryFeedback(`🧩 Carrusel "${res.groupName}" creado (${res.count} fotos)`, 4500);
+            refreshAdminGalleryItemsFromClient();
+          } else if (res?.error) {
+            showAdminGalleryFeedback(res.error, 4500);
+          }
+        } finally {
+          adminGalleryState.busy = false;
+          syncAdminGallerySelectionDOM();
+        }
+      });
+
+      $('adminLightboxCreateBtn')?.addEventListener('click', async () => {
+        if (adminGalleryState.busy) return;
+        const ids = getAdminGallerySelectableIds();
+        if (!ids.length) return;
+        dlg.close();
+        if ($('createFromSelectedBtn')) $('createFromSelectedBtn').click();
+      });
+
+      $('adminLightboxMoveSelect')?.addEventListener('change', async (e) => {
+        const dest = e.target.value;
+        e.target.value = '';
+        if (!dest || adminGalleryState.busy) return;
+        const ids = getAdminGallerySelectableIds();
+        if (!ids.length) return;
+        if (dest === 'ready') {
+          $('adminLightboxReadyBtn')?.click();
+          return;
+        }
+        adminGalleryState.busy = true;
+        syncAdminGallerySelectionDOM();
+        showAdminGalleryFeedback('⏳ Moviendo material…', 15000);
+        try {
+          const res = await moveAdminUploadsTo(ids, dest);
+          if (res?.ok > 0) {
+            showAdminGalleryFeedback(res.failed > 0
+              ? `📂 ${res.ok} archivo(s) movidos (${res.failed} fallaron).`
+              : `✅ ${res.ok} archivo(s) movido(s)`, 3500);
+            refreshAdminGalleryItemsFromClient();
+          } else {
+            showAdminGalleryFeedback('No se pudo mover el material seleccionado.', 4500);
+          }
+        } finally {
+          adminGalleryState.busy = false;
+          syncAdminGallerySelectionDOM();
+        }
       });
 
       $('adminLightboxFullscreenBtn')?.addEventListener('click', async () => {
@@ -4345,6 +5525,11 @@
         if (e.key === 'g' || e.key === 'G') {
           e.preventDefault();
           toggleAdminGalleryMode();
+          return;
+        }
+        if ((e.key === 's' || e.key === 'S') && adminGalleryState.mode === 'stage' && adminGalleryState.hasClientUploads) {
+          e.preventDefault();
+          toggleAdminGalleryItemSelection(adminGalleryState.idx);
           return;
         }
         if (adminGalleryState.mode !== 'stage') return;
@@ -4382,8 +5567,15 @@
 
       dlg.addEventListener('close', () => {
         clearAdminGalleryAllMedia();
+        adminGalleryState.selectMode = false;
+        if (adminGalleryFeedbackTimer) clearTimeout(adminGalleryFeedbackTimer);
+        if ($('adminLightboxFeedback')) $('adminLightboxFeedback').hidden = true;
         if (document.fullscreenElement === dlg) {
           try { document.exitFullscreen?.(); } catch {}
+        }
+        if (currentClient()) {
+          renderCarouselByFormat(currentClient());
+          window.ksdRenderScreen?.();
         }
       });
 
@@ -4402,17 +5594,40 @@
       const dlg = $('adminLightboxDialog');
       if (!dlg) return;
       const c = currentClient();
-      const items = (Array.isArray(rawItems) ? rawItems : []).map(u => normalizeAdminGalleryItem(u, c)).filter(Boolean);
-      if (!items.length) {
+      const allNormalized = (Array.isArray(rawItems) ? rawItems : []).map(u => normalizeAdminGalleryItem(u, c)).filter(Boolean);
+      if (!allNormalized.length) {
         showToast('No hay material para mostrar en esta vista.');
         return;
       }
       bindAdminGalleryDialog();
-      adminGalleryState.items = items;
-      adminGalleryState.idx = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
+      adminGalleryState.allItems = allNormalized;
+      adminGalleryState.hasClientUploads = allNormalized.some(it => Boolean(it.uploadId));
+      adminGalleryState.selectMode = false;
       adminGalleryState.listTitle = opts.title || 'Galería de material';
-      const reqMode = opts.initialView === 'grid' && items.length > 1 ? 'grid' : 'stage';
-      adminGalleryState.mode = reqMode;
+      adminGalleryState.folderId = opts.folderId || '';
+      adminGalleryState.scopedToInitialFolder = Boolean(opts.folderId);
+      const reqGrid = opts.initialView === 'grid';
+      if (opts.initialFilter) {
+        adminGalleryState.filter = opts.initialFilter;
+      } else if (reqGrid && !opts.folderId && adminGalleryState.hasClientUploads) {
+        adminGalleryState.filter = 'available';
+      } else {
+        adminGalleryState.filter = 'all';
+      }
+      recomputeAdminGalleryCollections();
+      if (opts.folderId && opts.initialFilter === 'available' && !adminGalleryState.items.length) {
+        adminGalleryState.filter = 'all';
+        recomputeAdminGalleryCollections();
+      }
+      if (!reqGrid) {
+        const startItem = allNormalized[Math.max(0, Math.min(Number(startIndex) || 0, allNormalized.length - 1))];
+        const newIdx = adminGalleryState.items.findIndex(it => it.id === startItem?.id);
+        adminGalleryState.idx = newIdx >= 0 ? newIdx : 0;
+        adminGalleryState.mode = 'stage';
+      } else {
+        adminGalleryState.idx = 0;
+        adminGalleryState.mode = 'grid';
+      }
       renderAdminGalleryDialog({ rebuildCollection: true });
       if (!dlg.open) dlg.showModal();
       $('adminLightboxCloseBtn')?.focus?.();
@@ -4425,14 +5640,29 @@
         const title = activeAdminGalleryFolderId
           ? (list[0]?.groupName || 'Carpeta Carrusel')
           : 'Material del cliente';
-        window.openAdminGalleryLightbox(list, idx, { initialView: 'stage', title });
+        window.openAdminGalleryLightbox(list, idx, {
+          initialView: 'stage',
+          initialFilter: 'all',
+          folderId: activeAdminGalleryFolderId || '',
+          title
+        });
       }
     };
 
     window.openAdminGalleryFullscreen = (items, opts = {}) => {
-      const list = Array.isArray(items) ? items : (window._adminClassicGalleryItems || []);
+      const c = currentClient();
+      const list = Array.isArray(items)
+        ? items
+        : activeAdminGalleryFolderId
+          ? (window._adminClassicGalleryItems || [])
+          : (c?.uploads || []).filter(u => (u.targetFormat || 'feed') !== 'photo_bank' && u.status !== 'trashed');
       const title = opts.title || (activeAdminGalleryFolderId ? (list[0]?.groupName || 'Carpeta Carrusel') : 'Material del cliente');
-      window.openAdminGalleryLightbox(list, 0, { initialView: list.length > 1 ? 'grid' : 'stage', title });
+      window.openAdminGalleryLightbox(list, 0, {
+        initialView: list.length > 1 || (!activeAdminGalleryFolderId && list.some(u => u.groupId)) ? 'grid' : 'stage',
+        initialFilter: activeAdminGalleryFolderId ? 'all' : 'available',
+        folderId: activeAdminGalleryFolderId || '',
+        title
+      });
     };
 
     window.openAdminLightbox = (url, title, caption, type = 'image') => {
@@ -4519,6 +5749,12 @@
         : activeCarouselFormat === 'all'
           ? allUploads.filter(u => (u.targetFormat || 'feed') !== 'photo_bank')
           : allUploads.filter(u => (u.targetFormat || 'feed') === activeCarouselFormat);
+      const groupStates = buildAdminGalleryGroupStates(c, allUploads);
+      const effectiveStateOf = (u) => {
+        if (u.status === 'trashed') return 'trashed';
+        if (u.groupId && groupStates.has(u.groupId)) return groupStates.get(u.groupId);
+        return getAdminUploadWorkState(c, u);
+      };
       if (adminGalleryReadyView) {
         // La pestaña «Listos» muestra todo lo marcado, sin importar el filtro de estado.
       } else if (activeAdminGalleryStatusFilter === 'trashed') {
@@ -4526,9 +5762,9 @@
       } else {
         uploads = uploads.filter(u => u.status !== 'trashed');
         if (activeAdminGalleryStatusFilter === 'pending') {
-          uploads = uploads.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
+          uploads = uploads.filter(u => effectiveStateOf(u) === 'available');
         } else if (activeAdminGalleryStatusFilter === 'used') {
-          uploads = uploads.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+          uploads = uploads.filter(u => effectiveStateOf(u) !== 'available');
         }
       }
 
@@ -4588,9 +5824,9 @@
       }).join('');
 
       const looseHtml = loose.map(u => renderAdminThumbCard(u)).join('');
-      const orderedVisible = [...Array.from(folders.values()).flat(), ...loose];
-      window._adminClassicGalleryItems = orderedVisible;
-      if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = orderedVisible.length === 0;
+      window._adminClassicGalleryItems = loose;
+      const allNonBank = (c.uploads || []).filter(u => (u.targetFormat || 'feed') !== 'photo_bank' && u.status !== 'trashed');
+      if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = allNonBank.length === 0;
       $('reusableCarouselBox').innerHTML = (folderHtml + looseHtml) || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Sin material en esta vista.</div>';
       syncUploadSelectionUI();
     }
@@ -4634,6 +5870,7 @@
       } else {
         showToast('No se pudo mover el material seleccionado');
       }
+      return { ok: okCount, failed: ids.length - okCount };
     };
 
     const getDraggedAdminIds = (dragId) => {
@@ -4739,10 +5976,15 @@
       const c = currentClient();
       if (!c || !ids?.length) return;
       // Si se suelta una foto de un carrusel, va el carrusel entero (se publica junto).
-      const byId = new Map((c.uploads || []).map(u => [u.id, u]));
-      const groups = new Set(ids.map(id => byId.get(id)?.groupId).filter(Boolean));
-      const all = [...new Set([...ids, ...(c.uploads || []).filter(u => groups.has(u.groupId)).map(u => u.id)])]
-        .filter(id => byId.get(id) && byId.get(id).status !== 'trashed');
+      const byId = new Map((c.uploads || []).map(u => [String(u.id), u]));
+      const groups = new Set(ids.map(id => byId.get(String(id))?.groupId).filter(Boolean));
+      const all = [...new Set([
+        ...ids.map(id => byId.get(String(id))?.id ?? id),
+        ...(c.uploads || []).filter(u => groups.has(u.groupId)).map(u => u.id)
+      ])].filter(id => {
+        const u = byId.get(String(id));
+        return u && u.status !== 'trashed';
+      });
       let ok = 0;
       let staleBackend = false;
       for (const id of all) {
@@ -4758,17 +6000,23 @@
             }
             ok++;
             selectedUploadIds.delete(id);
+            selectedUploadIds.delete(String(id));
           }
         } catch (_) {}
       }
+      const failed = Math.max(0, all.length - ok);
       if (!ok) {
-        return showToast(staleBackend
+        showToast(staleBackend
           ? '⚠️ El servidor no guardó «Listos para publicar». Si estás usando el puente local, reinicialo para cargar la actualización.'
           : 'No se pudo mover a «Listos para publicar».');
+        return { ok: 0, failed, staleBackend };
       }
-      showToast(ready ? `✅ ${ok} archivo(s) en «Listos para publicar». Programando…` : `↩ ${ok} archivo(s) sacado(s) de «Listos»`);
+      showToast(staleBackend
+        ? `⚠️ ${ok} guardado(s), pero algunos no se actualizaron en el servidor.`
+        : (ready ? `✅ ${ok} archivo(s) en «Listos para publicar». Programando…` : `↩ ${ok} archivo(s) sacado(s) de «Listos»`));
       await loadOverview(true);
-      if (ready) await scheduleAdminReadyQueue();
+      if (ready && !staleBackend) await scheduleAdminReadyQueue();
+      return { ok, failed, staleBackend };
     };
 
     const readySlotKind = (unit) => {
@@ -5336,7 +6584,8 @@
     window.handleCalendarDrop = async (ev, targetDayStr) => {
       ev.preventDefault();
       ev.currentTarget.classList.remove('drag-over');
-      const postId = ev.dataTransfer.getData('text/plain');
+      const postId = ev.dataTransfer?.getData('text/plain') || window._ksDraggingPostId || '';
+      window._ksDraggingPostId = '';
       const c = currentClient();
       if (!c || !postId) return;
       const post = (c.posts || []).find(p => p.id === postId);
@@ -5353,6 +6602,7 @@
         showToast(`📅 Movido al ${targetDayStr}`);
         await loadOverview(true);
         renderCalendarGrid();
+        window.dispatchEvent(new Event('ks-overview'));
       } catch (err) { showToast(explainFetchError(err)); }
     };
     if ($('openCalendarModalBtn')) {
@@ -5889,6 +7139,9 @@
     });
 
     function openFabricaReelsView(autoLoadVideos = false, opts = {}) {
+      if (opts && opts.clientId && activeClientId !== opts.clientId) {
+        activeClientId = opts.clientId;
+      }
       $('adminMainShell')?.classList.add('hidden');
       document.querySelector('.site-footer')?.classList.add('hidden');
       $('fabricaReelsView')?.classList.remove('hidden');
@@ -5932,6 +7185,7 @@
         }
       }
     }
+    window.openFabricaReelsView = openFabricaReelsView;
     window.closeFabricaReelsView = closeFabricaReelsView;
 
     if ($('openFabricaReelsBtn') && $('fabricaReelsView')) {
@@ -5944,7 +7198,7 @@
       };
     }
     if ($('clientQuickReelsBtn')) {
-      $('clientQuickReelsBtn').onclick = () => openFabricaReelsView(true);
+      $('clientQuickReelsBtn').onclick = () => openFabricaReelsView(false);
     }
     if ($('closeFabricaReelsBtn')) $('closeFabricaReelsBtn').onclick = closeFabricaReelsView;
     if ($('reloadFabricaReelsBtn')) $('reloadFabricaReelsBtn').onclick = () => setReelsFactoryMode(reelsFactoryMode, true);
@@ -6747,33 +8001,53 @@
       renderCarouselByFormat(currentClient());
     };
 
+    async function createAdminCarouselFromIds(ids, opts = {}) {
+      const c = currentClient();
+      const notify = (m) => {
+        showToast(m);
+        if (typeof opts.onFeedback === 'function') opts.onFeedback(m);
+      };
+      const cleanIds = [...new Set((ids || []).filter(Boolean))];
+      if (!c || cleanIds.length < 2) {
+        notify('Seleccioná al menos 2 fotos para armar un carrusel.');
+        return { success: false };
+      }
+      if (cleanIds.length > 20) {
+        notify('Instagram permite como máximo 20 fotos por carrusel.');
+        return { success: false };
+      }
+      const defaultName = `Carrusel ${cleanIds.length} fotos`;
+      const groupName = await (window.ksInAppQuestion
+        ? window.ksInAppQuestion({ title: 'Crear carrusel', message: 'Elegí un nombre para este carrusel.', input: true, value: defaultName, confirmText: 'Crear carrusel' })
+        : defaultName);
+      if (groupName === null) return { success: false, cancelled: true };
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/group`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadIds: cleanIds,
+            groupName: String(groupName || '').trim() || defaultName
+          })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo crear el carrusel.');
+        cleanIds.forEach(id => selectedUploadIds.delete(id));
+        showToast(`🧩 Carrusel "${res.groupName}" creado (${res.count} fotos). Abrilo cuando quieras enviarlo a publicar.`);
+        await loadOverview(true);
+        return res;
+      } catch (err) {
+        const msg = explainFetchError(err);
+        notify(msg);
+        return { success: false, error: msg };
+      }
+    }
+
     if ($('createCarouselFromSelectedBtn')) {
       $('createCarouselFromSelectedBtn').onclick = async () => {
-        const c = currentClient();
-        if (!c || selectedUploadIds.size < 2) return showToast('Seleccioná al menos 2 fotos para armar un carrusel.');
-        if (selectedUploadIds.size > 20) return showToast('Instagram permite como máximo 20 fotos por carrusel.');
-        const defaultName = `Carrusel ${selectedUploadIds.size} fotos`;
-        const groupName = await (window.ksInAppQuestion
-          ? window.ksInAppQuestion({ title: 'Crear carrusel', message: 'Elegí un nombre para este carrusel.', input: true, value: defaultName, confirmText: 'Crear carrusel' })
-          : defaultName);
-        if (groupName === null) return;
         const btn = $('createCarouselFromSelectedBtn');
         btn.disabled = true;
         try {
-          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/group`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              uploadIds: [...selectedUploadIds],
-              groupName: groupName.trim() || defaultName
-            })
-          });
-          if (!res.success) throw new Error(res.error || 'No se pudo crear el carrusel.');
-          selectedUploadIds.clear();
-          showToast(`🧩 Carrusel "${res.groupName}" creado (${res.count} fotos). Abrilo cuando quieras enviarlo a publicar.`);
-          await loadOverview(true);
-        } catch (err) {
-          showToast(explainFetchError(err));
+          await createAdminCarouselFromIds([...selectedUploadIds]);
         } finally {
           btn.disabled = false;
         }
@@ -9888,12 +11162,15 @@
       $('socX').value = sa.x?.handle || '';
       $('socYt').value = sa.youtube?.handle || '';
       if ($('socStoryAutoOverlays')) $('socStoryAutoOverlays').checked = c.storyAutoOverlays === true;
-      if ($('clientCategory')) $('clientCategory').value = c.category || 'Otro';
+      const inferredPersonal = c.accountType === 'personal' || (c.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(c.category || '').trim().toLowerCase()));
+      if ($('clientAccountType')) $('clientAccountType').value = inferredPersonal ? 'personal' : 'business';
+      if ($('clientCategory')) $('clientCategory').value = c.category || (inferredPersonal ? 'Marca personal' : 'Otro');
       if ($('clientNiche')) $('clientNiche').value = c.niche || '';
       if ($('clientBrandTone')) $('clientBrandTone').value = c.brandTone || '';
       if ($('clientTargetAudience')) $('clientTargetAudience').value = c.targetAudience || '';
       if ($('clientAiContentBrief')) $('clientAiContentBrief').value = c.aiContentBrief || '';
       if ($('clientRequireApproval')) $('clientRequireApproval').checked = c.requireApproval === true;
+      if (typeof syncClientAccountTypeUi === 'function') syncClientAccountTypeUi();
       const b = c.billing || {};
       $('billStart').value = b.startDate || '';
       $('billDue').value = b.dueDate || '';
@@ -10271,6 +11548,29 @@
       loadOverview();
     };
 
+    function syncClientAccountTypeUi() {
+      const typeSel = $('clientAccountType');
+      const nicheEl = $('clientNiche');
+      const warnEl = $('clientPersonalNicheWarn');
+      if (!typeSel || !nicheEl || !warnEl) return;
+      const isPersonal = typeSel.value === 'personal';
+      nicheEl.placeholder = isPersonal ? 'Temas habituales (opcional, ej: viajes, lifestyle, día a día)' : 'Rubro específico / subcategoría';
+      const nVal = String(nicheEl.value || '').trim();
+      const commercialHit = /est[eé]tica|belleza|cl[ií]nica|spa|u[ñn]as|depil|peluq|gastro|restaur|tienda|ecommerce|inmob|trading|servicios/i.test(nVal);
+      if (isPersonal && commercialHit) {
+        warnEl.hidden = false;
+        warnEl.textContent = `⚠️ Esta cuenta está marcada como personal, pero el campo de temas/rubro dice "${nVal}". Borralo o reemplazalo para que la IA no hable de ese rubro.`;
+      } else {
+        warnEl.hidden = true;
+        warnEl.textContent = '';
+      }
+    }
+    if ($('clientAccountType')) $('clientAccountType').onchange = () => {
+      if ($('clientAccountType').value === 'personal' && $('clientCategory')) $('clientCategory').value = 'Marca personal';
+      syncClientAccountTypeUi();
+    };
+    if ($('clientNiche')) $('clientNiche').oninput = syncClientAccountTypeUi;
+
     $('clientAiProfileForm').onsubmit = async (e) => {
       e.preventDefault();
       const c = currentClient();
@@ -10279,6 +11579,7 @@
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/profile`, {
           method: 'PUT',
           body: JSON.stringify({
+            accountType: $('clientAccountType') ? $('clientAccountType').value : undefined,
             category: $('clientCategory').value,
             niche: $('clientNiche').value,
             brandTone: $('clientBrandTone').value,
@@ -10349,6 +11650,7 @@
       if (t.includes('rescheduled')) return { cat: 'requests', icon: '⚠️', label: 'Cambio de Fecha', badgeClass: 'badge-danger' };
       if (t.includes('reels_produced')) return { cat: 'uploads', icon: '🎬', label: 'Reels Producidos', badgeClass: 'badge-gold' };
       if (t.includes('upload')) return { cat: 'uploads', icon: '📸', label: 'Material Nuevo', badgeClass: 'badge-gold' };
+      if (t.includes('avatar')) return { cat: 'uploads', icon: '🧑', label: 'Avatar', badgeClass: 'badge-gold' };
       if (t.includes('order') || t.includes('extra')) return { cat: 'orders', icon: '🛒', label: 'Pedido / Pago', badgeClass: 'badge-success' };
       if (t.includes('request') || t.includes('objective') || t.includes('quote')) return { cat: 'requests', icon: '✏️', label: 'Solicitud', badgeClass: 'badge-magenta' };
       return { cat: 'requests', icon: '🔔', label: 'Aviso', badgeClass: 'badge-outline' };
@@ -11165,10 +12467,10 @@
     }
   </script>
   <script src="/agency-assets/direct-upload.js"></script>
-<script src="/agency-assets/pwa.js"></script>
+<script src="/agency-assets/pwa.js?v=20261223a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261223b"></script>
+<script src="/agency-assets/admin-design.js?v=20261223j"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>

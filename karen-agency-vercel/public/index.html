@@ -173,6 +173,7 @@
         <a href="#testimonios" class="ks-drawer-link"><span>★ Testimonios</span><span>→</span></a>
         <span class="ks-drawer-group-label">Accesos Directos</span>
         <a href="/client" class="ks-drawer-link is-accent" data-drawer-close><span>👤 Panel de Clientes</span><span>↗</span></a>
+        <a href="/downloads/karen-studio.apk" class="ks-drawer-link" download="karen-studio.apk" data-drawer-close><span>📲 Descargar App (Android)</span><span>↓</span></a>
         <a href="/admin" class="ks-drawer-link" data-drawer-close><span>⚡ Portal Dirección</span><span>↗</span></a>
         <a href="/soporte" class="ks-drawer-link" data-drawer-close><span>🛟 Soporte &amp; Reclamos</span><span>↗</span></a>
       </nav>
@@ -417,7 +418,10 @@
           <p data-site-copy="workspaceDescription" style="color:var(--text-soft); margin:0 0 18px;">
             Al trabajar con nosotros accedés a tu propio portal privado: subís tus fotos o videos sin perder calidad, conectás tu carpeta de Google Drive, revisás tus estadísticas y ves cómo avanzamos en cada objetivo pactado.
           </p>
-          <a href="/client" class="btn btn-gold btn-sm">Probar Acceso Demo del Panel Cliente →</a>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <a href="/client" class="btn btn-gold btn-sm">Probar Acceso Demo del Panel Cliente →</a>
+            <a href="/downloads/karen-studio.apk" class="btn btn-outline btn-sm" download="karen-studio.apk">📲 Descargar App (Android)</a>
+          </div>
         </div>
         <div class="glass-card gold-accent" style="display:flex; flex-direction:column; gap:14px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1263,6 +1267,7 @@
   <script src="/agency-assets/ks-offers.js?v=20261223b"></script>
   <script src="/agency-assets/ks-checkout.js?v=20261223b"></script>
   <script src="/agency-assets/ks-plan-builder.js?v=20261223b"></script>
+  <script src="/agency-assets/pwa.js?v=20261223a"></script>
   <script>window.KSPlanBuilder && KSPlanBuilder.mount(document.getElementById('ksPlanBuilder'), { sector: 'portada' });</script>
   <script>
     if (window.KarenDrawer) {

@@ -38,3 +38,14 @@ Thumbs.db
 # App aparte (no va al repo público) y copias de respaldo
 voxstudio/
 fabrica de reels/_backup_antes_revision/
+
+# Android APK signing secrets & build artifacts
+android-app/*.keystore
+android-app/*.jks
+android-app/*.idsig
+android-app/keystore.properties
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/app-release-unsigned-aligned.apk
+android-app/app-release-signed.apk.idsig
