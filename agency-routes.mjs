@@ -251,6 +251,12 @@ async function verifyTokenWithCloud(token, req) {
       }
     } catch {}
   }
+  // Cada token falso queda 1 min en memoria: se barren los vencidos para que el mapa no crezca con el puente corriendo días.
+  if (cloudRejected.size > 500) {
+    const now = Date.now();
+    for (const [key, until] of cloudRejected) if (until <= now) cloudRejected.delete(key);
+    if (cloudRejected.size > 2000) cloudRejected.clear();
+  }
   cloudRejected.set(token, Date.now() + 60_000);
   return false;
 }
@@ -578,7 +584,10 @@ export function mountAgencyRoutes(app, orchestrator) {
   // cola; las sesiones de Instagram y Playwright permanecen en esta PC.
   app.post('/api/agency/bridge/automation/execute', async (req, res) => {
     const secret = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
-    if (!secret || String(req.headers['x-agency-queue-secret'] || '') !== secret) {
+    // Comparación en tiempo constante (con !== se podía adivinar el secreto midiendo cuánto tarda cada respuesta).
+    const sha = value => crypto.createHash('sha256').update(String(value)).digest();
+    const provided = String(req.headers['x-agency-queue-secret'] || '');
+    if (!secret || !provided || !crypto.timingSafeEqual(sha(provided), sha(secret))) {
       return res.status(401).json({ success: false, error: 'Worker no autorizado.' });
     }
     const job = req.body?.job;
@@ -780,16 +789,24 @@ export function mountAgencyRoutes(app, orchestrator) {
     let renderQueue;
     app.use('/hyperframes-projects', express.static(hfDir));
 
+    // MP4 y carpetas de trabajo de más de 7 días, y vistas previas HTML de más de 1 día (se crean una por clic y
+    // pueden traer imágenes en base64): sin esto el disco se llena con el puente corriendo semanas.
     const cleanupOldRenders = () => {
-      if (!fs.existsSync(hfRendersDir)) return;
-      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      for (const name of fs.readdirSync(hfRendersDir)) {
-        if (!name.endsWith('.mp4')) continue;
-        const file = path.join(hfRendersDir, name);
-        try {
-          if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file);
-        } catch {}
-      }
+      const now = Date.now();
+      const sweep = (dir, maxAgeMs, accept) => {
+        if (!fs.existsSync(dir)) return;
+        for (const name of fs.readdirSync(dir)) {
+          const file = path.join(dir, name);
+          try {
+            const st = fs.statSync(file);
+            if (!accept(name, st) || now - st.mtimeMs < maxAgeMs) continue;
+            if (st.isDirectory()) fs.rmSync(file, { recursive: true, force: true });
+            else fs.unlinkSync(file);
+          } catch {}
+        }
+      };
+      sweep(hfRendersDir, 7 * 24 * 60 * 60 * 1000, (name, st) => name.endsWith('.mp4') || st.isDirectory());
+      sweep(hfPreviewDir, 24 * 60 * 60 * 1000, name => name.startsWith('preview-') && name.endsWith('.html'));
     };
 
     const getHfBin = () => {
@@ -812,7 +829,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       const startedAt = Date.now();
       const { width, height, fps } = parseHfQuality(input.quality);
       cleanupOldRenders();
-      const jobDir = path.join(hfRendersDir, safeBase);
+      // Carpeta propia por trabajo: con el nombre base compartido, dos renders de "reel-001" a la vez se pisaban el HTML.
+      const jobDir = path.join(hfRendersDir, `.job-${uniqueName.replace(/\.mp4$/i, '')}`);
       const htmlPath = path.join(jobDir, 'index.html');
       const mp4Path = path.join(hfRendersDir, uniqueName);
       fs.mkdirSync(jobDir, { recursive: true });
@@ -828,14 +846,28 @@ export function mountAgencyRoutes(app, orchestrator) {
         const ffmpegBin = getHfFfmpeg();
         if (ffmpegBin) env.HYPERFRAMES_FFMPEG_PATH = ffmpegBin;
         const args = ['render', '-c', htmlPath, '-o', mp4Path, '--fps', String(fps), '--quality', width >= 1080 ? 'high' : 'standard'];
-        const result = await new Promise((resolve, reject) => {
+        const renderTimeoutMs = Math.max(60_000, Number(process.env.HYPERFRAMES_RENDER_TIMEOUT_MS) || 20 * 60_000);
+        await new Promise((resolve, reject) => {
           const child = spawn(bin, args, { cwd: fabricaReelsDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+          // Solo se guarda la cola de la salida (para el mensaje de error): un render largo no acumula megas en memoria.
           let out = '';
           let err = '';
-          child.stdout.on('data', d => { out += d.toString(); });
-          child.stderr.on('data', d => { err += d.toString(); });
-          child.on('error', reject);
-          child.on('close', code => code === 0 ? resolve({ out, err }) : reject(new Error((err || out || `HyperFrames salió con código ${code}`).trim().split('\n').slice(-6).join(' | '))));
+          let timedOut = false;
+          const keepTail = (buf, d) => (buf + d.toString()).slice(-8_000);
+          child.stdout.on('data', d => { out = keepTail(out, d); });
+          child.stderr.on('data', d => { err = keepTail(err, d); });
+          // Un render colgado (Chrome headless trabado) ocupaba su lugar en la cola para siempre.
+          const killTimer = setTimeout(() => {
+            timedOut = true;
+            child.kill('SIGTERM');
+            setTimeout(() => { if (child.exitCode === null) child.kill('SIGKILL'); }, 10_000).unref?.();
+          }, renderTimeoutMs);
+          child.on('error', error => { clearTimeout(killTimer); reject(error); });
+          child.on('close', code => {
+            clearTimeout(killTimer);
+            if (timedOut) return reject(new Error(`HyperFrames superó ${Math.round(renderTimeoutMs / 60_000)} min y se cortó.`));
+            return code === 0 ? resolve() : reject(new Error((err || out || `HyperFrames salió con código ${code}`).trim().split('\n').slice(-6).join(' | ')));
+          });
         });
         if (!fs.existsSync(mp4Path)) throw new Error('HyperFrames terminó sin crear el MP4.');
         return {
@@ -849,6 +881,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         };
       } finally {
         activeRenderJobs.delete(uniqueName);
+        try { fs.rmSync(jobDir, { recursive: true, force: true }); } catch {}
       }
     };
 
@@ -3031,8 +3064,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       whatsapp,
       createdAt: new Date().toISOString()
     });
+    // Ruta pública: se guardan los últimos 500 para que nadie pueda inflar la base mandando formularios.
+    if (db.demoLeads.length > 500) db.demoLeads.length = 500;
     addAdminNotification(db, 'demo_lead', 'Nuevo acceso al Panel Demo', `${email} · WhatsApp: ${whatsapp}`);
-    const demoClient = db.clients.find(c => c.id === 'cli_palermo_ba' || c.token === 'tok_palermo_demo') || db.clients[0];
+    // Solo el cliente demo. Antes, si no existía, devolvía el token del primer cliente real (acceso a su cuenta).
+    const demoClient = db.clients.find(c => c.id === 'cli_palermo_ba' || c.token === 'tok_palermo_demo');
     saveAgencyDB(db);
     if (!demoClient) return res.status(404).json({ success: false, error: 'Demo no disponible.' });
     res.json({ success: true, token: demoClient.token, client: sanitizeClientForPublic(demoClient) });
@@ -3056,7 +3092,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   async function verifyLocalGoogleIdToken(idToken, db = null) {
     if (!idToken || typeof idToken !== 'string') throw new Error('Token de Google inválido.');
-    const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`, { signal: AbortSignal.timeout(10_000) });
     const payload = await r.json().catch(() => ({}));
     if (!r.ok) {
       const reason = payload?.error_description || payload?.error || `HTTP ${r.status}`;
@@ -3068,6 +3104,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
     if (!['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss)) throw new Error('Emisor de Google inválido.');
     if (!payload.email) throw new Error('Cuenta de Google sin email.');
+    // Igual que en la nube: un email sin verificar no alcanza para entrar como ese cliente o como admin.
+    if (payload.email_verified !== true && payload.email_verified !== 'true') throw new Error('El email de Google no está verificado.');
     return {
       sub: String(payload.sub || ''),
       email: String(payload.email || '').trim().toLowerCase(),
@@ -9271,6 +9309,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         fs.writeFileSync(photoPath, imgBuf);
       } else if (photoUrl.startsWith('/uploads/')) {
         const localSrc = path.resolve(CLIENT_UPLOADS_DIR, photoUrl.slice('/uploads/'.length));
+        // Sin esto, "/uploads/../../.env" copiaba cualquier archivo de la PC a la carpeta del avatar.
+        if (!localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep)) {
+          throw new Error('Ruta de foto inválida');
+        }
         fs.copyFileSync(localSrc, photoPath);
       } else {
         throw new Error('Formato de foto no soportado');

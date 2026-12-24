@@ -245,21 +245,30 @@ export function nextSlots(client, kind, count, { now = Date.now(), maxDays = nul
     : base;
   if (!hours.length) return [];
   const taken = new Map();
+  const busyByDay = new Map();
   for (const p of client.posts || []) {
     if (slotKind(p) !== kind || (!ACTIVE.has(p.status) && p.status !== 'pending_approval')) continue;
     const when = p.publishedAt || p.scheduledAt;
     if (!when) continue;
     const d = dayKey(when);
     taken.set(d, (taken.get(d) || 0) + 1);
+    busyByDay.set(d, [...(busyByDay.get(d) || []), Date.parse(when)]);
   }
+  // Se saltean las horas ya ocupadas (no solo "las primeras N"): con un post a las 21:00 y el cupo del día en 1,
+  // antes proponía 15:30 y otra vez 21:00, dos publicaciones a la misma hora.
+  const gapMs = kind === 'story' ? 60_000 : MIN_GAP_MS;
   const slots = [];
   for (let d = 0; d < maxDays && slots.length < count; d++) {
     const day = dayKey(now + d * 86_400_000);
     let used = taken.get(day) || 0;
-    for (let h = used; h < hours.length && slots.length < count; h++) {
-      const iso = isoAt(day, hours[h]);
-      if (new Date(iso).getTime() < now + minLeadMs) continue;
+    const busy = busyByDay.get(day) || [];
+    for (const hour of hours) {
+      if (used >= hours.length || slots.length >= count) break;
+      const iso = isoAt(day, hour);
+      const t = new Date(iso).getTime();
+      if (t < now + minLeadMs || busy.some(b => Math.abs(b - t) < gapMs)) continue;
       slots.push(iso);
+      busy.push(t);
       used++;
     }
     taken.set(day, used);

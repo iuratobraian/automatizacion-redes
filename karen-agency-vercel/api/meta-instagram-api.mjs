@@ -106,7 +106,8 @@ async function graphRequest(pathOrUrl, { method = 'GET', accessToken, params, bo
     reqBody = JSON.stringify(body);
   }
 
-  const res = await fetch(url.toString(), { method, headers, body: reqBody });
+  // Con tiempo máximo: en Vercel una llamada colgada consumía toda la función y cortaba a mitad de publicar.
+  const res = await fetch(url.toString(), { method, headers, body: reqBody, signal: AbortSignal.timeout(30_000) });
   const text = await res.text();
   let data = null;
   try {

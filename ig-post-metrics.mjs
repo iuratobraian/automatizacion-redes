@@ -61,7 +61,8 @@ async function run(opts) {
 
     const profile = await page.evaluate(async ({ username, appId }) => {
       try {
-        const r = await fetch(`/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`, { headers: { 'x-ig-app-id': appId } });
+        // Con tiempo máximo: si Instagram deja la respuesta colgada, el script y su navegador quedaban abiertos.
+        const r = await fetch(`/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`, { headers: { 'x-ig-app-id': appId }, signal: AbortSignal.timeout(20_000) });
         if (!r.ok) return null;
         return (await r.json())?.data?.user || null;
       } catch { return null; }
@@ -91,7 +92,7 @@ async function run(opts) {
       if (!pk) continue;
       const item = await page.evaluate(async ({ pk, appId }) => {
         try {
-          const r = await fetch(`/api/v1/media/${pk}/info/`, { headers: { 'x-ig-app-id': appId } });
+          const r = await fetch(`/api/v1/media/${pk}/info/`, { headers: { 'x-ig-app-id': appId }, signal: AbortSignal.timeout(20_000) });
           if (!r.ok) return null;
           return (await r.json())?.items?.[0] || null;
         } catch { return null; }

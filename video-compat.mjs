@@ -18,6 +18,26 @@ const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_FFMPEG = path.join(__dirname, 'fabrica de reels', 'node_modules', 'ffmpeg-static', 'ffmpeg');
 
+/**
+ * Borra los archivos de una carpeta temporal con más de `maxAgeMs` de antigüedad (por defecto 2 días).
+ * Los publicadores descargan y convierten cada video en .agent/tmp-media y nunca los borraban: semanas de
+ * publicaciones llenaban el disco. Lo reciente no se toca (puede estar subiéndose ahora).
+ */
+export function purgeOldFiles(dir, maxAgeMs = 2 * 24 * 60 * 60_000) {
+  let removed = 0;
+  try {
+    const now = Date.now();
+    for (const name of fs.readdirSync(dir)) {
+      const file = path.join(dir, name);
+      try {
+        const st = fs.statSync(file);
+        if (st.isFile() && now - st.mtimeMs > maxAgeMs) { fs.unlinkSync(file); removed++; }
+      } catch {}
+    }
+  } catch {}
+  return removed;
+}
+
 /** ffmpeg con libx264: el de la variable de entorno, el del sistema o el estático de la Fábrica. */
 export function ffmpegBin() {
   const env = process.env.FFMPEG_PATH || process.env.HYPERFRAMES_FFMPEG_PATH;

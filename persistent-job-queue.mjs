@@ -9,15 +9,19 @@ function wait(ms) {
 }
 
 export class PersistentJobQueue {
-  constructor({ filePath, concurrency = 1, handler, logger = console }) {
+  // jobTimeoutMs: tiempo máximo de un trabajo. Si el handler no termina (navegador o red colgados), el trabajo se marca
+  // como fallido sin reintento (podría seguir corriendo y duplicar una publicación) y libera su lugar en la cola.
+  constructor({ filePath, concurrency = 1, handler, logger = console, jobTimeoutMs = 30 * 60_000 }) {
     this.filePath = filePath;
     this.lockPath = `${filePath}.lock`;
     this.concurrency = Math.max(1, Number(concurrency) || 1);
     this.handler = handler;
     this.logger = logger;
+    this.jobTimeoutMs = Math.max(0, Number(jobTimeoutMs) || 0);
     this.running = 0;
     this.timer = null;
     this.started = false;
+    this.waiters = new Map();
     this.ensureStorage();
   }
 
@@ -32,6 +36,10 @@ export class PersistentJobQueue {
       return parsed && Array.isArray(parsed.jobs) ? parsed : { version: 1, jobs: [] };
     } catch (error) {
       this.logger.warn('[JOB-QUEUE] No se pudo leer el estado:', error.message);
+      // La próxima escritura pisaría el archivo con una cola vacía: se guarda una copia para no perder los trabajos.
+      if (error.code !== 'ENOENT') {
+        try { fs.copyFileSync(this.filePath, `${this.filePath}.corrupt-${Date.now()}`); } catch {}
+      }
       return { version: 1, jobs: [] };
     }
   }
@@ -131,6 +139,14 @@ export class PersistentJobQueue {
     return this.readState().jobs.find(job => job.id === jobId) || null;
   }
 
+  // Avisa a quien espera este trabajo en el mismo proceso (sin releer el archivo cuatro veces por segundo).
+  notify(jobId) {
+    const set = this.waiters.get(jobId);
+    if (!set) return;
+    this.waiters.delete(jobId);
+    for (const wake of set) wake();
+  }
+
   async waitFor(jobId, timeoutMs = 10 * 60_000) {
     const startedAt = Date.now();
     while (Date.now() - startedAt < timeoutMs) {
@@ -138,9 +154,31 @@ export class PersistentJobQueue {
       if (!job) throw new Error('Trabajo no encontrado.');
       if (job.status === 'completed') return job.result;
       if (job.status === 'failed') throw new Error(job.lastError || 'El trabajo falló.');
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await new Promise(resolve => {
+        const set = this.waiters.get(jobId) || new Set();
+        const wake = () => { clearTimeout(timer); set.delete(wake); if (!set.size && this.waiters.get(jobId) === set) this.waiters.delete(jobId); resolve(); };
+        const timer = setTimeout(wake, Math.min(2_000, Math.max(1, timeoutMs - (Date.now() - startedAt))));
+        set.add(wake);
+        this.waiters.set(jobId, set);
+      });
     }
     throw new Error('El trabajo continúa en segundo plano.');
+  }
+
+  runHandler(job) {
+    const work = Promise.resolve().then(() => this.handler(job));
+    if (!this.jobTimeoutMs) return work;
+    let timer;
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error(`El trabajo superó el tiempo máximo (${Math.round(this.jobTimeoutMs / 60_000)} min) y se cortó.`);
+        error.code = 'JOB_TIMEOUT';
+        reject(error);
+      }, this.jobTimeoutMs);
+      timer.unref?.();
+    });
+    work.catch(() => {}); // si ya venció el tiempo, un error tardío del handler no queda como rechazo suelto
+    return Promise.race([work, limit]).finally(() => clearTimeout(timer));
   }
 
   drain() {
@@ -166,33 +204,41 @@ export class PersistentJobQueue {
   }
 
   async execute(job) {
+    let result;
+    let failure = null;
     try {
-      const result = await this.handler(job);
+      result = await this.runHandler(job);
+    } catch (error) {
+      failure = error || new Error('El trabajo falló.');
+    }
+    // Guardar el resultado va aparte: si falla la escritura de "completado", el trabajo NO se reintenta
+    // (antes caía al catch del handler y una publicación ya hecha volvía a la cola).
+    try {
       const state = this.readState();
       const current = state.jobs.find(item => item.id === job.id);
-      if (current) {
+      if (current && !failure) {
         current.status = 'completed';
         current.result = result ?? null;
         current.completedAt = new Date().toISOString();
         current.updatedAt = current.completedAt;
-      }
-      this.writeState(state);
-    } catch (error) {
-      const state = this.readState();
-      const current = state.jobs.find(item => item.id === job.id);
-      if (current) {
-        current.lastError = String(error?.message || error).slice(0, 500);
+      } else if (current) {
+        current.lastError = String(failure?.message || failure).slice(0, 500);
         current.updatedAt = new Date().toISOString();
-        if (current.attempts < current.maxAttempts) {
+        if (current.attempts < current.maxAttempts && failure?.code !== 'JOB_TIMEOUT') {
           current.status = 'retrying';
           current.runAfter = new Date(Date.now() + Math.min(30, current.attempts * 5) * 60_000).toISOString();
         } else {
           current.status = 'failed';
           current.failedAt = current.updatedAt;
+          if (failure?.code === 'JOB_TIMEOUT') current.timedOut = true;
         }
       }
       this.writeState(state);
-      this.logger.warn(`[JOB-QUEUE] ${job.type} ${job.id} falló:`, error?.message || error);
+    } catch (writeError) {
+      this.logger.warn(`[JOB-QUEUE] No se pudo guardar el estado de ${job.id}:`, writeError?.message || writeError);
+    } finally {
+      this.notify(job.id);
     }
+    if (failure) this.logger.warn(`[JOB-QUEUE] ${job.type} ${job.id} falló:`, failure?.message || failure);
   }
 }

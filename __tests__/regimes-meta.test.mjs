@@ -107,3 +107,15 @@ test('bot: pide continuidad en los clips siguientes y reconoce el aviso de lími
   for (const t of ['Alcanzaste el límite diario', 'You reached your limit', 'Volvé a intentarlo mañana']) assert.ok(LIMIT_RE.test(t), t);
   assert.ok(!LIMIT_RE.test('Aquí está tu video'));
 });
+
+test('nextSlots (sin cupo mensual): no propone una hora que ya está ocupada ese día', () => {
+  const client = { regime: 'agresivo', posts: [
+    { type: 'reel', status: 'scheduled', scheduledAt: new Date(`${today}T19:30:00-03:00`).toISOString() }
+  ] };
+  const slots = nextSlots(client, 'reel', 2, { now: NOW });
+  const busy = new Date(`${today}T19:30:00-03:00`).toISOString();
+  assert.ok(!slots.includes(busy), `no debería repetir ${busy}: ${slots.join(', ')}`);
+  assert.equal(slots[0], new Date(`${today}T12:30:00-03:00`).toISOString());
+  assert.equal(slots.length, 2);
+  assert.equal(new Set(slots).size, 2);
+});

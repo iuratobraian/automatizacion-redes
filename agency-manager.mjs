@@ -1052,8 +1052,9 @@ export function compactAgencyDb(db) {
         if (httpsAlt) p.mediaUrl = httpsAlt;
       }
     }
-    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.slice(-150);
-    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.slice(-150);
+    // Lo más nuevo va adelante (unshift): antes slice(-150) guardaba los 150 más viejos y borraba cada DM nuevo.
+    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.filter((d, i) => i < 150 || d?.status === 'queued_reply');
+    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.filter((d, i) => i < 150 || d?.status === 'queued_reply');
     if (Array.isArray(c.calendarAuditLog) && c.calendarAuditLog.length > 60) c.calendarAuditLog = c.calendarAuditLog.slice(0, 60);
     if (Array.isArray(c.statsHistory) && c.statsHistory.length > 90) c.statsHistory = c.statsHistory.slice(-90);
     if (Array.isArray(c.monthlyStats) && c.monthlyStats.length > 36) c.monthlyStats = c.monthlyStats.slice(0, 36);
