@@ -6117,22 +6117,35 @@
     let frames = 0;
     let lastNow = start;
     let maxGap = 0;
-    await new Promise(resolve => {
-      const tick = now => {
-        const elapsed = (now - start) / 1000;
-        maxGap = Math.max(maxGap, now - lastNow);
-        lastNow = now;
-        if (state.stop || elapsed >= duration) {
-          drawCurrent(duration, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
-          resolve();
-          return;
-        }
-        drawCurrent(elapsed, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
-        frames++;
+    try {
+      await new Promise((resolve, reject) => {
+        const tick = now => {
+          try {
+            const elapsed = (now - start) / 1000;
+            maxGap = Math.max(maxGap, now - lastNow);
+            lastNow = now;
+            if (state.stop || elapsed >= duration) {
+              drawCurrent(duration, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
+              resolve();
+              return;
+            }
+            drawCurrent(elapsed, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
+            frames++;
+            requestAnimationFrame(tick);
+          } catch (err) {
+            reject(err); // un error de dibujo no deja la exportación colgada para siempre
+          }
+        };
         requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
+      });
+    } catch (err) {
+      try { recorder.stop(); } catch (_) {}
+      video.pause();
+      pauseAllClipVideos();
+      window.StudioAudio?.stop();
+      canvasStream.getTracks().forEach(t => t.stop());
+      throw err;
+    }
     const realSecs = Math.max(0.1, (performance.now() - start) / 1000);
     if (state.rows[i]) state.rows[i].lastRender = { fps: Math.round((frames / realSecs) * 10) / 10, targetFps: fps, maxGapMs: Math.round(maxGap), seconds: Math.round(realSecs * 10) / 10, at: new Date().toISOString() };
 

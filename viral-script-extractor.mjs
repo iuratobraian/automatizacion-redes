@@ -201,7 +201,7 @@ export async function searchViralVideos({ query = '', profileUrl = '', period = 
       if (raw.length >= max) break;
     }
     if (raw.length < 3) { // respaldo: búsqueda simple
-      const out2 = await runYtDlp(['--flat-playlist', '-J', '--', `ytsearch${max * 2}:${q}`], { timeout: 150_000 });
+      const out2 = await runYtDlp(['--flat-playlist', '-J', '--', `ytsearch${max * 2}:${q}`], { timeout: 150_000 }).catch(() => '');
       try {
         for (const e of JSON.parse(out2).entries || []) if (e?.id && !seen.has(e.id)) { seen.add(e.id); raw.push(e); }
       } catch {}

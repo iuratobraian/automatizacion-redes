@@ -21,6 +21,7 @@ import {
   phraseSegmentsFromSilences
 } from './avatar-split.mjs';
 import { findAvatarAngle, angleInstruction } from './avatar-scenes.mjs';
+import { ffmpegBin } from './video-compat.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -420,7 +421,7 @@ async function getDimensions(file) {
 }
 
 async function detectSilences(file, noise, minDur) {
-  const { stderr } = await execFileAsync('ffmpeg', [
+  const { stderr } = await execFileAsync(ffmpegBin(), [
     '-hide_banner', '-nostats', '-i', file, '-vn',
     '-af', `silencedetect=noise=${noise}:d=${minDur}`,
     '-f', 'null', '-'
@@ -430,7 +431,7 @@ async function detectSilences(file, noise, minDur) {
 
 async function findEnergyValleys(file, duration, numPhrases) {
   const sr = 16000;
-  const { stdout } = await execFileAsync('ffmpeg', [
+  const { stdout } = await execFileAsync(ffmpegBin(), [
     '-hide_banner', '-v', 'error', '-i', file,
     '-vn', '-ac', '1', '-ar', String(sr), '-f', 's16le', '-'
   ], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
@@ -493,7 +494,7 @@ async function trimDeadAir(src, dst, pad = 0.08) {
     fs.copyFileSync(src, dst);
     return;
   }
-  await execFileAsync('ffmpeg', [
+  await execFileAsync(ffmpegBin(), [
     '-y', '-v', 'error',
     '-ss', start.toFixed(3), '-i', src, '-t', segDur.toFixed(3),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
@@ -508,7 +509,7 @@ async function cutSegments(src, segs, outDir, prefix = 'seg') {
     const rawClip = path.join(outDir, `raw-${prefix}-${i}.mp4`);
     const finalClip = path.join(outDir, `${prefix}-${String(i + 1).padStart(2, '0')}.mp4`);
     const dur = Math.max(0.5, segs[i].end - segs[i].start);
-    await execFileAsync('ffmpeg', [
+    await execFileAsync(ffmpegBin(), [
       '-y', '-v', 'error',
       '-ss', segs[i].start.toFixed(3), '-i', src, '-t', dur.toFixed(3),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
@@ -600,7 +601,7 @@ async function normalizeClip(src, dst, width, height, zoom = 1.0, hasAudio = tru
       '-vf', vf, '-map', '0:v:0', '-map', '1:a:0', '-shortest'
     ];
 
-  await execFileAsync('ffmpeg', [
+  await execFileAsync(ffmpegBin(), [
     ...args,
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
@@ -637,7 +638,7 @@ async function joinWithCrossfade(normFiles, outFile, xfadeSec = 0.06) {
     cumDur = offset + durs[i];
   }
 
-  await execFileAsync('ffmpeg', [
+  await execFileAsync(ffmpegBin(), [
     '-y', '-v', 'error',
     ...inputs,
     '-filter_complex', filterParts.join(';'),

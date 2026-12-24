@@ -1427,6 +1427,7 @@ async function publishFeed(sessionPath, headless) {
   } catch (err) {
     console.error('❌ Error Feed:', err.message);
     await debugScreenshot(page, 'feed_error');
+    throw err;
   } finally {
     if (page) {
       console.log('🧹 Cerrando pestaña de trabajo de Instagram Feed...');
@@ -1863,6 +1864,7 @@ async function publishStory(sessionPath, headless) {
   } catch (err) {
     console.error('❌ Error Historia:', err.message);
     await debugScreenshot(page, 'story_error');
+    throw err;
   } finally {
     if (page) {
       console.log('🧹 Cerrando pestaña de trabajo de Instagram Story...');
@@ -1988,6 +1990,8 @@ function updateVault(data) {
           index = vault.findIndex(p => p.id === args.id);
         }
         if (index === -1) {
+          // Con id pedido y sin coincidencia no se pisa otro post de la bóveda
+          if (args.id) return;
           index = vault.length - 1; // Fallback
         }
         vault[index] = { ...vault[index], ...data };

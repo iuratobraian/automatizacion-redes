@@ -2339,13 +2339,17 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     // Primer pago de un plan contratado desde la web: monto y meses los pone el servidor
     const first = firstPaymentTerms(client);
+    // El monto lo escribe el cliente: solo se acepta positivo y razonable; si no, se usa el que corresponde al plan
+    const declaredUSD = Number(amountUSD);
+    const validDeclaredUSD = Number.isFinite(declaredUSD) && declaredUSD > 0 && declaredUSD <= 100_000 ? declaredUSD : 0;
+    const cleanMethod = String(method).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30) || 'transfer';
     const payment = {
       id: `pay_${Date.now().toString(36)}`,
       type: 'monthly',
       serviceTitle: first && first.months > 1 ? `Plan de redes · ${first.months} meses por adelantado` : 'Mensualidad / Plan Activo',
-      method: String(method).toLowerCase(),
-      network: network || (method === 'usdt' ? 'ERC20' : 'ARS/CBU'),
-      amountUSD: first ? first.amountUSD : (Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0),
+      method: cleanMethod,
+      network: String(network || (cleanMethod === 'usdt' ? 'ERC20' : 'ARS/CBU')).slice(0, 40),
+      amountUSD: first ? first.amountUSD : (validDeclaredUSD || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0),
       ...(first && first.advanceMonths ? { advanceMonths: first.advanceMonths } : {}),
       reference: cleanRef || 'Comprobante adjunto',
       receiptImage: cleanImg,
@@ -2462,8 +2466,9 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // ── 2F. ASESOR DE CRECIMIENTO & ESCANEO DE CUENTA ──────────────────────
   app.post('/api/agency/admin/clients/:id/account-audit', async (req, res) => {
-    const db = readAgencyDB();
-    const client = db.clients.find(c => c.id === req.params.id);
+   try {
+    let db = readAgencyDB();
+    let client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
     // Si el admin pide escanear en vivo y no hay navegador abierto, intentar scrape rápido
@@ -2477,6 +2482,10 @@ export function mountAgencyRoutes(app, orchestrator) {
             ...cfg,
             useMyChrome: client.igPublishMode === 'chrome' || Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
           });
+          // El escaneo tarda minutos: se relee la base para no pisar pagos, DMs o altas que entraron mientras tanto
+          db = readAgencyDB();
+          client = db.clients.find(c => c.id === req.params.id);
+          if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
           if (snapshot) {
             client.instagramSnapshot = snapshot;
             client.metrics = client.metrics || {};
@@ -2497,6 +2506,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (audit?.recommendedBio) client.recommendedBio = audit.recommendedBio;
     saveAgencyDB(db);
     res.json({ success: true, audit, client: sanitizeClientForPublic(client) });
+   } catch (err) {
+    console.error('[ACCOUNT-AUDIT]', err);
+    if (!res.headersSent) res.status(500).json({ success: false, error: err.message || 'No se pudo generar la auditoría.' });
+   }
   });
 
   // ── 2G. CLIENT OBJECTIVES & IMMEDIATE EXTRA CHECKOUT ──────────────────

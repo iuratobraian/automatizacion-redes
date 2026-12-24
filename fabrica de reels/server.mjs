@@ -439,7 +439,8 @@ function downloadHyperframes(req, res, storedName, downloadAs) {
     'content-disposition': `attachment; filename="${outName}"`,
     'cache-control': 'no-store'
   });
-  createReadStream(target).pipe(res);
+  // Si el archivo se borra entre la comprobación y la lectura, se corta la respuesta en vez de tumbar el servidor
+  createReadStream(target).on('error', () => res.destroy()).pipe(res);
 }
 
 /* ───────────── VoxStudio (voz en off) ───────────── */

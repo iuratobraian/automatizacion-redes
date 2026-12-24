@@ -386,7 +386,7 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
   const postsPerMonth = Math.max(4, Math.min(60, planCount(params.postsPerMonth, 12)));
   const reelsPerMonth = Math.max(0, Math.min(30, planCount(params.reelsPerMonth, 4)));
   const storiesPerDay = Math.max(0, Math.min(5, planCount(params.storiesPerDay, 2)));
-  const contentCreation = cfg.contentCreationMultiplier[params.contentCreation] !== undefined
+  const contentCreation = Object.hasOwn(cfg.contentCreationMultiplier || {}, String(params.contentCreation ?? ''))
     ? params.contentCreation
     : 'hybrid';
   const platforms = Array.isArray(params.platforms) && params.platforms.length > 0
@@ -1190,7 +1190,9 @@ export function createClientFromQuote(payload) {
       postsPerMonth: planCount(payload.plan?.postsPerMonth, 12),
       reelsPerMonth: planCount(payload.plan?.reelsPerMonth, 4),
       storiesPerDay: planCount(payload.plan?.storiesPerDay, 2),
-      contentCreation: payload.plan?.contentCreation || 'hybrid',
+      contentCreation: Object.hasOwn(getEffectivePricingConfig(db).contentCreationMultiplier || {}, String(payload.plan?.contentCreation ?? ''))
+        ? payload.plan.contentCreation
+        : 'hybrid',
       communityManagement: Boolean(payload.plan?.communityManagement),
       dmAutomation: Boolean(payload.plan?.dmAutomation),
       growthOutreach: Boolean(payload.plan?.growthOutreach),

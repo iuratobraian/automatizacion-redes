@@ -1631,6 +1631,14 @@ app.get('/api/agency/meta/callback', async (req, res) => {
   }
 });
 
+// Toda ruta /api/agency/admin/* exige sesión de admin (salvo el login). Va ANTES de la primera ruta de admin:
+// Express solo protege las rutas registradas después del middleware.
+app.use('/api/agency/admin', (req, res, next) => {
+  if (req.path === '/login') return next();
+  if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
+  next();
+});
+
 app.get('/api/agency/admin/clients/:id/meta/status', async (req, res) => {
   try {
     const db = await readDB();
@@ -2081,11 +2089,17 @@ app.put('/api/agency/client/dossier', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
   client.nicheDossier = mergeClientSelfProfileIntoDossier(client.nicheDossier || {}, req.body || {}, client.niche || '');
-  addNotification(db, {
+  // (addNotification no existe en este archivo: el PUT respondía 500 y el dossier no se guardaba)
+  db.notifications = db.notifications || [];
+  db.notifications.unshift({
+    id: `noti_${Date.now().toString(36)}`,
     clientId: client.id,
     clientName: client.businessName,
     type: 'dossier_updated',
-    message: `🧠 ${client.businessName} (@${client.igHandle}) cargó datos reales de su negocio para mejorar el contenido.`
+    title: 'Datos del negocio actualizados',
+    message: `🧠 ${client.businessName} (@${client.igHandle}) cargó datos reales de su negocio para mejorar el contenido.`,
+    createdAt: new Date().toISOString(),
+    read: false
   });
   await saveDB(db);
   const balance = computeContentTypeBalance(client.posts || [], client.nicheDossier.contentMixTargets, { niche: client.niche || '' });
@@ -2871,7 +2885,8 @@ app.post('/api/agency/demo-access', async (req, res) => {
     createdAt: new Date().toISOString(),
     read: false
   });
-  const demoClient = (db.clients || []).find(c => c.id === 'cli_palermo_ba' || c.token === 'tok_palermo_demo') || (db.clients || [])[0];
+  // Solo el cliente demo: nunca caer en otro cliente (se entregaría la sesión de un cliente real)
+  const demoClient = (db.clients || []).find(c => c.id === 'cli_palermo_ba' || c.token === 'tok_palermo_demo');
   await saveDB(db);
   if (!demoClient) return res.status(404).json({ success: false, error: 'Demo no disponible.' });
   res.json({ success: true, token: demoClient.token, client: sanitizeClient(demoClient) });
@@ -3139,10 +3154,7 @@ app.post('/api/agency/admin/login', (req, res) => {
   res.json({ success: true, token: createAdminToken(), expiresIn: 30 * 24 * 60 * 60 });
 });
 
-app.use('/api/agency/admin', (req, res, next) => {
-  if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
-  next();
-});
+// (El control de acceso de /api/agency/admin está más arriba, antes de la primera ruta de admin.)
 
 // Las solicitudes que necesitan Playwright se guardan en la nube y las retira
 // únicamente el puente de la PC que tiene las sesiones/bots. Así el panel puede

@@ -310,6 +310,8 @@ async function run() {
             leadsDb.leads.push(targetLead);
           }
 
+          const { scoring } = scoreAndEnrichLead(targetLead, lastMsgData.text);
+
           // 🎯 PROCESAMIENTO DEL EMBUDO CONVERSACIONAL EN 4 PASOS
           const currentFunnelStep = Number(targetLead.funnel_step || 1);
           let nextFunnelStep = 2;

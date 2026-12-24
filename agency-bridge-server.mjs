@@ -10,6 +10,11 @@ import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+
+// Express 4 no captura errores de rutas async: sin esto, un rechazo suelto termina el proceso del puente entero.
+process.on('unhandledRejection', (reason) => {
+  console.error('⚠️ Promesa rechazada sin manejar (el puente sigue):', reason?.stack || reason);
+});
 const PORT = process.env.AGENCY_PORT || 5680;
 const REMOTE_QUEUE_CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://karen-agency-vercel.vercel.app').replace(/\/+$/, '');
 const REMOTE_QUEUE_SECRETS = [...new Set([
@@ -151,12 +156,15 @@ async function startRemoteAutomationWorker() {
     if (Date.now() < remoteWorkerRetryAt) return;
     if (remoteWorkerBusy) return;
     remoteWorkerBusy = true;
+    let claimedJob = null;
+    let jobReported = false;
+    let cloudAuth = null;
     try {
       const cloudToken = readCloudQueueToken();
       const authCandidates = cloudToken
         ? [{ Authorization: `Bearer ${cloudToken}` }, ...REMOTE_QUEUE_SECRETS.map(secret => ({ 'x-agency-queue-secret': secret }))]
         : REMOTE_QUEUE_SECRETS.map(secret => ({ 'x-agency-queue-secret': secret }));
-      let cloudAuth = authCandidates[0];
+      cloudAuth = authCandidates[0];
       let claimResponse;
       let claim = {};
       let lastClaimError = 'sin credenciales';
@@ -180,6 +188,7 @@ async function startRemoteAutomationWorker() {
       }
       if (claim?.error && !claim?.job) console.warn(`📬 Cola remota no autorizada: ${claim.error}`);
       if (!claim?.job) return;
+      claimedJob = claim.job;
       const resultResponse = await fetch(`http://127.0.0.1:${PORT}/api/agency/bridge/automation/execute`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
         body: JSON.stringify({ job: claim.job }), signal: AbortSignal.timeout(15 * 60_000)
@@ -190,9 +199,18 @@ async function startRemoteAutomationWorker() {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuth },
         body: JSON.stringify({ jobId: claim.job.id, ok: result?.success !== false, result: result?.result, error: result?.error }), signal: AbortSignal.timeout(12_000)
       });
+      jobReported = true;
       if (!completeResponse.ok) throw new Error(`complete HTTP ${completeResponse.status}`);
       console.log(`📬 Cola remota ${claim.job.id}: ${result?.success === false ? 'error' : 'completada'}`);
     } catch (error) {
+      // Si el trabajo ya se tomó y falló al ejecutarlo, se cierra como error en la nube para que no quede tomado sin terminar.
+      if (claimedJob && !jobReported && cloudAuth) {
+        await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/complete`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuth },
+          body: JSON.stringify({ jobId: claimedJob.id, ok: false, error: String(error?.message || error).slice(0, 500) }),
+          signal: AbortSignal.timeout(12_000)
+        }).catch(() => {});
+      }
       // Espera progresiva (30 s → 1 → 2 → 4 → máx. 5 min) para no inundar el log cuando la PC pierde internet.
       remoteWorkerFailures++;
       const waitMs = Math.min(5 * 60_000, 30_000 * 2 ** Math.min(remoteWorkerFailures - 1, 4));

@@ -125,7 +125,8 @@ export function createSplitStore({ url, key, request, encode, decode }) {
       }
     }
     const base = known.get(BASE_KEY);
-    if (!base) return null;
+    // La fila base existe pero no se pudo bajar: devolver null haría sembrar la demo y borrar los clientes reales
+    if (!base) throw new Error('La base existe pero no se pudo leer su fila principal; reintentá en unos segundos.');
     const clients = [...known.entries()].filter(([k]) => isClientKey(k)).map(([k, v]) => [k, v.json]);
     return assembleDb(base.json, clients);
   }

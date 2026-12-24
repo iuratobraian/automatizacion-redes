@@ -70,7 +70,7 @@ test('Sistema Studio KS: 7 tipos, 7 pasos, filtro de frases vacías y guiones la
     seed: 11
   });
   assert.match(prompt, /SISTEMA DE CONTENIDO ORGÁNICO Y VIRAL — STUDIO KS MARKETING/);
-  assert.match(prompt, /40 a 60 segundos/);
+  assert.match(prompt, /45 a 70 segundos/);
   assert.match(prompt, /PROHIBIDO CREAR CONTENIDO VACÍO/);
 
   const scripts = fallbackReelScripts({ businessName: 'Studio KS', niche: 'Marketing' }, 3, 77);

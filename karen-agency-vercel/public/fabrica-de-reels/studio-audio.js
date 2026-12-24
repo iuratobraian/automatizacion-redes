@@ -200,9 +200,12 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC && typeof SRT.detectSilences === 'function') {
         const ac = new AC();
-        const buf = await ac.decodeAudioData(await file.arrayBuffer());
-        silences = SRT.detectSilences(buf.getChannelData(0), buf.sampleRate);
-        ac.close?.().catch?.(() => {});
+        try {
+          const buf = await ac.decodeAudioData(await file.arrayBuffer());
+          silences = SRT.detectSilences(buf.getChannelData(0), buf.sampleRate);
+        } finally {
+          ac.close?.().catch?.(() => {}); // también si el audio no se pudo decodificar
+        }
       }
     } catch {}
     r.subtitles = SRT.fromScript(text, duration, silences, 4);

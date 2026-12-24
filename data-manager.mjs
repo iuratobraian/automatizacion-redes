@@ -140,11 +140,14 @@ export function flushPendingWritesSync() {
 
 // Asegurar que no se pierdan datos al cerrar la aplicación o recibir señales del sistema
 process.on('exit', () => flushPendingWritesSync());
+// Escuchar SIGINT/SIGTERM anula el cierre por defecto: si nadie más los maneja, se sale después de guardar.
 process.on('SIGINT', () => {
   flushPendingWritesSync();
+  if (process.listenerCount('SIGINT') === 1) process.exit(130);
 });
 process.on('SIGTERM', () => {
   flushPendingWritesSync();
+  if (process.listenerCount('SIGTERM') === 1) process.exit(143);
 });
 process.on('beforeExit', () => flushPendingWritesSync());
 
