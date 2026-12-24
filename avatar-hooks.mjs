@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findAvatarAngle, angleInstruction, closersInstruction } from './avatar-scenes.mjs';
+import { findAvatarAngle, angleInstruction, closersInstruction, findAvatarLocation, findAvatarMood, locationInstruction, moodInstruction } from './avatar-scenes.mjs';
 
 export const AVATAR_HOOKS_BY_NICHE = {
   trading: [
@@ -125,7 +125,13 @@ export function normalizeAvatarNiche(raw = '') {
   return AVATAR_HOOKS_BY_NICHE[s] ? s : 'general';
 }
 
-/** Banco grande de ganchos (avatar-hooks-bank/<nicho>.json, 160 por nicho = 50+ videos de 3 frases). */
+/**
+ * Bancos de ganchos en avatar-hooks-bank/:
+ * - <nicho>-guiones.json: los ganchos de los guiones del nicho, acortados a ~3 s (van primero).
+ * - _retencion.json: ganchos universales de retención (bucle abierto, error, mito, identificación…) que no
+ *   nombran un tema puntual, así se unen con cualquier apoyo. Se intercalan con los del nicho.
+ * - <nicho>.json: banco grande del nicho (160 por nicho).
+ */
 const HOOKS_BANK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'avatar-hooks-bank');
 const hooksBankCache = new Map();
 function hooksBankFor(key) {
@@ -142,8 +148,16 @@ function hooksBankFor(key) {
 export function getHooksForNiche(niche = '') {
   const key = normalizeAvatarNiche(niche);
   const seen = new Set();
-  return [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(key)]
+  return [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(`${key}-guiones`),
+    ...interleave(hooksBankFor('_retencion'), hooksBankFor(key))]
     .filter(h => { const k = avatarHookKey(h); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+}
+
+/** Une dos listas alternando (a1, b1, a2, b2…) para que cada video mezcle ganchos universales y del nicho. */
+function interleave(a = [], b = []) {
+  const out = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { if (i < a.length) out.push(a[i]); if (i < b.length) out.push(b[i]); }
+  return out;
 }
 
 /** Estilos de voz y idiomas que se eligen en la carpeta Avatar (la clave se guarda en avatarConfig). */
@@ -213,7 +227,7 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
  */
 export const AVATAR_WARDROBE_LINE = 'Vestimenta: la persona lleva la misma ropa que se ve en la foto de referencia. Si en la foto no se ve la ropa (solo la cara), vestila con una camisa o una remera lisa de color neutro, limpia y bien puesta, con un look prolijo y profesional, como alguien que presenta su marca. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma ropa durante todo el video y en todos los videos de esta persona.';
 
-export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', closers = [] } = {}) {
+export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [] } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
     .map(h => String(h || '').trim()).filter(Boolean);
   const n = phrases.length;
@@ -222,6 +236,8 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
   const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
   const voiceLine = buildLockedVoiceLine({ seed: voiceSeed || businessName, voiceStyle, language });
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
+  const place = typeof location === 'string' ? findAvatarLocation(location) : location;
+  const md = typeof mood === 'string' ? findAvatarMood(mood) : mood;
   const closing = closersInstruction(Array.isArray(closers) ? closers : []);
   const total = n > 1 ? `de aproximadamente ${Math.max(6, n * 3 + 1)} segundos` : 'de aproximadamente 3 segundos';
   const brand = `${businessName ? ` para la marca ${businessName}` : ''}${nicheLabel !== 'general' ? ` (nicho ${nicheLabel})` : ''}`;
@@ -239,9 +255,10 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
       ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Aunque la foto de referencia muestre solo la cara, las manos entran en cuadro cuando gesticula.`
       : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
     'La persona habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos y realistas, sin exagerar y sin deformar la cara ni las manos. En cada pausa entre frases baja las manos y se queda quieta.',
-    cam && cam.id.startsWith('selfie')
+    place ? locationInstruction(place) : cam && cam.id.startsWith('selfie')
       ? 'Fondo real, ordenado y prolijo acorde al ángulo (oficina, living ordenado o calle), suavemente desenfocado por la cámara del celular, luz natural. Mismo encuadre, luz y fondo durante todo el video.'
       : 'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga. Mismo encuadre, luz y fondo durante todo el video.',
+    moodInstruction(md),
     script,
     closing,
     `La persona mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con labios bien sincronizados y audio limpio, sin música de fondo.`,
@@ -285,7 +302,7 @@ export function pickUnusedAvatarHooks(candidates = [], used = [], fallback = [],
 }
 
 /** Agrega ganchos a la lista de usados (sin duplicar; el que se reusa pasa al final). */
-export function markAvatarHooksUsed(used = [], hooks = [], max = 300) {
+export function markAvatarHooksUsed(used = [], hooks = [], max = 1000) {
   const keys = new Set(hooks.map(avatarHookKey).filter(Boolean));
   const next = used.filter(h => !keys.has(avatarHookKey(h)));
   for (const h of hooks) {

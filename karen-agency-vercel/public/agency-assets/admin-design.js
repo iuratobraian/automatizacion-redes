@@ -1140,6 +1140,42 @@
   // Mismas claves que avatar-hooks.mjs (puente) y la validación de Vercel.
   const AVATAR_VOICES = { natural: 'Natural y cercana', energica: 'Enérgica y entusiasta', seria: 'Seria y profesional', calida: 'Cálida y suave', divertida: 'Divertida y canchera', autoridad: 'Firme, con autoridad' };
   const AVATAR_LANGS = { 'es-AR': 'Español rioplatense', 'es-neutro': 'Español neutro', 'es-ES': 'Español de España', en: 'Inglés', 'pt-BR': 'Portugués de Brasil', it: 'Italiano' };
+  // Prompts predeterminados para variar los videos. Mismas claves que avatar-scenes.mjs (puente); '' = automático (rota solo).
+  const AVATAR_SCENE_OPTS = {
+    angle: { label: '🎥 Ángulo', opts: { selfie_mano: 'Selfi a mano', selfie_cerca: 'Selfi de cerca', selfie_caminando: 'Selfi caminando', selfie_lateral: 'Selfi en ángulo 3/4', escritorio: 'Celular en el escritorio', plano_medio: 'Plano medio en trípode', contrapicado: 'Desde abajo (presencia)', sentado: 'Sentado en charla', de_pie: 'De pie, plano americano' } },
+    location: { label: '📍 Lugar', opts: { estudio: 'Estudio profesional', oficina: 'Oficina moderna', calle: 'Calle de la ciudad', living: 'Living de casa', setup: 'Escritorio con pantallas', parque: 'Parque', cafe: 'Cafetería', negocio: 'El local de la marca', terraza: 'Terraza al atardecer', auto: 'Dentro del auto', podcast: 'Set de podcast', pasillo: 'Pasillo de oficinas' } },
+    mood: { label: '🎭 Estilo del video', opts: { explicando: 'Explicando (clásico)', secreto: 'Contando un secreto', energico: 'Enérgico, ritmo alto', serio: 'Serio, advertencia', charla: 'Charla relajada', historia: 'Contando una historia', autoridad: 'Experto con autoridad', empatico: 'Cálido y empático', sorpresa: 'Reacción / sorpresa' } }
+  };
+  // Lo elegido queda guardado en este navegador para cada cliente y viaja en el pedido de generar.
+  const avatarSceneKey = id => `ksAvatarScene:${id}`;
+  function avatarScene(id) {
+    try { const v = JSON.parse(localStorage.getItem(avatarSceneKey(id)) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+  }
+  function setAvatarScene(id, patch) {
+    try { localStorage.setItem(avatarSceneKey(id), JSON.stringify({ ...avatarScene(id), ...patch })); } catch {}
+  }
+  /** Campos del pedido: ángulo, lugar y estilo (vacío = automático) + indicación extra libre. */
+  function avatarSceneBody(c) {
+    const s = avatarScene(c.id), out = {};
+    for (const k of Object.keys(AVATAR_SCENE_OPTS)) if (AVATAR_SCENE_OPTS[k].opts[s[k]]) out[k] = s[k];
+    const extra = String(s.extra || '').trim().slice(0, 300);
+    if (extra) out.style = extra;
+    return out;
+  }
+  function avatarScenePicker(c) {
+    const s = avatarScene(c.id);
+    const sel = (k) => `<label style="display:inline-flex;align-items:center;gap:6px">${AVATAR_SCENE_OPTS[k].label}
+      <select data-avatar-scene="${k}" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px"><option value="">🔀 Automático (cambia en cada video)</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => `<option value="${v}"${s[k] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+    const fixed = Object.keys(AVATAR_SCENE_OPTS).filter(k => s[k]).length + (s.extra ? 1 : 0);
+    return `<details style="font-size:12px;color:var(--ks-text-soft)"${fixed ? ' open' : ''}>
+      <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:34px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Prompts predeterminados para variar el material">🎬 Variar video · ${fixed ? `${fixed} fijo${fixed > 1 ? 's' : ''}` : 'todo automático'}</summary>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
+        <span style="color:var(--ks-text-muted);width:100%">En automático cada video sale con otro ángulo, lugar y estilo. Fijá uno si querés una serie igual:</span>
+        ${Object.keys(AVATAR_SCENE_OPTS).map(sel).join('')}
+        <input data-avatar-scene="extra" type="text" maxlength="300" value="${esc(s.extra || '')}" placeholder="Indicación extra (ej: camisa azul, de noche, con una taza en la mano)" style="flex:1;min-width:240px;height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">
+      </div>
+    </details>`;
+  }
   async function ensureAvatarHooks(c) {
     const niche = c?.avatarConfig?.niche || c?.niche || 'general';
     if (avatarHooksCache.has(niche)) return avatarHooksCache.get(niche);
@@ -1290,6 +1326,7 @@
                   </label>
                 </div>
               </details>
+              ${avatarScenePicker(c)}
             </div>
             <div style="display:flex;gap:6px;margin-top:8px;max-width:460px">
               <input id="ksdAvatarNewHook" type="text" maxlength="120" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
@@ -2307,7 +2344,7 @@
       try {
         toast('👋 Generando 3 cierres de escena con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
-          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1 })
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1, ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         toast(res.message || '👋 Cierres en marcha');
@@ -2325,7 +2362,7 @@
           method: 'POST',
           // Un video de ~10 s con las 3 primeras frases (pausas entre frases para cortarlas en 3 clips).
           // Van todos: el puente salta los ya usados y toma los 3 siguientes sin usar.
-          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR' })
+          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         toast(res.message || '🤖 Bot de Gemini Avatar iniciado');
@@ -3225,6 +3262,15 @@
         if (typeof window.moveAdminUploadsTo === 'function') {
           await window.moveAdminUploadsTo(ids, dest);
         }
+        return;
+      }
+      if (e.target.dataset?.avatarScene) {
+        const c = clientById(S.clientId);
+        if (!c) return;
+        const k = e.target.dataset.avatarScene;
+        setAvatarScene(c.id, { [k]: k === 'extra' ? String(e.target.value || '').trim().slice(0, 300) : e.target.value });
+        toast(e.target.value ? '🎬 Guardado: los próximos videos usan esto' : '🔀 En automático: cambia en cada video');
+        renderScreen();
         return;
       }
       if (e.target.id === 'ksdAvatarVoice' || e.target.id === 'ksdAvatarLang') {
