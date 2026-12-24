@@ -8,8 +8,12 @@ import {
   missingTalkPhrases,
   talkClipOrder,
   normalizeTalk,
-  CLONE_TALK_PHRASE_MAX_CHARS
+  CLONE_TALK_PHRASE_MAX_CHARS,
+  CLONE_TALK_MAX_PHRASES,
+  CLONE_TALK_BANK,
+  findBankTalk
 } from '../clone-talks.mjs';
+import { clonePhraseKey } from '../clone-video.mjs';
 
 const clip = (id, clonePhrase, extra = {}) => ({ id, category: 'mi_clon', cloneType: 'clip', clonePhrase, ...extra });
 
@@ -38,6 +42,35 @@ test('buildTalkPhrases pone arranque y cierre y nunca mete un conector dentro de
 test('buildTalkPhrases prefiere conectores que ya tienen clip', () => {
   const out = buildTalkPhrases({ ideas: ['x'], availableKeys: new Set(['escucha esto']) });
   assert.equal(out[0], 'Escuchá esto.');
+});
+
+test('banco de charlas listas: muchas, ids y ganchos únicos, frases cortas', () => {
+  assert.ok(CLONE_TALK_BANK.length >= 50, `charlas: ${CLONE_TALK_BANK.length}`);
+  const ids = CLONE_TALK_BANK.map(t => t.id);
+  assert.equal(new Set(ids).size, ids.length, 'ids únicos');
+  const titles = CLONE_TALK_BANK.map(t => clonePhraseKey(t.title));
+  assert.equal(new Set(titles).size, titles.length, 'títulos únicos');
+  const hooks = CLONE_TALK_BANK.map(t => clonePhraseKey(t.phrases[0]));
+  assert.equal(new Set(hooks).size, hooks.length, 'un gancho no se repite entre charlas');
+  for (const t of CLONE_TALK_BANK) {
+    assert.ok(t.phrases.length >= 6 && t.phrases.length <= CLONE_TALK_MAX_PHRASES, t.id);
+    assert.ok(t.phrases.every(p => p.length <= CLONE_TALK_PHRASE_MAX_CHARS), t.id);
+    assert.equal(new Set(t.phrases.map(clonePhraseKey)).size, t.phrases.length, `sin frases repetidas: ${t.id}`);
+  }
+  assert.ok(CLONE_TALK_BANK.some(t => t.rubro !== 'general'), 'hay charlas por rubro');
+});
+
+test('findBankTalk encuentra por título (sin importar tildes) o id', () => {
+  const t = CLONE_TALK_BANK[0];
+  assert.equal(findBankTalk(t.title.toUpperCase())?.id, t.id);
+  assert.equal(findBankTalk(t.id)?.id, t.id);
+  assert.equal(findBankTalk('Un tema que no está en el banco'), null);
+  assert.equal(findBankTalk(''), null);
+});
+
+test('buildTalkPhrases no suma arranque ni cierre a una charla del banco (ya abre con gancho y cierra con invitación)', () => {
+  const t = CLONE_TALK_BANK[0];
+  assert.deepEqual(buildTalkPhrases({ ideas: [t.phrases], withConnectors: true }), t.phrases);
 });
 
 test('talkCoverage usa clips sueltos y una toma entera solo si la charla la dice seguida', () => {

@@ -4,10 +4,57 @@
  * (de a 3 por toma de Gemini) y después se unen en orden en un video largo.
  * Acá solo hay lógica pura (sin ffmpeg ni base de datos) para poder probarla.
  */
-import { clonePhraseKey, CLONE_PHRASE_GROUPS } from './clone-video.mjs';
+import { clonePhraseKey, CLONE_PHRASE_GROUPS, readCloneBank } from './clone-video.mjs';
 
 export const CLONE_TALK_MAX_PHRASES = 40;
 export const CLONE_TALK_PHRASE_MAX_CHARS = 90;
+const CLONE_TALK_BANK_MIN_PHRASES = 6;
+
+const oneLine = (s) => String(s || '').replace(/×/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Banco de charlas listas (clone-bank/charlas.json): guiones del dueño de la agencia sobre su trabajo,
+ * por tema y por rubro, ya partidos en frases de ~3 s. La charla diaria los usa sin depender de la IA.
+ * Descarta charlas sin id o título, repetidas, con frases largas de más o con muy pocas frases.
+ */
+function loadTalkBank() {
+  const raw = readCloneBank('charlas.json', {});
+  const ids = new Set();
+  const titles = new Set();
+  const out = [];
+  for (const t of (Array.isArray(raw?.talks) ? raw.talks : [])) {
+    const id = String(t?.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+    const title = oneLine(t?.title).slice(0, 120);
+    const titleKey = clonePhraseKey(title);
+    if (!id || !titleKey || ids.has(id) || titles.has(titleKey)) continue;
+    const seen = new Set();
+    const phrases = (Array.isArray(t.phrases) ? t.phrases : []).map(oneLine)
+      .filter(p => p.length <= CLONE_TALK_PHRASE_MAX_CHARS)
+      .filter(p => { const k = clonePhraseKey(p); if (!k || seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0, CLONE_TALK_MAX_PHRASES);
+    if (phrases.length < CLONE_TALK_BANK_MIN_PHRASES) continue;
+    ids.add(id);
+    titles.add(titleKey);
+    out.push({ id, title, topic: oneLine(t.topic).slice(0, 140), rubro: clonePhraseKey(t.rubro).replace(/ /g, '_') || 'general', phrases });
+  }
+  return out;
+}
+
+export const CLONE_TALK_BANK = Object.freeze(loadTalkBank());
+
+/** Charla del banco por título (o id). Devuelve null si el tema no es una charla lista. */
+export function findBankTalk(topic = '') {
+  const key = clonePhraseKey(topic);
+  if (!key) return null;
+  const id = String(topic).trim().toLowerCase();
+  return CLONE_TALK_BANK.find(t => clonePhraseKey(t.title) === key || t.id === id) || null;
+}
+
+const groupPhrases = (key) => (CLONE_PHRASE_GROUPS.find(g => g.key === key)?.phrases || []);
+/** Frases que ya abren una charla (ganchos): delante no va otro arranque, el gancho es lo primero que se escucha. */
+const OPENER_KEYS = new Set([...CLONE_TALK_BANK.map(t => t.phrases[0]), ...groupPhrases('arranques'), ...groupPhrases('ganchos_agencia')].map(clonePhraseKey));
+/** Frases que ya cierran una charla (invitación final): detrás no va otro cierre. */
+const CLOSER_KEYS = new Set([...CLONE_TALK_BANK.map(t => t.phrases.at(-1)), ...groupPhrases('cierres'), ...groupPhrases('cta_agencia')].map(clonePhraseKey));
 
 /** Parte un texto largo en trozos de hasta `max` caracteres cortando por comas o espacios. */
 function splitLong(text, max) {
@@ -69,21 +116,21 @@ export function buildTalkPhrases({ ideas = [], availableKeys = new Set(), withCo
     .filter(g => g.length);
   if (!withConnectors || !clean.length) return clean.flat().slice(0, max);
   const avail = availableKeys instanceof Set ? availableKeys : new Set(availableKeys || []);
-  const group = (key) => (CLONE_PHRASE_GROUPS.find(g => g.key === key)?.phrases || []);
   // Primero los que ya tienen clip, después el resto; cada pool rota.
   const pool = (keys) => {
-    const all = keys.flatMap(group);
+    const all = keys.flatMap(groupPhrases);
     return [...all.filter(p => avail.has(clonePhraseKey(p))), ...all.filter(p => !avail.has(clonePhraseKey(p)))];
   };
   const middles = pool(['transiciones', 'enfasis']);
   let mi = 0;
-  const out = [pool(['arranques'])[0]];
+  // Una charla que ya abre con un gancho o cierra con una invitación (las del banco) no lleva otro conector ahí.
+  const out = OPENER_KEYS.has(clonePhraseKey(clean[0][0])) ? [] : [pool(['arranques'])[0]];
   clean.forEach((idea, i) => {
     out.push(...idea);
     // Un conector cada 2 ideas: suficiente para que suene natural sin alargar de más.
     if (i < clean.length - 1 && i % 2 === 1 && middles.length) out.push(middles[mi++ % middles.length]);
   });
-  out.push(pool(['cierres'])[0]);
+  if (!CLOSER_KEYS.has(clonePhraseKey(clean.at(-1).at(-1)))) out.push(pool(['cierres'])[0]);
   return out.filter(Boolean).slice(0, max);
 }
 

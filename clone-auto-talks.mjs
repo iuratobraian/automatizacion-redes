@@ -6,6 +6,7 @@
  * y menos tomas nuevas hacen falta. Acá solo hay lógica pura (sin base de datos ni red) para probarla.
  */
 import { clonePhraseKey } from './clone-video.mjs';
+import { CLONE_TALK_BANK, findBankTalk } from './clone-talks.mjs';
 import { normalizeAvatarNiche } from './avatar-hooks.mjs';
 
 /** Hora local desde la que corre la charla del día (antes no, para no pisar la madrugada). */
@@ -51,27 +52,62 @@ export function normalizeAutoTalks(raw = {}) {
   };
 }
 
-/** Temas candidatos: primero los del dossier del nicho del cliente, después los de reserva del nicho. */
+/**
+ * El banco de charlas listas está escrito en la voz del dueño de la agencia hablando de su trabajo:
+ * solo lo usa la cuenta de la agencia (nicho marketing), nunca la de un cliente de otro rubro.
+ */
+export function usesAgencyTalkBank(client = {}) {
+  return normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '') === 'marketing';
+}
+
+/**
+ * Temas candidatos: en la cuenta de la agencia, primero las charlas listas del banco (no dependen de la IA);
+ * después los del dossier del nicho del cliente y al final los de reserva del nicho.
+ */
 export function autoTalkTopics(client = {}) {
   const d = client.nicheDossier || {};
   const fromList = (k) => (Array.isArray(d[k]) ? d[k] : []).map(x => clean(typeof x === 'string' ? x : (x?.title || x?.text || x?.question || '')));
   const series = (Array.isArray(d.recurringSeries) ? d.recurringSeries : []).map(s => clean(s?.nextEpisodeIdea || s?.premise || s?.title));
   const niche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
   const list = [
+    ...(usesAgencyTalkBank(client) ? CLONE_TALK_BANK.map(t => t.title) : []),
     ...fromList('frequentQuestions'), ...fromList('painPoints'), ...fromList('commonMistakes'),
     ...fromList('industryMyths'), ...fromList('debateTopics'), ...fromList('currentTrends'),
     ...series, ...fromList('priorityOffers'),
     ...(NICHE_TOPICS[niche] || NICHE_TOPICS.general), ...NICHE_TOPICS.general
   ].filter(t => t && t.length >= 6).map(t => t.slice(0, 140));
+  const agency = usesAgencyTalkBank(client);
   const seen = new Set();
-  return list.filter(t => { const k = clonePhraseKey(t); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  return list.filter(t => {
+    const k = clonePhraseKey(t);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    // A otro rubro nunca le toca un tema que coincida con una charla del banco (sería el guion de la agencia).
+    return agency || !findBankTalk(t);
+  });
 }
 
-/** Elige el próximo tema sin usar (si se usaron todos, vuelve a empezar por el más viejo). */
+/**
+ * Elige el próximo tema sin usar. Además de `usedTopics` salta los temas y títulos de las charlas que el cliente
+ * ya tiene: una charla (y su gancho) no se repite aunque la lista de temas usados se haya perdido.
+ * Si se usaron todos, vuelve al que se usó hace más tiempo (no siempre al mismo).
+ */
 export function pickAutoTalkTopic(client = {}, usedTopics = []) {
   const topics = autoTalkTopics(client);
-  const used = new Set(usedTopics.map(clonePhraseKey));
-  return topics.find(t => !used.has(clonePhraseKey(t))) || usedTopics[0] || topics[0] || 'Un consejo rápido que sirve hoy';
+  const history = (Array.isArray(usedTopics) ? usedTopics : []).filter(t => typeof t === 'string');
+  const done = (Array.isArray(client.cloneTalks) ? client.cloneTalks : []).flatMap(t => [t?.topic, t?.title]);
+  const used = new Set([...history, ...done].map(clonePhraseKey).filter(Boolean));
+  const fresh = topics.find(t => !used.has(clonePhraseKey(t)));
+  if (fresh) return fresh;
+  const lastUse = new Map(history.map((t, i) => [clonePhraseKey(t), i]));
+  const when = (t) => lastUse.get(clonePhraseKey(t)) ?? -1;
+  return topics.reduce((best, t) => (when(t) < when(best) ? t : best), topics[0]) || 'Un consejo rápido que sirve hoy';
+}
+
+/** Charla lista del banco para este tema, con la misma forma que devuelve la IA ({ title, phrases }), o null. */
+export function bankAutoTalk(topic = '') {
+  const t = findBankTalk(topic);
+  return t ? { title: t.title, phrases: [...t.phrases], bankId: t.id } : null;
 }
 
 /**
@@ -110,6 +146,9 @@ export function cloneVocabularySize(uploads = []) {
  * cuando encajen (así cada charla nueva cuesta menos tomas y el clon suena más fluido).
  */
 export function buildAutoTalkPrompt({ client = {}, topic = '', knownPhrases = [], min = AUTO_TALK_MIN_PHRASES, max = AUTO_TALK_MAX_PHRASES } = {}) {
+  // Charla del banco: ya está escrita, la IA solo la devuelve (y si falla, parseAutoTalkResponse usa el banco igual).
+  const ready = bankAutoTalk(topic);
+  if (ready) return `Esta charla a cámara ya está escrita y revisada: no la cambies. Devolvé SOLO este JSON, tal cual: ${JSON.stringify({ title: ready.title, phrases: ready.phrases })}`;
   const d = client.nicheDossier || {};
   const tone = clean(d.voiceAndLimits?.tone);
   const never = (d.voiceAndLimits?.neverSay || []).map(clean).filter(Boolean).slice(0, 10);
@@ -128,8 +167,13 @@ export function buildAutoTalkPrompt({ client = {}, topic = '', knownPhrases = []
   ].filter(Boolean).join('\n');
 }
 
-/** Lee la respuesta de la IA y deja frases limpias y cortas. Devuelve null si no sirve. */
+/**
+ * Lee la respuesta de la IA y deja frases limpias y cortas. Devuelve null si no sirve.
+ * Si el tema es una charla del banco, devuelve la del banco tal cual (revisada), venga lo que venga de la IA.
+ */
 export function parseAutoTalkResponse(data, topic = '') {
+  const ready = bankAutoTalk(topic);
+  if (ready) return ready;
   const obj = Array.isArray(data) ? { phrases: data } : (data && typeof data === 'object' ? data : null);
   if (!obj) return null;
   const seen = new Set();

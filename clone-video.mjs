@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   AVATAR_VOICE_STYLES,
   AVATAR_LANGUAGES,
@@ -25,8 +26,8 @@ import { ffmpegBin } from './video-compat.mjs';
 
 const execFileAsync = promisify(execFile);
 
-/** Listado rioplatense agrupado listo para combinar y crear sin repetir. */
-export const CLONE_PHRASE_GROUPS = [
+/** Conectores rioplatenses que sirven para cualquier charla (arranques, transiciones, cierres…). */
+const CLONE_BASE_GROUPS = [
   {
     key: 'arranques',
     label: 'Arranques',
@@ -212,7 +213,58 @@ export const CLONE_PHRASE_GROUPS = [
   }
 ];
 
-export const CLONE_DEFAULT_PHRASES = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
+/** Largo máximo de una frase del banco (~3 s dicha a cámara). */
+export const CLONE_BANK_PHRASE_MAX_CHARS = 90;
+const CLONE_BANK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'clone-bank');
+
+/** Lee un archivo de clone-bank/ (frases.json, charlas.json). Si falta o está roto, devuelve `fallback`. */
+export function readCloneBank(name, fallback = null) {
+  try { return JSON.parse(fs.readFileSync(path.join(CLONE_BANK_DIR, path.basename(String(name))), 'utf8')); } catch { return fallback; }
+}
+
+/**
+ * Grupos del banco (clone-bank/frases.json): el dueño de la agencia hablando de su trabajo, por tema y por rubro.
+ * Cada frase se entiende sola (un reel mezcla frases de tomas distintas). Se descartan las que repiten
+ * (por `clonePhraseKey`) una frase de los conectores o de un grupo anterior.
+ */
+function loadBankPhraseGroups(base = []) {
+  const raw = readCloneBank('frases.json', {});
+  const seen = new Set(base.flatMap(g => g.phrases).map(clonePhraseKey));
+  const keys = new Set(base.map(g => g.key));
+  const out = [];
+  for (const g of (Array.isArray(raw?.groups) ? raw.groups : [])) {
+    const key = String(g?.key || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
+    if (!key || keys.has(key)) continue;
+    const phrases = (Array.isArray(g.phrases) ? g.phrases : [])
+      .map(p => String(p || '').replace(/×/g, '').replace(/\s+/g, ' ').trim())
+      .filter(p => p.length <= CLONE_BANK_PHRASE_MAX_CHARS)
+      .filter(p => { const k = clonePhraseKey(p); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+    if (!phrases.length) continue;
+    keys.add(key);
+    out.push({ key, label: String(g.label || key).trim().slice(0, 60), audience: 'agencia', phrases });
+  }
+  return out;
+}
+
+/** Listado rioplatense agrupado listo para combinar y crear sin repetir: conectores + banco de la agencia. */
+export const CLONE_PHRASE_GROUPS = [...CLONE_BASE_GROUPS, ...loadBankPhraseGroups(CLONE_BASE_GROUPS)];
+
+/** Alterna grupos de a `size` frases (una toma de Gemini = 3 frases): a1 a2 a3, b1 b2 b3, …, a4 a5 a6, … */
+function rotateByTake(lists = [], size = 3) {
+  const out = [];
+  const max = Math.max(0, ...lists.map(l => l.length));
+  for (let i = 0; i < max; i += size) for (const l of lists) out.push(...l.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Orden en que se crean las frases: primero los conectores (los usan todas las charlas) y después el banco
+ * rotando de a una toma por grupo, así el vocabulario del clon crece parejo en todos los temas y rubros.
+ */
+export const CLONE_DEFAULT_PHRASES = [
+  ...CLONE_BASE_GROUPS.flatMap(g => g.phrases),
+  ...rotateByTake(CLONE_PHRASE_GROUPS.slice(CLONE_BASE_GROUPS.length).map(g => g.phrases), 3)
+];
 
 /**
  * Frases activas de MI clon: las del banco (menos las que el cliente quitó) + las propias del cliente.
@@ -279,8 +331,11 @@ export function pickUnusedClonePhrases(candidates = [], used = [], count = 3) {
   return picked;
 }
 
-/** Agrega frases a `used` sin duplicar por `clonePhraseKey`, respetando `max`. */
-export function markClonePhrasesUsed(used = [], phrases = [], max = 500) {
+/**
+ * Agrega frases a `used` sin duplicar por `clonePhraseKey`, respetando `max`.
+ * El tope tiene que superar el banco entero: si se olvidaran las primeras creadas, se volverían a generar.
+ */
+export function markClonePhrasesUsed(used = [], phrases = [], max = 5000) {
   const seen = new Set();
   const next = [];
   for (const item of [...(Array.isArray(used) ? used : []), ...(Array.isArray(phrases) ? phrases : [])]) {

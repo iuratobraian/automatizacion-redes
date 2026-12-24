@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, parseAutoTalkResponse,
-  buildAutoTalkPrompt, localDayKey, AUTO_TALK_HOUR
+  buildAutoTalkPrompt, localDayKey, AUTO_TALK_HOUR, autoTalkTopics, usesAgencyTalkBank, bankAutoTalk
 } from '../clone-auto-talks.mjs';
+import { CLONE_TALK_BANK } from '../clone-talks.mjs';
 import {
   pickAvatarAngle, angleForSeed, findCloserByPhrase, closersInstruction, AVATAR_CAMERA_ANGLES, AVATAR_SCENE_CLOSERS
 } from '../avatar-scenes.mjs';
@@ -62,6 +63,48 @@ test('buildAutoTalkPrompt incluye tema y frases ya grabadas', () => {
   const p = buildAutoTalkPrompt({ client: base, topic: 'Cómo arrancar', knownPhrases: ['Mirá esto'] });
   assert.match(p, /Cómo arrancar/);
   assert.match(p, /"Mirá esto"/);
+});
+
+test('charla diaria de la agencia: usa el banco de charlas listas, en orden y sin repetir', () => {
+  const agency = { ...base, niche: 'marketing', cloneTalks: [] };
+  assert.equal(usesAgencyTalkBank(agency), true);
+  assert.equal(usesAgencyTalkBank(base), false);
+  const first = CLONE_TALK_BANK[0].title;
+  assert.equal(pickAutoTalkTopic(agency, []), first);
+  assert.equal(pickAutoTalkTopic(agency, [first]), CLONE_TALK_BANK[1].title);
+  // Aunque se pierda la lista de temas usados, no repite una charla que ya tiene
+  const withTalk = { ...agency, cloneTalks: [{ id: 'x', title: first, topic: first }] };
+  assert.equal(pickAutoTalkTopic(withTalk, []), CLONE_TALK_BANK[1].title);
+});
+
+test('los clientes de otros rubros no reciben las charlas de la agencia', () => {
+  const titles = new Set(CLONE_TALK_BANK.map(t => t.title));
+  for (const niche of ['fitness', 'gastronomia', 'estetica', 'inmobiliaria', '']) {
+    assert.ok(!autoTalkTopics({ niche }).some(t => titles.has(t)), niche || 'sin rubro');
+  }
+  // Ni aunque su dossier traiga un tema igual al título de una charla del banco
+  const same = `¿${CLONE_TALK_BANK[0].title.toLowerCase()}?`;
+  const c = { niche: 'fitness', nicheDossier: { frequentQuestions: [same, '¿Cuántas veces entreno por semana?'] } };
+  assert.equal(pickAutoTalkTopic(c, []), '¿Cuántas veces entreno por semana?');
+});
+
+test('pickAutoTalkTopic: con todo usado vuelve al tema usado hace más tiempo y tolera usedTopics roto', () => {
+  const topics = autoTalkTopics(base);
+  const history = [...topics.slice(1), topics[0]]; // el primero se usó hace poco, el segundo es el más viejo
+  assert.equal(pickAutoTalkTopic(base, history), topics[1]);
+  assert.equal(pickAutoTalkTopic(base, [...history, topics[1]]), topics[2]);
+  assert.equal(pickAutoTalkTopic(base, null), topics[0]);
+  assert.equal(pickAutoTalkTopic(base, 'texto'), topics[0]);
+});
+
+test('charla del banco: no depende de lo que conteste la IA', () => {
+  const t = CLONE_TALK_BANK[0];
+  assert.deepEqual(parseAutoTalkResponse({ basura: true }, t.title), { title: t.title, phrases: t.phrases, bankId: t.id });
+  assert.deepEqual(parseAutoTalkResponse(null, t.title)?.phrases, t.phrases);
+  assert.equal(bankAutoTalk('Tema inventado por la IA'), null);
+  const p = buildAutoTalkPrompt({ client: { niche: 'marketing' }, topic: t.title });
+  assert.match(p, /ya está escrita/);
+  assert.ok(p.includes(JSON.stringify(t.phrases[0])));
 });
 
 test('ángulos y cierres de escena', () => {
