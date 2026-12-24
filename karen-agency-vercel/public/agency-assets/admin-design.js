@@ -1144,8 +1144,14 @@
   const AVATAR_SCENE_OPTS = {
     angle: { label: '🎥 Ángulo', opts: { selfie_mano: 'Selfi a mano', selfie_cerca: 'Selfi de cerca', selfie_caminando: 'Selfi caminando', selfie_lateral: 'Selfi en ángulo 3/4', escritorio: 'Celular en el escritorio', plano_medio: 'Plano medio en trípode', contrapicado: 'Desde abajo (presencia)', sentado: 'Sentado en charla', de_pie: 'De pie, plano americano' } },
     location: { label: '📍 Lugar', opts: { estudio: 'Estudio profesional', oficina: 'Oficina moderna', calle: 'Calle de la ciudad', living: 'Living de casa', setup: 'Escritorio con pantallas', parque: 'Parque', cafe: 'Cafetería', negocio: 'El local de la marca', terraza: 'Terraza al atardecer', auto: 'Dentro del auto', podcast: 'Set de podcast', pasillo: 'Pasillo de oficinas' } },
-    mood: { label: '🎭 Estilo del video', opts: { explicando: 'Explicando (clásico)', secreto: 'Contando un secreto', energico: 'Enérgico, ritmo alto', serio: 'Serio, advertencia', charla: 'Charla relajada', historia: 'Contando una historia', autoridad: 'Experto con autoridad', empatico: 'Cálido y empático', sorpresa: 'Reacción / sorpresa' } }
+    mood: { label: '🎭 Estilo del video', opts: { explicando: 'Explicando (clásico)', secreto: 'Contando un secreto', energico: 'Enérgico, ritmo alto', serio: 'Serio, advertencia', charla: 'Charla relajada', historia: 'Contando una historia', autoridad: 'Experto con autoridad', empatico: 'Cálido y empático', sorpresa: 'Reacción / sorpresa', inspirador: 'Inspirador (estilo de vida)', envivo: 'En vivo, estilo streamer' } },
+    // Mismas claves que AVATAR_FOCUS de avatar-hooks.mjs: en vez de los ganchos del rubro usa un banco de ese tema
+    focus: { label: '💬 De qué habla', auto: '🔀 Ganchos del rubro', opts: { libertad_financiera: 'Libertad financiera', libertad_tiempo: 'Libertad de tiempo', salir_rutina: 'Salir de la rutina' } }
   };
+  // Escenarios del rubro y de estilo de vida que manda el puente con los ganchos (avatar-scenes.mjs + _escenarios.json)
+  const avatarScenariosCache = new Map();
+  const avatarScenariosOf = c => avatarScenariosCache.get(c?.avatarConfig?.niche || c?.niche || 'general') || null;
+  const AVATAR_LOCATION_ID = /^[a-z][a-z0-9_]{1,40}$/;
   // Lo elegido queda guardado en este navegador para cada cliente y viaja en el pedido de generar.
   const avatarSceneKey = id => `ksAvatarScene:${id}`;
   function avatarScene(id) {
@@ -1158,20 +1164,47 @@
   function avatarSceneBody(c) {
     const s = avatarScene(c.id), out = {};
     for (const k of Object.keys(AVATAR_SCENE_OPTS)) if (AVATAR_SCENE_OPTS[k].opts[s[k]]) out[k] = s[k];
+    // El lugar también puede ser un escenario del rubro / estilo de vida o un automático (auto_rubro, auto_vida),
+    // pero solo si está en el selector que se ve: si el cliente cambió de rubro, uno viejo no viaja escondido.
+    const sc = avatarScenariosOf(c);
+    const shown = sc && AVATAR_LOCATION_ID.test(String(s.location || ''))
+      && (Object.prototype.hasOwnProperty.call(sc.autos || {}, s.location) || [...(sc.rubro || []), ...(sc.vida || [])].some(x => x.id === s.location));
+    if (!out.location && shown) out.location = s.location;
     const extra = String(s.extra || '').trim().slice(0, 300);
     if (extra) out.style = extra;
     return out;
   }
   function avatarScenePicker(c) {
     const s = avatarScene(c.id);
-    const sel = (k) => `<label style="display:inline-flex;align-items:center;gap:6px">${AVATAR_SCENE_OPTS[k].label}
-      <select data-avatar-scene="${k}" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px"><option value="">🔀 Automático (cambia en cada video)</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => `<option value="${v}"${s[k] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
-    const fixed = Object.keys(AVATAR_SCENE_OPTS).filter(k => s[k]).length + (s.extra ? 1 : 0);
+    const sc = avatarScenariosOf(c);
+    const selStyle = 'height:32px;padding:0 26px 0 10px;width:auto;max-width:100%;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px';
+    const opt = (k, v, l) => `<option value="${esc(v)}"${s[k] === v ? ' selected' : ''}>${esc(l)}</option>`;
+    const nicheName = sc?.niche ? sc.niche[0].toUpperCase() + sc.niche.slice(1) : 'Rubro';
+    // Lugar: escenarios del rubro + estilo de vida (si el puente los mandó) y después los lugares generales
+    const locationOpts = () => {
+      const generic = Object.entries(AVATAR_SCENE_OPTS.location.opts).map(([v, l]) => opt('location', v, l)).join('');
+      if (!sc || (!sc.rubro?.length && !sc.vida?.length)) return `<option value="">🔀 Automático (cambia en cada video)</option>${generic}`;
+      return `<option value="">🔀 Automático: ${esc(nicheName)} + estilo de vida</option>
+        ${Object.entries(sc.autos || {}).map(([v, l]) => opt('location', v, `🔀 ${l}`)).join('')}
+        ${sc.rubro?.length ? `<optgroup label="🎯 ${esc(nicheName)}">${sc.rubro.map(x => opt('location', x.id, x.label)).join('')}</optgroup>` : ''}
+        ${sc.vida?.length ? `<optgroup label="🌴 Estilo de vida y libertad">${sc.vida.map(x => opt('location', x.id, x.label)).join('')}</optgroup>` : ''}
+        <optgroup label="📍 Lugares generales">${generic}</optgroup>`;
+    };
+    const sel = (k) => `<label style="display:inline-flex;align-items:center;gap:6px;max-width:100%">${AVATAR_SCENE_OPTS[k].label}
+      <select data-avatar-scene="${k}" style="${selStyle}">${k === 'location' ? locationOpts() : `<option value="">${esc(AVATAR_SCENE_OPTS[k].auto || '🔀 Automático (cambia en cada video)')}</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => opt(k, v, l)).join('')}`}</select></label>`;
+    const fixed = Object.keys(avatarSceneBody(c)).length; // lo que de verdad viaja en el pedido (incluye la indicación extra)
+    // Qué se le va a pedir a Gemini sobre el lugar: el prompt del escenario elegido o qué escenarios rotan
+    const picked = sc && [...(sc.rubro || []), ...(sc.vida || [])].find(x => x.id === s.location);
+    const rotating = !sc ? [] : s.location === 'auto_vida' ? (sc.vida || []) : s.location === 'auto_rubro' ? (sc.rubro || []) : !s.location ? [...(sc.rubro || []), ...(sc.libertad || !sc.rubro?.length ? (sc.vida || []) : [])] : [];
+    const preview = picked
+      ? `📝 <strong>Prompt del escenario:</strong> la persona está en ${esc(picked.prompt)}.`
+      : rotating.length ? `🔀 Cada video usa otro escenario: ${rotating.map(x => esc(x.label)).join(' · ')}.` : '';
     return `<details style="font-size:12px;color:var(--ks-text-soft)"${fixed ? ' open' : ''}>
-      <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:34px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Prompts predeterminados para variar el material">🎬 Variar video · ${fixed ? `${fixed} fijo${fixed > 1 ? 's' : ''}` : 'todo automático'}</summary>
+      <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:34px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Escenario, estilo y tema de los videos: el prompt se arma solo con lo elegido">🎬 Escenario y estilo · ${fixed ? `${fixed} fijo${fixed > 1 ? 's' : ''}` : 'todo automático'}</summary>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
-        <span style="color:var(--ks-text-muted);width:100%">En automático cada video sale con otro ángulo, lugar y estilo. Fijá uno si querés una serie igual:</span>
-        ${Object.keys(AVATAR_SCENE_OPTS).map(sel).join('')}
+        <span style="color:var(--ks-text-muted);width:100%">En automático cada video sale con otro escenario del rubro, ángulo y estilo. Fijá uno si querés una serie igual (ej: setup de streamer hablando de libertad de tiempo):</span>
+        ${['location', 'angle', 'mood', 'focus'].map(sel).join('')}
+        ${preview ? `<div style="width:100%;line-height:1.45;padding:8px 10px;border-radius:8px;background:var(--ks-raised);border:1px solid rgba(var(--ks-ink-rgb),0.12)">${preview}</div>` : ''}
         <input data-avatar-scene="extra" type="text" maxlength="300" value="${esc(s.extra || '')}" placeholder="Indicación extra (ej: camisa azul, de noche, con una taza en la mano)" style="flex:1;min-width:240px;height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">
       </div>
     </details>`;
@@ -1185,6 +1218,11 @@
       if (r?.success && Array.isArray(r.hooks)) {
         avatarHooksCache.set(niche, r.hooks);
         if (r.niche) avatarHooksCache.set(r.niche, r.hooks); // el avatarConfig guardado trae el nicho normalizado
+        if (r.scenarios && typeof r.scenarios === 'object') {
+          const scen = { ...r.scenarios, niche: r.niche || niche };
+          avatarScenariosCache.set(niche, scen);
+          if (r.niche) avatarScenariosCache.set(r.niche, scen);
+        }
         return r.hooks;
       }
     } catch {}
@@ -2355,7 +2393,8 @@
       const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
       if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
       // Los propios del cliente primero; el puente completa con los del nicho y salta los ya usados.
-      const hooks = c.avatarConfig?.customHooks || [];
+      // Con un tema elegido (💬 De qué habla) van los ganchos de ese tema: no se mandan los propios.
+      const hooks = avatarScene(c.id).focus ? [] : (c.avatarConfig?.customHooks || []);
       try {
         toast('🤖 Iniciando bot de Gemini para generar Avatares...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {

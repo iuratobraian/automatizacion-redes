@@ -165,37 +165,123 @@ export const AVATAR_VIDEO_MOODS = [
   { id: 'historia', label: 'Contando una historia', prompt: 'habla como quien cuenta algo que le pasó: expresivo, con pequeñas pausas de intriga' },
   { id: 'autoridad', label: 'Experto con autoridad', prompt: 'habla como un experto: postura erguida y calma, gestos precisos con las manos y seguridad total' },
   { id: 'empatico', label: 'Cálido y empático', prompt: 'habla con calidez y empatía, como quien entiende el problema del otro, con las palmas abiertas y gestos suaves' },
-  { id: 'sorpresa', label: 'Reacción / sorpresa', prompt: 'empieza cada frase con una expresión de sorpresa genuina (cejas arriba) y después la dice con convicción' }
+  { id: 'sorpresa', label: 'Reacción / sorpresa', prompt: 'empieza cada frase con una expresión de sorpresa genuina (cejas arriba) y después la dice con convicción' },
+  { id: 'inspirador', label: 'Inspirador (estilo de vida)', prompt: 'habla con la calma y la seguridad de quien ya vive lo que cuenta: relajado, sonriente y con gestos abiertos, invitando a dar el paso sin sonar a vendedor' },
+  { id: 'envivo', label: 'En vivo, estilo streamer', prompt: 'habla como en una transmisión en vivo: cercano, dinámico y con buena energía, mirando a cámara como si le respondiera directo al chat' }
 ];
 
 const byId = (list, id) => list.find(x => x.id === id) || null;
 const rotate = (list, n) => list[((Math.floor(Number(n) || 0) % list.length) + list.length) % list.length];
-export const findAvatarLocation = (id = '') => byId(AVATAR_LOCATIONS, id);
 export const findAvatarMood = (id = '') => byId(AVATAR_VIDEO_MOODS, id);
+
+/**
+ * Escenarios por rubro (avatar-hooks-bank/_escenarios.json): el lugar de trabajo del rubro con su estilo
+ * (sala de trading, setup de streamer, agencia…) y los de estilo de vida para todos (casa con la compu, café,
+ * playa, restaurante, viaje…). En los de estilo de vida, {pantalla} se cambia por lo que muestra la compu en
+ * ese rubro (gráficos de velas, métricas de Instagram…). `niche` es la clave ya normalizada del rubro.
+ */
+const ESCENARIOS_FILE = new URL('./avatar-hooks-bank/_escenarios.json', import.meta.url);
+let escenariosCache = null;
+function escenariosBank() {
+  if (!escenariosCache) {
+    try { escenariosCache = JSON.parse(fs.readFileSync(ESCENARIOS_FILE, 'utf8')) || {}; } catch { escenariosCache = {}; }
+  }
+  return escenariosCache;
+}
+const nicheEntry = (niche) => {
+  const bank = escenariosBank();
+  return (niche && niche[0] !== '_' && bank[niche]) || bank.general || {};
+};
+
+/** Escenarios de un rubro: `own` (del rubro), `life` (estilo de vida, con su pantalla) y si el rubro rota los de estilo de vida. */
+export function avatarScenariosFor(niche = '') {
+  const entry = nicheEntry(niche);
+  const screen = entry.pantalla || escenariosBank().general?.pantalla || 'su trabajo';
+  const mark = (s, group) => ({ ...s, group, scenario: true, prompt: String(s.prompt || '').replace(/\{pantalla\}/g, screen) });
+  return {
+    own: (entry.escenarios || []).map(s => mark(s, 'rubro')),
+    life: (escenariosBank()._universal || []).map(s => mark(s, 'vida')),
+    libertad: entry.libertad !== false
+  };
+}
+
+/** Busca un escenario por id: primero en el rubro, después en cualquier rubro (por si cambió el nicho). */
+export function findAvatarScenario(id = '', niche = '') {
+  if (!id) return null;
+  const { own, life } = avatarScenariosFor(niche);
+  const hit = byId(own, id) || byId(life, id);
+  if (hit) return hit;
+  for (const key of Object.keys(escenariosBank())) {
+    if (key[0] === '_' || key === niche) continue;
+    const other = byId(avatarScenariosFor(key).own, id);
+    if (other) return other;
+  }
+  return null;
+}
+
+export const findAvatarLocation = (id = '', niche = '') => byId(AVATAR_LOCATIONS, id) || findAvatarScenario(id, niche);
+
+/**
+ * Automáticos del selector de lugar: '' rota lugares generales (o, con rubro, sus escenarios + estilo de vida),
+ * 'auto_rubro' solo los del rubro y 'auto_vida' solo los de estilo de vida.
+ */
+export const AVATAR_AUTO_LOCATIONS = {
+  auto_rubro: 'Automático: escenarios del rubro',
+  auto_vida: 'Automático: estilo de vida y libertad'
+};
+function autoLocationPool(location = '', niche = '') {
+  if (!niche) return AVATAR_LOCATIONS;
+  const { own, life, libertad } = avatarScenariosFor(niche);
+  if (location === 'auto_vida') return life.length ? life : AVATAR_LOCATIONS;
+  if (location === 'auto_rubro') return own.length ? own : AVATAR_LOCATIONS;
+  // Intercalados (rubro, vida, rubro…) para que la rotación alterne trabajo y estilo de vida
+  const extra = libertad || !own.length ? life : [];
+  const pool = [];
+  for (let i = 0; i < Math.max(own.length, extra.length); i++) { if (own[i]) pool.push(own[i]); if (extra[i]) pool.push(extra[i]); }
+  return pool.length ? pool : AVATAR_LOCATIONS;
+}
 
 /**
  * Arma la combinación del video número `n`: lo elegido en el panel, o en 'auto' una rotación distinta para
  * ángulo, lugar y estilo (pasos distintos para que las combinaciones no se repitan seguido).
  * Si el ángulo es caminando y el lugar no permite caminar, pasa al siguiente lugar que sí.
+ * Con `niche`, el lugar automático rota los escenarios del rubro y de estilo de vida; cada escenario trae los
+ * ángulos que tienen sentido ahí (un setup de streamer no se graba caminando) y su estilo sugerido.
  */
-export function pickAvatarScene(n = 0, { angle = '', location = '', mood = '' } = {}) {
-  const fixedCam = findAvatarAngle(angle), fixedLoc = findAvatarLocation(location);
-  let cam = fixedCam || pickAvatarAngle(n);
-  let loc = fixedLoc || rotate(AVATAR_LOCATIONS, n * 5 + 1);
+export function pickAvatarScene(n = 0, { angle = '', location = '', mood = '', niche = '' } = {}) {
+  const k = Math.floor(Number(n) || 0);
+  const fixedCam = findAvatarAngle(angle), fixedLoc = findAvatarLocation(location, niche);
+  let pool = autoLocationPool(location, niche);
+  // Con ángulo fijo, el lugar automático elige entre los escenarios donde ese ángulo tiene sentido
+  if (fixedCam && !fixedLoc) {
+    const fits = pool.filter(l => (fixedCam.id === 'selfie_caminando' ? l.walk : true) && (!l.angles || l.angles.includes(fixedCam.id)));
+    if (fits.length) pool = fits;
+  }
+  let loc = fixedLoc || rotate(pool, pool === AVATAR_LOCATIONS ? k * 5 + 1 : k);
+  const camsHere = Array.isArray(loc.angles) ? loc.angles.map(findAvatarAngle).filter(Boolean) : [];
+  let cam = fixedCam || (camsHere.length ? rotate(camsHere, k + Math.floor(k / pool.length)) : pickAvatarAngle(k));
   if (cam.id === 'selfie_caminando' && !loc.walk) {
     // Lo elegido a mano se respeta: se ajusta lo que estaba en automático
-    if (!fixedLoc) loc = rotate(AVATAR_LOCATIONS.filter(l => l.walk), n * 3 + 1);
-    else if (!fixedCam) cam = pickAvatarAngle(n + 1);
+    if (!fixedLoc) {
+      // Si el rubro no tiene dónde caminar, primero los de estilo de vida (ciudad, playa…) y recién después los generales
+      const walkable = pool.filter(l => l.walk);
+      const lifeWalk = niche ? avatarScenariosFor(niche).life.filter(l => l.walk) : [];
+      loc = rotate(walkable.length ? walkable : lifeWalk.length ? lifeWalk : AVATAR_LOCATIONS.filter(l => l.walk), walkable.length || lifeWalk.length ? k + 1 : k * 3 + 1);
+    } else if (!fixedCam) cam = rotate((camsHere.length ? camsHere : AVATAR_CAMERA_ANGLES).filter(a => a.id !== 'selfie_caminando'), k + 1);
   }
-  // + una vuelta extra por cada ronda de ángulos: si no, ángulo y estilo se repetirían juntos cada 9 videos
-  const md = findAvatarMood(mood) || rotate(AVATAR_VIDEO_MOODS, n * 2 + 3 + Math.floor((Number(n) || 0) / AVATAR_CAMERA_ANGLES.length));
+  // + una vuelta extra por cada ronda de ángulos: si no, ángulo y estilo se repetirían juntos cada 9 videos.
+  // Un escenario trae su estilo sugerido (streamer → en vivo, playa → inspirador): se usa un video sí y otro no.
+  const rotated = rotate(AVATAR_VIDEO_MOODS, k * 2 + 3 + Math.floor(k / AVATAR_CAMERA_ANGLES.length));
+  const md = findAvatarMood(mood) || (loc.scenario && loc.mood && k % 2 === 0 ? findAvatarMood(loc.mood) : null) || rotated;
   return { angle: cam, location: loc, mood: md };
 }
 
 /** Instrucción del lugar para el prompt. */
-export function locationInstruction(loc) {
-  const l = typeof loc === 'string' ? findAvatarLocation(loc) : loc;
-  return l ? `Lugar: la persona está en ${l.prompt}. El fondo se ve real y ordenado, suavemente desenfocado para que no distraiga. Mismo encuadre, luz y fondo durante todo el video.` : '';
+export function locationInstruction(loc, niche = '') {
+  const l = typeof loc === 'string' ? findAvatarLocation(loc, niche) : loc;
+  if (!l) return '';
+  if (l.scenario) return `Escenario: la persona está en ${l.prompt}. Todo se ve real y creíble: el fondo puede estar un poco desenfocado, pero se tiene que reconocer dónde está y a qué se dedica. La persona habla siempre de frente a la cámara. Mismo encuadre, luz y fondo durante todo el video.`;
+  return `Lugar: la persona está en ${l.prompt}. El fondo se ve real y ordenado, suavemente desenfocado para que no distraiga. Mismo encuadre, luz y fondo durante todo el video.`;
 }
 
 /** Instrucción del estilo (actitud) para el prompt. */

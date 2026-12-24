@@ -275,6 +275,21 @@ export function getHooksForNiche(niche = '') {
     .filter(h => { const k = avatarHookKey(h); if (!k || seen.has(k)) return false; seen.add(k); return true; });
 }
 
+/**
+ * De qué habla el avatar (se elige en la carpeta Avatar): en vez de los ganchos del rubro, usa un banco
+ * universal de un tema que sirve para cualquier rubro (libertad financiera, de tiempo, salir de la rutina).
+ * Si el banco se agota, el pedido sigue con los ganchos del rubro como reserva.
+ */
+export const AVATAR_FOCUS = {
+  libertad_financiera: { label: 'Libertad financiera', bank: '_enfoque-libertad-financiera' },
+  libertad_tiempo: { label: 'Libertad de tiempo', bank: '_enfoque-libertad-tiempo' },
+  salir_rutina: { label: 'Salir de la rutina', bank: '_enfoque-salir-rutina' }
+};
+export function getHooksForFocus(focus = '') {
+  const f = AVATAR_FOCUS[focus];
+  return f ? hooksBankFor(f.bank) : [];
+}
+
 /** Une dos listas alternando (a1, b1, a2, b2…) para que cada video mezcle ganchos universales y del nicho. */
 function interleave(a = [], b = []) {
   const out = [];
@@ -358,7 +373,7 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
   const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
   const voiceLine = buildLockedVoiceLine({ seed: voiceSeed || businessName, voiceStyle, language });
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
-  const place = typeof location === 'string' ? findAvatarLocation(location) : location;
+  const place = typeof location === 'string' ? findAvatarLocation(location, nicheLabel) : location;
   const md = typeof mood === 'string' ? findAvatarMood(mood) : mood;
   const closing = closersInstruction(Array.isArray(closers) ? closers : []);
   const total = n > 1 ? `de aproximadamente ${Math.max(6, n * 3 + 1)} segundos` : 'de aproximadamente 3 segundos';

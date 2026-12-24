@@ -23,7 +23,7 @@ import {
   normalizeCloneJoinMode
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas } from './clone-talks.mjs';
-import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene } from './avatar-scenes.mjs';
+import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, buildAutoTalkPrompt, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR } from './clone-auto-talks.mjs';
 import {
   PRICING_CONFIG,
@@ -105,7 +105,7 @@ import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs'
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
-import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, normalizeAvatarNiche, buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode } from './avatar-hooks.mjs';
+import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, normalizeAvatarNiche, buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode, AVATAR_FOCUS, getHooksForFocus } from './avatar-hooks.mjs';
 import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey, rescheduleMissedPost } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -9079,10 +9079,15 @@ export function mountAgencyRoutes(app, orchestrator) {
   app.get('/api/agency/avatar-hooks', (req, res) => {
     const niche = String(req.query.niche || 'general');
     const normalized = normalizeAvatarNiche(niche);
+    // Escenarios del rubro y de estilo de vida para el selector de lugar (con el prompt ya armado para verlo)
+    const sc = avatarScenariosFor(normalized);
+    const slim = s => ({ id: s.id, label: s.label, prompt: s.prompt, walk: !!s.walk });
     res.json({
       success: true,
       niche: normalized,
       hooks: getHooksForNiche(normalized),
+      scenarios: { rubro: sc.own.map(slim), vida: sc.life.map(slim), libertad: sc.libertad, autos: AVATAR_AUTO_LOCATIONS },
+      focus: Object.fromEntries(Object.entries(AVATAR_FOCUS).map(([k, v]) => [k, v.label])),
       niches: Object.keys(AVATAR_HOOKS_BY_NICHE),
       voiceStyles: Object.fromEntries(Object.entries(AVATAR_VOICE_STYLES).map(([k, v]) => [k, v.label])),
       languages: Object.fromEntries(Object.entries(AVATAR_LANGUAGES).map(([k, v]) => [k, v.label]))
@@ -9196,10 +9201,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     const niche = normalizeAvatarNiche(b.niche || client.avatarConfig?.niche || client.niche || '');
     // kind = 'closers': clips de cierre (saludo, mano a la cámara, señalar el botón…) para que el director cierre videos.
     const closersMode = b.kind === 'closers';
+    // De qué habla (libertad financiera, de tiempo…): su banco va primero y el del rubro queda de reserva
+    const focusHooks = closersMode ? [] : getHooksForFocus(String(b.focus || ''));
     const requestedHooks = closersMode
       ? AVATAR_SCENE_CLOSERS.map(c => c.phrase)
       : Array.isArray(b.hooks) && b.hooks.length
       ? b.hooks.map(h => String(h || '').trim()).filter(Boolean)
+      : focusHooks.length ? focusHooks
       : (client.avatarConfig?.customHooks?.length ? client.avatarConfig.customHooks : getHooksForNiche(niche));
     // Un video por pedido salvo que se pida más: antes generaba 4 seguidos y parecía que reintentaba sin parar.
     // Cada video (~10 s) trae 3 frases gancho de ~3 s con pausas para cortarlas.
@@ -9218,7 +9226,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     // cuántos videos ya se hicieron) para que el material no salga siempre igual.
     const videosDone = Math.floor(usedHooks.length / 3);
     const hooks = groupAvatarHooks(freshHooks).slice(0, maxVideos).map((group, gi) => {
-      const scene = pickAvatarScene(videosDone + gi, { angle: b.angle, location: b.location, mood: b.mood });
+      const scene = pickAvatarScene(videosDone + gi, { angle: b.angle, location: b.location, mood: b.mood, niche });
       return {
         hook: group.join(' | '),
         phrases: group,
