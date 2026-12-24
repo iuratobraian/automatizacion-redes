@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyWebPresence, scoreProspect, buildOutreachMessage, todaysSearch, planForPanel,
-  NICHE_ROTATION, MIN_FOLLOWERS, detectCountry, recommendServices
+  NICHE_ROTATION, MIN_FOLLOWERS, detectCountry, recommendServices, capProspects, assignmentFor
 } from '../prospect-search-plan.mjs';
 import { personFirstName } from '../prospect-messages.mjs';
 
@@ -287,4 +287,26 @@ test('matchesNiche: confirma el rubro del día y excluye lo que solo comparte un
   assert.ok(matchesNiche({ username: 'quinta.losalamos', bio: 'Salón de fiestas y eventos · cumpleaños' }, 'eventos'));
   assert.ok(!matchesNiche({ username: 'salon.bella', bio: 'Salón de belleza · uñas y peluquería' }, 'eventos'));
   assert.ok(matchesNiche({ username: 'x', bio: 'lo que sea' }, 'rubro-inexistente'));
+});
+
+test('capProspects: el tope saca solo los "new" más viejos y nunca a los contactados', () => {
+  const list = Array.from({ length: 1005 }, (_, i) => ({ username: `p${i}`, status: 'new' }));
+  // Los más viejos (al final) ya fueron contactados o descartados
+  list[1004] = { username: 'viejo.contactado', status: 'contacted', contactedAt: '2026-01-02T10:00:00Z' };
+  list[1003] = { username: 'viejo.descartado', status: 'discarded' };
+  list[1002] = { username: 'viejo.manual', status: 'new', manualContactAt: '2026-01-03T10:00:00Z' };
+  const out = capProspects(list, 1000);
+  assert.equal(out.length, 1000);
+  const names = new Set(out.map(p => p.username));
+  for (const u of ['viejo.contactado', 'viejo.descartado', 'viejo.manual', 'p0']) assert.ok(names.has(u), u);
+  for (const u of ['p1001', 'p1000', 'p999', 'p998', 'p997']) assert.ok(!names.has(u), `${u} debía salir`);
+  // Si los contactados solos pasan el tope, se quedan todos
+  const contactados = Array.from({ length: 12 }, (_, i) => ({ username: `c${i}`, status: 'contacted' }));
+  assert.equal(capProspects(contactados, 10).length, 12);
+  assert.equal(capProspects(null).length, 0);
+});
+
+test('assignmentFor: la fecha es la del día local, también a la noche', () => {
+  const noche = new Date(2026, 11, 24, 22, 30); // 22:30 hora local (01:30 UTC del 25 en Argentina)
+  assert.equal(assignmentFor('claude', noche).date, '2026-12-24');
 });

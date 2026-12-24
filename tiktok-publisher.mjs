@@ -22,7 +22,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 import { CLIENT_UPLOADS_DIR, DATA_DIR } from './agency-manager.mjs';
-import { ensureInstagramMp4 } from './video-compat.mjs';
+import { ensureInstagramMp4, purgeOldFiles } from './video-compat.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -69,10 +69,12 @@ async function saveTikTokSession(context, sessionFile) {
 async function prepareLocalVideo(media) {
   if (!media) throw new Error('Falta el video a publicar (--media).');
   fs.mkdirSync(TMP_DIR, { recursive: true });
+  purgeOldFiles(TMP_DIR);
   let localPath = media;
   if (/^https?:\/\//i.test(media)) {
     log(`⬇️ Descargando video: ${media}`);
-    const resp = await fetch(media);
+    // Sin tiempo máximo, un servidor que deja la conexión abierta colgaba el bot para siempre.
+    const resp = await fetch(media, { signal: AbortSignal.timeout(5 * 60_000) });
     if (!resp.ok) throw new Error(`No se pudo descargar el video (${resp.status}).`);
     const ext = (media.split('?')[0].match(/\.(mp4|mov|webm|m4v|mkv)$/i)?.[0] || '.mp4').toLowerCase();
     localPath = path.join(TMP_DIR, `tt_${Date.now()}${ext}`);
@@ -176,7 +178,8 @@ async function waitForPublished(page, timeoutMs = 300_000) {
   while (Date.now() - start < timeoutMs) {
     if (/tiktokstudio\/content|\/manage/i.test(page.url())) return true;
     const body = (await page.locator('body').innerText().catch(() => '')) || '';
-    if (/se public[óo]|video publicado|your video (has been|is being) (uploaded|posted)|publicado/i.test(body)) return true;
+    // "publicado" suelto, no "Videos publicados" del menú (daba por publicado un video que no salió).
+    if (/se public[óo]|video publicado|your video (has been|is being) (uploaded|posted)|\bpublicado\b(?!s)/i.test(body)) return true;
     if (/no se pudo publicar|couldn.t post|failed to post/i.test(body)) throw new Error('TikTok informó que no pudo publicar el video.');
     await page.waitForTimeout(2000);
   }

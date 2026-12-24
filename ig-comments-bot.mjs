@@ -1,5 +1,5 @@
 import path from 'path';
-import { readAgencyDB, saveAgencyDB, computeClientEnabledPanels, DATA_DIR, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
+import { readAgencyDB, saveAgencyDbChanges, computeClientEnabledPanels, DATA_DIR, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 function getArgValue(name) {
@@ -92,6 +92,10 @@ async function runCommentsRound() {
     log(`🔎 ${postLinks.length} publicaciones detectadas en @${handle} para revisar comentarios.`);
 
     const freshDb = readAgencyDB();
+    // Copia al empezar: al guardar se aplican solo los cambios de esta ronda sobre la base actual (no se pisa lo
+    // que el panel o el puente escribieron mientras el navegador trabajaba).
+    let baseDb = structuredClone(freshDb);
+    const saveProgress = () => { saveAgencyDbChanges(baseDb, freshDb); baseDb = structuredClone(freshDb); };
     const target = freshDb.clients.find(c => c.id === client.id);
     target.comments = Array.isArray(target.comments) ? target.comments : [];
     target.commentRounds = Array.isArray(target.commentRounds) ? target.commentRounds : [];
@@ -227,7 +231,19 @@ async function runCommentsRound() {
               const postBtn = pg.locator('button:has-text("Publicar"), button:has-text("Post"), div[role="button"]:has-text("Publicar"), div[role="button"]:has-text("Post")').first();
               if (await postBtn.count() > 0 && await postBtn.isVisible()) {
                 await postBtn.click({ force: true });
-                await pg.waitForTimeout(2000);
+                await pg.waitForTimeout(2500);
+                // Se confirma que salió: la caja quedó vacía y el texto aparece en la publicación. Si no, no se marca
+                // respondido ni vuelve a la cola (un reintento a ciegas podía dejar el comentario dos veces).
+                const boxLeft = await commentBox.inputValue().catch(() => '');
+                const snippet = replyText.slice(0, 40);
+                const visible = await pg.evaluate(t => document.body.innerText.includes(t), snippet).catch(() => false);
+                if (String(boxLeft).trim() || !visible) {
+                  qItem.status = 'pending';
+                  qItem.lastError = 'No se pudo confirmar que la respuesta se publicó: revisala en Instagram antes de reenviarla.';
+                  log(`⚠️ No se pudo confirmar la respuesta a @${qItem.username} en ${postUrl}; queda para revisar.`, 'WARN');
+                  saveProgress();
+                  continue;
+                }
                 const sentAt = new Date().toISOString();
                 qItem.status = 'replied';
                 qItem.reply = replyText;
@@ -238,7 +254,12 @@ async function runCommentsRound() {
                 target.metrics.commentsReplied = (target.metrics.commentsReplied || 0) + 1;
                 repliedCount++;
                 log(`✅ Respuesta enviada a @${qItem.username} en ${postUrl}`);
+                saveProgress(); // guardado enseguida: si el proceso se corta, la próxima ronda no la publica otra vez
+              } else {
+                log(`⚠️ No apareció el botón Publicar para responder a @${qItem.username}; queda en cola.`, 'WARN');
               }
+            } else {
+              log(`⚠️ No apareció la caja de comentarios en ${postUrl}; la respuesta a @${qItem.username} queda en cola.`, 'WARN');
             }
           } catch (repErr) {
             log(`⚠️ No se pudo enviar respuesta a @${qItem.username}: ${repErr.message}`, 'WARN');
@@ -261,7 +282,7 @@ async function runCommentsRound() {
     });
     target.commentRounds = target.commentRounds.slice(0, 60);
 
-    saveAgencyDB(freshDb);
+    saveProgress();
     log(`✅ Bot de Comentarios finalizado: ${newComments} nuevos, ${repliesFound} respuestas traídas, ${repliedCount} enviadas.`);
   } finally {
     if (ctx) await ctx.close().catch(() => {});

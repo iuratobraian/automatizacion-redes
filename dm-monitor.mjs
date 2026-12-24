@@ -8,7 +8,7 @@ import { isWithinHumanHours } from './utils/social-db.mjs';
 import { readLeadsDB, saveLeadsDB } from './data-manager.mjs';
 import { scoreAndEnrichLead, scoreLeadMessage } from './lead-scoring-engine.mjs';
 import { ramTelemetry } from './ram-savings-tracker.mjs';
-import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, generateAiDmReply, generateUniqueAiDmReply, addAdminNotification } from './agency-manager.mjs';
+import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, saveAgencyDbChanges, generateAiDmReply, generateUniqueAiDmReply, addAdminNotification } from './agency-manager.mjs';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,10 +39,23 @@ let browser;
 let page;
 let context;
 let isPlaywriter = false;
+// Ronda en curso (navegador y base de trabajo): la usa el corte por señal para cerrar y guardar lo ya hecho.
+let activeRound = null;
 
 // Manejo de señales de parada para cerrar ventanas de inmediato
 const cleanUpAndExit = async (signal) => {
   log(`⚠️ Señal ${signal} recibida. Forzando cierre de pestañas y navegador...`, "WARN");
+  // La ronda trabaja con su propio navegador (no con page/browser de arriba): antes, al detenerla, quedaba el Chrome
+  // abierto y no se guardaban las respuestas ya enviadas, que salían otra vez en la ronda siguiente.
+  if (activeRound) {
+    const round = activeRound;
+    activeRound = null;
+    if (round.base && round.db) {
+      try { saveAgencyDbChanges(round.base, round.db); log('💾 Ronda cortada: quedó guardado lo hecho hasta ahora.'); }
+      catch (e) { log(`⚠️ No se pudo guardar al cortar la ronda: ${e.message}`, 'WARN'); }
+    }
+    await round.ctx?.close().catch(() => {});
+  }
   try {
     if (page && typeof page.close === 'function') {
       await page.close().catch(() => {});
@@ -492,6 +505,7 @@ async function runAgencyDmRound() {
       { headless: process.argv.includes('--headless'), viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
     );
     ctx = launched.context;
+    activeRound = { ctx, base: null, db: null };
     const pg = launched.page;
     await pg.goto('https://www.instagram.com/direct/inbox/', { waitUntil: 'domcontentloaded', timeout: 45000 });
     await pg.waitForTimeout(2200);
@@ -668,6 +682,8 @@ async function runAgencyDmRound() {
     };
 
     const freshDb = readAgencyDB();
+    const baseDb = structuredClone(freshDb); // copia al empezar: al guardar se aplican solo los cambios de esta ronda
+    activeRound = { ctx, base: baseDb, db: freshDb };
     const target = freshDb.clients.find(c => c.id === client.id);
     target.dms = Array.isArray(target.dms) ? target.dms : [];
     target.metrics = target.metrics || {};
@@ -685,20 +701,49 @@ async function runAgencyDmRound() {
 
     let newInbound = 0;
     let sentReplies = 0;
-    const queuedByUser = new Map();
-    for (const dm of target.dms) {
-      const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
-      if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply && !excludedSet.has(uKey)) {
-        const prev = queuedByUser.get(uKey);
-        if (!prev) {
-          queuedByUser.set(uKey, dm);
-        } else {
-          const prevTs = Date.parse(prev.timestamp || prev.receivedAt || 0) || 0;
-          const curTs = Date.parse(dm.timestamp || dm.receivedAt || 0) || 0;
-          if (curTs >= prevTs) queuedByUser.set(uKey, dm);
-        }
-      }
-    }
+    // Lectura del chat abierto: el @ del encabezado y los últimos 25 mensajes (isThem = los escribió el otro).
+    const readThreadHeader = () => pg.evaluate(() => {
+          const links = [...document.querySelectorAll('a[href^="/"]')];
+          const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv']);
+          for (const a of links) {
+            const r = a.getBoundingClientRect();
+            const href = a.getAttribute('href') || '';
+            const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
+            if (m && !reserved.has(m[1].toLowerCase()) && r.x > 475 && r.y < 105 && r.height > 0) {
+              return { handle: m[1], displayName: (a.innerText || '').trim() };
+            }
+          }
+          const headerSpan = [...document.querySelectorAll('span, h1, h2')].find(el => {
+            const r = el.getBoundingClientRect();
+            return r.x > 500 && r.y >= 10 && r.y <= 85 && (el.innerText || '').trim().length > 1;
+          });
+          return { handle: '', displayName: headerSpan ? headerSpan.innerText.trim() : '' };
+        });
+
+    const readThreadMessages = () => pg.evaluate(() => {
+          const nodes = [...document.body.querySelectorAll('div[dir="auto"], span[dir="auto"]')];
+          const winW = window.innerWidth;
+          const paneLeft = 475;
+          const paneCenter = paneLeft + (winW - paneLeft) / 2;
+          const seen = new Set();
+          const out = [];
+          for (const el of nodes) {
+            const r = el.getBoundingClientRect();
+            const txt = (el.innerText || '').trim();
+            if (!txt || r.width === 0 || r.height === 0) continue;
+            if (r.x < paneLeft || r.y < 85 || r.y > window.innerHeight - 55) continue;
+            if (r.width > (winW - paneLeft) * 0.72) continue;
+            if (r.width <= 105 && r.y >= 220 && r.y <= 340 && el.closest('[role="button"]')) continue;
+            if (/^(\d{1,2}:\d{2}|Visto|Seen|Activo hace|Active \d+|Hoy|Ayer|Today|Yesterday|Enviando)/i.test(txt)) continue;
+            const key = `${Math.round(r.y / 6)}:${txt}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const msgCenter = r.x + r.width / 2;
+            const isThem = msgCenter < paneCenter + 60;
+            out.push({ isThem, text: txt.slice(0, 800) });
+          }
+          return out.slice(-25);
+        });
 
     const MAX_SENDS_PER_ROUND = 3;
     const reviewedKeys = new Set();
@@ -746,49 +791,10 @@ async function runAgencyDmRound() {
           totalReviewed++;
           const currentThreadId = threadMatch[1];
 
-        const headerInfo = await pg.evaluate(() => {
-          const links = [...document.querySelectorAll('a[href^="/"]')];
-          const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv']);
-          for (const a of links) {
-            const r = a.getBoundingClientRect();
-            const href = a.getAttribute('href') || '';
-            const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
-            if (m && !reserved.has(m[1].toLowerCase()) && r.x > 475 && r.y < 105 && r.height > 0) {
-              return { handle: m[1], displayName: (a.innerText || '').trim() };
-            }
-          }
-          const headerSpan = [...document.querySelectorAll('span, h1, h2')].find(el => {
-            const r = el.getBoundingClientRect();
-            return r.x > 500 && r.y >= 10 && r.y <= 85 && (el.innerText || '').trim().length > 1;
-          });
-          return { handle: '', displayName: headerSpan ? headerSpan.innerText.trim() : '' };
-        });
+        const headerInfo = await readThreadHeader();
 
         const resolvedUser = headerInfo.handle || chat.username;
-        const threadMsgs = await pg.evaluate(() => {
-          const nodes = [...document.body.querySelectorAll('div[dir="auto"], span[dir="auto"]')];
-          const winW = window.innerWidth;
-          const paneLeft = 475;
-          const paneCenter = paneLeft + (winW - paneLeft) / 2;
-          const seen = new Set();
-          const out = [];
-          for (const el of nodes) {
-            const r = el.getBoundingClientRect();
-            const txt = (el.innerText || '').trim();
-            if (!txt || r.width === 0 || r.height === 0) continue;
-            if (r.x < paneLeft || r.y < 85 || r.y > window.innerHeight - 55) continue;
-            if (r.width > (winW - paneLeft) * 0.72) continue;
-            if (r.width <= 105 && r.y >= 220 && r.y <= 340 && el.closest('[role="button"]')) continue;
-            if (/^(\d{1,2}:\d{2}|Visto|Seen|Activo hace|Active \d+|Hoy|Ayer|Today|Yesterday|Enviando)/i.test(txt)) continue;
-            const key = `${Math.round(r.y / 6)}:${txt}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const msgCenter = r.x + r.width / 2;
-            const isThem = msgCenter < paneCenter + 60;
-            out.push({ isThem, text: txt.slice(0, 800) });
-          }
-          return out.slice(-25);
-        });
+        const threadMsgs = await readThreadMessages();
 
         // Guardar historial persistente del hilo completo (ida y vuelta) en target.threads
         target.threads = Array.isArray(target.threads) ? target.threads : [];
@@ -897,7 +903,7 @@ async function runAgencyDmRound() {
         const lastInThread = threadMsgs[threadMsgs.length - 1];
         if (lastInThread && !lastInThread.isThem) {
           for (const d of target.dms) {
-            if (d.direction === 'received' && (d.threadId === currentThreadId || d.username?.toLowerCase().replace(/^@/, '') === unameLower) && (d.status === 'unread' || d.status === 'ai_drafted')) {
+            if (d.direction === 'received' && (d.threadId === currentThreadId || d.username?.toLowerCase().replace(/^@/, '') === unameLower) && (d.status === 'unread' || d.status === 'ai_drafted' || d.status === 'queued_reply')) {
               d.status = 'replied';
               d.replyText = d.replyText || lastInThread.text;
               d.repliedAt = d.repliedAt || nowIso;
@@ -915,6 +921,23 @@ async function runAgencyDmRound() {
     }
 
     log(`📊 Revisados ${totalReviewed} chats únicos en bandeja de @${client.igHandle}.`);
+
+    // La cola se arma DESPUÉS de escanear: el escaneo marca como respondido lo que el dueño ya contestó a mano
+    // y cambia el borrador si el lead escribió algo nuevo. Antes se armaba antes y salía la respuesta vieja.
+    const queuedByUser = new Map();
+    for (const dm of target.dms) {
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
+      if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply && !excludedSet.has(uKey)) {
+        const prev = queuedByUser.get(uKey);
+        if (!prev) {
+          queuedByUser.set(uKey, dm);
+        } else {
+          const prevTs = Date.parse(prev.timestamp || prev.receivedAt || 0) || 0;
+          const curTs = Date.parse(dm.timestamp || dm.receivedAt || 0) || 0;
+          if (curTs >= prevTs) queuedByUser.set(uKey, dm);
+        }
+      }
+    }
 
     // Enviar respuestas en cola de forma segura (máximo 3 por ronda, buscando por threadId o buscador de chat)
     for (const [uKey, queued] of queuedByUser.entries()) {
@@ -949,6 +972,40 @@ async function runAgencyDmRound() {
           log(`⚠️ No se pudo abrir el chat exacto de @${queued.username} para enviar respuesta en cola.`, 'WARN');
           continue;
         }
+        // El chat tiene que ser el de esa persona: el hilo exacto por URL o el mismo @ en el encabezado.
+        // Antes, si el buscador abría a un usuario parecido, la respuesta le llegaba a otro.
+        const safeThreadId = String(queued.threadId || '').replace(/\D/g, '');
+        const onExpectedThread = Boolean(safeThreadId) && new RegExp(`/direct/t/${safeThreadId}(?:[/?#]|$)`).test(pg.url());
+        const header = await readThreadHeader().catch(() => ({ handle: '' }));
+        const headerUser = String(header?.handle || '').toLowerCase().replace(/^@+/, '');
+        if (!onExpectedThread && headerUser !== uKey) {
+          log(`⚠️ El chat abierto no es el de @${queued.username} (${headerUser ? '@' + headerUser : 'sin @ en el encabezado'}); no se envía.`, 'WARN');
+          continue;
+        }
+        const before = await readThreadMessages().catch(() => []);
+        const lastBefore = before[before.length - 1];
+        if (!lastBefore) {
+          log(`⚠️ No se pudieron leer los mensajes de @${queued.username}; la respuesta queda en cola.`, 'WARN');
+          continue;
+        }
+        if (!lastBefore.isThem) {
+          // Ya hay una respuesta nuestra (a mano o de una ronda anterior que no se confirmó): no se repite.
+          for (const d of target.dms) {
+            const dUser = String(d.username || '').toLowerCase().replace(/^@+/, '');
+            if (d.direction === 'received' && d.status === 'queued_reply' && (dUser === uKey || (safeThreadId && d.threadId === safeThreadId))) {
+              d.status = 'replied';
+              d.replyText = d.replyText || lastBefore.text;
+              d.repliedAt = d.repliedAt || new Date().toISOString();
+            }
+          }
+          log(`⏭️ @${queued.username} ya tiene respuesta en el chat; no se manda la de la IA.`);
+          continue;
+        }
+        if (lastBefore.text !== queued.message) {
+          queued.status = 'ai_drafted';
+          log(`⏭️ @${queued.username} escribió algo nuevo después del borrador; la respuesta queda para revisar.`);
+          continue;
+        }
         const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
         if (await input.count() > 0 && await input.isVisible()) {
           await input.click({ force: true });
@@ -961,7 +1018,16 @@ async function runAgencyDmRound() {
           const sendBtn = pg.locator('button:has-text("Enviar"), button:has-text("Send"), div[role="button"]:has-text("Enviar"), div[role="button"]:has-text("Send")').first();
           if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
           else await pg.keyboard.press('Enter');
-          await pg.waitForTimeout(900);
+          await pg.waitForTimeout(2000);
+          // Solo cuenta como enviada si aparece como burbuja nuestra al final del chat. Si no, queda en cola:
+          // la próxima ronda mira el chat antes de reintentar (si salió, la marca respondida sin repetirla).
+          const after = await readThreadMessages().catch(() => []);
+          const replyStart = queued.aiSuggestedReply.slice(0, 40).trim();
+          const delivered = after.slice(-4).some(m => !m.isThem && replyStart && (m.text.startsWith(replyStart) || queued.aiSuggestedReply.startsWith(m.text.slice(0, 40))));
+          if (!delivered) {
+            log(`⚠️ No se pudo confirmar el envío a @${queued.username}; queda en cola y la próxima ronda revisa el chat antes de reintentar.`, 'WARN');
+            continue;
+          }
           const sentAtIso = new Date().toISOString();
           for (const d of target.dms) {
             const dUser = String(d.username || '').toLowerCase().replace(/^@+/, '');
@@ -992,9 +1058,11 @@ async function runAgencyDmRound() {
       }
     }
 
-    saveAgencyDB(freshDb);
+    saveAgencyDbChanges(baseDb, freshDb);
+    activeRound = null;
     log(`✅ Ronda DM ${CLI_ROUND_ID} completada: ${newInbound} nuevos DMs entrantes, ${sentReplies} respuestas enviadas.`);
   } finally {
+    activeRound = null;
     if (ctx) await ctx.close().catch(() => {});
   }
 }

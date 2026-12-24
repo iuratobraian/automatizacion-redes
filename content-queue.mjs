@@ -22,16 +22,19 @@ export const DEFAULT_QUEUE_SETTINGS = {
   autoApproveScore: 85  // desde este puntaje se aprueba solo (si autoPublish está activo)
 };
 
-const ACTIVE_STATES = new Set(['pending', 'running']);
-
-const ACTIVE = ACTIVE_STATES;
+const ACTIVE = new Set(['pending', 'running']);
 
 export function createContentQueue(filePath) {
   const read = () => {
     try {
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
       return parsed && Array.isArray(parsed.items) ? parsed : { items: [] };
-    } catch {
+    } catch (error) {
+      // Archivo dañado: la próxima escritura lo pisaría con una cola vacía, así que se guarda una copia antes.
+      if (error?.code !== 'ENOENT') {
+        console.warn('[CONTENT-QUEUE] No se pudo leer la cola:', error?.message || error);
+        try { fs.copyFileSync(filePath, `${filePath}.corrupt-${Date.now()}`); } catch {}
+      }
       return { items: [] };
     }
   };

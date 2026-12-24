@@ -29,7 +29,8 @@ const SCORING_RULES = {
       /\b(drawdown|trailing\s*drawdown|max\s*drawdown)\b/i,
       /\b(profit\s*split|payout[s]?|retiro[s]?\s+de\s+fondeo)\b/i,
       /\b(fase\s*1|fase\s*2|challenge|pass\s*challenge|pasar\s*(la\s*)?prueba)\b/i,
-      /\b(10k|25k|50k|100k|200k|300k)\s*(cuenta|fondeo|evaluaci[oó]n|challenge)?\b/i,
+      // El tamaño solo cuenta junto a cuenta/fondeo/challenge: "10k seguidores" no es un trader fondeado.
+      /\b(10k|25k|50k|100k|200k|300k)\s*(de\s+)?(cuenta|fondeo|evaluaci[oó]n|challenge)\b/i,
       /\bregla[s]?\s+de\s+fondeo\b/i,
       /\bscaling\s*plan\b/i
     ],
@@ -63,7 +64,7 @@ const SCORING_RULES = {
     ],
     keywords: [
       'order flow', 'smc', 'smart money', 'fvg', 'liquidez', 'vwap', 'footprint',
-      'backtesting', 'winrate', 'scalping', 'wyckoff', 'ict', 'futuros', 'nq', 'es'
+      'backtesting', 'winrate', 'scalping', 'wyckoff', 'futuros'
     ],
     tags: ['Trader Avanzado', 'SMC/OrderFlow', 'Estrategia Propia'],
     suggestedAngle: 'Presentar herramientas analíticas de TradeShare, backtesting avanzado, métricas de R:R institucional y debate de alto nivel.'
@@ -94,6 +95,19 @@ const SCORING_RULES = {
     suggestedAngle: 'Ofrecer guía estructurada desde cero, recursos educativos sin costo, énfasis en no quemar cuentas y comunidad de contención.'
   }
 };
+
+// Las palabras clave se buscan como palabra completa (también con acentos y ñ). Antes se buscaban como pedazo de
+// texto: 'es' aparecía en "interesa" o "desde" y 'nq' en "aunque", y casi todo DM salía "Trader Avanzado".
+const keywordRegexCache = new Map();
+function hasKeyword(content, kw) {
+  let re = keywordRegexCache.get(kw);
+  if (!re) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    re = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu');
+    keywordRegexCache.set(kw, re);
+  }
+  return re.test(content);
+}
 
 // Estado en memoria de Telemetría
 export const scoringTelemetry = {
@@ -144,7 +158,7 @@ export function scoreLeadMessage(text = '', metadata = {}) {
     if (m) fondeadoMatches.push(m[0].toLowerCase());
   }
   for (const kw of SCORING_RULES.FONDEADO.keywords) {
-    if (content.toLowerCase().includes(kw) && !fondeadoMatches.includes(kw)) {
+    if (hasKeyword(content, kw) && !fondeadoMatches.includes(kw)) {
       fondeadoMatches.push(kw);
     }
   }
@@ -156,7 +170,7 @@ export function scoreLeadMessage(text = '', metadata = {}) {
     if (m) avanzadoMatches.push(m[0].toLowerCase());
   }
   for (const kw of SCORING_RULES.AVANZADO.keywords) {
-    if (content.toLowerCase().includes(kw) && !avanzadoMatches.includes(kw)) {
+    if (hasKeyword(content, kw) && !avanzadoMatches.includes(kw)) {
       avanzadoMatches.push(kw);
     }
   }
@@ -168,7 +182,7 @@ export function scoreLeadMessage(text = '', metadata = {}) {
     if (m) principianteMatches.push(m[0].toLowerCase());
   }
   for (const kw of SCORING_RULES.PRINCIPIANTE.keywords) {
-    if (content.toLowerCase().includes(kw) && !principianteMatches.includes(kw)) {
+    if (hasKeyword(content, kw) && !principianteMatches.includes(kw)) {
       principianteMatches.push(kw);
     }
   }
@@ -190,7 +204,8 @@ export function scoreLeadMessage(text = '', metadata = {}) {
     };
   }
 
-  if (avanzadoMatches.length > 0 && avanzadoMatches.length >= principianteMatches.length) {
+  // Si empatan gana Principiante: es la respuesta más segura (no le habla en jerga a alguien que recién empieza).
+  if (avanzadoMatches.length > 0 && avanzadoMatches.length > principianteMatches.length) {
     const scoreBonus = Math.min(9, (avanzadoMatches.length - 1) * 3);
     const finalScore = Math.min(89, SCORING_RULES.AVANZADO.baseScore + scoreBonus);
     return {
@@ -245,12 +260,14 @@ export function scoreLeadMessage(text = '', metadata = {}) {
 export function scoreAndEnrichLead(lead, incomingMessage = '') {
   if (!lead) return { lead: null, scoring: null };
 
-  const contextText = [
-    incomingMessage,
-    lead.notes || '',
-    lead.detectedCategory || '',
-    lead.source || ''
-  ].filter(Boolean).join(' ');
+  // Solo lo que escribió la persona y las notas humanas. Antes entraban también la etiqueta del puntaje anterior,
+  // los tags ("Interesado", "Trader Avanzado"), la categoría y la fuente, y el lead subía de categoría solo.
+  const humanNotes = String(lead.notes || '')
+    .replace(/🎯 \[Lead Scoring:[^\]]*\]/g, '')
+    .replace(/^\s*Tags:.*$/gim, '')
+    .replace(/\s*Tags:\s.*$/i, '')
+    .trim();
+  const contextText = [incomingMessage, humanNotes].filter(Boolean).join(' ');
 
   const scoring = scoreLeadMessage(contextText, {
     followers: lead.estimatedFollowers || 0,

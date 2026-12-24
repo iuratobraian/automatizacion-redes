@@ -9,7 +9,7 @@ import { promisify } from 'util';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
-import { ensureInstagramMp4 } from './video-compat.mjs';
+import { ensureInstagramMp4, purgeOldFiles } from './video-compat.mjs';
 import { applyStealthToContext, STEALTH_BROWSER_ARGS } from './browser-profile-resolver.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -187,11 +187,12 @@ async function ensureMp4ForVideo(filePath, tmpDir) {
 async function ensureLocalMediaFiles() {
   const tmpDir = path.join(ROOT, '.agent', 'tmp-media');
   if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+  purgeOldFiles(tmpDir);
   const updated = [];
   for (const item of globalThis.resolvedImagePathsList || []) {
     if (/^https?:\/\//i.test(item)) {
       console.log(`⬇️ Descargando media remota para publicar: ${item}`);
-      const resp = await fetch(item);
+      const resp = await fetch(item, { signal: AbortSignal.timeout(5 * 60_000) });
       if (!resp.ok) throw new Error(`No se pudo descargar media (${resp.status}): ${item}`);
       const buf = Buffer.from(await resp.arrayBuffer());
       const ct = (resp.headers.get('content-type') || '').toLowerCase();

@@ -1052,8 +1052,9 @@ export function compactAgencyDb(db) {
         if (httpsAlt) p.mediaUrl = httpsAlt;
       }
     }
-    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.slice(-150);
-    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.slice(-150);
+    // Lo más nuevo va adelante (unshift): antes slice(-150) guardaba los 150 más viejos y borraba cada DM nuevo.
+    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.filter((d, i) => i < 150 || d?.status === 'queued_reply');
+    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.filter((d, i) => i < 150 || d?.status === 'queued_reply');
     if (Array.isArray(c.calendarAuditLog) && c.calendarAuditLog.length > 60) c.calendarAuditLog = c.calendarAuditLog.slice(0, 60);
     if (Array.isArray(c.statsHistory) && c.statsHistory.length > 90) c.statsHistory = c.statsHistory.slice(-90);
     if (Array.isArray(c.monthlyStats) && c.monthlyStats.length > 36) c.monthlyStats = c.monthlyStats.slice(0, 36);
@@ -1061,13 +1062,75 @@ export function compactAgencyDb(db) {
   return db;
 }
 
-export function saveAgencyDB(db) {
-  if (db && db.__unsafeFallback) {
-    throw new Error('Base de clientes ilegible: no se guardan datos de emergencia para no pisar los clientes reales. Revisá .agent/agency-db.json o restaurá una copia de .agent/backups/.');
+// ── Guardado sin pisar cambios ajenos ─────────────────────────────────────────────────────────────
+// Las rondas de DMs y comentarios leen la base, trabajan varios minutos con el navegador y antes guardaban su copia
+// entera: borraban lo que el puente o el panel escribieron mientras tanto (un prospecto marcado "contactado" volvía
+// atrás y se le mandaba el DM otra vez). Ahora se compara contra la copia leída al empezar (`base`) y se aplica sobre
+// la base actual solo lo que ese proceso cambió.
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const listHasIds = list => Array.isArray(list) && list.some(item => item && typeof item === 'object' && item.id);
+
+/** Une una lista por id en tres vías: lo nuevo de este proceso, lo que cambió él y todo lo demás como está ahora. */
+export function mergeListById(base = [], working = [], fresh = []) {
+  const baseJson = new Map(base.filter(item => item?.id).map(item => [item.id, JSON.stringify(item)]));
+  const workingById = new Map(working.filter(item => item?.id).map(item => [item.id, item]));
+  const freshIds = new Set(fresh.filter(item => item?.id).map(item => item.id));
+  const added = working.filter(item => item?.id && !baseJson.has(item.id) && !freshIds.has(item.id));
+  const merged = [];
+  for (const item of fresh) {
+    if (!item?.id) { merged.push(item); continue; }
+    const mine = workingById.get(item.id);
+    if (mine && baseJson.has(item.id) && baseJson.get(item.id) !== JSON.stringify(mine)) merged.push(mine);
+    else if (!mine && baseJson.has(item.id)) continue; // este proceso lo sacó
+    else merged.push(item);
   }
-  compactAgencyDb(db);
-  const serialized = JSON.stringify(db, null, 2);
-  const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
+  // Las listas con lo más nuevo adelante (unshift) reciben lo agregado adelante; las demás, al final.
+  const prepend = added.length && working[0] && added.includes(working[0]);
+  return prepend ? [...added, ...merged] : [...merged, ...added];
+}
+
+function mergeObjectChanges(base = {}, working = {}, fresh = {}, { numericDelta = false } = {}) {
+  const out = { ...fresh };
+  for (const key of new Set([...Object.keys(working || {}), ...Object.keys(base || {})])) {
+    const b = base?.[key];
+    const w = working?.[key];
+    const f = fresh?.[key];
+    if (sameJson(b, w)) continue; // este proceso no lo tocó: queda lo actual
+    if (Array.isArray(w) && (listHasIds(w) || listHasIds(b) || listHasIds(f))) out[key] = mergeListById(Array.isArray(b) ? b : [], w, Array.isArray(f) ? f : []);
+    // Métrica como diferencia; si no existía en la foto de este proceso cuenta como 0 (no se pisa lo que sumó otro).
+    else if (numericDelta && typeof w === 'number' && (b === undefined || typeof b === 'number') && (f === undefined || typeof f === 'number')) out[key] = (f ?? 0) + (w - (b ?? 0));
+    else if (key === 'metrics' && w && typeof w === 'object' && !Array.isArray(w)) out[key] = mergeObjectChanges(b || {}, w, f || {}, { numericDelta: true });
+    else if (w === undefined) delete out[key];
+    else out[key] = w;
+  }
+  return out;
+}
+
+/** Función pura (para tests): aplica sobre `fresh` lo que cambió entre `base` y `working`. */
+export function mergeAgencyDbChanges(base, working, fresh) {
+  const { clients: baseClients = [], ...baseRest } = base || {};
+  const { clients: workingClients = [], ...workingRest } = working || {};
+  const { clients: freshClients = [], ...freshRest } = fresh || {};
+  const out = mergeObjectChanges(baseRest, workingRest, freshRest);
+  const baseById = new Map(baseClients.filter(c => c?.id).map(c => [c.id, c]));
+  const workingById = new Map(workingClients.filter(c => c?.id).map(c => [c.id, c]));
+  const freshIds = new Set(freshClients.filter(c => c?.id).map(c => c.id));
+  out.clients = freshClients.map(freshClient => {
+    const mine = workingById.get(freshClient?.id);
+    const before = baseById.get(freshClient?.id);
+    if (!mine || !before || sameJson(before, mine)) return freshClient;
+    return mergeObjectChanges(before, mine, freshClient);
+  });
+  for (const mine of workingClients) {
+    if (mine?.id && !baseById.has(mine.id) && !freshIds.has(mine.id)) out.clients.push(mine);
+  }
+  return out;
+}
+
+const UNSAFE_FALLBACK_ERROR = 'Base de clientes ilegible: no se guardan datos de emergencia para no pisar los clientes reales. Revisá .agent/agency-db.json o restaurá una copia de .agent/backups/.';
+
+/** Corre `fn` con el candado de la base tomado (entre procesos: puente, bots, herramientas). */
+function withAgencyDbLock(fn) {
   const lockPath = `${AGENCY_DB_PATH}.lock`;
   const startedAt = Date.now();
   let lockFd;
@@ -1083,16 +1146,49 @@ export function saveAgencyDB(db) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
       }
     }
-    backupAgencyDBHourly();
-    fs.writeFileSync(tempPath, serialized, 'utf-8');
-    fs.renameSync(tempPath, AGENCY_DB_PATH);
+    return fn();
   } finally {
     if (lockFd !== undefined) {
       try { fs.closeSync(lockFd); } catch {}
       try { fs.unlinkSync(lockPath); } catch {}
     }
+  }
+}
+
+/** Escribe el archivo de forma atómica. Llamarla solo con el candado tomado. */
+function writeAgencyDbFile(serialized) {
+  const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
+  try {
+    backupAgencyDBHourly();
+    fs.writeFileSync(tempPath, serialized, 'utf-8');
+    fs.renameSync(tempPath, AGENCY_DB_PATH);
+  } finally {
     try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath); } catch {}
   }
+}
+
+/**
+ * Relee la base y guarda solo los cambios de este proceso (ver arriba). Devuelve la base guardada.
+ * Releer, mezclar y escribir van dentro del candado: si no, dos guardados a la vez podían mezclar sobre la misma
+ * foto y el segundo pisaba al primero.
+ */
+export function saveAgencyDbChanges(base, working) {
+  return withAgencyDbLock(() => {
+    const fresh = readAgencyDB();
+    // La marca es no enumerable y la mezcla no la copia: sin este control se guardaba la copia de emergencia.
+    if (fresh?.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
+    const merged = mergeAgencyDbChanges(base, working, fresh);
+    compactAgencyDb(merged);
+    writeAgencyDbFile(JSON.stringify(merged, null, 2));
+    return merged;
+  });
+}
+
+export function saveAgencyDB(db) {
+  if (db && db.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
+  compactAgencyDb(db);
+  const serialized = JSON.stringify(db, null, 2);
+  withAgencyDbLock(() => writeAgencyDbFile(serialized));
 }
 
 export function sanitizeClientForPublic(client) {

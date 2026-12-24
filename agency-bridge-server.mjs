@@ -5,8 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { mountAgencyRoutes } from './agency-routes.mjs';
-import { readAgencyDB, saveAgencyDB, upsertClientMonthlyStats, BROWSER_PROFILES_DIR, DATA_DIR } from './agency-manager.mjs';
-import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
+import { DATA_DIR } from './agency-manager.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -46,102 +45,54 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '150mb' }));
 app.use(express.urlencoded({ extended: true, limit: '150mb' }));
 
-// Servir también media local para vistas previas y videos HD en el panel
-app.use('/media', express.static(path.join(__dirname, 'media')));
-
-mountAgencyRoutes(app, null);
-
-app.use('/api', (req, res) => {
-  res.status(404).json({ success: false, error: 'API route not found' });
+// Servir también media local para vistas previas y videos HD en el panel.
+// media/profiles (producciones de cada cliente) queda afuera: lo sirven las rutas con control de token.
+// Antes este estático iba primero y entregaba esos archivos a cualquiera en la red sin pedir sesión.
+const mediaStatic = express.static(path.join(__dirname, 'media'));
+app.use('/media', (req, res, next) => {
+  let rel;
+  try { rel = path.posix.normalize(decodeURIComponent(req.path)); } catch { return res.status(400).end(); }
+  if (/^\/*profiles(\/|$)/i.test(rel)) return next();
+  return mediaStatic(req, res, next);
 });
 
-app.use((err, req, res, next) => {
-  console.error('[AGENCY-HTTP]', err);
-  if (res.headersSent) return next(err);
-  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
-});
+// Primero se toma el puerto y recién después se montan las rutas y las colas. Antes, un segundo puente abierto por error
+// (doble clic en el acceso directo) montaba las colas, devolvía a "en cola" los trabajos que el primero estaba
+// corriendo y los ejecutaba otra vez (publicaciones duplicadas) antes de morir por el puerto ocupado.
+function mountRoutes() {
+  mountAgencyRoutes(app, null);
 
-app.get('/', (req, res) => {
-  res.redirect('/agency');
-});
+  app.use('/api', (req, res) => {
+    res.status(404).json({ success: false, error: 'API route not found' });
+  });
 
-async function runDailyStatsBot() {
-  try {
-    const db = readAgencyDB();
-    const today = new Date().toISOString().slice(0, 10);
-    for (const client of db.clients || []) {
-      if (!client.igHandle || !client.igConnected) continue;
-      const alreadyToday = (client.statsHistory || []).some(s => s.date === today);
-      if (alreadyToday) continue;
-      // Se lee en tu Chrome (cambia a la cuenta del cliente); ya no hace falta perfil robot ni sesión copiada.
-      const profileDir = path.join(BROWSER_PROFILES_DIR, client.id);
-      const sessionFile = path.join(DATA_DIR, client.sessionFile || `instagram_auth_${client.igHandle}.json`);
-      try {
-        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
-        const freshDb = readAgencyDB();
-        const target = freshDb.clients.find(c => c.id === client.id);
-        if (target && snapshot) {
-          target.instagramSnapshot = snapshot;
-          if (snapshot.bio) {
-            if (!target.originalBio) target.originalBio = snapshot.bio;
-            target.currentBio = snapshot.bio;
-          }
-          if (snapshot.profilePicUrl && !target.profilePicUrl) target.profilePicUrl = snapshot.profilePicUrl;
-          target.metrics = target.metrics || {};
-          if (Number.isFinite(snapshot.followers)) {
-            if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
-            target.metrics.followers = snapshot.followers;
-          }
-          if (Number.isFinite(snapshot.postsTotal)) {
-            target.metrics.postsPublished = snapshot.postsTotal;
-            target.metrics.igPostsTotal = snapshot.postsTotal;
-          }
-          if (snapshot.insights?.account) {
-            const acc = snapshot.insights.account;
-            if (acc.reach28d > 0) target.metrics.reachMonthly = acc.reach28d;
-            if (acc.engagementRate > 0) target.metrics.engagementRate = acc.engagementRate;
-            target.igAnalytics = {
-              ...snapshot.insights,
-              dmSalesCount: target.metrics.dmSalesCount || 0,
-              postsPublishedInternal: (target.posts || []).filter(p => p.status === 'published').length
-            };
-          }
-          target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
-          target.statsHistory.unshift({
-            date: today,
-            followers: target.metrics.followers || 0,
-            postsPublished: target.metrics.postsPublished || 0,
-            engagementRate: target.metrics.engagementRate || 0,
-            reachMonthly: target.metrics.reachMonthly || 0,
-            source: 'Bot Diario 24h (IG Scraper)',
-            collectedAt: new Date().toISOString()
-          });
-          target.statsHistory = target.statsHistory.slice(0, 30);
-          upsertClientMonthlyStats(target, {
-            followersEnd: target.metrics.followers || 0,
-            postsPublished: target.metrics.postsPublished || 0
-          });
-          saveAgencyDB(freshDb);
-          console.log(`📊 [Stats Bot 24h] Actualizado @${client.igHandle}: ${snapshot.followers ?? '?'} seguidores · ${snapshot.postsTotal ?? '?'} posts`);
-        }
-      } catch (err) {
-        console.warn(`📊 [Stats Bot 24h] Saltando @${client.igHandle}: ${err.message}`);
-      }
-    }
-  } catch (e) {
-    console.warn('[Stats Bot 24h] Error:', e.message);
-  }
+  app.use((err, req, res, next) => {
+    console.error('[AGENCY-HTTP]', err);
+    if (res.headersSent) return next(err);
+    res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
+  });
+
+  app.get('/', (req, res) => {
+    res.redirect('/agency');
+  });
 }
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
+  mountRoutes();
   console.log(`🚀 Karen Studio Servidor Único Local activo en: http://localhost:${PORT}`);
   console.log(`   - Portal:           http://localhost:${PORT}/agency`);
   console.log(`   - Cliente:          http://localhost:${PORT}/client`);
   console.log(`   - Admin:            http://localhost:${PORT}/admin`);
   console.log(`   - Fábrica de Reels: http://localhost:${PORT}/fabrica-de-reels/ (Gemini + HyperFrames MP4 integrados)`);
-  // Ejecutar bot de estadísticas diarias cada 24 horas (y primera pasada tras 30s)
-  // Las estadísticas diarias ahora corren en cola desde agency-routes.mjs (al encender y cada 24 h).
+  // Las estadísticas diarias corren en cola desde las rutas de la agencia (al encender y cada 24 h).
   startRemoteAutomationWorker();
+});
+server.on('error', error => {
+  if (error?.code === 'EADDRINUSE') {
+    console.error(`❌ El puerto ${PORT} ya está en uso: el puente ya está corriendo. Para reiniciarlo: bash reiniciar-servidor.sh`);
+    process.exit(1);
+  }
+  throw error;
 });
 
 let remoteWorkerBusy = false;
@@ -216,7 +167,9 @@ async function startRemoteAutomationWorker() {
       const waitMs = Math.min(5 * 60_000, 30_000 * 2 ** Math.min(remoteWorkerFailures - 1, 4));
       remoteWorkerRetryAt = Date.now() + waitMs;
       const cause = error?.cause?.code || error?.cause?.message || '';
-      const reason = error?.name === 'TimeoutError' ? 'la nube tardó más de 12 s en responder' : error.message;
+      const reason = error?.name === 'TimeoutError'
+        ? (claimedJob ? `el trabajo ${claimedJob.id} superó el tiempo máximo (15 min) o la nube no confirmó el cierre` : 'la nube tardó más de 12 s en responder')
+        : error.message;
       if (remoteWorkerFailures <= 3 || remoteWorkerFailures % 10 === 0) {
         console.warn(`📬 Cola remota (${REMOTE_QUEUE_CLOUD_URL}): ${reason}${cause ? ` [${cause}]` : ''}. Reintento en ${Math.round(waitMs / 1000)}s (fallo #${remoteWorkerFailures}).`);
       }

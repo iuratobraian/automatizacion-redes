@@ -253,14 +253,8 @@ async function sendIGDM(username, message) {
         }
       }
 
-      for (const el of candidates) {
-        const text = (el.innerText || '').toLowerCase();
-        if (text.includes(lower)) {
-          el.click();
-          return { success: true, mode: 'includes', info: text.slice(0, 70).replace(/\n/g, ' ') };
-        }
-      }
-
+      // Sin coincidencia exacta no se elige a nadie: antes tomaba el primer resultado parecido
+      // (buscando @juan abría @juan_perez2) y el DM le llegaba a otra persona.
       return { success: false };
     }, cleanUser);
 
@@ -392,14 +386,16 @@ async function sendIGDM(username, message) {
 
     // ── Paso 7: Verificación estricta de entrega ──
     const deliveryConfirmed = await page.evaluate((sentText) => {
-      const tb = document.querySelector('div[role="textbox"][contenteditable="true"], div[contenteditable="true"]');
-      const tbText = (tb ? tb.innerText || tb.textContent || '' : '').trim();
+      const tb = document.querySelector('div[role="textbox"][contenteditable="true"], div[contenteditable="true"], textarea');
+      const tbText = (tb ? (tb.value !== undefined ? tb.value : (tb.innerText || tb.textContent || '')) : '').trim();
 
       const bodyText = document.body ? document.body.innerText : '';
       const snippet = sentText.substring(0, 25).trim();
       const appearsInChat = snippet ? bodyText.includes(snippet) : false;
 
-      return appearsInChat || tbText.length === 0;
+      // Las dos cosas: la caja quedó vacía Y el texto aparece en el chat. Antes alcanzaba con una
+      // (y el texto todavía escrito en la caja ya contaba como "aparece"), así que nunca fallaba.
+      return tbText.length === 0 && appearsInChat;
     }, message);
 
     if (!deliveryConfirmed) {

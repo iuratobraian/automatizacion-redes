@@ -800,8 +800,9 @@ function compactAgencyDb(db) {
         if (httpsAlt) p.mediaUrl = httpsAlt;
       }
     }
-    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.slice(-150);
-    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.slice(-150);
+    // Lo más nuevo va adelante (unshift): antes slice(-150) guardaba los 150 más viejos y borraba cada DM nuevo.
+    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.filter((d, i) => i < 150 || d?.status === 'queued_reply');
+    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.filter((d, i) => i < 150 || d?.status === 'queued_reply');
     if (Array.isArray(c.calendarAuditLog) && c.calendarAuditLog.length > 60) c.calendarAuditLog = c.calendarAuditLog.slice(0, 60);
     if (Array.isArray(c.statsHistory) && c.statsHistory.length > 90) c.statsHistory = c.statsHistory.slice(-90);
     if (Array.isArray(c.monthlyStats) && c.monthlyStats.length > 36) c.monthlyStats = c.monthlyStats.slice(0, 36);
@@ -1108,7 +1109,7 @@ const ADMIN_GOOGLE_EMAILS = () => {
 
 async function verifyGoogleIdToken(idToken, db = null) {
   if (!idToken || typeof idToken !== 'string') throw new Error('Token de Google inválido.');
-  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`, { signal: AbortSignal.timeout(10_000) });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     const reason = payload?.error_description || payload?.error || `HTTP ${res.status}`;
@@ -1122,6 +1123,8 @@ async function verifyGoogleIdToken(idToken, db = null) {
     throw new Error('Emisor de Google inválido.');
   }
   if (!payload.email) throw new Error('Cuenta de Google sin email.');
+  // Las cuentas (y la lista de admins) se buscan por email: solo vale un email que Google verificó.
+  if (payload.email_verified !== true && payload.email_verified !== 'true') throw new Error('El email de la cuenta de Google no está verificado.');
   return {
     sub: String(payload.sub || ''),
     email: String(payload.email || '').trim().toLowerCase(),
@@ -1159,7 +1162,12 @@ function remoteQueueSecrets() {
 }
 function isValidRemoteQueueRequest(req) {
   const provided = String(req.headers['x-agency-queue-secret'] || '');
-  return Boolean(provided && remoteQueueSecrets().includes(provided));
+  if (!provided) return false;
+  // Comparación en tiempo constante (sobre el hash, para que el largo no importe): con includes() se podía
+  // adivinar el secreto midiendo cuánto tarda la respuesta.
+  const digest = value => crypto.createHash('sha256').update(String(value)).digest();
+  const given = digest(provided);
+  return remoteQueueSecrets().reduce((ok, secret) => crypto.timingSafeEqual(given, digest(secret)) || ok, false);
 }
 function isAuthorizedQueueWorker(req) {
   return isValidRemoteQueueRequest(req) || isValidAdminToken(getClientTokenFromReq(req));
@@ -1271,6 +1279,12 @@ app.post('/api/agency/quotes', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Email, businessName y una contraseña de al menos 12 caracteres son requeridos.' });
   }
   const db = await readDB();
+  // Un email = una cuenta. Antes se creaba otra cuenta con el mismo email: quedaba primera en la lista, el login
+  // por email entraba a la nueva y el dueño real quedaba afuera (y sus tickets de soporte, visibles para el otro).
+  const requestedEmail = String(payload.email).trim().toLowerCase();
+  if ((db.clients || []).some(c => String(c.email || '').trim().toLowerCase() === requestedEmail)) {
+    return res.status(409).json({ success: false, error: 'Ya existe una cuenta con ese email. Iniciá sesión para cambiar tu plan o escribinos para recuperarla.' });
+  }
   const pricing = calculateQuotePrice(payload.plan || {}, getEffectivePricingConfig(db));
   const clientId = generateId('cli');
   const cleanHandle = String(payload.igHandle || payload.businessName || 'cliente')
@@ -1588,8 +1602,11 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
 app.get('/api/agency/meta/callback', async (req, res) => {
   try {
     const { code, state, error, error_description } = req.query;
+    // Texto plano, no HTML: el mensaje viene en la URL y como HTML permitía inyectar <script> en el dominio del panel
+    // (con acceso a los tokens guardados en el navegador).
+    res.type('text/plain; charset=utf-8');
     if (error) {
-      return res.status(400).send(`Error de autorización en Meta: ${String(error_description || error)}`);
+      return res.status(400).send(`Error de autorización en Meta: ${String(error_description || error).slice(0, 300)}`);
     }
     const parsedState = verifyMetaOAuthState(state);
     if (!parsedState || !code) {
@@ -1623,7 +1640,8 @@ app.get('/api/agency/meta/callback', async (req, res) => {
     if (!client.igHandle && conn.username) client.igHandle = `@${conn.username}`;
     await saveDB(db);
 
-    const target = /^https?:\/\/|^\//i.test(parsedState.returnUrl || '') ? parsedState.returnUrl : '/';
+    // "//otro-sitio" o "/\otro-sitio" el navegador los toma como otro dominio: solo rutas propias o URLs completas.
+    const target = /^https?:\/\/|^\/(?![\/\\])/i.test(parsedState.returnUrl || '') ? parsedState.returnUrl : '/';
     const sep = target.includes('?') ? '&' : '?';
     return res.redirect(`${target}${sep}meta_ig=connected`);
   } catch (err) {
@@ -3243,9 +3261,20 @@ app.post('/api/agency/bridge/automation/complete', async (req, res) => {
   if (req.body?.ok !== false && result?.client) {
     const target = (db.clients || []).find(c => c.id === job.clientId);
     if (target) {
-      for (const key of ['metrics', 'instagramSnapshot', 'profilePicUrl', 'igAnalytics', 'statsHistory', 'monthlyStats', 'posts', 'dms', 'comments', 'igConnected']) {
+      for (const key of ['metrics', 'instagramSnapshot', 'profilePicUrl', 'igAnalytics', 'statsHistory', 'monthlyStats', 'igConnected']) {
         if (result.client[key] !== undefined) target[key] = result.client[key];
       }
+      // Posts, DMs y comentarios también cambian en la nube mientras el puente trabaja (minutos): antes la copia del
+      // puente pisaba la lista entera y se perdía lo creado en ese lapso. Ahora se combinan por id (para lo que
+      // trae el puente gana su copia) y los posts borrados en cualquiera de los dos lados no vuelven.
+      for (const key of ['posts', 'dms', 'comments']) {
+        const incoming = result.client[key];
+        if (!Array.isArray(incoming)) continue;
+        const incomingIds = new Set(incoming.map(item => item?.id).filter(Boolean));
+        const cloudOnly = (Array.isArray(target[key]) ? target[key] : []).filter(item => item?.id && !incomingIds.has(item.id));
+        target[key] = [...cloudOnly, ...incoming];
+      }
+      applyPostTombstones(target, result.client);
     }
   }
   const storedResult = result && typeof result === 'object'

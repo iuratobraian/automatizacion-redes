@@ -401,6 +401,29 @@ export const AI_HUNTERS = {
 export const AI_RELAY_ORDER = ['chatgpt', 'gemini', 'opencode', 'antigravity'];
 export const AI_DAILY_MAX = 15;
 
+/** Fecha AAAA-MM-DD del día local (con toISOString, desde las 21 h de Argentina ya era "mañana"). */
+const localYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Tope de la lista de prospectos de la agencia. */
+export const MAX_AGENCY_PROSPECTS = 1000;
+
+/**
+ * Recorta la lista (la más nueva primero) a `max` sacando solo prospectos "new" sin contactar, desde el más viejo.
+ * Los contactados, respondidos o descartados se quedan siempre: si se borraban, la búsqueda los volvía a
+ * encontrar como nuevos y se les escribía otra vez.
+ */
+export function capProspects(list, max = MAX_AGENCY_PROSPECTS) {
+  if (!Array.isArray(list)) return [];
+  let extra = list.length - max;
+  if (extra <= 0) return list;
+  const drop = new Set();
+  for (let i = list.length - 1; i >= 0 && extra > 0; i--) {
+    const p = list[i];
+    if ((p?.status || 'new') === 'new' && !p?.contactedAt && !p?.manualContactAt) { drop.add(i); extra--; }
+  }
+  return drop.size ? list.filter((_, i) => !drop.has(i)) : list;
+}
+
 /** Qué le toca buscar hoy a cada IA. */
 export function assignmentFor(ia, date = new Date(), custom = []) {
   const h = AI_HUNTERS[ia];
@@ -408,7 +431,7 @@ export function assignmentFor(ia, date = new Date(), custom = []) {
   const d = new Date(date);
   d.setDate(d.getDate() + h.dayOffset);
   const s = todaysSearch(d, h.countries, custom);
-  return { ia, label: h.label, date: new Date(date).toISOString().slice(0, 10), niche: s.niche, nicheLabel: s.nicheLabel, countries: h.countries, cities: s.cities, hashtags: s.byCountry, max: AI_DAILY_MAX, minFollowers: MIN_FOLLOWERS };
+  return { ia, label: h.label, date: localYmd(new Date(date)), niche: s.niche, nicheLabel: s.nicheLabel, countries: h.countries, cities: s.cities, hashtags: s.byCountry, max: AI_DAILY_MAX, minFollowers: MIN_FOLLOWERS };
 }
 
 /** Datos para el panel: pasos del plan + búsqueda de hoy + rubros (fijos y a mano) + servicios. */
