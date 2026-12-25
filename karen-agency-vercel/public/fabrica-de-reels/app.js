@@ -555,8 +555,24 @@
     if (row.some(x => x.trim())) lines.push(row);
     if (!lines.length) return [];
 
-    const rawFirst = lines[0].map(x => x.trim().toLowerCase());
-    const find = (...keys) => keys.map(k => rawFirst.indexOf(k)).find(i => i >= 0) ?? -1;
+    // Encabezados flexibles: «Gancho principal», «gancho (0-3s)», «Revelación» → gancho_principal, gancho_0_3s, revelacion
+    const normHead = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9#]+/g, '_').replace(/^_+|_+$/g, '');
+    const rawFirst = lines[0].map(normHead);
+    const find = (...keys) => {
+      const ks = keys.map(normHead);
+      for (const k of ks) { const i = rawFirst.indexOf(k); if (i >= 0) return i; }
+      // Después, nombres compuestos que arrancan con la clave («gancho_principal», «texto_revelacion»)
+      for (const k of ks) {
+        if (k.length < 4) continue;
+        const i = rawFirst.findIndex(h => h.startsWith(`${k}_`) || h.endsWith(`_${k}`));
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    // Una columna de números o códigos («04», «KS-MKT-04») nunca es el gancho
+    const isIdLike = v => { const t = String(v || '').trim(); return !t || (/^[#\w.-]{1,14}$/.test(t) && /\d/.test(t)); };
+    const idColumn = i => i >= 0 && lines.length > 1 && lines.slice(1).every(r => isIdLike(r[i]));
     const ix = {
       hook: find('gancho', 'hook', 'titulo', 'título', 'title', 'frase', 'idea', 'pregunta'),
       hook2: find('gancho2', 'hook2', 'segundo_gancho', 'gancho_2'),
@@ -586,6 +602,14 @@
     };
 
     const enrichRow = (obj, idx) => (window.ReelsIdeaLibrary?.enrichScript ? window.ReelsIdeaLibrary.enrichScript(obj, idx) : obj);
+    if (idColumn(ix.hook)) ix.hook = -1;
+    if (ix.hook >= 0 && ix.reveal < 0) {
+      // Sin columna de revelación con nombre conocido: la primera columna libre que tenga frases
+      const used = new Set(Object.values(ix).filter(i => i >= 0));
+      const rows = lines.slice(1);
+      const texty = i => rows.filter(r => String(r[i] || '').trim().split(/\s+/).length >= 3).length / Math.max(1, rows.length) >= 0.6;
+      ix.reveal = [...Array(lines[0].length).keys()].find(i => !used.has(i) && texty(i)) ?? -1;
+    }
 
     if (ix.hook >= 0) {
       lines.shift();
@@ -622,16 +646,29 @@
       }).filter(x => x.hook);
     }
 
-    // Fallback inteligente para CSV simples sin encabezados estándar (col 1 = gancho, col 2 = revelación)
-    return lines.map((r, i) => enrichRow({
-      id: String(i + 1),
-      hook: (r[0] || '').trim(),
-      reveal: (r[1] || '').trim(),
-      description: (r[2] || '').trim(),
-      hashtags: (r[3] || '').trim(),
-      badge: (r[4] || '').trim(),
+    // CSV sin encabezado reconocible: se saltea la fila de títulos y se usan las columnas con TEXTO
+    // (la primera es el gancho, la siguiente la revelación), nunca las de números o códigos.
+    const knownHead = /^(n|nro|num|numero|number|id|codigo|code|#|orden|dia|fecha|gancho|hook|titulo|title|frase|idea|revelacion|texto|descripcion|hashtags|tags|tema|categoria)(_|$)/;
+    const body = lines.length > 1 && rawFirst.some(h => knownHead.test(h)) ? lines.slice(1) : lines;
+    const width = Math.max(...body.map(r => r.length));
+    const share = (i, test) => body.filter(r => test(String(r[i] || '').trim())).length / Math.max(1, body.length);
+    const textCols = [];
+    let tagCol = -1;
+    for (let i = 0; i < width; i++) {
+      if (tagCol < 0 && share(i, v => /^#\S/.test(v)) >= 0.6) { tagCol = i; continue; }
+      if (share(i, v => !isIdLike(v) && v.split(/\s+/).length >= 3) >= 0.6) textCols.push(i);
+    }
+    const [hookCol = 0, revealCol = -1, descCol = -1] = textCols;
+    const idCol = [...Array(width).keys()].find(i => !textCols.includes(i) && i !== tagCol && share(i, v => v && isIdLike(v)) >= 0.8);
+    const cell = (r, i) => (i >= 0 ? String(r[i] || '').trim() : '');
+    return body.map((r, i) => enrichRow({
+      id: cell(r, idCol ?? -1) || String(i + 1),
+      hook: cell(r, hookCol),
+      reveal: cell(r, revealCol),
+      description: cell(r, descCol),
+      hashtags: cell(r, tagCol),
       cfg: {}
-    }, i)).filter(x => x.hook);
+    }, i)).filter(x => x.hook && !isIdLike(x.hook));
   }
 
   function exportCSV() {
@@ -1756,6 +1793,18 @@
       }];
     }
     return [];
+  }
+
+  /** Frases que dice el avatar/clon en este reel, en el orden de los cortes (la primera es la apertura). */
+  function avatarPhrasesOfRow(i) {
+    const out = [];
+    for (const c of getClipsForRow(i)) {
+      if (c.type !== 'video') continue;
+      const v = state.videos[c.mediaIndex];
+      const p = String(v?.avatarPhrase || v?.clonePhrase || '').replace(/\s+/g, ' ').trim();
+      if (p && !out.includes(p)) out.push(p);
+    }
+    return out.slice(0, 6);
   }
 
   function hasMultiClips(i) {
@@ -6191,7 +6240,7 @@
       clearInterval(watchdog);
     }
     const realSecs = Math.max(0.1, (performance.now() - start) / 1000);
-    if (state.rows[i]) state.rows[i].lastRender = { fps: Math.round((frames / realSecs) * 10) / 10, targetFps: fps, maxGapMs: Math.round(maxGap), seconds: Math.round(realSecs * 10) / 10, at: new Date().toISOString() };
+    if (state.rows[i]) state.rows[i].lastRender = { fps: Math.round((frames / realSecs) * 10) / 10, targetFps: fps, maxGapMs: Math.round(maxGap), seconds: Math.round(realSecs * 10) / 10, duration: Math.round(Number(duration) * 10) / 10 || 0, at: new Date().toISOString() };
 
     // Un respiro antes de parar: el último cuadro y la cola del audio llegan al grabador con unos ms de retraso
     await new Promise(r => setTimeout(r, 120));
@@ -9820,7 +9869,7 @@
       status('Deteniendo después del reel actual…');
     };
 
-    async function saveExportedBlobToAgency({ blob, filename, idea, thumbnailDataUrl, format }) {
+    async function saveExportedBlobToAgency({ blob, filename, idea, thumbnailDataUrl, format, avatarPhrases = [], durationSec = 0 }) {
       const clientId = String(state.clientContext?.id || '').trim();
       if (!clientId || !blob) return { ok: false, skipped: true };
       const outFormat = format === 'story' ? 'story' : 'reel';
@@ -9836,7 +9885,10 @@
             'X-Hashtags': encodeURIComponent(idea?.hashtags || ''),
             'X-Auto-Publish': '1',
             'X-Publish-Now': '0',
-            'X-Format': outFormat
+            'X-Format': outFormat,
+            // Para el ranking de retención: qué dijo el avatar y cuánto dura el reel
+            'X-Avatar-Phrases': encodeURIComponent(JSON.stringify(avatarPhrases.slice(0, 6).map(p => String(p).slice(0, 140)))),
+            'X-Duration-Sec': String(Number(durationSec) || '')
           },
           body: blob
         });
@@ -9983,12 +10035,14 @@
           const idea = state.rows[i] || {};
           // Un reel frenado por calidad (p. ej. grabado a saltos) se descarga para revisarlo, pero NO se programa ni se publica
           const heldForReview = idea.production?.stage === 'intervencion';
-          const item = { blob, filename, index: i, idea, thumbnailDataUrl, format: kind, heldForReview };
+          const avatarPhrases = avatarPhrasesOfRow(i);
+          const durationSec = Number(state.rows[i]?.lastRender?.duration) || 0;
+          const item = { blob, filename, index: i, idea, thumbnailDataUrl, format: kind, heldForReview, avatarPhrases, durationSec };
           if (typeof onItem === 'function') {
             let delivered = null;
             try { delivered = await onItem(item); }
             catch (err) { delivered = { ok: false, error: String(err?.message || err) }; }
-            blobs.push({ filename, index: i, idea, format: kind, heldForReview, mime: blob.type, size: blob.size, delivered });
+            blobs.push({ filename, index: i, idea, format: kind, heldForReview, mime: blob.type, size: blob.size, delivered, avatarPhrases, durationSec });
           } else {
             blobs.push(item);
           }
@@ -10009,7 +10063,7 @@
               } catch {}
             } else if (state.clientContext?.id) {
               status(`📅 Programando ${kind === 'story' ? 'historia' : 'reel'} ${i + 1} en la cola…`);
-              const saved = await saveExportedBlobToAgency({ blob, filename, idea, thumbnailDataUrl, format: kind });
+              const saved = await saveExportedBlobToAgency({ blob, filename, idea, thumbnailDataUrl, format: kind, avatarPhrases, durationSec });
               if (saved.ok) {
                 status(`✅ ${kind === 'story' ? 'Historia' : 'Reel'} ${i + 1} programado automáticamente.`);
               } else if (!saved.skipped) {

@@ -4,6 +4,7 @@ import {
   CLONE_PHRASE_GROUPS,
   CLONE_DEFAULT_PHRASES,
   CLONE_CONNECTOR_CHIPS,
+  cloneActivePhrases,
   clonePhraseKey,
   pickUnusedClonePhrases,
   markClonePhrasesUsed,
@@ -126,6 +127,17 @@ test('buildCloneVideoPrompt respeta keepBackground, tono, voz e idioma rioplaten
   });
   assert.match(pStudio, /estudio profesional moderno/i);
   assert.doesNotMatch(pStudio, /0\.7 segundos/i);
+});
+
+test('cloneActivePhrases con includeAgency false excluye las frases de la agencia pero no conectores ni custom', () => {
+  const cfg = { customPhrases: ['Frase propia del cliente.'] };
+  const sinAgencia = cloneActivePhrases(cfg, { includeAgency: false });
+  assert.ok(!sinAgencia.includes('Dirijo una agencia de redes sociales.'));
+  assert.ok(sinAgencia.includes('Mirá, te digo la verdad.'));
+  assert.ok(sinAgencia.includes('Frase propia del cliente.'));
+
+  const conAgencia = cloneActivePhrases(cfg);
+  assert.ok(conAgencia.includes('Dirijo una agencia de redes sociales.'));
 });
 
 test('normalizeCloneJoinMode y chips rioplatenses', () => {

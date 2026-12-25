@@ -58,3 +58,17 @@ test('buildClientStrategySnapshot resume dossier y balance sin datos sensibles, 
   assert.match(prompt, /PROHIBIDO DECIR en esta marca: la mejor pizza del mundo/);
   assert.match(prompt, /PRIORIDAD EDITORIAL DEL MES \(tipos A-G con menor cobertura reciente\): B\n/);
 });
+
+test('las historias reales del cliente viajan en el snapshot y llegan al prompt de la Fábrica', () => {
+  const story = 'En 2019 abrimos el local con dos hornos prestados y la primera noche se cortó la luz a las 21 h.';
+  const snap = buildClientStrategySnapshot({
+    id: 'c2', businessName: 'Pizzería Demo', niche: 'gastronomía',
+    nicheDossier: { researchedAt: '2026-12-01', verifiedFacts: ['Abren de 19 a 1 h'], realStories: [story] },
+    posts: []
+  });
+  assert.deepEqual(snap.dossier.realStories, [story]);
+  const back = clientFromStrategySnapshot(snap);
+  assert.deepEqual(back.nicheDossier.realStories, [story]);
+  const prompt = buildReelScriptPrompt({ count: 1, topicLabel: 'gastronomía', client: back });
+  assert.ok(prompt.includes(story), 'la historia real tiene que llegar entera al prompt');
+});

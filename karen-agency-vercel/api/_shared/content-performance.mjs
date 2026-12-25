@@ -40,10 +40,118 @@ export function contentTypeCodeOf(post) {
   return CONTENT_TYPES_KS.find(t => t.id === raw.toLowerCase())?.code || '';
 }
 
+const reelOf = (post, reels) => reels.find(x => (post.producedReelId && x.id === post.producedReelId) || (x.postId && x.postId === post.id));
+
 function hookOf(post, reels) {
   if (post.hook) return String(post.hook);
-  const r = reels.find(x => (post.producedReelId && x.id === post.producedReelId) || (x.postId && x.postId === post.id));
-  return r?.hook ? String(r.hook) : '';
+  const r = reelOf(post, reels);
+  if (r?.hook) return String(r.hook);
+  // producedReels se recorta a 120: en los reels de la Fábrica el título ES el gancho (sin el nombre automático)
+  const title = String(post.title || '').trim();
+  return /Fábrica/i.test(String(post.createdByAgent || '')) && title && !/^(Reel|Historia)\b/i.test(title) ? title : '';
+}
+
+/** Frases que dijo el avatar/clon en el reel, en orden (la primera es la apertura). */
+function avatarPhrasesOf(post, reels) {
+  const list = Array.isArray(post.avatarPhrases) ? post.avatarPhrases : reelOf(post, reels)?.avatarPhrases;
+  return Array.isArray(list) ? list.map(s => String(s || '').trim()).filter(Boolean) : [];
+}
+
+/**
+ * Lee la cabecera X-Avatar-Phrases que manda la Fábrica (JSON de textos, codificado). Entrada de afuera:
+ * solo textos, hasta 6 frases de 140 caracteres. Cualquier otra cosa → [].
+ */
+export function parseAvatarPhrasesHeader(raw) {
+  if (!raw) return [];
+  try { return cleanAvatarPhrases(JSON.parse(decodeURIComponent(String(raw)))); } catch { return []; }
+}
+
+/** Lista de frases del avatar validada: solo textos, sin repetir, hasta 6 de 140 caracteres. */
+export function cleanAvatarPhrases(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const s of list) {
+    const t = typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/**
+ * Estilo del gancho, para comparar retención entre estilos (cada gancho es único; los estilos se repiten).
+ * Se toma el primero que aplica, en este orden.
+ */
+export function hookStyleOf(hook = '') {
+  const h = String(hook || '').toLowerCase();
+  if (!h.trim()) return '';
+  if (/\b(error|errores|equivoc|mito|nadie te|no hagas|dej[aá] de|nunca|evit[aá])/.test(h)) return 'error o mito';
+  if (/[¿?]/.test(h)) return 'pregunta';
+  if (/\d|\b(dos|tres|cuatro|cinco|seis|siete|diez)\b/.test(h)) return 'número o lista';
+  if (/\b(imagin[aá]|me pas[oó]|una clienta|un cliente|cuando yo|historia)/.test(h)) return 'historia o escena';
+  if (/\b(no es|en vez de|en lugar de|vs\.?|antes y despu[eé]s|mientras)\b/.test(h)) return 'contraste';
+  return 'afirmación';
+}
+
+/**
+ * Qué ganchos retienen más. Solo reels con tiempo de reproducción de Meta. Con al menos 3 de duración conocida se
+ * compara el % visto (tiempo promedio ÷ duración), que no premia a los reels largos; si no, los segundos.
+ * Cada gancho es único: se rankean los reels y se agrupan por estilo de gancho y por frase de apertura del avatar
+ * (esas sí se repiten). Veredicto solo con 3 o más reels por grupo.
+ */
+function buildHookRetention(rows, limit = 5) {
+  const reels = rows.filter(r => r.type === 'reel' && r.avgWatchSec > 0);
+  const withPct = reels.filter(r => r.durationSec > 0);
+  const usePct = withPct.length >= MIN_SAMPLE;
+  const list = (usePct ? withPct : reels).map(r => ({ ...r, value: usePct ? Math.min(1, r.avgWatchSec / r.durationSec) : r.avgWatchSec }));
+  const base = median(list.map(r => r.value));
+  for (const r of list) r.retentionIndex = base > 0 ? round(r.value / base) : null;
+  const slim = r => ({
+    id: r.id, hook: r.hook, hookStyle: r.hookStyle, avatarOpener: r.avatarOpener, avatarPhrases: r.avatarPhrases,
+    avgWatchSec: r.avgWatchSec, durationSec: r.durationSec,
+    watchedPct: r.durationSec > 0 ? pct(Math.min(1, r.avgWatchSec / r.durationSec)) : null,
+    retentionIndex: r.retentionIndex, url: r.url, date: r.date
+  });
+  const groupBy = keyFn => {
+    const map = new Map();
+    for (const r of list) {
+      const k = keyFn(r);
+      if (!k) continue;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(r);
+    }
+    return [...map.entries()].map(([key, g]) => {
+      const index = round(mean(g.map(r => r.retentionIndex)));
+      return {
+        key, n: g.length, retentionIndex: index,
+        verdict: g.length < MIN_SAMPLE ? 'pocos_datos' : index >= GOOD ? 'funciona' : index <= WEAK ? 'flojo' : 'normal',
+        avgWatchSec: round(mean(g.map(r => r.avgWatchSec)), 1),
+        watchedPct: usePct ? pct(mean(g.map(r => r.value))) : null
+      };
+    }).sort((a, b) => (b.retentionIndex ?? -1) - (a.retentionIndex ?? -1) || b.n - a.n);
+  };
+  const ranked = list.filter(r => r.hook || r.avatarOpener).sort((a, b) => b.value - a.value);
+  const byHookStyle = groupBy(r => r.hookStyle);
+  const byAvatarOpener = groupBy(r => r.avatarOpener);
+  const x = v => String(v).replace('.', ',');
+  const insights = [];
+  const style = byHookStyle.find(g => g.verdict === 'funciona');
+  if (style) insights.push(`Los ganchos de estilo «${style.key}» retienen ${x(style.retentionIndex)}× lo normal de la cuenta (${style.n} reels).`);
+  const opener = byAvatarOpener.find(g => g.verdict === 'funciona');
+  if (opener) insights.push(`Cuando el avatar abre con «${opener.key}», la gente mira ${x(opener.retentionIndex)}× lo normal (${opener.n} reels).`);
+  const weak = byAvatarOpener.filter(g => g.verdict === 'flojo').pop();
+  if (weak) insights.push(`La apertura del avatar «${weak.key}» retiene ${x(weak.retentionIndex)}× lo normal (${weak.n} reels): conviene usarla menos.`);
+  return {
+    metric: usePct ? 'porcentaje_visto' : 'segundos',
+    baseline: base === null ? null : usePct ? pct(base) : round(base, 1),
+    measured: list.length,
+    withAvatar: list.filter(r => r.avatarOpener).length,
+    top: ranked.slice(0, limit).map(slim),
+    bottom: ranked.slice(Math.max(limit, ranked.length - limit)).reverse().map(slim),
+    byHookStyle,
+    byAvatarOpener,
+    insights
+  };
 }
 
 /**
@@ -72,14 +180,20 @@ export function buildContentPerformance(client, { now = Date.now(), days = 60, m
       const saved = num(p.saved);
       const shares = num(p.shares);
       const inter = num(p.totalInteractions);
+      const hook = hookOf(p, reels).slice(0, 140);
+      const avatar = avatarPhrasesOf(p, reels);
       return {
+        hookStyle: hookStyleOf(hook),
+        avatarOpener: avatar[0] || '',
+        avatarPhrases: avatar,
+        durationSec: num(p.durationSec),
         id: p.id,
         type: p.type || 'feed',
         contentType: contentTypeCodeOf(p),
         pillar: String(p.pillar || ''),
         archetype: String(p.archetype || ''),
         title: String(p.title || '').slice(0, 80),
-        hook: hookOf(p, reels).slice(0, 140),
+        hook,
         date: p.publishedAt || p.scheduledAt || null,
         url: p.igPostUrl || '',
         reach,
@@ -151,6 +265,9 @@ export function buildContentPerformance(client, { now = Date.now(), days = 60, m
   byFormat.forEach(g => say(g, g.key === 'reel' ? 'Los reels' : g.key === 'carousel' ? 'Los carruseles' : 'Las publicaciones de feed'));
   byPillar.forEach(g => say(g, `Los del pilar «${g.key}»`));
 
+  const hookRetention = buildHookRetention(rows, limit);
+  insights.push(...hookRetention.insights);
+
   const withType = rows.filter(r => r.contentType).length;
   if (!rows.length) insights.push('Todavía no hay publicaciones con números de Meta en este período: conectá la API de Meta del cliente y sincronizá.');
   else if (withType < MIN_SAMPLE) insights.push(`Solo ${withType} de ${rows.length} publicaciones medidas tienen tipo A–G: las que salen de la Fábrica lo guardan solas; sin eso no se puede comparar por tipo.`);
@@ -170,6 +287,7 @@ export function buildContentPerformance(client, { now = Date.now(), days = 60, m
     byFormat,
     byPillar,
     byArchetype,
+    hookRetention,
     winners: byContentType.filter(g => g.code && g.verdict === 'funciona').map(g => g.code),
     top: ranked.slice(0, limit).map(slim),
     bottom: ranked.slice(Math.max(limit, ranked.length - limit)).reverse().map(slim),

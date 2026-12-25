@@ -109,71 +109,172 @@
     return out;
   }
 
+  // Copia de script-judge.mjs: si cambia allá, cambiar acá (lo verifica un test)
+  const CANNED_RES = [
+    /La causa suele estar en un detalle que se repite\.?/g,
+    /Si te pasa que [^]*?, probablemente estás intentando resolver [^]*? sin un criterio claro\./g,
+    /[^.!?]*;\s*por eso se pierde tiempo, claridad u oportunidades sin verlo a tiempo\./g,
+    /El problema suele aparecer en decisiones pequeñas que se repiten/g,
+    /Antes de elegir una solución, revisá qué ocurre, cuándo aparece y qué resultado querés medir\.(\s*Esa observación evita actuar por intuición\.)?/g,
+    /Probá este orden: detectá el punto que falla, aplicá un cambio concreto y revisá el resultado antes de sumar otra herramienta o servicio\./g,
+    /¿Cuál de estas partes te cuesta más cuando intentás resolver [^?]*\?/g,
+    /Escribinos “CASO” y te orientamos según tu situación\./g,
+    /Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas\./g,
+    /Y no, la explicación más habitual no siempre es la correcta: el problema puede estar en cómo estás encarando [^.]*\./g,
+    /Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana\./g,
+    // La misma plantilla en la Fábrica (ideas-library.js), con otras palabras
+    /El problema aparece cuando [^]*? y se intenta resolverlo sin revisar la causa\./g,
+    /[^.!?]*;\s*si no se detecta a tiempo, cuesta tiempo, dinero o tranquilidad\./g,
+    /La situación suele repetirse en decisiones cotidianas/g,
+    /Y no siempre es por [^:.]{1,40}: muchas veces la causa está en cómo se está encarando el proceso\./g,
+    /Antes de buscar una herramienta o contratar, revisá qué parte del proceso falla y qué señal concreta mostraría una mejora\./g,
+    /Probá este orden: identificá el punto crítico, aplicá [^]*? y revisá el resultado antes de cambiar todo\./g,
+    /Aplicalo esta semana: revisá una situación real, elegí un cambio concreto y medí qué mejora\./g,
+    /¿Qué parte de esta situación te pasa más seguido\?/g
+  ];
+  /** Micro-frases de pantalla de la plantilla vieja (servidor y Fábrica). */
+  const CANNED_MESSAGES = new Set([
+    'por qué aparece y qué costo tiene', 'qué conviene revisar primero', 'un cambio concreto para probar hoy', 'cuándo pedir ayuda para tu caso',
+    'la causa suele pasar desapercibida', 'qué revisar antes de decidir', 'un paso concreto para probar hoy'
+  ]);
+  // «El problema: …», «Problema: …», «Resultado buscado: …» solo cuentan como plantilla si vienen junto a una de arriba
+  const CANNED_PREFIX_RE = /^(El problema|Problema|Resultado buscado): /;
+  // «Puentes» que enrichScript sorteaba cuando el guion no tenía segundo gancho: la voz los decía en cualquier video
+  const FILLER_BRIDGES = new Set([
+    'mirá este detalle antes de seguir igual', 'la mayoría pasa esto por alto', 'el punto clave aparece en segundos',
+    'hacé este ajuste simple hoy mismo', 'esto explica por qué no te estaba rindiendo'
+  ]);
+  const bridgeKey = t => String(t || '').trim().replace(/[.!…]+$/, '').toLowerCase();
+  const isFillerBridge = t => FILLER_BRIDGES.has(bridgeKey(t));
+  const saysFillerBridge = t => String(t || '').split(/(?<=[.!?…])\s+/).some(isFillerBridge);
+
+  function hasCanned(text = '') {
+    const t = String(text || '');
+    return CANNED_RES.some(re => { re.lastIndex = 0; return re.test(t); });
+  }
+  const isCannedMessage = m => CANNED_MESSAGES.has(String(m || '').trim().toLowerCase());
+  const cannedMessageSet = (msgs = []) => msgs.some(isCannedMessage);
+
+  /** Arregla la puntuación que queda al unir o recortar frases («?.», «..», «, .», espacios dobles). */
+  function tidySpoken(text = '') {
+    return String(text || '')
+      .replace(/([?!¿¡])\s*\.(?!\.)/g, '$1')
+      .replace(/(?<!\.)\.\s*\.(?!\.)/g, '.')
+      .replace(/[,;]\s*\./g, '.')
+      .replace(/\s+([.,;:?!])/g, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[\s.,;:]+/, '')
+      .trim();
+  }
+
+  function stripCanned(text = '') {
+    let t = String(text || '');
+    for (const re of CANNED_RES) { re.lastIndex = 0; t = t.replace(re, ' '); }
+    return tidySpoken(t);
+  }
+
+  /** Une frases para locución: cada una termina en punto (o en su ? / !), sin «?.» ni «..». */
+  function joinSpoken(parts = []) {
+    // Sin emojis: la voz en off se lee en voz alta
+    return tidySpoken(parts.map(p => String(p || '').replace(/\p{Extended_Pictographic}|️|‍/gu, '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+      .map(p => (/[.!?…:]$/.test(p) ? p : `${p}.`)).join(' '));
+  }
+
+  function stripCannedFields(item) {
+    if (!item || typeof item !== 'object') return item;
+    for (const k of ['hook2', 'bridge']) if (isFillerBridge(item[k])) item[k] = '';
+    if (typeof item.voiceover === 'string' && saysFillerBridge(item.voiceover)) item.voiceover = '';
+    if (Array.isArray(item.messages)) item.messages = item.messages.filter(m => !isFillerBridge(m));
+    const whole = ['hook2', 'bridge', 'problem', 'development', 'value', 'solution', 'question', 'interactionQuestion',
+      'cta', 'contactReason', 'application', 'delivery'];
+    for (const k of whole) {
+      if (typeof item[k] !== 'string' || !hasCanned(item[k])) continue;
+      // El desarrollo viejo era «<copia del gancho>; por eso se pierde…»: la copia tampoco sirve
+      item[k] = k === 'development' ? '' : stripCanned(item[k]);
+    }
+    // El concepto original a veces ya venía relleno por la Fábrica: también se limpia
+    if (item.originalConcept && typeof item.originalConcept === 'object' && hasCanned(item.originalConcept.reveal)) {
+      item.originalConcept.reveal = stripCanned(item.originalConcept.reveal);
+    }
+    if (typeof item.reveal === 'string' && hasCanned(item.reveal)) {
+      item.reveal = stripCanned(item.reveal) || String(item.originalConcept?.reveal || '').trim();
+    }
+    for (const k of ['voiceover', 'description']) {
+      if (typeof item[k] === 'string' && hasCanned(item[k])) item[k] = '';
+    }
+    if (Array.isArray(item.messages)) {
+      const set = cannedMessageSet(item.messages);
+      item.messages = item.messages.filter(m => m && !isCannedMessage(m) && !hasCanned(m) && !(set && CANNED_PREFIX_RE.test(String(m))));
+    }
+    if (item.scriptSections && typeof item.scriptSections === 'object') {
+      for (const [k, v] of Object.entries(item.scriptSections)) {
+        if (typeof v === 'string' && hasCanned(v)) item.scriptSections[k] = stripCanned(v);
+      }
+    }
+    return item;
+  }
+
   /* Capa de migración editorial: convierte bancos legados y CSV en guiones
      problema → explicación → solución, sin cambiar sus IDs ni conceptos. */
   function upgradeStrategy(item) {
+    stripCannedFields(item);
     if (item && item.strategyVersion === 'ks-guidelines-ai-v3') {
       item.hook2 = item.hook2 || item.bridge || '';
       item.interactionQuestion = item.interactionQuestion || item.question || '';
+      if (!String(item.voiceover || '').trim()) {
+        item.voiceover = joinSpoken([item.hook, item.bridge || item.hook2, item.problem, item.development, item.delivery || item.reveal, item.application, item.question, item.cta]);
+      }
       item.scriptSections = item.scriptSections || { hook: item.hook, bridge: item.bridge, problem: item.problem, development: item.development, delivery: item.delivery, application: item.application, interaction: item.question, cta: item.cta };
       return item;
     }
-    const wasLegacy = item.strategyVersion !== 'ks-hook-puente-entrega-v2';
-    const profiles = {
-      marketing: ['negocios que publican sin convertir', 'un diagnóstico de mensaje y una secuencia de contenido', 'atraer consultas calificadas'],
-      ventas: ['personas que preguntan pero no avanzan', 'ordenar la propuesta y el seguimiento', 'recuperar oportunidades reales'],
-      trading: ['traders que entran por impulso y exponen de más', 'riesgo fijo, plan y bitácora antes de operar', 'proteger capital y decidir con criterio'],
-      finanzas: ['personas que llegan a fin de mes sin saber adónde se fue el dinero', 'registrar gastos y priorizar decisiones medibles', 'ordenar sus finanzas sin promesas mágicas'],
-      dinero: ['personas que ahorran solo cuando sobra', 'separar objetivos y automatizar una regla posible', 'ganar previsibilidad en su presupuesto'],
-      ia: ['equipos que repiten tareas manuales y pierden tiempo', 'mapear el proceso antes de elegir una automatización', 'ahorrar trabajo sin perder revisión humana'],
-      productividad: ['personas ocupadas que terminan el día sin avanzar', 'elegir una prioridad y proteger un bloque de foco', 'recuperar tiempo útil'],
-      creadores: ['creadores con vistas pero sin una comunidad clara', 'un mensaje específico y una llamada a conversar', 'convertir atención en oportunidades'],
-      emprendimiento: ['emprendedores que hacen de todo y no saben qué priorizar', 'ordenar el cuello de botella antes de sumar acciones', 'avanzar con una decisión concreta'],
-      psicologia: ['personas que repiten un hábito que les hace mal', 'observar el disparador y elegir un paso acompañable', 'pedir ayuda adecuada cuando hace falta']
-    };
-    const key = String(item.topicId || '').toLowerCase();
-    const p = Object.entries(profiles).find(([k]) => key.includes(k))?.[1] || [String(item.topic || 'este tema').toLowerCase(), 'observar la situación, entender la causa y probar un cambio concreto', 'resolverlo con más claridad'];
     const originalConcept = item.originalConcept || { hook: item.hook || '', reveal: item.reveal || '' };
-    item.problem = String(item.problem || `El problema aparece cuando ${p[0]} y se intenta resolverlo sin revisar la causa.`).trim();
-    item.development = String(item.development || `${item.reveal || 'La situación suele repetirse en decisiones cotidianas'}; si no se detecta a tiempo, cuesta tiempo, dinero o tranquilidad.`).trim();
-    item.bridge = String(item.bridge || item.hook2 || `Y no siempre es por ${p[0].split(' ')[0]}: muchas veces la causa está en cómo se está encarando el proceso.`).trim();
-    item.value = String(item.value || `Antes de buscar una herramienta o contratar, revisá qué parte del proceso falla y qué señal concreta mostraría una mejora.`).trim();
-    item.solution = String(item.solution || `Probá este orden: identificá el punto crítico, aplicá ${p[1]} y revisá el resultado antes de cambiar todo.`).trim();
-    item.delivery = String(item.delivery || `${item.value} ${item.solution}`).trim();
-    item.application = String(item.application || `Aplicalo esta semana: revisá una situación real, elegí un cambio concreto y medí qué mejora.`).trim();
-    item.question = String(item.question || `¿Qué parte de esta situación te pasa más seguido?`).trim();
+    item.problem = String(item.problem || '').trim();
+    item.development = String(item.development || '').trim();
+    item.bridge = String(item.bridge || item.hook2 || '').trim();
+    item.value = String(item.value || '').trim();
+    item.solution = String(item.solution || '').trim();
+    item.application = String(item.application || '').trim();
+    item.question = String(item.question || '').trim();
     item.interactionQuestion = item.question;
-    item.contactReason = String(item.contactReason || `Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas.`).trim();
-    item.cta = String(item.cta || `Escribinos “CASO” y te orientamos según tu situación.`).trim();
-    item.reveal = wasLegacy ? `${item.value} ${item.solution}` : String(item.reveal || `${item.value} ${item.solution}`).trim();
-    if (wasLegacy) {
-      item.description = `${item.hook}\n\n${item.bridge}\n\n${item.problem}\n\n${item.delivery}\n\n${item.application}\n\n${item.cta}`;
-      item.voiceover = [item.hook, item.bridge, item.problem, item.development, item.delivery, item.application, item.question, item.cta].filter(Boolean).join('. ');
-    }
+    item.contactReason = String(item.contactReason || '').trim();
+    item.cta = String(item.cta || '').trim();
+    item.delivery = String(item.delivery || [item.value, item.solution].filter(Boolean).join(' ')).trim();
+    item.reveal = item.delivery || String(item.reveal || '').trim() || String(originalConcept.reveal || '').trim() || '';
+    item.voiceover = String(item.voiceover || '').trim() || joinSpoken([item.hook, item.bridge, item.problem, item.development, item.delivery || item.reveal, item.application, item.question, item.cta]);
+    const hook = String(item.hook || '').trim();
+    const bridge = item.bridge;
+    const keyOf = s => String(s || '').toLowerCase().replace(/[^a-z0-9áéíóúñü]+/g, '');
+    const keyword = String(item.commentKeyword || '').trim() || (item.cta.match(/["“«']([A-ZÁÉÍÓÚÑ0-9]{2,14})["”»']/)?.[1] || 'GUÍA');
+    const gift = String(item.gift || '').trim();
+    const steps = [item.solution, item.delivery, item.application].filter(Boolean)
+      .filter((s, n, a) => a.findIndex(x => keyOf(x) === keyOf(s) || keyOf(x).includes(keyOf(s))) === n).slice(0, 4);
+    const retentionDescription = `✅ La solución:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}\n\n${gift ? `🎁 Comentá ${keyword} y te mando ${gift}.\n\n` : ''}${item.question}`.trim();
+    const ownDescription = String(item.description || '').trim();
+    item.description = ownDescription.length >= 60 && !ownDescription.startsWith(`${hook}\n\n${bridge}`)
+      ? ownDescription
+      : (steps.length ? retentionDescription : ownDescription);
+    item.commentKeyword = keyword;
+    item.gift = gift;
     if (!Number(item.estimatedDuration)) {
-      const words = item.voiceover.split(/\s+/).filter(Boolean).length;
+      const words = String(item.voiceover || '').split(/\s+/).filter(Boolean).length;
       const type = `${item.contentType || ''} ${item.contentFormat || ''} ${item.pillar || ''} ${item.framework || ''}`.toLowerCase();
       const min = /hist|caso|story|detr[aá]s/.test(type) ? 28 : /tutorial|educ|paso|gu[ií]a/.test(type) ? 22 : /compar|mito|debate|opini/.test(type) ? 16 : 11;
       const max = /hist|caso|story|detr[aá]s/.test(type) ? 52 : /tutorial|educ|paso|gu[ií]a/.test(type) ? 38 : /compar|mito|debate|opini/.test(type) ? 27 : 18;
       item.estimatedDuration = Math.max(min, Math.min(max, Math.round(words / 2.45 + 3)));
     }
-    item.messages = Array.isArray(item.messages) && item.messages.length ? item.messages : [
-      `Problema: ${clarity(p[0], 10)}`,
-      'La causa suele pasar desapercibida',
-      'Qué revisar antes de decidir',
-      'Un paso concreto para probar hoy',
-      `Resultado buscado: ${clarity(p[2], 8)}`
-    ];
+    item.messages = Array.isArray(item.messages) && item.messages.length ? item.messages : [item.problem, item.development, item.solution || item.delivery, item.application].filter(Boolean).map(s => clarity(s, 12)).filter(Boolean);
     item.originalConcept = originalConcept;
     item.hook2 = item.bridge;
     item.scriptSections = { hook: item.hook, bridge: item.bridge, problem: item.problem, development: item.development, delivery: item.delivery, application: item.application, interaction: item.question, cta: item.cta };
-    item.strategyVersion = 'ks-hook-puente-entrega-v2';
+    item.strategyVersion = 'ks-hook-puente-entrega-v3';
     item.strategyChecklist = { hook: !!item.hook, bridge: !!item.bridge, problem: !!item.problem, development: !!item.development, solution: !!item.solution, value: !!item.value, delivery: !!item.delivery, application: !!item.application, contactReason: !!item.contactReason, interaction: !!item.question, cta: !!item.cta };
     return item;
   }
 
   function computeScore(item) {
-    if (item.score && typeof item.score === 'object' && item.score.average) return item.score;
+    const spoken = [item.voiceover, item.problem, item.solution, item.application, item.reveal, item.question, ...(Array.isArray(item.messages) ? item.messages : [])].join(' ');
+    const templated = item.template === true || hasCanned(spoken) || (Array.isArray(item.messages) && item.messages.some(isCannedMessage));
+    if (!templated && item.score && typeof item.score === 'object' && item.score.average) return item.score;
     const hook = String(item.hook || '').trim();
     const reveal = String(item.reveal || '').trim();
     const hook2 = String(item.hook2 || '').trim();
@@ -183,31 +284,25 @@
     const retencion = Math.min(10, 7 + (hook2 ? 1 : 0) + (msgs.length >= 2 ? 1.5 : 0.5) + (reveal.length >= 60 ? 0.5 : 0));
     const claridad = Math.min(10, 7 + (reveal.length >= 50 && reveal.length <= 320 ? 2 : 1) + (cta ? 1 : 0));
     const interaccion = Math.min(10, 7 + (cta ? 2 : 0.5) + (item.pinnedComment ? 1 : 0));
-    const avg = Number(((gancho + retencion + claridad + interaccion + 8.6 * 5) / 9).toFixed(1));
-    return { gancho, retencion, claridad, interaccion, average: avg, passed: avg >= 8 };
+    const rawAvg = Number(((gancho + retencion + claridad + interaccion + 8.6 * 5) / 9).toFixed(1));
+    const avg = templated ? Math.min(rawAvg, 5.5) : rawAvg;
+    return { gancho, retencion, claridad, interaccion, average: avg, passed: !templated && avg >= 8 };
   }
 
   /** Completa metadata de Agente Master y plan visual para cualquier guion (CSV, IA o banco). */
   function enrichScript(raw = {}, idx = 0) {
     const item = { ...raw };
     const h = hashStr(`${item.hook || ''}|${item.topicId || ''}|${idx}`);
-    if (!item.hook2) {
-      const hook2Bank = [
-        'Mirá este detalle antes de seguir igual',
-        'La mayoría pasa esto por alto',
-        'El punto clave aparece en segundos',
-        'Hacé este ajuste simple hoy mismo',
-        'Esto explica por qué no te estaba rindiendo'
-      ];
-      item.hook2 = hook2Bank[h % hook2Bank.length];
-    }
+    // Sin segundo gancho propio queda vacío: antes se sorteaba una frase comodín que la voz decía en cualquier video
     if (!Array.isArray(item.messages) || !item.messages.length) {
       item.messages = deriveMessages(item.reveal, item.hook2);
     }
     if (!item.cta) {
       const rev = String(item.reveal || '');
-      const m = rev.match(/((?:Coment[aá]|Escrib[ií]|Guard[aá]|Etiquet[aá]|Respond[eé]|Prob[aá]|Cont[aá])[^.!?]*[.!?]?)/i);
-      item.cta = m ? m[1].trim() : 'Guardalo y escribinos por mensaje si querés aplicarlo.';
+      // Solo el verbo entero («Guardalo», «Comentá …»), no «guardada»; sin cierre propio queda vacío: antes se
+      // inventaba «Guardalo y escribinos…» y la voz lo decía en cualquier guion
+      const m = rev.match(/(?:^|[\s¡¿"“«(])((?:Coment[aá]|Escrib[ií]|Guard[aá]|Etiquet[aá]|Respond[eé]|Prob[aá]|Cont[aá])(?:lo|la|los|las|me|nos|te)?(?=[\s,:!])[^.!?]*[.!?]?)/i);
+      item.cta = m ? m[1].trim() : '';
     }
     if (!item.highlight) {
       const words = String(item.hook || '').replace(/[¿?¡!"]/g, '').trim().split(/\s+/).filter(Boolean);
@@ -236,7 +331,7 @@
       item.coverText = clarity(item.hook, 6);
     }
     if (!item.pinnedComment) {
-      item.pinnedComment = `¿Querés que lo adaptemos a tu caso? ${item.cta}`;
+      item.pinnedComment = `¿Querés que lo adaptemos a tu caso?${item.cta ? ` ${item.cta}` : ' Escribinos por mensaje.'}`;
     }
     if (!item.voiceover) {
       const hasNarrative = Boolean(
@@ -30131,6 +30226,7 @@
       return getAllItems().length;
     },
     enrichScript,
+    upgradeStrategy,
     updateItem,
     deleteItem,
     appendToList,

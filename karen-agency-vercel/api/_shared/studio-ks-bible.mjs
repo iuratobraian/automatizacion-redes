@@ -144,6 +144,24 @@ export function normalizeContentTypeCode(raw = '') {
   return found ? found.code : '';
 }
 
+/**
+ * Historias reales que contó el cliente (una por línea). No se cortan en «;» ni «•» como las otras listas
+ * porque una anécdota puede tenerlos. Nunca las genera la IA: solo el cliente o el equipo.
+ */
+function cleanStoryList(input) {
+  const raw = Array.isArray(input) ? input : typeof input === 'string' ? input.split(/\r?\n/) : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const clean = clipStr(item, 400).replace(/^[-*•]\s*/, '').trim();
+    if (clean.length < 15 || seen.has(clean.toLowerCase())) continue;
+    seen.add(clean.toLowerCase());
+    out.push(clean);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 export function normalizeNicheDossier(raw = {}, { niche = '', preserveExisting = null } = {}) {
   const base = raw && typeof raw === 'object' ? raw : {};
   const prev = preserveExisting && typeof preserveExisting === 'object' ? preserveExisting : {};
@@ -189,6 +207,7 @@ export function normalizeNicheDossier(raw = {}, { niche = '', preserveExisting =
     debateTopics: cleanStringList(base.debateTopics ?? prev.debateTopics),
     currentTrends: cleanStringList(base.currentTrends ?? prev.currentTrends),
     priorityOffers: cleanStringList(base.priorityOffers ?? prev.priorityOffers),
+    realStories: cleanStoryList(base.realStories ?? prev.realStories),
     voiceAndLimits: {
       tone: clipStr(rawVoice.tone ?? '', 180),
       vocabulary: clipStr(rawVoice.vocabulary ?? '', 220),
@@ -217,6 +236,7 @@ export function mergeClientSelfProfileIntoDossier(existingDossier = {}, clientIn
   const debates = cleanStringList(c.debateTopics);
   const offers = cleanStringList(c.priorityOffers);
   const neverSay = cleanStringList(c.neverSay, { maxItems: 12, maxLen: 140 });
+  const stories = cleanStoryList(c.realStories);
   const extra = clipStr(c.extraNotes, 240);
 
   const clientFacts = [
@@ -238,6 +258,8 @@ export function mergeClientSelfProfileIntoDossier(existingDossier = {}, clientIn
     industryMyths: [...myths, ...prev.industryMyths],
     debateTopics: [...debates, ...prev.debateTopics],
     priorityOffers: [...offers, ...prev.priorityOffers],
+    // El portal manda la lista completa: si el cliente borró una historia, se borra
+    realStories: c.realStories !== undefined ? stories : prev.realStories,
     voiceAndLimits: {
       ...prev.voiceAndLimits,
       neverSay: [...neverSay, ...(prev.voiceAndLimits?.neverSay || [])]
@@ -258,6 +280,9 @@ export function formatDossierForPrompt(client = {}) {
   if (d.industryMyths?.length) lines.push(`Mitos del rubro a desmentir: ${d.industryMyths.slice(0, 4).join(' | ')}`);
   if (d.debateTopics?.length) lines.push(`Temas de debate: ${d.debateTopics.slice(0, 3).join(' | ')}`);
   if (d.priorityOffers?.length) lines.push(`Ofertas/servicios prioritarios: ${d.priorityOffers.slice(0, 3).join(' | ')}`);
+  if (d.realStories?.length) {
+    lines.push(`Historias reales del cliente (son las ÚNICAS anécdotas permitidas; contalas tal cual, sin agregar nombres, cifras ni resultados): ${d.realStories.slice(0, 5).map(s => `«${s}»`).join(' | ')}`);
+  }
   if (d.voiceAndLimits?.vocabulary) lines.push(`Vocabulario del nicho: ${d.voiceAndLimits.vocabulary}`);
   if (d.voiceAndLimits?.neverSay?.length) lines.push(`PROHIBIDO DECIR en esta marca: ${d.voiceAndLimits.neverSay.join(', ')}`);
   if (d.recurringSeries?.length) {
@@ -400,6 +425,11 @@ export function extractJsonRobust(text, expectArray = false) {
  */
 /** Modelos Gemini en orden: los livianos primero (más cupo gratis); el 2.5-flash queda de último recurso. */
 export const STUDIO_GEMINI_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+/**
+ * Para reescribir guiones que el juez rechazó: modelos completos (escriben mejor que los livianos).
+ * Si uno no existe o no tiene cupo, sigue con el próximo; los livianos quedan de respaldo.
+ */
+export const SCRIPT_WRITER_MODELS = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 /** La API gratis de Pollinations rechaza prompts de más de ~16.000 caracteres. */
 const POLLINATIONS_PROMPT_LIMIT = 14_000;
 
@@ -413,7 +443,9 @@ export async function callStudioAiJson({
   openAiKey = '',
   groqKey = '',
   fetchImpl = fetch,
-  timeoutMs = 45_000
+  timeoutMs = 45_000,
+  // Lista de modelos Gemini a probar en orden (por defecto los livianos)
+  models = STUDIO_GEMINI_MODELS
 } = {}) {
   const errors = [];
   const gKey = geminiKey || (typeof process !== 'undefined' ? (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '') : '');
@@ -423,7 +455,7 @@ export async function callStudioAiJson({
   const fullPrompt = systemPrompt ? `${systemPrompt}\n\n${prompt}` : prompt;
 
   if (gKey) {
-    for (const model of STUDIO_GEMINI_MODELS) {
+    for (const model of (Array.isArray(models) && models.length ? models : STUDIO_GEMINI_MODELS)) {
       try {
         const res = await fetchImpl(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(gKey)}`,

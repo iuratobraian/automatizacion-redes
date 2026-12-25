@@ -270,9 +270,43 @@ function hooksBankFor(key) {
 export function getHooksForNiche(niche = '') {
   const key = normalizeAvatarNiche(niche);
   const seen = new Set();
-  return [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(`${key}-guiones`),
-    ...interleave(hooksBankFor('_retencion'), hooksBankFor(key))]
+  // Cada toma (3 frases) lleva 2 arranques universales y 1 del rubro: así el avatar siempre tiene con qué abrir
+  // CUALQUIER video, y las frases de un tema puntual solo se usan cuando el guion habla de ese tema.
+  const topical = [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(`${key}-guiones`), ...hooksBankFor(key)];
+  return interleaveTakes(hooksBankFor('_retencion'), topical)
     .filter(h => { const k = avatarHookKey(h); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+}
+
+/** Une universales y del rubro de a tomas de 3: universal, rubro, universal (y lo que sobre de cada una al final). */
+function interleaveTakes(universal = [], topical = []) {
+  const out = [];
+  let u = 0, t = 0;
+  while (u < universal.length || t < topical.length) {
+    if (u < universal.length) out.push(universal[u++]);
+    if (t < topical.length) out.push(topical[t++]);
+    if (u < universal.length) out.push(universal[u++]);
+  }
+  return out;
+}
+
+let universalHookKeys = null;
+/**
+ * ¿La frase viene del banco universal (_retencion / _cierres)? Esas sirven para abrir o cerrar cualquier video,
+ * aunque nombren palabras como «error» o «resultado». La Fábrica la recibe como `avatarUniversal`.
+ */
+export function isUniversalAvatarHook(text = '') {
+  if (!universalHookKeys) {
+    const closers = (() => {
+      try {
+        const raw = JSON.parse(fs.readFileSync(path.join(HOOKS_BANK_DIR, '_cierres.json'), 'utf8'));
+        // Cada cierre es [id, frase, gesto]
+        return (Array.isArray(raw) ? raw : []).map(c => (Array.isArray(c) ? c[1] : typeof c === 'string' ? c : c?.phrase || '') || '');
+      } catch { return []; }
+    })();
+    universalHookKeys = new Set([...hooksBankFor('_retencion'), ...closers].map(avatarHookKey).filter(Boolean));
+  }
+  const k = avatarHookKey(text);
+  return Boolean(k) && universalHookKeys.has(k);
 }
 
 /**

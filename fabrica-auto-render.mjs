@@ -214,7 +214,7 @@ try {
     // Node corta las cabeceras de más de ~16 KB (error 431 y el reel no se guarda): se achican los datos opcionales
     const fitHeaders = headers => {
       const size = () => Object.entries(headers).reduce((n, [k, v]) => n + k.length + String(v).length + 4, 0);
-      for (const k of ['X-Premium-Evaluation', 'X-QC-Report']) if (size() > 12_000) headers[k] = '';
+      for (const k of ['X-Premium-Evaluation', 'X-QC-Report', 'X-Avatar-Phrases']) if (size() > 12_000) headers[k] = '';
       if (size() > 12_000) {
         // Cortar sin dejar una letra con tilde a medias (%C3 suelto): el servidor haría decodeURIComponent y fallaría
         let cap = headers['X-Caption'].slice(0, 6000).replace(/%[0-9A-F]?$/i, '');
@@ -251,6 +251,9 @@ try {
         'X-Auto-Publish': c.autoPublish ? '1' : '0',
         'X-Publish-Now': '0',
         'X-Format': it.format === 'story' ? 'story' : 'reel',
+        // Para el ranking de retención: qué dijo el avatar (en orden) y cuánto dura el reel
+        'X-Avatar-Phrases': encodeURIComponent(JSON.stringify((it.avatarPhrases || []).slice(0, 6).map(p => String(p).slice(0, 140)))),
+        'X-Duration-Sec': String(Number(it.durationSec) || ''),
         'X-Source-Upload-Id': src.id,
         'X-Template-Id': encodeURIComponent(templateOf(rowIdx)),
         'X-Pillar': encodeURIComponent(src.idea?.pillar || ''),

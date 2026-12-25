@@ -517,7 +517,7 @@ export function toLibraryItems(viralScripts = [], { video = {}, analysis = {}, n
       badge: '🔥 Viral',
       framework: str(analysis.formula) || str(analysis.hookType),
       source: 'viral',
-      strategyVersion: 'ks-hook-puente-entrega-v2',
+      strategyVersion: 'ks-hook-puente-entrega-v3',
       estimatedDuration: Number.isFinite(dur) && dur > 0 ? dur : undefined,
       pinnedComment: video.url ? `Inspirado en: ${str(video.url)}` : ''
     };

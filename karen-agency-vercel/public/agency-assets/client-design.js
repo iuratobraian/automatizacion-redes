@@ -696,7 +696,9 @@
         ${inp('kscDosDebate', '4. ¿Qué temas generan charla o debate con tu público?', 'Ej: ¿Preferís turno rápido o atención detallada?', val(d.debateTopics))}
         ${inp('kscDosNever', '5. ¿Qué cosas NUNCA querés que digamos o prometamos?', 'Ej: No prometer resultados mágicos...', val(d.voiceAndLimits?.neverSay))}
         ${inp('kscDosOffers', '6. ¿Qué servicios o productos querés destacar ahora?', 'Ej: Tratamiento facial de invierno, pack mensual...', val(d.priorityOffers))}
+        ${inp('kscDosStories', '7. Contanos 2 o 3 historias reales de clientes (una por renglón, sin nombres)', 'Ej: Una clienta vino con la piel irritada por un producto de farmacia; en 3 sesiones…', val(d.realStories))}
       </div>
+      <p class="ksc-muted">Las historias se cuentan en los videos tal cual las escribiste: no inventamos anécdotas.</p>
       <div class="ksc-dossier-foot">
         <button type="button" class="ksc-btn-primary" data-k="saveDossier">Guardar datos para mi contenido</button>
         <span id="kscDosStatus" class="ksc-muted">${d.clientCompletedAt ? '✅ Última actualización: ' + new Date(d.clientCompletedAt).toLocaleDateString('es-AR') : ''}</span>
@@ -714,7 +716,8 @@
       commonMistakes: $id('kscDosMistakes')?.value || '',
       debateTopics: $id('kscDosDebate')?.value || '',
       neverSay: $id('kscDosNever')?.value || '',
-      priorityOffers: $id('kscDosOffers')?.value || ''
+      priorityOffers: $id('kscDosOffers')?.value || '',
+      realStories: $id('kscDosStories')?.value || ''
     };
     try {
       const res = await fetch('/api/agency/client/dossier', {

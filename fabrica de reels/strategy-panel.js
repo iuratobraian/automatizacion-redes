@@ -68,6 +68,9 @@
 
   function set(snap) {
     state.snap = snap && typeof snap === 'object' ? snap : null;
+    // Aperturas del avatar con 3+ reels medidos → el director elige más las que retienen
+    const openers = state.snap?.performance?.hookRetention?.byAvatarOpener || [];
+    window.__ksAvatarRetention = Object.fromEntries(openers.filter(g => g.verdict !== 'pocos_datos' && g.retentionIndex).map(g => [g.key, g.retentionIndex]));
     // Marcados de entrada: los 2 tipos que más faltan + el que mejor le rinde a la cuenta (números de Meta)
     const next = (state.snap?.balance?.recommendedNext || []).slice(0, 2);
     const best = (state.snap?.performance?.winners || []).find(c => !next.includes(c));
@@ -170,6 +173,14 @@
         (perf.insights || []).map(x => `<li>${esc(x)}</li>`).join('')
         }${(perf.top || []).slice(0, 2).map(t => `<li>⭐ ${esc(t.hook || t.title || 'Publicación')} <small>(${esc(String(t.index).replace('.', ','))}×${t.contentType ? ` · ${esc(t.contentType)}` : ''})</small></li>`).join('')}</ul></div>`
       : '';
+    const hr = perf.hookRetention;
+    const fmtRet = t => (t.watchedPct !== null && t.watchedPct !== undefined ? `${String(t.watchedPct).replace('.', ',')} % visto` : `${String(t.avgWatchSec).replace('.', ',')} s`);
+    const hookBlock = hr && hr.measured
+      ? `<div class="ks-st-block"><strong>🎣 Ganchos que más retienen (${esc(hr.measured)} reels · normal: ${esc(String(hr.baseline).replace('.', ','))}${hr.metric === 'segundos' ? ' s' : ' %'})</strong><ul>${
+        (hr.insights || []).map(x => `<li>${esc(x)}</li>`).join('')
+        }${(hr.top || []).slice(0, 3).map(t => `<li>⭐ ${esc(t.hook || 'Reel')} <small>(${esc(fmtRet(t))}${t.avatarOpener ? ` · avatar: «${esc(t.avatarOpener)}»` : ''})</small></li>`).join('')
+        }${(hr.byHookStyle || []).filter(g => g.verdict !== 'pocos_datos').slice(0, 3).map(g => `<li>Estilo «${esc(g.key)}»: ${esc(String(g.retentionIndex).replace('.', ','))}× lo normal <small>(${esc(g.n)} reels)</small></li>`).join('')}</ul></div>`
+      : '';
     // Comprimido por defecto: solo la cabecera; se despliega con un clic (se recuerda en esta pestaña).
     box.innerHTML = `<details class="ks-st-details"${state.open ? ' open' : ''}>
       <summary class="ks-st-head">
@@ -194,6 +205,7 @@
         ${listBlock('🏷 Ofertas prioritarias', d.priorityOffers, 3)}
         ${d.neverSay?.length ? `<div class="ks-st-block"><strong>🚫 Nunca decir</strong><div>${d.neverSay.map(x => chip(x)).join(' ')}</div></div>` : ''}
         ${perfBlock}
+        ${hookBlock}
         ${s.growthRules?.length ? listBlock('📈 Aprendido de sus métricas', s.growthRules, 3) : ''}
       </div>
       <div class="ks-st-row">

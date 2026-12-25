@@ -145,3 +145,54 @@ test('clon digital: 3 frases de videos distintos, sin repetir frase, menos usada
   assert.ok(next.every(x => !uses[x.url]), 'la próxima vez salen otras');
   assert.equal(AA.pickAvatarPhraseClips([{ url: 'x', avatarHook: 'a | b | c' }]), null, 'sin clips cortados → null');
 });
+
+test('avatarPhraseFit: las frases sin tema sirven siempre; las de un tema solo si el guion habla de eso', () => {
+  const AA = loadAutopilot();
+  const plan = AA.guionContext({ hook: 'Cómo armar tu plan de trading en 3 pasos', topic: 'plan de trading', voiceover: 'Antes de operar definí qué buscás, cuánto arriesgás y cuándo salís.' });
+  const stop = AA.guionContext({ hook: 'Por qué tu stop loss salta siempre', voiceover: 'Si ponés el stop justo debajo del mínimo, el mercado lo va a buscar.' });
+  for (const p of ['Seguime para más de esto', 'Te lo digo en serio', '¿Sabías que el 90% pierde por esto?', 'Escribime y te cuento']) {
+    assert.equal(AA.avatarPhraseFit(p, plan).kind, 'universal', p);
+    assert.equal(AA.avatarPhraseFit(p, plan).fits, true, p);
+  }
+  // El caso roto: una frase sobre el stop abriendo un video sobre cómo armar un plan
+  assert.equal(AA.avatarPhraseFit('Dejá de operar sin stop siempre', plan).fits, false);
+  assert.equal(AA.avatarPhraseFit('Dejá de operar sin stop siempre', stop).fits, true);
+  assert.equal(AA.avatarPhraseFit('El precio no negocia con tu ego', plan).fits, false);
+  // El gancho del guion tal cual encaja perfecto
+  assert.equal(AA.avatarPhraseFit('Cómo armar tu plan de trading en 3 pasos', plan).score, 2);
+});
+
+test('pickAvatarPhraseClips con guion: nunca una frase de otro tema, y la del tema abre', () => {
+  const AA = loadAutopilot();
+  const mk = (src, i, phrase) => ({ url: `${src}-${i}`, avatarSourceId: src, avatarPhraseIndex: i, avatarPhrase: phrase });
+  const items = [
+    mk('A', 0, 'El precio no negocia con tu ego'), mk('A', 1, 'Seguime para más de esto'), mk('A', 2, 'Te lo digo en serio'),
+    mk('B', 0, 'Dejá de operar sin stop siempre'), mk('B', 1, 'Escribime y te cuento'), mk('B', 2, 'Guardalo para no perderlo')
+  ];
+  const stop = AA.guionContext({ hook: 'Por qué tu stop loss salta siempre', voiceover: 'Operar sin stop vacía la cuenta.' });
+  const picked = AA.pickAvatarPhraseClips(items, { guion: stop, rnd: () => 0.5 });
+  assert.equal(picked[0].avatarPhrase, 'Dejá de operar sin stop siempre', 'la que encaja con el tema abre');
+  assert.ok(picked.every(x => x.avatarPhrase !== 'El precio no negocia con tu ego'), 'nunca otro tema');
+  // Si ninguna encaja: lista vacía (el reel usa otro estilo), no null
+  const solo = [mk('A', 0, 'El precio no negocia con tu ego')];
+  assert.deepEqual([...AA.pickAvatarPhraseClips(solo, { guion: stop })], []);
+  // Sin guion se comporta como antes
+  assert.equal(AA.pickAvatarPhraseClips(solo, {}).length, 1);
+});
+
+test('retención medida: la apertura que más retiene sale primero; la floja queda para después; el encaje manda', () => {
+  const AA = loadAutopilot();
+  const mk = (src, phrase) => ({ url: `${src}-0`, avatarSourceId: src, avatarPhraseIndex: 0, avatarPhrase: phrase });
+  const items = [mk('A', 'Nadie te explica esto'), mk('B', 'Mirá esto antes'), mk('C', 'Dejá de hacer esto')];
+  const retention = { 'Mirá  esto antes': 1.6, 'Nadie te explica esto': 0.6 };
+  const picked = AA.pickAvatarPhraseClips(items, { count: 3, rnd: () => 0.5, retention });
+  // Sin guion el orden final es por índice de toma (todas 0): se mira qué entra primero con count 1
+  const first = AA.pickAvatarPhraseClips(items, { count: 1, rnd: () => 0.5, retention });
+  assert.equal(picked.length, 3);
+  assert.equal(first[0].avatarPhrase, 'Mirá esto antes');
+  // Pesa como mucho 2 usos: una frase muy usada no vuelve por retener bien
+  const worn = AA.pickAvatarPhraseClips(items, { count: 1, rnd: () => 0.5, retention, uses: { 'B-0': 4 } });
+  assert.notEqual(worn[0].avatarPhrase, 'Mirá esto antes');
+  // Sin datos de retención, igual que antes
+  assert.equal(AA.pickAvatarPhraseClips(items, { count: 1, rnd: () => 0.5 })[0].avatarPhrase, 'Nadie te explica esto');
+});

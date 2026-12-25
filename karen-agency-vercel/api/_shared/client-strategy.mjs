@@ -45,6 +45,8 @@ export function buildClientStrategySnapshot(client) {
       neverSay: list(d.voiceAndLimits.neverSay, 12),
       vocabulary: d.voiceAndLimits.vocabulary,
       recurringSeries: list(d.recurringSeries, 5).map(s => ({ title: s.title, premise: s.premise || s.nextEpisodeIdea || '' })),
+      // Únicas anécdotas permitidas en los guiones (se cuentan tal cual)
+      realStories: list(d.realStories, 12),
       contentMixTargets: d.contentMixTargets
     },
     balance: {
@@ -63,7 +65,17 @@ export function buildClientStrategySnapshot(client) {
       winners: perf.winners,
       byContentType: perf.byContentType.map(g => ({ code: g.code, n: g.n, index: g.index, verdict: g.verdict })),
       top: perf.top.map(t => ({ title: t.title, hook: t.hook, contentType: t.contentType, type: t.type, index: t.index, url: t.url })),
-      insights: list(perf.insights, 4)
+      insights: list(perf.insights, 4),
+      // Qué ganchos y qué aperturas del avatar retienen más (la Fábrica prefiere esas aperturas)
+      hookRetention: perf.hookRetention ? {
+        metric: perf.hookRetention.metric,
+        baseline: perf.hookRetention.baseline,
+        measured: perf.hookRetention.measured,
+        top: perf.hookRetention.top.slice(0, 5).map(t => ({ hook: t.hook, hookStyle: t.hookStyle, avatarOpener: t.avatarOpener, watchedPct: t.watchedPct, avgWatchSec: t.avgWatchSec, retentionIndex: t.retentionIndex, url: t.url })),
+        byHookStyle: perf.hookRetention.byHookStyle.map(g => ({ key: g.key, n: g.n, retentionIndex: g.retentionIndex, verdict: g.verdict })),
+        byAvatarOpener: perf.hookRetention.byAvatarOpener.slice(0, 12).map(g => ({ key: g.key, n: g.n, retentionIndex: g.retentionIndex, verdict: g.verdict })),
+        insights: perf.hookRetention.insights
+      } : null
     },
     promptBlock: formatDossierForPrompt({ nicheDossier: d })
   };
@@ -94,7 +106,8 @@ export function clientFromStrategySnapshot(snap) {
       debateTopics: arr(d.debateTopics),
       priorityOffers: arr(d.priorityOffers),
       voiceAndLimits: { vocabulary: s(d.vocabulary, 220), neverSay: arr(d.neverSay, 12) },
-      recurringSeries: Array.isArray(d.recurringSeries) ? d.recurringSeries.slice(0, 5) : []
+      recurringSeries: Array.isArray(d.recurringSeries) ? d.recurringSeries.slice(0, 5) : [],
+      realStories: Array.isArray(d.realStories) ? d.realStories.slice(0, 12).map(x => s(x, 400)) : []
     }, { niche: s(snap.niche, 120) })
   };
 }

@@ -14,7 +14,8 @@ import {
   evaluateBibleChecklist10,
   normalizeContentTypeCode,
   CORPORATE_GREETING_RE,
-  callStudioAiJson
+  callStudioAiJson,
+  SCRIPT_WRITER_MODELS
 } from './studio-ks-bible.mjs';
 
 export const REEL_TOPICS = {
@@ -258,88 +259,50 @@ const ALL_KNOWN_TEMPLATES = new Set(
   Object.values(TEMPLATE_STYLE_PROFILES).flatMap(p => p.templates || [])
 );
 
-/** Frases genéricas de relleno que no aportan valor concreto (Agente Master / Studio KS — prohibidas). */
-export const GENERIC_FILLER_PATTERNS = [
-  /lluvia de reaccion/i,
-  /esto (te )?va a cambiar(te)? la vida/i,
-  /no vas a creer (esto|lo que)/i,
-  /se volvi[oó] viral/i,
-  /el (secreto|truco) que (todos|nadie)/i,
-  /revoluciona(r|ndo)? tu/i,
-  /marcar[áa] un antes y un despu[eé]s/i,
-  /esto lo cambia todo/i,
-  /explot[oó] en (las )?redes/i,
-  /un boom de/i,
-  /f[oó]rmula m[aá]gica/i,
-  /resultados garantizados/i,
-  /el [ée]xito comienza cuando/i,
-  /invertir en vos/i,
-  /cree en vos mismo/i,
-  /todo depende de tu actitud/i,
-  /sue[ñn]a en grande/i,
-  /el l[íi]mite sos vos/i,
-  /el secreto del [ée]xito/i
-];
-
-export function looksGeneric(text) {
-  const t = String(text || '');
-  if (!t.trim()) return true;
-  return GENERIC_FILLER_PATTERNS.some(re => re.test(t));
-}
+import { GENERIC_FILLER_PATTERNS, looksGeneric, stripCannedFiller, joinSpoken, judgeScript } from './script-judge.mjs';
+export { GENERIC_FILLER_PATTERNS, looksGeneric, CANNED_FILLER_RES, FILLER_BRIDGES, TEMPLATE_SIGNATURE_RES, hasCannedFiller, stripCannedFiller, joinSpoken, tidySpoken, AI_TELL_PATTERNS, judgeScript } from './script-judge.mjs';
 
 /**
- * Normaliza cualquier guion legado al contrato estratégico KS Marketing.
- * Conserva el concepto original y completa los bloques que antes no existían.
- * Es deliberadamente determinista: puede ejecutarse por lotes y reanudarse sin
- * cambiar IDs ni producir una versión distinta en cada sincronización.
+ * Normaliza cualquier guion al contrato estratégico KS Marketing (gancho → puente → problema → entrega → acción).
+ * NO inventa texto: un campo que el guion no tiene queda vacío (o se arma SOLO con lo que el guion ya dice).
+ * Antes rellenaba con frases de plantilla («Probá este orden: detectá el punto que falla…») que terminaban dichas
+ * por la voz en off de 117 guiones; ahora además las saca de los guiones viejos que las tienen.
+ * Es determinista: puede ejecutarse por lotes y en cada sincronización sin producir una versión distinta.
  */
 export function upgradeScriptStrategy(script = {}, context = {}) {
-  const item = { ...script };
-  const wasLegacy = item.strategyVersion !== 'ks-hook-puente-entrega-v2';
-  const topic = String(context.topic || item.topic || item.topicId || 'este tema').trim();
-  const raw = [item.hook, item.reveal, item.description].filter(Boolean).join(' ');
-  const domain = topic.replace(/^📂\s*/, '').replace(/\s+/g, ' ').slice(0, 90);
-  const hook = String(item.hook || '').trim() || `¿Qué te está frenando en ${domain}?`;
-  const hook2 = String(item.hook2 || '').trim() || 'La causa suele estar en un detalle que se repite';
-  const problem = String(item.problem || item.problema || '').trim() ||
-    `Si te pasa que ${hook.replace(/^[¿¡]|[?!]$/g, '').toLowerCase()}, probablemente estás intentando resolver ${domain} sin un criterio claro.`;
-  const development = String(item.development || item.desarrollo || '').trim() ||
-    `${raw ? raw.slice(0, 180) : 'El problema suele aparecer en decisiones pequeñas que se repiten'}; por eso se pierde tiempo, claridad u oportunidades sin verlo a tiempo.`;
-  const value = String(item.value || item.valor || '').trim() ||
-    `Antes de elegir una solución, revisá qué ocurre, cuándo aparece y qué resultado querés medir. Esa observación evita actuar por intuición.`;
-  const solution = String(item.solution || item.solucion || '').trim() ||
-    `Probá este orden: detectá el punto que falla, aplicá un cambio concreto y revisá el resultado antes de sumar otra herramienta o servicio.`;
-  const question = String(item.question || item.preguntaInteraccion || '').trim() ||
-    `¿Cuál de estas partes te cuesta más cuando intentás resolver ${domain}?`;
-  const cta = String(item.cta || '').trim() ||
-    `Escribinos “CASO” y te orientamos según tu situación.`;
-  const contactReason = String(item.contactReason || item.motivoContacto || '').trim() ||
-    `Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas.`;
-  const bridge = String(item.bridge || item.puente || item.hook2 || '').trim() ||
-    `Y no, la explicación más habitual no siempre es la correcta: el problema puede estar en cómo estás encarando ${domain}.`;
-  const application = String(item.application || item.aplicacion || item.aplicación || '').trim() ||
-    `Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.`;
-  const delivery = String(item.delivery || item.entrega || '').trim() ||
-    `${value} ${solution}`;
-  const messages = Array.isArray(item.messages) && item.messages.length ? item.messages : [
-    `El problema: ${hook.replace(/[¿?!¡]/g, '').slice(0, 48)}`,
-    'Por qué aparece y qué costo tiene',
-    'Qué conviene revisar primero',
-    'Un cambio concreto para probar hoy',
-    'Cuándo pedir ayuda para tu caso'
-  ];
-  const reveal = wasLegacy ? `${value} ${solution}` : (String(item.reveal || '').trim() || `${value} ${solution}`);
-  const voiceover = wasLegacy ? [hook, bridge, problem, development, delivery, application, question, cta].filter(Boolean).join('. ') : (String(item.voiceover || '').trim() || [hook, bridge, problem, development, delivery, application, question, cta].join('. '));
+  const item = stripCannedFiller({ ...script });
+  const pick = (...vals) => vals.map(v => String(v || '').trim()).find(Boolean) || '';
+  const hook = pick(item.hook);
+  const bridge = pick(item.bridge, item.puente, item.hook2);
+  const problem = pick(item.problem, item.problema);
+  const development = pick(item.development, item.desarrollo);
+  const value = pick(item.value, item.valor);
+  const solution = pick(item.solution, item.solucion, item.solución);
+  const question = pick(item.question, item.preguntaInteraccion, item.interactionQuestion);
+  const cta = pick(item.cta);
+  const contactReason = pick(item.contactReason, item.motivoContacto);
+  const application = pick(item.application, item.aplicacion, item.aplicación);
+  const delivery = pick(item.delivery, item.entrega) || [value, solution].filter(Boolean).join(' ');
+  const keyOf = s => String(s || '').toLowerCase().replace(/[^a-z0-9áéíóúñü]+/g, '');
+  const ownMessages = (Array.isArray(item.messages) ? item.messages : []).map(m => String(m || '').trim()).filter(Boolean);
+  // Sin micro-frases propias se arman con las partes del guion (nunca con frases de plantilla)
+  const messages = ownMessages.length ? ownMessages
+    : [problem, development, solution || delivery, application].filter(Boolean).map(s => screenPhrase(s, 70)).filter(Boolean);
+  const reveal = pick(item.reveal, delivery, item.originalConcept?.reveal);
+  const voiceover = pick(item.voiceover) || joinSpoken([hook, bridge, problem, development, delivery || reveal, application, question, cta]);
   const originalConcept = item.originalConcept || { hook: item.hook || '', reveal: item.reveal || '' };
   // Formato retención: la solución va en la descripción (pasos) + regalo por palabra clave.
   // Si la IA ya la escribió con «✅ La solución» se respeta; antes se pisaba con el gancho y el problema.
   const keyword = String(item.commentKeyword || '').trim() || (cta.match(/["“«']([A-ZÁÉÍÓÚÑ0-9]{2,14})["”»']/)?.[1] || 'GUÍA');
   const gift = String(item.gift || '').trim();
-  const steps = [...new Set([solution, delivery, application].map(s => String(s || '').trim()).filter(Boolean))].slice(0, 4);
-  const retentionDescription = `✅ La solución:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}\n\n${gift ? `🎁 Comentá ${keyword} y te mando ${gift}.\n\n` : ''}${question}`;
+  const steps = [solution, delivery, application].filter(Boolean)
+    .filter((s, n, a) => a.findIndex(x => keyOf(x) === keyOf(s) || keyOf(x).includes(keyOf(s))) === n).slice(0, 4);
+  const retentionDescription = `✅ La solución:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}\n\n${gift ? `🎁 Comentá ${keyword} y te mando ${gift}.\n\n` : ''}${question}`.trim();
   const ownDescription = String(item.description || '').trim();
   // Se respeta la descripción del guion; solo se arma una si no hay (o es la plantilla vieja: gancho + puente pegados)
-  const description = ownDescription.length >= 60 && !ownDescription.startsWith(`${hook}\n\n${bridge}`) ? ownDescription : retentionDescription;
+  const description = ownDescription.length >= 60 && !ownDescription.startsWith(`${hook}\n\n${bridge}`)
+    ? ownDescription
+    : (steps.length ? retentionDescription : ownDescription);
   return {
     ...item,
     originalConcept,
@@ -371,7 +334,8 @@ export function upgradeScriptStrategy(script = {}, context = {}) {
       interaction: question,
       cta
     },
-    strategyVersion: 'ks-hook-puente-entrega-v2',
+    // v3: sin relleno de plantilla (v2 lo inventaba cuando faltaba un campo)
+    strategyVersion: 'ks-hook-puente-entrega-v3',
     strategyChecklist: {
       hook: Boolean(hook), bridge: Boolean(bridge), problem: Boolean(problem), development: Boolean(development),
       solution: Boolean(solution), value: Boolean(value), delivery: Boolean(delivery), application: Boolean(application), contactReason: Boolean(contactReason),
@@ -496,46 +460,12 @@ export function assignVisualPlan(script = {}, index = 0, seed = 0, opts = {}) {
 
 /**
  * Evaluación editorial determinista (1–10) según las 9 dimensiones de Agente Master.
- * No predice viralidad; valida calidad estructural, claridad, gancho y ausencia de relleno.
+ * Antes sumaba puntos por tener campos llenos (todo guion completo sacaba 9,5); ahora mira el texto:
+ * tensión del gancho, relleno de plantilla, muletillas de IA, ejemplo concreto, coherencia gancho↔cuerpo,
+ * puntuación rota y frases repetidas. Devuelve además `issues` (qué corregir) — ver script-judge.mjs.
  */
 export function evaluateScriptQuality(script = {}) {
-  const hook = String(script.hook || '').trim();
-  const hook2 = String(script.hook2 || '').trim();
-  const reveal = String(script.reveal || '').trim();
-  const cta = String(script.cta || '').trim();
-  const desc = String(script.description || '').trim();
-  const msgs = Array.isArray(script.messages) ? script.messages.filter(Boolean) : [];
-  const tags = String(script.hashtags || '').trim();
-  const strategic = ['problem', 'development', 'value', 'solution', 'question'].every(k => String(script[k] || '').trim());
-
-  const generic = looksGeneric(hook) || looksGeneric(reveal) || (hook2 && looksGeneric(hook2));
-  if (generic || !hook || !reveal) {
-    return {
-      gancho: 4, originalidad: 4, relevancia: 5, retencion: 4, claridad: 5,
-      narrativa: 4, interaccion: 4, comercial: 4, plataforma: 5,
-      average: 4.3,
-      passed: false
-    };
-  }
-
-  const hookWords = hook.split(/\s+/).filter(Boolean).length;
-  const gancho = Math.min(10, 6 + (hookWords >= 3 && hookWords <= 14 ? 2 : 1) + (/[?¿!¡:0-9]/.test(hook) ? 1 : 0) + (hook2 ? 1 : 0));
-  const originalidad = Math.min(10, 7 + (script.framework ? 1 : 0) + (script.pillar ? 1 : 0) + (msgs.length >= 2 ? 1 : 0));
-  const relevancia = Math.min(10, 7 + (script.topic ? 1 : 0) + (tags ? 1 : 0) + (desc.length >= 40 ? 1 : 0));
-  const retencion = Math.min(10, 6 + (hook2 ? 1.5 : 0) + (msgs.length >= 2 ? 1.5 : 0.5) + (reveal.length >= 70 ? 1 : 0));
-  const claridad = Math.min(10, 7 + (reveal.length >= 60 && reveal.length <= 340 ? 2 : 1) + (hookWords <= 15 ? 1 : 0));
-  const narrativa = Math.min(10, 6 + (hook ? 1 : 0) + (hook2 ? 1 : 0) + (msgs.length >= 1 ? 1 : 0) + (cta ? 1 : 0) + (strategic ? 1 : 0));
-  const interaccion = Math.min(10, 6 + (cta ? 2 : 0) + (/[?¿"“]/.test(cta || reveal) ? 1 : 0) + (script.pinnedComment ? 1 : 0));
-  const comercial = Math.min(10, 7 + (cta ? 1.5 : 0) + (desc.length >= 50 ? 1.5 : 0.5));
-  const plataforma = Math.min(10, 7 + (tags.split(/\s+/).filter(h => h.startsWith('#')).length >= 3 ? 1.5 : 0.5) + (script.coverText || script.badge ? 1.5 : 0.5));
-
-  const dims = [gancho, originalidad, relevancia, retencion, claridad, narrativa, interaccion, comercial, plataforma];
-  const average = Number((dims.reduce((a, b) => a + b, 0) / dims.length).toFixed(1));
-  return {
-    gancho, originalidad, relevancia, retencion, claridad, narrativa, interaccion, comercial, plataforma,
-    average,
-    passed: average >= 8
-  };
+  return judgeScript(script);
 }
 
 import { KS_SCRIPT_RULES } from './script-guidelines-ks.mjs';
@@ -658,8 +588,11 @@ REGLAS ESTRICTAS DE CALIDAD EDITORIAL (autocontrol 1–10: si algún guion no re
 - "textoPortada": titular corto de 2 a 5 palabras para portada del reel.
 - "tipoContenido", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida": completalos según el plan asignado.
 - PROHIBIDO inventar cifras, estadísticas, volúmenes de búsqueda, precios o testimonios falsos. Solo podés usar números que aparezcan en "Datos comprobados del cliente".
-- PROHIBIDO contar anécdotas en primera persona sobre clientes ("ayer un cliente me dijo…", "una clienta nos contó…") salvo que estén en "Datos comprobados". Usá situaciones en segunda persona ("Te pasa que…", "Si tu tienda…").
+- HISTORIAS: si el dossier trae "Historias reales del cliente", usá como mucho UNA por guion, contada tal cual (podés acortarla, nunca agregarle detalles, nombres, cifras ni resultados que no estén). Si no hay historias reales, PROHIBIDO inventar anécdotas ("ayer un cliente me dijo…", "una clienta nos contó…", "a un alumno le pasó…"): en su lugar mostrá una escena concreta en segunda persona con detalles del rubro (qué hace la persona, en qué momento, qué ve) o un ejemplo marcado como hipotético ("Imaginá que…", "Por ejemplo, si…").
+- CADA GUION LLEVA AL MENOS UN DETALLE CONCRETO del rubro (un ejemplo, un momento, una herramienta, un paso medible). Un guion que serviría igual para cualquier rubro está mal: reescribilo.
 - PROHIBIDO usar relleno vacío ("lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo", "fórmula mágica", "resultados garantizados", "el éxito comienza cuando").
+- PROHIBIDAS las muletillas que delatan texto de IA: "Te pasa que…", "En el mundo de…", "Descubrí cómo…", "Desbloqueá", "Potenciá tu…", "Sumergite", "al siguiente nivel", "en la era digital", "No es solo X, es Y", "La clave está en…", "crucial", "imprescindible", "de manera efectiva", "sin un criterio claro". Hablá como una persona del rubro le explica algo a un amigo.
+- PROHIBIDAS las frases comodín que encajan en cualquier guion ("revisá el punto que falla", "elegí un cambio concreto", "medí qué mejora", "identificá el punto crítico", "la causa está en cómo se encara el proceso"): cada paso dice QUÉ revisar, QUÉ cambiar o QUÉ medir en este tema.
 
 Entregá SOLO un array JSON válido con objetos que tengan las claves:
 "gancho", "pantallas", "explicacion", "regalo", "palabraClave", "busquedaVideo", "puente", "tipoContenido", "problema", "desarrollo", "valor", "entrega", "aplicacion", "solucion", "porQueImporta", "mensajes", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "recursosVisuales", "estiloEdicion", "musicaEfectos", "escenas", "descripcion", "palabrasClave", "hashtags", "serie", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
@@ -711,10 +644,10 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
     const cta = String(item.cta || item.llamadoAccion || question || '').trim();
     let voiceover = String(item.vozEnOff || item.voiceover || item.vo || '').trim();
     if (voiceover.split(/\s+/).filter(Boolean).length < 18) {
-      voiceover = [hook, bridge, problem, development, value, delivery, application, solution, reveal, question, cta]
-        .filter(Boolean)
-        .join('. ')
-        .replace(/\.\s*\./g, '.');
+      // Sin repetir la misma idea dos veces (reveal suele ser copia de solución o valor)
+      const seenVo = new Set();
+      voiceover = joinSpoken([hook, bridge, problem, development, value, delivery, application, solution, reveal, question, cta]
+        .filter(s => { const k = String(s || '').toLowerCase().replace(/[^a-z0-9áéíóúñü]+/g, ''); if (!k || seenVo.has(k)) return false; seenVo.add(k); return true; }));
     }
     const voWords = voiceover.split(/\s+/).filter(Boolean).length;
     const estimatedDuration = Math.max(10, Math.min(60, Math.round(voWords / 2.3 + 2)));
@@ -810,6 +743,101 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
     .filter(x => x.hook && x.reveal)
     .filter(x => !looksGeneric(x.hook) && !looksGeneric(x.reveal) && (!x.hook2 || !looksGeneric(x.hook2)))
     .filter(x => !CORPORATE_GREETING_RE.test(x.hook));
+}
+
+/** Campos que reescribe la segunda pasada (clave del prompt → campo del guion). */
+const POLISH_FIELDS = [
+  ['gancho', 'hook'], ['puente', 'bridge'], ['problema', 'problem'], ['desarrollo', 'development'],
+  ['solucion', 'solution'], ['aplicacion', 'application'], ['revelacion', 'reveal'],
+  ['preguntaInteraccion', 'question'], ['cta', 'cta'], ['vozEnOff', 'voiceover'], ['descripcion', 'description']
+];
+
+export function buildPolishPrompt(items = [], { client = null, topic = '' } = {}) {
+  const dossier = client ? formatDossierForPrompt(client) : '';
+  const who = client ? [client.businessName, client.niche || client.industry, client.targetAudience].filter(Boolean).join(' · ') : '';
+  const blocks = items.map(({ s, j }, n) => {
+    const current = Object.fromEntries(POLISH_FIELDS.map(([es, en]) => [es, String(s[en] || '').trim()]).filter(([, v]) => v));
+    current.mensajes = (s.messages || []).slice(0, 6);
+    const words = String(s.voiceover || '').split(/\s+/).filter(Boolean).length;
+    return `GUION ${n + 1} (vozEnOff de ~${Math.max(60, Math.min(170, words || 80))} palabras)\nProblemas que detectó el editor: ${(j.issues || []).join('; ') || 'flojo en general'}\nActual: ${JSON.stringify(current)}`;
+  }).join('\n\n');
+  return `Sos guionista senior de reels en español rioplatense. Un editor rechazó estos guiones${topic ? ` sobre ${topic}` : ''}. Reescribí cada uno manteniendo SU MISMO TEMA E IDEA, corrigiendo los problemas que marcó.
+${who ? `MARCA: ${who}\n` : ''}${dossier ? `DOSSIER (base real; respetá lo prohibido):\n${dossier}\n` : ''}
+REGLAS:
+- Gancho de 6 a 13 palabras con tensión real (pregunta, error, contraste o número) y específico de este rubro.
+- Cada guion lleva al menos un detalle concreto del rubro (una escena, un momento, una herramienta, un paso medible). Si serviría igual para cualquier rubro, está mal.
+- Números SOLO como ejemplo ilustrativo ("por ejemplo, si…"); nunca estadísticas, porcentajes de éxito ni resultados de clientes que no estén en el dossier.
+- Anécdotas SOLO las "Historias reales del cliente" del dossier, tal cual. Si no hay, nada de "un cliente me dijo…": usá una escena en segunda persona o "Imaginá que…".
+- Prohibido: "Te pasa que…", "En el mundo de…", "Descubrí cómo…", "Desbloqueá", "Potenciá tu…", "al siguiente nivel", "No es solo X, es Y", "La clave está en…", "crucial", "imprescindible", "de manera efectiva", "sin un criterio claro", y frases comodín como "revisá el punto que falla" o "elegí un cambio concreto". Cada paso dice QUÉ revisar, cambiar o medir.
+- "vozEnOff": el guion hablado completo, empieza con el gancho y fluye natural (frases cortas, voseo, sin emojis), sin repetir frases.
+- "mensajes": 3 a 5 frases de pantalla de máximo 58 caracteres, cada una completa.
+- "descripcion": 3 a 6 líneas: problema, solución en pasos y la pregunta.
+
+${blocks}
+
+Devolvé SOLO un array JSON con un objeto por guion, en el mismo orden, con las claves: "n" (número de guion), "gancho", "puente", "problema", "desarrollo", "solucion", "aplicacion", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "mensajes", "descripcion".`;
+}
+
+/**
+ * Segunda pasada: los guiones que el juez rechaza se mandan a reescribir con un modelo que escribe mejor
+ * (SCRIPT_WRITER_MODELS), pasándole qué está mal. Solo se reemplaza un guion si la versión nueva puntúa más.
+ * Nunca lanza: si la IA falla o no hay tiempo, devuelve los guiones como estaban.
+ */
+export async function polishReelScripts(scripts = [], {
+  client = null, topic = '', geminiKey = '', openAiKey = '', max = 4, timeoutMs = 50_000, verifiedFacts = [], fetchImpl
+} = {}) {
+  const list = Array.isArray(scripts) ? scripts.slice() : [];
+  const failing = list.map((s, i) => ({ s, i, j: s?.score?.judgeVersion ? s.score : judgeScript(s) }))
+    .filter(x => x.s && !x.j.passed)
+    .sort((a, b) => a.j.average - b.j.average)
+    .slice(0, Math.max(0, max));
+  if (!failing.length) return { scripts: list, polished: 0, tried: 0 };
+  let out;
+  try {
+    out = await callStudioAiJson({
+      prompt: buildPolishPrompt(failing, { client, topic }),
+      systemPrompt: 'Respondé SOLO con un array JSON válido, sin markdown ni texto adicional.',
+      expectArray: true, temperature: 0.6, maxOutputTokens: 8192, geminiKey, openAiKey,
+      models: SCRIPT_WRITER_MODELS, timeoutMs, ...(fetchImpl ? { fetchImpl } : {})
+    });
+  } catch (e) {
+    return { scripts: list, polished: 0, tried: failing.length, error: String(e?.message || e).slice(0, 200) };
+  }
+  const rewrites = Array.isArray(out?.data) ? out.data : [];
+  let polished = 0;
+  rewrites.forEach((rw, k) => {
+    if (!rw || typeof rw !== 'object') return;
+    const target = failing[(Number(rw.n) || k + 1) - 1];
+    if (!target) return;
+    const patch = {};
+    for (const [es, en] of POLISH_FIELDS) {
+      const v = String(rw[es] || '').replace(/\s+/g, ' ').trim();
+      if (v) patch[en] = en === 'description' ? String(rw[es]).trim() : v;
+    }
+    if (!patch.hook || !patch.voiceover) return;
+    const msgs = (Array.isArray(rw.mensajes) ? rw.mensajes : []).map(m => screenPhrase(m, 70)).filter(Boolean).slice(0, 6);
+    // Lo que no se reescribió y quedó del guion viejo no se mezcla: se rearma desde lo nuevo
+    const blank = Object.fromEntries(POLISH_FIELDS.map(([, en]) => [en, '']));
+    const merged = upgradeScriptStrategy({
+      // template: false — lo reescribió la IA; si quedara la marca del respaldo, el juez lo seguiría topeando en 5,5
+      ...target.s, ...blank, ...patch, template: false, hook2: patch.bridge || '', interactionQuestion: '', messages: msgs, delivery: '', value: '',
+      reveal: patch.reveal || patch.solution || ''
+    }, { topic });
+    if (looksGeneric(merged.hook) || CORPORATE_GREETING_RE.test(merged.hook)) return;
+    const j = judgeScript(merged);
+    if (j.average <= target.j.average) return;
+    merged.score = j;
+    merged.bibleChecklist = evaluateBibleChecklist10(merged, { verifiedFacts });
+    merged.polishedBy = out.model || out.provider || '';
+    merged.estimatedDuration = Math.max(10, Math.min(60, Math.round(merged.voiceover.split(/\s+/).filter(Boolean).length / 2.3 + 2)));
+    if (merged.productionSheet) {
+      merged.productionSheet = { ...merged.productionSheet, hook: merged.hook, voiceover: merged.voiceover, problem: merged.problem,
+        onScreenTexts: [merged.hook, merged.highlight, ...(merged.messages || [])].filter(Boolean).join(' · ') };
+    }
+    list[target.i] = merged;
+    polished++;
+  });
+  return { scripts: list, polished, tried: failing.length, model: out?.model || '' };
 }
 
 /** La API gratis de Pollinations corta en ~16.000 caracteres (mensajes incluidos). */
@@ -1000,7 +1028,9 @@ export function fallbackReelScripts(client = {}, count = 3, seed = Date.now()) {
       contentFormat: m.contentFormat,
       interaction: m.interaction.label,
       topic: REEL_TOPICS[topicId] || topicId,
-      topicId
+      topicId,
+      // Respaldo sin IA: frases fijas por rubro. El juez lo marca para reescribir (no pasa como guion bueno)
+      template: true
     };
     const visualPlan = assignVisualPlan({ ...base, visualStyle: m.visualStyle }, i, seed);
     const full = { ...base, ...visualPlan };

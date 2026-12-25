@@ -447,11 +447,23 @@
     const usesKey = `ks-avatar-uses:${id}`;
     let uses = {};
     try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
-    let group = AA.pickAvatarPhraseClips(avatarMediaCache, { uses, sessionUsed: used.client });
+    // Solo frases que encajan con ESTE guion: el avatar nunca abre prometiendo un tema que el reel no explica
+    const guion = AA.guionContext ? AA.guionContext(row) : null;
+    let group = AA.pickAvatarPhraseClips(avatarMediaCache, { uses, sessionUsed: used.client, guion, retention: window.__ksAvatarRetention || null });
+    if (Array.isArray(group) && !group.length && guion) {
+      log?.('🧑 Ninguna frase del avatar encaja con este guion: no se usa el avatar en este reel');
+      return [];
+    }
     if (!group?.length) {
-      // Sin clips cortados: un video entero distinto por reel mientras haya
-      const it = avatarMediaCache.find(x => !used.client.has(x.url)) || avatarMediaCache[0];
+      // Sin clips cortados: un video entero distinto por reel mientras haya, y solo si TODO lo que dice encaja
+      const fitsAll = x => {
+        const said = String(x.avatarHook || x.avatarPhrase || '').split(/\s*\|\s*/).filter(Boolean);
+        return !guion || !AA.avatarPhraseFit || (said.length > 0 && said.every(p => AA.avatarPhraseFit(p, guion).fits));
+      };
+      const pool = avatarMediaCache.filter(fitsAll);
+      const it = pool.find(x => !used.client.has(x.url)) || pool[0];
       group = it ? [it] : [];
+      if (!group.length && avatarMediaCache.length) log?.('🧑 Ningún video del avatar encaja con este guion: no se usa el avatar en este reel');
     }
     if (!group.length) return [];
     log?.(`🧑 Clon del cliente dice: ${group.map(x => `"${x.avatarPhrase || x.avatarHook || x.filename || 'video'}"`).join(' → ')}`);
@@ -479,7 +491,11 @@
     const AA = window.AvatarAutopilot;
     if (!AA) return { ok: false, reason: 'Falta el módulo Auto-avatar' };
     const avIdx = await avatarVideoIndexes(row, log);
-    if (!avIdx.length) return { ok: false, reason: 'No hay videos de avatar (carpeta Avatar del cliente)' };
+    if (!avIdx.length) {
+      return { ok: false, reason: avatarMediaCache?.length
+        ? 'Ninguna frase del avatar encaja con este guion (para no decir algo de otro tema)'
+        : 'No hay videos de avatar (carpeta Avatar del cliente)' };
+    }
     log?.('✂️ Cortando las 3 frases de cada avatar en sus pausas…');
     const avatarSegs = [];
     for (const ix of avIdx) {

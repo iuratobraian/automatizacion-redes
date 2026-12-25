@@ -24,7 +24,7 @@ import {
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas } from './clone-talks.mjs';
 import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS } from './avatar-scenes.mjs';
-import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, buildAutoTalkPrompt, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR } from './clone-auto-talks.mjs';
+import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, buildAutoTalkPrompt, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR, usesAgencyTalkBank } from './clone-auto-talks.mjs';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
@@ -84,7 +84,8 @@ import { geminiJson } from './viral-script-extractor.mjs';
 import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { applyPostTombstones, recordPostTombstone } from './karen-agency-vercel/api/_shared/post-tombstones.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/_shared/agency-insights.mjs';
-import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './reel-scripts.mjs';
+import { parseAvatarPhrasesHeader } from './karen-agency-vercel/api/_shared/content-performance.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas, polishReelScripts } from './reel-scripts.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './karen-agency-vercel/api/_shared/factory-library-store.mjs';
 import {
   BIBLE_VERSION,
@@ -110,7 +111,7 @@ import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs'
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
-import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, normalizeAvatarNiche, buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode, AVATAR_FOCUS, getHooksForFocus } from './avatar-hooks.mjs';
+import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, isUniversalAvatarHook, normalizeAvatarNiche,buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode, AVATAR_FOCUS, getHooksForFocus } from './avatar-hooks.mjs';
 import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey, rescheduleMissedPost } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -443,7 +444,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Auto-Create-Reel, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Auto-Create-Reel, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now, X-Format, X-Avatar-Phrases, X-Duration-Sec');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
@@ -4171,6 +4172,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
       avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
       avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
+      avatarUniversal: Boolean(u.avatarUniversal) || (u.avatarPhrase ? isUniversalAvatarHook(u.avatarPhrase) : false),
       isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
       clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
       cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
@@ -8033,11 +8035,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       targetDuration: String(targetDuration || 'medio'),
       preferredContentTypes
     });
+    // Segunda pasada: los guiones que el juez rechaza se reescriben con un modelo mejor (si mejora, se reemplaza)
+    const polish = async ideas => polishReelScripts(ideas, {
+      client, topic, geminiKey: apiKey, openAiKey, verifiedFacts: client?.nicheDossier?.verifiedFacts || []
+    });
     const tryChatGPT = async () => {
       const out = await callChatGPTForIdeas({ prompt, openAiKey, geminiKey: apiKey });
       const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error('ChatGPT no devolvió guiones completos.');
-      return { ok: true, model: out.model, provider: out.provider, ideas };
+      const pol = await polish(ideas);
+      return { ok: true, model: out.model, provider: out.provider, ideas: pol.scripts, polished: pol.polished };
     };
     try {
       if (provider === 'chatgpt') return await tryChatGPT();
@@ -8052,7 +8059,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       });
       const ideas = parseReelScripts(aiRes.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error(`${aiRes.provider} no devolvió guiones completos.`);
-      return { ok: true, model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas };
+      const pol = await polish(ideas);
+      return { ok: true, model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas: pol.scripts, polished: pol.polished };
     } catch (err) {
       const fb = fallbackReelScripts(client || { niche: topic }, safeCount);
       if (fb.length) return { ok: true, model: 'offline', provider: 'Banco Studio KS (respaldo)', fallbackUsed: true, ideas: fb };
@@ -9537,6 +9545,7 @@ export function mountAgencyRoutes(app, orchestrator) {
                 up.avatarPhraseIndex = piece.index;
                 up.avatarPhraseCount = pieces.length;
                 up.avatarSourceId = sourceId;
+                up.avatarUniversal = isUniversalAvatarHook(piece.phrase);
               }
               saveAgencyDB(db2);
             }
@@ -9687,7 +9696,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       const candidates = Array.isArray(b.phrases) && b.phrases.length
         ? b.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean)
-        : cloneActivePhrases(client.cloneConfig);
+        : cloneActivePhrases(client.cloneConfig, { includeAgency: usesAgencyTalkBank(client) });
       const usedPhrases = opts.force ? [] : (Array.isArray(client.cloneConfig?.usedPhrases) ? client.cloneConfig.usedPhrases : []);
       freshPhrases = pickUnusedClonePhrases(candidates, usedPhrases, 3);
       if (!freshPhrases.length) {
@@ -10555,6 +10564,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       const ksContentType = decodeURIComponent(String(req.headers['x-content-type'] || '')).trim().slice(0, 40);
       const ksSeriesId = decodeURIComponent(String(req.headers['x-series-id'] || '')).trim().slice(0, 60);
       const ksEpisodeNumber = req.headers['x-episode-number'] ? Number(req.headers['x-episode-number']) || null : null;
+      const avatarPhrases = parseAvatarPhrasesHeader(req.headers['x-avatar-phrases']);
+      const durationSec = Math.min(600, Math.max(0, Number(req.headers['x-duration-sec']) || 0)) || null;
 
       const stamp = Date.now().toString(36);
       const baseStem = `${stamp}_${rawName.replace(/\.[^.]+$/, '')}`;
@@ -10623,6 +10634,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         reveal,
         caption: fullCaption,
         sourceUploadId,
+        ...(avatarPhrases.length ? { avatarPhrases } : {}),
         createdAt: nowIso
       };
 
@@ -10661,6 +10673,11 @@ export function mountAgencyRoutes(app, orchestrator) {
         ...(ksEpisodeNumber ? { episodeNumber: ksEpisodeNumber } : {}),
         ...(archetype ? { archetype } : {}),
         ...(premiumEvaluation ? { premiumEvaluation } : {}),
+        // Gancho y frases del avatar en la publicación misma (producedReels se recorta a 120): así el ranking de
+        // retención por gancho sigue sabiendo qué dijo cada reel aunque sea viejo
+        ...(hook ? { hook } : {}),
+        ...(avatarPhrases.length ? { avatarPhrases } : {}),
+        ...(durationSec ? { durationSec } : {}),
         likes: 0,
         comments: 0
       };

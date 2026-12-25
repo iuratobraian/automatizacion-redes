@@ -114,3 +114,19 @@ test('planTimeline: sin material abre otra copia del video en vez de volver atr�
   }
   assert.ok(next > 10);
 });
+
+test('pickCues con fit: no usa una frase de otro tema; los cierres sirven para todo', () => {
+  const fit = p => (/ego/i.test(p) ? { fits: false, score: 0 } : /stop/i.test(p) ? { fits: true, score: 1.5 } : { fits: true, score: 0 });
+  const items = [
+    { url: 'ego', avatarPhrase: 'El precio no negocia con tu ego' },
+    { url: 'stop', avatarPhrase: 'Dejá de operar sin stop siempre' },
+    { url: 'c', avatarRole: 'closer', avatarPhrase: 'Seguime' },
+    { url: 'b', clonePhrase: 'Y aparte...' }
+  ];
+  const r = AD.pickCues(items, { length: 'corto', rnd: () => 0, fit });
+  assert.equal(r.opener.url, 'stop');
+  assert.ok(![r.opener, ...r.mids, r.closer].some(x => x && x.url === 'ego'), 'nunca la de otro tema');
+  assert.equal(r.closer.url, 'c');
+  // Si solo hay frases de otro tema, no hay con qué abrir
+  assert.equal(AD.pickCues([items[0]], { fit }), null);
+});

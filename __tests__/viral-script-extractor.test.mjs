@@ -95,7 +95,7 @@ test('toLibraryItems genera ítems compatibles con la biblioteca y resiste objet
   assert.equal(items[0].badge, '🔥 Viral');
   assert.equal(items[0].source, 'viral');
   assert.equal(items[0].topic, 'Finanzas');
-  assert.equal(items[0].strategyVersion, 'ks-hook-puente-entrega-v2');
+  assert.equal(items[0].strategyVersion, 'ks-hook-puente-entrega-v3');
   assert.equal(items[0].delivery, 'Rev real');
   assert.equal(items[0].estimatedDuration, 35);
   assert.match(items[0].pinnedComment, /abc/);

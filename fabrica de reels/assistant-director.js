@@ -115,10 +115,14 @@
    * Elige los clips del avatar / clon: apertura (gancho del avatar o arranque del clon), pie del medio
    * (solo largo) y cierre (gesto del avatar o cierre del clon). Prioriza los menos usados.
    */
-  function pickCues(items = [], { length = 'corto', uses = {}, rnd = Math.random, blocks = LENGTHS[length]?.blocks || 3 } = {}) {
+  function pickCues(items = [], { length = 'corto', uses = {}, rnd = Math.random, blocks = LENGTHS[length]?.blocks || 3, fit = null } = {}) {
     const spec = LENGTHS[length] || LENGTHS.corto;
-    const usable = items.filter(x => x && x.url && x.status !== 'trashed' && x.cloneType !== 'complete');
-    const score = x => (Number(uses[x.url]) || 0) + rnd() * 0.9;
+    // fit(frase) → {fits, score}: con guion, una frase que nombra otro tema no entra (los cierres sirven para todo)
+    const fitOf = x => (fit && classifyCue(x) !== 'cierre' && String(x.avatarPhrase || x.clonePhrase || '').trim()
+      ? fit(String(x.avatarPhrase || x.clonePhrase), x) : null);
+    const usable = items.filter(x => x && x.url && x.status !== 'trashed' && x.cloneType !== 'complete' && fitOf(x)?.fits !== false);
+    // El que mejor encaja con el guion va primero (el encaje × 100 pesa más que los usos)
+    const score = x => (Number(uses[x.url]) || 0) + rnd() * 0.9 - (fitOf(x)?.score || 0) * 100;
     // Tampoco se repite la misma frase dicha en dos clips distintos
     const phraseKey = x => keyOf(x.avatarPhrase || x.clonePhrase || x.url);
     // Solo clips con UNA frase (o el gesto de cierre marcado): un video de avatar entero sin frase dura demasiado
@@ -284,8 +288,17 @@
     const usesKey = `ks-avatar-uses:${clientId}`;
     let uses = {};
     try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
-    const picked = pickCues(items, { length, uses, blocks: blocks.length });
-    if (!picked) return { ok: false, reason: 'No hay clips sueltos del avatar ni de MI clon para abrir el video' };
+    // Coherencia: el avatar/clon solo dice frases que encajan con este guion (o que no nombran ningún tema)
+    const AA = window.AvatarAutopilot;
+    const guion = AA?.guionContext ? AA.guionContext(row, blocks.flatMap(x => [x.title, x.voice])) : null;
+    const fit = guion && AA.avatarPhraseFit
+      ? ((phrase, item) => AA.avatarPhraseFit(phrase, guion, { universal: Boolean(item?.avatarUniversal) })) : null;
+    const picked = pickCues(items, { length, uses, blocks: blocks.length, fit });
+    if (!picked) {
+      return { ok: false, reason: fit && pickCues(items, { length, uses, blocks: blocks.length })
+        ? 'Ninguna frase del avatar ni de MI clon encaja con este guion (para no decir algo de otro tema)'
+        : 'No hay clips sueltos del avatar ni de MI clon para abrir el video' };
+    }
     const cueItems = [picked.opener, ...picked.mids, picked.closer].filter(Boolean);
     log?.(`🧑 Pie del avatar/clon: ${cueItems.map(x => `"${x.avatarPhrase || x.clonePhrase || 'gesto de cierre'}"`).join(' → ')}`);
 

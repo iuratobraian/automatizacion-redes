@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
 import { probeMedia } from './media-probe.mjs';
-import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
+import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, polishReelScripts, REEL_TOPICS } from '../reel-scripts.mjs';
 import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/_shared/pixabay.mjs';
 import { transcribeVideo } from '../video-transcribe.mjs';
@@ -277,6 +277,11 @@ async function generateIdeas(req, res) {
         try { out = await tryChatGPT(); }
         catch (e3) { throw new Error(`Gemini: ${geminiErr?.message || 'sin respuesta'} · Respaldo ChatGPT: ${e3.message}`); }
       }
+    }
+    // Segunda pasada: los guiones que el juez rechaza se reescriben con un modelo mejor (si mejora, se reemplaza)
+    if (Array.isArray(out.ideas) && out.ideas.length) {
+      const pol = await polishReelScripts(out.ideas, { client: strategyClient, topic, geminiKey: apiKey, openAiKey: process.env.OPENAI_API_KEY || '', verifiedFacts });
+      out = { ...out, ideas: pol.scripts, polished: pol.polished };
     }
     let dbSaved = { saved: false };
     if (input.saveToDb !== false && Array.isArray(out.ideas) && out.ideas.length) {

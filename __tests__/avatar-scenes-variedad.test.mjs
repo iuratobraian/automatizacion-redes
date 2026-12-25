@@ -25,8 +25,14 @@ test('ganchos: universales de retención + guiones de trading, cortos y sin choc
   const retencion = JSON.parse(fs.readFileSync(new URL('../avatar-hooks-bank/_retencion.json', import.meta.url), 'utf8'));
   assert.ok(retencion.length >= 100);
   assert.ok(guiones.length >= 50);
-  // Los de los guiones de trading van antes que el banco general
-  assert.equal(trading.findIndex(h => avatarHookKey(h) === avatarHookKey(guiones[0])) < 20, true);
+  // Los de los guiones de trading van antes que el banco general (entre los del rubro)
+  assert.equal(trading.findIndex(h => avatarHookKey(h) === avatarHookKey(guiones[0])) < 30, true);
+  // Cada toma de 3 frases lleva 2 arranques universales: el avatar siempre tiene con qué abrir cualquier video
+  const univ = new Set(retencion.map(avatarHookKey));
+  for (let t = 0; t < 10; t++) {
+    const take = trading.slice(t * 3, t * 3 + 3);
+    assert.equal(take.filter(h => univ.has(avatarHookKey(h))).length, 2, `toma ${t + 1}: ${take.join(' | ')}`);
+  }
   assert.ok(getHooksForNiche('fitness').some(h => h === retencion[0]));
   for (const h of [...guiones, ...retencion]) assert.ok(words(h) <= 9, `${h} es largo`);
   const closerKeys = new Set(AVATAR_SCENE_CLOSERS.map(c => avatarHookKey(c.phrase)));

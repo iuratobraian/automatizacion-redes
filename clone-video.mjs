@@ -249,6 +249,11 @@ function loadBankPhraseGroups(base = []) {
 /** Listado rioplatense agrupado listo para combinar y crear sin repetir: conectores + banco de la agencia. */
 export const CLONE_PHRASE_GROUPS = [...CLONE_BASE_GROUPS, ...loadBankPhraseGroups(CLONE_BASE_GROUPS)];
 
+/** Claves de las frases del banco de la agencia: solo las usa la cuenta de la agencia, no clientes de otros rubros. */
+export const CLONE_AGENCY_PHRASE_KEYS = new Set(
+  CLONE_PHRASE_GROUPS.filter(g => g.audience === 'agencia').flatMap(g => g.phrases).map(clonePhraseKey)
+);
+
 /** Alterna grupos de a `size` frases (una toma de Gemini = 3 frases): a1 a2 a3, b1 b2 b3, …, a4 a5 a6, … */
 function rotateByTake(lists = [], size = 3) {
   const out = [];
@@ -270,11 +275,14 @@ export const CLONE_DEFAULT_PHRASES = [
  * Frases activas de MI clon: las del banco (menos las que el cliente quitó) + las propias del cliente.
  * Así las frases nuevas del banco también les llegan a los clientes que ya tenían una lista propia.
  */
-export function cloneActivePhrases(cfg = {}) {
+export function cloneActivePhrases(cfg = {}, { includeAgency = true } = {}) {
   const removed = new Set((Array.isArray(cfg?.removedPhrases) ? cfg.removedPhrases : []).map(clonePhraseKey).filter(Boolean));
   const seen = new Set();
   const out = [];
-  for (const p of [...(Array.isArray(cfg?.customPhrases) ? cfg.customPhrases : []), ...CLONE_DEFAULT_PHRASES]) {
+  const defaults = includeAgency
+    ? CLONE_DEFAULT_PHRASES
+    : CLONE_DEFAULT_PHRASES.filter(p => !CLONE_AGENCY_PHRASE_KEYS.has(clonePhraseKey(p)));
+  for (const p of [...(Array.isArray(cfg?.customPhrases) ? cfg.customPhrases : []), ...defaults]) {
     const k = clonePhraseKey(p);
     if (!k || removed.has(k) || seen.has(k)) continue;
     seen.add(k);

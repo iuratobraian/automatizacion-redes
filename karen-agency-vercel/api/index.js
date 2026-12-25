@@ -26,8 +26,9 @@ import {
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
 import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
-import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './_shared/reel-scripts.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas, polishReelScripts } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
+import { parseAvatarPhrasesHeader, cleanAvatarPhrases } from './_shared/content-performance.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
 import {
   BIBLE_VERSION,
@@ -3928,6 +3929,7 @@ function clientMediaPayload(client) {
     isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
     avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
     avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
+    avatarUniversal: Boolean(u.avatarUniversal),
     isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
     clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
     cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null
@@ -6310,6 +6312,14 @@ const handleVercelFactoryIdeas = async (req, res) => {
         else throw new Error('No se pudieron generar guiones.');
       }
     }
+    // Segunda pasada: los guiones de IA que el juez rechaza se reescriben con un modelo mejor (si mejora, se reemplaza).
+    // En la nube va acotada (3 guiones, 40 s) para no pasarse del tiempo de la función.
+    if (out.model !== 'offline' && Array.isArray(out.ideas) && out.ideas.length) {
+      const pol = await polishReelScripts(out.ideas, {
+        client, topic, geminiKey: key, openAiKey, max: 3, timeoutMs: 40_000, verifiedFacts: client?.nicheDossier?.verifiedFacts || []
+      });
+      out = { ...out, ideas: pol.scripts, polished: pol.polished };
+    }
 
     let dbSaved = { saved: false };
     const isAdmin = isValidAdminToken(getClientTokenFromReq(req));
@@ -6457,6 +6467,9 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
     let ksContentType = '';
     let ksSeriesId = '';
     let ksEpisodeNumber = null;
+    // Para el ranking de retención: frases del avatar (en orden) y duración del reel
+    let avatarPhrases = parseAvatarPhrasesHeader(req.headers['x-avatar-phrases']);
+    let durationSec = Math.min(600, Math.max(0, Number(req.headers['x-duration-sec']) || 0)) || null;
     // Reel o historia (la Fábrica puede producir ambos)
     let outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
 
@@ -6475,6 +6488,8 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       ksContentType = String(jsonPayload.contentType || '').trim().slice(0, 40);
       ksSeriesId = String(jsonPayload.seriesId || '').trim().slice(0, 60);
       ksEpisodeNumber = jsonPayload.episodeNumber ? Number(jsonPayload.episodeNumber) || null : null;
+      if (Array.isArray(jsonPayload.avatarPhrases)) avatarPhrases = cleanAvatarPhrases(jsonPayload.avatarPhrases);
+      if (jsonPayload.durationSec) durationSec = Math.min(600, Math.max(0, Number(jsonPayload.durationSec) || 0)) || null;
     } else {
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
       if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
@@ -6514,6 +6529,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       hook,
       reveal,
       caption: fullCaption,
+      ...(avatarPhrases.length ? { avatarPhrases } : {}),
       createdAt: nowIso
     };
     client.producedReels = Array.isArray(client.producedReels) ? client.producedReels : [];
@@ -6537,6 +6553,10 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       ...(ksContentType ? { contentType: ksContentType } : {}),
       ...(ksSeriesId ? { seriesId: ksSeriesId } : {}),
       ...(ksEpisodeNumber ? { episodeNumber: ksEpisodeNumber } : {}),
+      // Gancho y frases del avatar en la publicación (producedReels se recorta a 120): base del ranking de retención
+      ...(hook ? { hook } : {}),
+      ...(avatarPhrases.length ? { avatarPhrases } : {}),
+      ...(durationSec ? { durationSec } : {}),
       likes: 0,
       comments: 0
     };

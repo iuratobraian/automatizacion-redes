@@ -109,7 +109,9 @@ test('fallbackReelScripts y planScriptMix generan lote variado con metadata visu
     assert.ok(s.suggestedTemplate);
     assert.ok(Array.isArray(s.suggestedStickers) && s.suggestedStickers.length >= 2);
     assert.ok(Array.isArray(s.suggestedSfx) && s.suggestedSfx.length >= 2);
-    assert.ok(s.score.average >= 8);
+    // Es el respaldo sin IA (frases fijas por rubro): sirve para no quedar sin nada, pero el juez lo marca para reescribir
+    assert.equal(s.template, true);
+    assert.equal(s.score.passed, false);
   }
   assert.equal(resolveReelTopic({ niche: 'Tienda online de ropa' }), 'moda');
 });

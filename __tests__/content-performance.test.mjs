@@ -1,7 +1,7 @@
 // Rendimiento de contenido por tipo A-G, formato y pilar, contra la mediana de la cuenta.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildContentPerformance, contentTypeCodeOf } from '../karen-agency-vercel/api/_shared/content-performance.mjs';
+import { buildContentPerformance, contentTypeCodeOf, parseAvatarPhrasesHeader, hookStyleOf } from '../karen-agency-vercel/api/_shared/content-performance.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const DAY = 86_400_000;
@@ -138,4 +138,71 @@ test('contentTypeCodeOf: código, etiqueta larga, id y casos sin tipo', () => {
   assert.equal(contentTypeCodeOf({ contentType: 'mitos-realidades' }), 'C');
   assert.equal(contentTypeCodeOf({ contentType: 'Comercial' }), '');
   assert.equal(contentTypeCodeOf({ contentType: '' }), '');
+});
+
+test('retención por gancho: % visto, estilo de gancho y apertura del avatar (con el reel viejo fuera de producedReels)', () => {
+  const reel = (id, hook, avgWatchSec, durationSec, avatarPhrases) => makePost({ id, type: 'reel', hook, avgWatchSec, durationSec, avatarPhrases });
+  const OPEN_A = 'Esto te va a ahorrar horas';
+  const OPEN_B = 'Mirá lo que me pasó hoy';
+  const result = buildContentPerformance({
+    posts: [
+      reel('r1', '¿Por qué tu cliente no vuelve?', 12, 15, [OPEN_A, 'Seguí mirando']),
+      reel('r2', '¿Cuánto tardás en contestar?', 11, 15, [OPEN_A]),
+      reel('r3', '¿Qué pasa si subís el precio?', 13, 15, [OPEN_A]),
+      // Largo: más segundos vistos pero menor % visto; no debe ganar por durar más
+      reel('r4', 'Tu vidriera vende sola', 15, 45, [OPEN_B]),
+      reel('r5', 'El local que nadie mira', 6, 20, [OPEN_B]),
+      reel('r6', 'Cambiar la luz cambia todo', 5, 20, [OPEN_B]),
+      // Sin hook en el post: se toma del reel producido
+      makePost({ id: 'r7', type: 'reel', avgWatchSec: 4, durationSec: 20, producedReelId: 'prod_7' })
+    ],
+    producedReels: [{ id: 'prod_7', hook: 'Un detalle que espanta clientes', avatarPhrases: [OPEN_B] }]
+  }, { now: NOW });
+  const hr = result.hookRetention;
+  assert.equal(hr.metric, 'porcentaje_visto');
+  assert.equal(hr.measured, 7);
+  assert.equal(hr.withAvatar, 7);
+  assert.equal(hr.top[0].id, 'r3', 'gana el que más % retiene, no el más largo');
+  assert.equal(hr.top[0].watchedPct, 86.67);
+  assert.notEqual(hr.top[0].id, 'r4');
+  assert.equal(hr.bottom[0].id, 'r7');
+  assert.equal(hr.bottom[0].hook, 'Un detalle que espanta clientes');
+  const preguntas = hr.byHookStyle.find(g => g.key === 'pregunta');
+  assert.equal(preguntas.n, 3);
+  assert.equal(preguntas.verdict, 'funciona');
+  const a = hr.byAvatarOpener.find(g => g.key === OPEN_A);
+  const b = hr.byAvatarOpener.find(g => g.key === OPEN_B);
+  assert.ok(a.retentionIndex > b.retentionIndex);
+  assert.equal(b.n, 4);
+  assert.ok(result.insights.some(s => s.includes('«pregunta»')));
+  assert.ok(result.insights.some(s => s.includes(OPEN_A)));
+});
+
+test('retención: sin duraciones usa segundos y con pocos reels no da veredicto', () => {
+  const result = buildContentPerformance({
+    posts: [makePost({ id: 'a', type: 'reel', hook: '3 errores al vender', avgWatchSec: 9 }), makePost({ id: 'b', type: 'reel', hook: 'Hoy cerramos tarde', avgWatchSec: 5 })]
+  }, { now: NOW });
+  assert.equal(result.hookRetention.metric, 'segundos');
+  assert.equal(result.hookRetention.top[0].id, 'a');
+  assert.ok(result.hookRetention.byHookStyle.every(g => g.verdict === 'pocos_datos'));
+});
+
+test('frases del avatar desde la cabecera: solo textos, sin repetir, máximo 6 de 140', () => {
+  const enc = v => encodeURIComponent(JSON.stringify(v));
+  assert.deepEqual(parseAvatarPhrasesHeader(enc(['Hola  mundo', 'Hola mundo', 3, { a: 1 }, '', 'Otra'])), ['Hola mundo', 'Otra']);
+  assert.equal(parseAvatarPhrasesHeader(enc(Array.from({ length: 9 }, (_, i) => `frase ${i}`))).length, 6);
+  assert.equal(parseAvatarPhrasesHeader(enc(['x'.repeat(300)]))[0].length, 140);
+  assert.deepEqual(parseAvatarPhrasesHeader('%E0%A4%A'), []);
+  assert.deepEqual(parseAvatarPhrasesHeader(enc({ no: 'lista' })), []);
+  assert.deepEqual(parseAvatarPhrasesHeader(undefined), []);
+});
+
+test('estilo de gancho', () => {
+  assert.equal(hookStyleOf('El error que te hace perder clientes'), 'error o mito');
+  assert.equal(hookStyleOf('¿Cuánto tardás en contestar?'), 'pregunta');
+  assert.equal(hookStyleOf('3 señales de que tu cliente ya decidió'), 'número o lista');
+  assert.equal(hookStyleOf('Imaginá que entra una clienta enojada'), 'historia o escena');
+  assert.equal(hookStyleOf('No es el precio, es cómo lo decís'), 'contraste');
+  assert.equal(hookStyleOf('Tu vidriera vende sola'), 'afirmación');
+  assert.equal(hookStyleOf(''), '');
 });

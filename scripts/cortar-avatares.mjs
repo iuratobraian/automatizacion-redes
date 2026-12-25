@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readAgencyDB, saveAgencyDB, saveRawClientUploadFile, uploadBase64ToCloudinary, CLIENT_UPLOADS_DIR } from '../agency-manager.mjs';
 import { splitAvatarVideo } from '../avatar-split.mjs';
+import { isUniversalAvatarHook } from '../avatar-hooks.mjs';
 
 const arg = name => (process.argv.find(a => a.startsWith(`--${name}=`)) || '').split('=').slice(1).join('=');
 const handle = arg('cuenta').replace(/^@/, '').toLowerCase();
@@ -50,7 +51,7 @@ for (const up of pending) {
   const sourceId = `avsrc_${Date.now().toString(36)}${(seq++).toString(36)}`;
   if (phrases.length < 2) {
     // Video de una sola frase: ya es un clip, solo se le anota cuál es
-    updates.set(up.id, { avatarPhrase: phrases[0] || '', avatarPhraseIndex: 0, avatarPhraseCount: 1, avatarSourceId: sourceId });
+    updates.set(up.id, { avatarPhrase: phrases[0] || '', avatarPhraseIndex: 0, avatarPhraseCount: 1, avatarSourceId: sourceId, avatarUniversal: isUniversalAvatarHook(phrases[0]) });
     console.log(`• ${up.id}: una sola frase → marcado ("${phrases[0] || 'sin texto'}")`);
     continue;
   }
@@ -82,7 +83,7 @@ for (const up of pending) {
       category: 'avatar', isAvatarHook: true, aiGenerated: true,
       avatarHook: p.phrase.slice(0, 200), avatarPrompt: String(up.avatarPrompt || '').slice(0, 600),
       avatarPhrase: p.phrase.slice(0, 200), avatarPhraseIndex: p.index, avatarPhraseCount: parts.length,
-      avatarSourceId: sourceId, splitFrom: up.id
+      avatarSourceId: sourceId, avatarUniversal: isUniversalAvatarHook(p.phrase), splitFrom: up.id
     });
   }
   updates.set(up.id, { status: 'trashed', trashedAt: new Date().toISOString(), avatarSplitInto: ids });
