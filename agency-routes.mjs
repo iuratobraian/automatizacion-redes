@@ -12522,4 +12522,43 @@ Devolvé SOLO JSON válido:
       return res.status(502).json({ success: false, error: err.message });
     }
   });
+
+  // Puente Wi-Fi de red local privada para compartir FreeLLMAPI (127.0.0.1:31415) con la otra PC de casa.
+  // Solo acepta IPs de loopback o red privada (RFC1918) y exige la misma Authorization que FreeLLMAPI.
+  const isPrivateLanReq = (req) => {
+    const raw = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+    if (raw === '127.0.0.1' || raw === '::1') return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(raw)) return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(raw)) return true;
+    const m172 = raw.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+    return false;
+  };
+  const FREELLMAPI_LOCAL_ROOT = String(process.env.FREELLMAPI_LOCAL_ROOT || 'http://127.0.0.1:31415').replace(/\/+$/, '');
+  const forwardToFreeLlmPool = async (req, res, targetPath, { method = 'GET', timeoutMs = 60_000 } = {}) => {
+    if (!isPrivateLanReq(req)) return res.status(403).json({ error: { message: 'Solo disponible en red local privada' } });
+    const headers = {};
+    if (req.headers.authorization) headers.Authorization = String(req.headers.authorization);
+    let body;
+    if (method === 'POST') {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(req.body && typeof req.body === 'object' ? req.body : {});
+    }
+    try {
+      const upstream = await fetch(`${FREELLMAPI_LOCAL_ROOT}${targetPath}`, {
+        method,
+        headers,
+        body,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      const text = await upstream.text();
+      res.status(upstream.status);
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
+      return res.send(text);
+    } catch {
+      return res.status(503).json({ error: { message: 'Pool local no disponible' } });
+    }
+  };
+  app.get('/api/llm-pool/v1/models', (req, res) => forwardToFreeLlmPool(req, res, '/v1/models', { method: 'GET', timeoutMs: 10_000 }));
+  app.post('/api/llm-pool/v1/chat/completions', (req, res) => forwardToFreeLlmPool(req, res, '/v1/chat/completions', { method: 'POST', timeoutMs: 60_000 }));
 }
