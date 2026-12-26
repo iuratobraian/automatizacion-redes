@@ -281,6 +281,11 @@ body.ui-v2 .clip-timeline, body.ui-v2 .trimmer-panel, body.ui-v2 .hf-panel, body
 body.ui-v2 .director-inline-body, body.ui-v2 .ks-st-block, body.ui-v2 .preview-quick-bar, body.ui-v2 .vox-textwrap, body.ui-v2 .ksl-props,
 body.ui-v2 .ksl-segs, body.ui-v2 .tl-insert-drawer, body.ui-v2 .script-toolbar .search-input, body.ui-v2 .layers-timeline-wrap, body.ui-v2 .timeline-topbar, body.ui-v2 .tl-motion-bar {
   background: color-mix(in srgb, var(--md-surface-ctr) 70%, transparent); color: var(--md-on-surface); border-color: var(--fx-line); border-radius: 16px; }
+body.ui-v2 .tl-ruler-label,
+body.ui-v2 .layer-track-label {
+  background: color-mix(in srgb, var(--md-surface-ctr) 96%, transparent);
+  backdrop-filter: blur(4px);
+}
 body.ui-v2 .tl-insert-drawer > summary.accent-mini:not(.fx-ic) { background: var(--md-magenta-soft) !important; color: var(--md-primary) !important;
   border: 1px solid color-mix(in srgb, var(--md-primary) 25%, transparent) !important; }
 body.ui-v2 .reel-row { border-bottom-color: rgba(var(--md-on-surface-rgb), 0.08); }

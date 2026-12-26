@@ -693,6 +693,22 @@ canvas {
   gap: 8px;
 }
 
+.media-tray-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 215px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+
+.media-tray-scroll:not(:has(> .video-chips-row:not([hidden]))) {
+  display: none;
+}
+
 .video-chips-row {
   display: flex;
   flex-wrap: wrap;
@@ -2039,7 +2055,7 @@ dialog.modal code {
 
 .trim-track {
   position: relative;
-  height: 32px;
+  height: 54px;
   border-radius: 7px;
   background: repeating-linear-gradient(
     90deg,
@@ -2052,6 +2068,44 @@ dialog.modal code {
   cursor: pointer;
   user-select: none;
   touch-action: none;
+  overflow: hidden;
+}
+
+.trim-filmstrip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.trim-filmstrip img {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-right: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.trim-filmstrip img:last-child {
+  border-right: 0;
+}
+
+.trim-track .trim-selected-bar {
+  z-index: 2;
+  background: rgba(245, 185, 66, 0.16) !important;
+  box-shadow: inset 0 0 0 2px rgba(245, 185, 66, 0.85), 0 0 0 9999px rgba(0, 0, 0, 0.48);
+}
+
+.trim-track .trim-handle {
+  z-index: 4;
+}
+
+.trim-track .trim-playhead {
+  z-index: 5;
 }
 
 .trim-selected-bar {
@@ -2536,6 +2590,65 @@ dialog.modal code {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 8px;
+  overflow-x: auto;
+  overflow-y: auto;
+  resize: vertical;
+  min-height: 110px;
+  max-height: 70vh;
+}
+
+.tl-zoom-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 100%;
+}
+
+.tl-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.tl-zoom-group input[type="range"] {
+  width: 72px;
+  accent-color: var(--pink, #e91e63);
+  cursor: pointer;
+}
+
+.tl-zoom-btn {
+  min-width: 22px;
+  padding: 2px 6px !important;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.tl-zoom-val {
+  font: 10px "JetBrains Mono", monospace;
+  color: var(--muted);
+  min-width: 34px;
+  text-align: right;
+}
+
+.layer-bar.is-compact {
+  padding: 0 2px !important;
+  min-width: 2px;
+}
+
+.layer-bar.is-compact .layer-bar-text,
+.layer-bar.is-compact .layer-bar-del,
+.layer-bar.is-compact .layer-handle {
+  display: none !important;
+}
+
+.layer-bar.is-tight .layer-bar-del {
+  display: none !important;
 }
 
 .layer-track-row {
@@ -2552,6 +2665,11 @@ dialog.modal code {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  position: sticky;
+  left: 0;
+  z-index: 8;
+  background: #0b0d12;
+  padding-right: 6px;
 }
 
 .layer-track-lane {
@@ -2920,6 +3038,11 @@ dialog.modal code {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  position: sticky;
+  left: 0;
+  z-index: 9;
+  background: #0b0d12;
+  padding-right: 6px;
 }
 
 .tl-ruler-lane {

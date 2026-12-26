@@ -237,9 +237,16 @@
   // Varias búsquedas por reel (cada video sale de una distinta): tema, cada palabra clave y el rubro.
   // Antes todo el reel salía de UNA sola búsqueda y los reels del lote se parecían entre sí.
   function queriesFor(row) {
-    const list = [String(row.mediaQuery || '').trim(), ...String(row.keywords || '').split(/[,|]/).map(x => x.trim()), queryFor(row)]
-      .filter(Boolean).map(q => q.slice(0, 40));
-    return list.filter((q, i) => list.findIndex(x => x.toLowerCase() === q.toLowerCase()) === i).slice(0, 4);
+    const catalog = window.StockNicheCatalog;
+    const rawNiche = row.topicId || row.topic || window.__reelsClientTopic || '';
+    const catalogQs = catalog?.queriesForReel ? catalog.queriesForReel(rawNiche, row, 6) : [];
+    const list = [
+      String(row.mediaQuery || '').trim(),
+      ...catalogQs,
+      ...String(row.keywords || '').split(/[,|]/).map(x => x.trim()),
+      queryFor(row)
+    ].filter(Boolean).map(q => q.slice(0, 40));
+    return list.filter((q, i) => list.findIndex(x => x.toLowerCase() === q.toLowerCase()) === i).slice(0, 6);
   }
   const seedOf = str => { let h = 2166136261; for (const c of String(str || '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 
@@ -280,7 +287,15 @@
         if (anchors.length && !anchors.some(a => tags.toLowerCase().includes(a))) return false;
         return true;
       });
-      items.sort((a, b) => (b.height > b.width) - (a.height > a.width));
+      items.sort((a, b) => {
+        const va = Number(a.height) > Number(a.width) ? 1 : 0;
+        const vb = Number(b.height) > Number(b.width) ? 1 : 0;
+        if (vb !== va) return vb - va;
+        const hda = Math.min(Number(a.width) || 0, Number(a.height) || 0) >= 720 ? 1 : 0;
+        const hdb = Math.min(Number(b.width) || 0, Number(b.height) || 0) >= 720 ? 1 : 0;
+        if (hdb !== hda) return hdb - hda;
+        return (Number(b.width) || 0) * (Number(b.height) || 0) - (Number(a.width) || 0) * (Number(a.height) || 0);
+      });
       // Entre los 6 mejores se sortea el orden: misma calidad, distinta combinación en cada reel
       const top = items.slice(0, 6);
       for (let n = top.length - 1; n > 0; n--) { const j = (seed >>> (n % 16)) % (n + 1); [top[n], top[j]] = [top[j], top[n]]; }
@@ -310,7 +325,12 @@
   const normTxt = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const nicheOf = row => NICHE_EN[row.topicId] || NICHE_EN[row.topic] || NICHE_EN[window.__reelsClientTopic] || '';
   const EMOTIONAL_CONCEPTS = new Set(['loss stress', 'stress', 'warning risk', 'clock', 'frustrated']);
-  function phraseQuery(text, row) {
+  function phraseQuery(text, row, idx = 0) {
+    const catalog = window.StockNicheCatalog;
+    if (catalog?.queryForPhrase) {
+      const rawNiche = row.topicId || row.topic || window.__reelsClientTopic || '';
+      return catalog.queryForPhrase(rawNiche, text, seedOf(`${row.id || ''}|${row.hook || ''}|${idx}`));
+    }
     const s = normTxt(text);
     const niche = nicheOf(row);
     const concept = CONCEPTS.find(([re]) => re.test(s))?.[1] || '';
@@ -351,7 +371,7 @@
     if (files.length < need && phrases.length) {
       // Un apoyo por frase, buscado con el rubro + lo que dice esa frase
       const seed = seedOf(`${row.id || ''}|${row.hook || ''}`);
-      const qs = phrases.slice(0, need - files.length).map(p => phraseQuery(p, row));
+      const qs = phrases.slice(0, need - files.length).map((p, idx) => phraseQuery(p, row, idx));
       log?.(`🔎 Pixabay por frase: «${qs.join('», «')}»`);
       const found = [];
       for (let v = 0; v < qs.length; v++) {

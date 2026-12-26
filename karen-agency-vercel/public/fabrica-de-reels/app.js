@@ -282,6 +282,7 @@
     stop: false,
     raf: 0,
     scrubT: 0,
+    tlZoom: 1,
     searchQuery: '',
     projectName: 'Proyecto de reels',
     // Edición directa en vista previa
@@ -368,8 +369,10 @@
     for (const k of Object.keys(baseDefaults)) {
       out[k] = value(i, k);
     }
+    const cfg = state.rows[i]?.cfg || {};
+    out.cleanPhotosOnly = cfg.cleanPhotosOnly === true;
     out.handle = state.handle;
-    out.dynamicBeats = state.dynamicBeats === true;
+    out.dynamicBeats = cfg.cleanPhotosOnly === true ? (cfg.beatsOn === true) : (state.dynamicBeats === true);
     if (window.StudioItems) {
       out.beats = window.StudioItems.beats(i);
       out.dynamicBeats = out.beats.length > 0;
@@ -380,7 +383,6 @@
     out.clientLogoImg = state.clientLogoImg;
     out.logoSize = state.logoSize;
     out.logoOpacity = state.logoOpacity;
-    const cfg = state.rows[i]?.cfg || {};
     out.layoutOverrides = cfg.layoutOverrides || null;
     const lt = autoLongTiming(i);
     if (lt) Object.assign(out, { hookStart: lt.hookStart, hookDuration: lt.hookDuration, revealStart: lt.revealStart, revealDuration: lt.revealDuration });
@@ -1594,6 +1596,7 @@
       actions.append(
         makeAct('🔄', 'Cambiar clips de Pixabay para este reel', '', async () => {
           if (!window.PremiumProducer) return toast('Producción Premium no disponible');
+          if (state.rows[i]?.cfg?.cleanPhotosOnly) delete state.rows[i].cfg.cleanPhotosOnly;
           status(`🔄 Buscando nuevos clips HD de Pixabay para reel ${i + 1}…`);
           state.directorMode = true;
           state.premiumMode = true;
@@ -1610,6 +1613,7 @@
         }),
         makeAct('🎨', 'Cambiar estilo / arquetipo de este reel', '', async () => {
           if (!window.PremiumProducer) return toast('Producción Premium no disponible');
+          if (state.rows[i]?.cfg?.cleanPhotosOnly) delete state.rows[i].cfg.cleanPhotosOnly;
           status(`🎨 Rotando estilo del reel ${i + 1}…`);
           state.premiumMode = true;
           await window.PremiumProducer.prepareReel(i, {
@@ -2223,7 +2227,15 @@
       el.muted = false;
       el.playsInline = true;
       el.preload = 'auto';
-      el.crossOrigin = 'anonymous';
+      if (/^https?:/i.test(String(vEntry.url || ''))) el.crossOrigin = 'anonymous';
+      el.addEventListener('loadeddata', () => {
+        if (!state.playing && !state.exporting) drawCurrent(state.scrubT);
+      });
+      el.addEventListener('error', () => {
+        el._waitingReady = false;
+        const code = el.error?.code || 0;
+        console.warn('[VideoClip] Error cargando video:', vEntry.name, code, el.error?.message || '');
+      });
       el.src = vEntry.url;
       vEntry.el = el;
     }
@@ -2522,11 +2534,18 @@
               if (state.playing || opts.exporting) clipVid.play().catch(() => {});
               else redrawWhenReady();
             };
+            const onErr = () => { clipVid._waitingReady = false; };
+            clipVid.addEventListener('loadeddata', onCanPlayOrSeek, { once: true });
             clipVid.addEventListener('canplay', onCanPlayOrSeek, { once: true });
             clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
+            clipVid.addEventListener('error', onErr, { once: true });
             if (clipVid.networkState === 0) clipVid.load();
           }
           clipVid._readyTarget = targetTime; // la posición que corresponde AHORA, no la del primer cuadro
+          // En Chrome en pausa, algunos MP4 quedan en readyState=1 hasta pedir explícitamente el primer frame.
+          if (!state.playing && !opts.exporting && clipVid.readyState === 1 && !clipVid.seeking) {
+            try { clipVid.currentTime = targetTime > 0 ? targetTime : 0.001; } catch (_) {}
+          }
         } else if (state.playing || opts.exporting) {
           // No re-asignar currentTime mientras seeking === true ni demasiado seguido (evita seek-thrashing y congelamientos)
           const nowMs = performance.now();
@@ -4172,6 +4191,7 @@
     const hint = $('layersTlDurationHint');
     const insp = $('layerInspectorPanel');
     if (!container) return;
+    const prevScrollLeft = container.scrollLeft || 0;
     bindMediaDropTarget(container);
     container.replaceChildren();
     window.StudioAudio?.refreshPanel();
@@ -4192,6 +4212,17 @@
     const totalDur = Math.max(3, effectiveReelDuration(state.current));
     if (hint) hint.textContent = `0.0s — ${totalDur.toFixed(1)}s`;
 
+    const zoom = clamp(Number(state.tlZoom) || 1, 1, 20);
+    const baseW = Math.max((container.clientWidth || 820) - 20, 560);
+    const stageWidthPx = Math.round(baseW * zoom);
+    const laneWidthPx = Math.max(200, stageWidthPx - 106);
+    if ($('tlZoomRange')) $('tlZoomRange').value = String(zoom);
+    if ($('tlZoomVal')) $('tlZoomVal').textContent = `${Math.round(zoom * 100)}%`;
+
+    const stage = document.createElement('div');
+    stage.className = 'tl-zoom-stage';
+    stage.style.width = `${stageWidthPx}px`;
+
     // 1. Regla de tiempo interactiva
     const rulerRow = document.createElement('div');
     rulerRow.className = 'tl-ruler-row';
@@ -4202,12 +4233,14 @@
     rulerLane.className = 'tl-ruler-lane';
     rulerLane.title = 'Clic o arrastra para mover el cabezal en la línea de tiempo';
 
-    const stepSec = totalDur <= 10 ? 1 : 2;
-    for (let s = 0; s <= Math.floor(totalDur); s += stepSec) {
+    const pxPerSec = laneWidthPx / totalDur;
+    const stepCandidates = [0.5, 1, 2, 5, 10, 15, 30, 60];
+    const stepSec = stepCandidates.find(st => st * pxPerSec >= 44) || 60;
+    for (let s = 0; s <= Math.floor(totalDur / stepSec) * stepSec; s += stepSec) {
       const tick = document.createElement('div');
       tick.className = 'tl-tick';
       tick.style.left = `${(s / totalDur) * 100}%`;
-      tick.textContent = `${s}s`;
+      tick.textContent = Number.isInteger(s) ? `${s}s` : `${s.toFixed(1)}s`;
       rulerLane.append(tick);
     }
 
@@ -4232,7 +4265,7 @@
     });
 
     rulerRow.append(rulerLbl, rulerLane);
-    container.append(rulerRow);
+    stage.append(rulerRow);
 
     const bodyWrap = document.createElement('div');
     bodyWrap.className = 'tl-tracks-body';
@@ -4310,8 +4343,12 @@
         const seg = document.createElement('button');
         seg.type = 'button';
         seg.className = `layer-bar layer-clip-seg${idx === state.selectedClipIdx ? ' active' : ''}${state.selectedClipIndices.has(idx) ? ' is-multi-selected' : ''}`;
-        const leftPct = clamp((acc / totalDur) * 100, 0, 98);
-        const widthPct = clamp((eff / totalDur) * 100, 4, 100 - leftPct);
+        const leftPct = clamp((acc / totalDur) * 100, 0, 99.8);
+        const rawWidthPct = (eff / totalDur) * 100;
+        const widthPct = clamp(rawWidthPct, 0.15, 100 - leftPct);
+        const widthPx = (widthPct / 100) * laneWidthPx;
+        if (widthPx < 28) seg.classList.add('is-compact');
+        else if (widthPx < 72) seg.classList.add('is-tight');
         seg.style.left = `${leftPct}%`;
         seg.style.width = `${widthPct}%`;
         seg.title = `Clip #${idx + 1} (${eff.toFixed(1)}s) — Clic para ir al inicio · Ctrl+Clic para seleccionar varios`;
@@ -4404,8 +4441,8 @@
           const templateSeg = document.createElement('button');
           templateSeg.type = 'button';
           templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === segKey ? ' is-selected' : ''}`;
-          templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
-          templateSeg.style.width = `${clamp((gap / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
+          templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 99.8)}%`;
+          templateSeg.style.width = `${clamp((gap / totalDur) * 100, 0.2, 100 - (acc / totalDur) * 100)}%`;
           templateSeg.title = 'Plantilla entre medios · clic para editar o ✕ para eliminar';
           templateSeg.innerHTML = '<span class="layer-bar-text"></span><span class="tpl-seg-del" title="Eliminar esta plantilla entre clips">✕</span>';
           templateSeg.querySelector('.layer-bar-text').textContent = `▧ ${templateSegmentLabel(gapCfg, row)}`;
@@ -4904,7 +4941,9 @@
     phOverlay.append(phLine);
     bodyWrap.append(phOverlay);
 
-    container.append(bodyWrap);
+    stage.append(bodyWrap);
+    container.append(stage);
+    if (prevScrollLeft > 0) container.scrollLeft = prevScrollLeft;
     updateTimelinePlayhead(state.scrubT, totalDur);
     renderLayerInspector();
   }
@@ -5220,6 +5259,74 @@
     $('trimHandleStart').style.left = `${startPct}%`;
     $('trimHandleEnd').style.left = `${endPct}%`;
     $('trimPlayhead').style.left = `${headPct}%`;
+    renderTrimFilmstrip(v, fullDur);
+  }
+
+  // Miniaturas de fotogramas dentro de la barra de recorte para ver exactamente dónde cortar
+  let trimFilmstripToken = 0;
+  function renderTrimFilmstrip(vEntry, fullDur) {
+    const strip = $('trimFilmstrip');
+    if (!strip || !vEntry?.url) return;
+    if (strip.dataset.src === vEntry.url && strip.childElementCount > 0) return;
+    strip.dataset.src = vEntry.url;
+    strip.replaceChildren();
+    if (Array.isArray(vEntry._filmstripFrames) && vEntry._filmstripFrames.length) {
+      vEntry._filmstripFrames.forEach(src => {
+        const im = document.createElement('img');
+        im.src = src;
+        im.alt = '';
+        strip.append(im);
+      });
+      return;
+    }
+    const token = ++trimFilmstripToken;
+    const count = Math.min(18, Math.max(8, Math.round(fullDur * 1.2)));
+    const probe = document.createElement('video');
+    probe.muted = true;
+    probe.playsInline = true;
+    probe.preload = 'auto';
+    if (/^https?:/i.test(String(vEntry.url))) probe.crossOrigin = 'anonymous';
+    const canvasThumb = document.createElement('canvas');
+    const cctx = canvasThumb.getContext('2d');
+    const frames = [];
+    let idx = 0;
+    const cleanup = () => {
+      probe.onloadedmetadata = probe.onseeked = probe.onerror = null;
+      try { probe.removeAttribute('src'); probe.load(); } catch (_) {}
+    };
+    const grabNext = () => {
+      if (token !== trimFilmstripToken || !strip.isConnected || idx >= count) {
+        if (token === trimFilmstripToken && frames.length) vEntry._filmstripFrames = frames;
+        cleanup();
+        return;
+      }
+      const targetT = Math.min(Math.max(0.05, (fullDur * (idx + 0.5)) / count), Math.max(0.05, fullDur - 0.05));
+      try { probe.currentTime = targetT; } catch (_) { idx++; grabNext(); }
+    };
+    probe.onloadedmetadata = () => {
+      if (token !== trimFilmstripToken) { cleanup(); return; }
+      const th = 54;
+      const ratio = probe.videoWidth && probe.videoHeight ? (probe.videoWidth / probe.videoHeight) : (9 / 16);
+      canvasThumb.height = th;
+      canvasThumb.width = Math.max(24, Math.min(96, Math.round(th * ratio)));
+      grabNext();
+    };
+    probe.onseeked = () => {
+      if (token !== trimFilmstripToken) { cleanup(); return; }
+      try {
+        cctx.drawImage(probe, 0, 0, canvasThumb.width, canvasThumb.height);
+        const url = canvasThumb.toDataURL('image/jpeg', 0.62);
+        frames.push(url);
+        const im = document.createElement('img');
+        im.src = url;
+        im.alt = '';
+        strip.append(im);
+      } catch (_) {}
+      idx++;
+      grabNext();
+    };
+    probe.onerror = cleanup;
+    probe.src = vEntry.url;
   }
 
   function moveClip(idx, delta) {
@@ -5376,8 +5483,9 @@
     // Se arma solo en cuanto se ve el reel (antes solo al exportar: la vista previa mostraba la plantilla encimada)
     // Ya no arma el reel por su cuenta: le pasa los reels con guion sin armar a la AI Video Factory
     // (cola + control de calidad), así hay un solo constructor y no dos pisándose.
-    // Solo si el usuario lo pidió EN ESTA SESIÓN (al recargar no arranca solo a generar)
-    if (row && state.directorMode === true && window.__reelsDirectorArmed === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
+    // Solo si el usuario lo pidió EN ESTA SESIÓN (al recargar no arranca solo a generar).
+    // Los reels "solo fotos limpias" (cleanPhotosOnly) nunca disparan Director automático.
+    if (row && !row.cfg?.cleanPhotosOnly && state.directorMode === true && window.__reelsDirectorArmed === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
       row.__dirTried = true;
       window.__reelsFactory?.produceRows?.().catch(() => {});
     }
@@ -5428,7 +5536,7 @@
       return hitBoxes;
     }
 
-    const ksActive = Boolean(row?.cfg?.motionIntegration === 'motion-primary' || (row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly));
+    const ksActive = Boolean(row?.cfg?.cleanPhotosOnly || row?.cfg?.motionIntegration === 'motion-primary' || (row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly));
     R.draw(ctx, row, state.current, t, o, mediaState, {
       pixelWidth: renderOpts.pixelWidth || 1080,
       pixelHeight: renderOpts.pixelHeight || 1920,
@@ -6422,6 +6530,21 @@
     const row = state.rows[state.current];
     if (!row) return null;
     if (window.StudioItems?.parseKey(elKey)) return window.StudioItems.transformFor(elKey);
+    if (elKey === 'media') {
+      const activeInfo = resolveTimelineAt(state.current, state.scrubT);
+      const clip = activeInfo?.clip || getClipsForRow(state.current)[state.selectedClipIdx];
+      if (clip) {
+        // Tamaño y posición individuales por clip (no afecta a las demás fotos/videos del reel)
+        return {
+          get dx() { return Number(clip.panBiasX) || 0; },
+          set dx(v) { clip.panBiasX = Number(v) || 0; },
+          get dy() { return Number(clip.panBiasY) || 0; },
+          set dy(v) { clip.panBiasY = Number(v) || 0; },
+          get scale() { return Number(clip.zoomBias) || 1; },
+          set scale(v) { clip.zoomBias = clamp(Number(v) || 1, 0.5, 3); }
+        };
+      }
+    }
     if (elKey.startsWith('dynamicfx:')) {
       const fx = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
       if (fx) return fx;
@@ -6799,6 +6922,14 @@
         delete freeItem.dx;
         delete freeItem.dy;
         delete freeItem.scale;
+      } else if (state.selectedElement === 'media') {
+        const clip = resolveTimelineAt(state.current, state.scrubT)?.clip || getClipsForRow(state.current)[state.selectedClipIdx];
+        if (clip) {
+          delete clip.panBiasX;
+          delete clip.panBiasY;
+          delete clip.zoomBias;
+        }
+        if (row?.cfg?.layoutOverrides?.media) delete row.cfg.layoutOverrides.media;
       } else if (row?.cfg?.layoutOverrides) {
         delete row.cfg.layoutOverrides[state.selectedElement];
       }
@@ -6944,6 +7075,14 @@
       $('ctxResetElem').onclick = () => {
         const el = state.selectedElement || 'hook';
         const row = state.rows[state.current];
+        if (el === 'media') {
+          const clip = resolveTimelineAt(state.current, state.scrubT)?.clip || getClipsForRow(state.current)[state.selectedClipIdx];
+          if (clip) {
+            delete clip.panBiasX;
+            delete clip.panBiasY;
+            delete clip.zoomBias;
+          }
+        }
         if (row?.cfg?.layoutOverrides) delete row.cfg.layoutOverrides[el];
         drawCurrent(state.scrubT);
         syncPreviewContextMenu();
@@ -7493,6 +7632,56 @@
 
     if ($('tlPlayBtn')) {
       $('tlPlayBtn').onclick = () => startPreview();
+    }
+    const setTimelineZoom = (nextZoom) => {
+      const box = $('layersTimeline');
+      const total = Math.max(3, effectiveReelDuration(state.current) || 8);
+      const ratio = clamp((Number(state.scrubT) || 0) / total, 0, 1);
+      state.tlZoom = clamp(Math.round(Number(nextZoom) * 4) / 4, 1, 20);
+      renderLayersTimeline();
+      if (box) {
+        const laneW = Math.max(200, box.scrollWidth - 106);
+        box.scrollLeft = Math.max(0, ratio * laneW - box.clientWidth * 0.45);
+      }
+    };
+    if ($('tlZoomOutBtn')) $('tlZoomOutBtn').onclick = () => setTimelineZoom((Number(state.tlZoom) || 1) - ((state.tlZoom || 1) > 4 ? 1 : 0.5));
+    if ($('tlZoomInBtn')) $('tlZoomInBtn').onclick = () => setTimelineZoom((Number(state.tlZoom) || 1) + ((state.tlZoom || 1) >= 4 ? 1 : 0.5));
+    if ($('tlZoomFitBtn')) $('tlZoomFitBtn').onclick = () => {
+      state.tlZoom = 1;
+      renderLayersTimeline();
+      const box = $('layersTimeline');
+      if (box) box.scrollLeft = 0;
+    };
+    if ($('tlZoomRange')) {
+      $('tlZoomRange').oninput = e => setTimelineZoom(e.target.value);
+    }
+    if ($('layersTimeline')) {
+      $('layersTimeline').addEventListener('wheel', e => {
+        if (e.altKey) return; // Alt + rueda permite scroll vertical normal
+        if (e.shiftKey) {
+          // Shift + rueda desplaza horizontalmente
+          e.preventDefault();
+          $('layersTimeline').scrollLeft += e.deltaY || e.deltaX;
+          return;
+        }
+        if (Math.abs(e.deltaY) > 0) {
+          e.preventDefault();
+          const box = $('layersTimeline');
+          const rect = box.getBoundingClientRect();
+          const cursorX = clamp(e.clientX - rect.left - 106, 0, Math.max(1, box.clientWidth - 106));
+          const oldLaneW = Math.max(200, box.scrollWidth - 106);
+          const anchorRatio = clamp((box.scrollLeft + cursorX) / oldLaneW, 0, 1);
+          const curZoom = Number(state.tlZoom) || 1;
+          const factor = e.deltaY < 0 ? 1.22 : (1 / 1.22);
+          state.tlZoom = clamp(Math.round(curZoom * factor * 4) / 4, 1, 20);
+          if (state.tlZoom === curZoom) {
+            state.tlZoom = clamp(curZoom + (e.deltaY < 0 ? 0.25 : -0.25), 1, 20);
+          }
+          renderLayersTimeline();
+          const newLaneW = Math.max(200, box.scrollWidth - 106);
+          box.scrollLeft = Math.max(0, anchorRatio * newLaneW - cursorX);
+        }
+      }, { passive: false });
     }
     if ($('tlResetTimingsBtn')) {
       $('tlResetTimingsBtn').onclick = () => {
@@ -9337,6 +9526,8 @@
     const produceOneReel = async (i, { usePixabay = false, useVoice = true, runId = activeBatchRunId, onProgress } = {}) => {
       const row = state.rows[i];
       if (!row) return { ok: false };
+      // Si el usuario pidió explícitamente producir este reel con Fábrica/Premium, sale del modo "solo fotos limpias".
+      if (row.cfg?.cleanPhotosOnly) delete row.cfg.cleanPhotosOnly;
       PQ()?.mark(row, 'analisis');
       notifyProduction();
       // Con el Director activado, la fábrica arma el video con el Director (avatar / clon + apoyo, asistente,
@@ -10258,8 +10449,8 @@
           }
           state._storyPass = kind === 'story';
           state.current = i;
-          // Exportación manual (asIs): nunca re-armar, nunca agregar voz en off ni aplicar reparaciones automáticas
-          if (!asIs) {
+          // Exportación manual (asIs) o reel "solo fotos limpias" (cleanPhotosOnly): nunca re-armar, nunca agregar voz en off, guion, subtítulos, botones ni reparaciones automáticas
+          if (!asIs && !state.rows[i]?.cfg?.cleanPhotosOnly) {
             // Producción Audiovisual Premium / Director automático antes de grabar
             const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
             const armed = Boolean(state.rows[i]?.directorPlan?.beats?.length);
@@ -11703,4 +11894,118 @@
     },
     refresh() { refreshAll(); renderLayersTimeline(); drawCurrent(state.scrubT || 0); changed(); }
   });
+
+  /** Crea un reel puramente visual desde fotos/videos (por ej. álbum de Google Fotos):
+   *  sin guion, sin subtítulos, sin botones, sin música automática ni auto-disparo de Fábrica/Director.
+   *  Aplica transiciones y efectos visuales automáticos en todas las fotos. */
+  const CLEAN_TX_SOFT = ['crossfade', 'zoom-in', 'zoom-out', 'circle-reveal', 'light-leak'];
+  const CLEAN_TX_DYNAMIC = ['whip-up', 'whip-pan', 'scroll-down', 'flash-white', 'spin-zoom', 'wipe-diagonal', 'slide-left', 'zoom-in'];
+  window.__reelsCreateCleanAlbumReel = async function createCleanAlbumReel(fileList, opts = {}) {
+    const all = [...(fileList || [])];
+    const txStyle = opts.txStyle || 'varied';
+    const fxStyle = opts.fxStyle || 'vivid-kb';
+    const photoDur = clamp(Number(opts.photoDur) || 1.8, 0.5, 10);
+
+    const clips = [];
+    const metaPromises = [];
+    let addedImages = 0;
+    let addedVideos = 0;
+
+    for (const f of all) {
+      const isVid = f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name);
+      const isImg = f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif)$/i.test(f.name);
+      if (isVid) {
+        const mediaIndex = state.videos.length;
+        const url = URL.createObjectURL(f);
+        const entry = { name: f.name, url, width: 0, height: 0, duration: 0 };
+        state.videos.push(entry);
+        const clip = { type: 'video', mediaIndex, trimStart: 0, trimEnd: 4 };
+        clips.push(clip);
+        addedVideos++;
+        metaPromises.push(inspectVideoMetadata(url).then(meta => {
+          Object.assign(entry, meta);
+          if (meta.duration > 0.2) clip.trimEnd = Number(meta.duration.toFixed(2));
+        }));
+      } else if (isImg) {
+        const loaded = await loadImageFile(f);
+        if (!loaded) continue;
+        const mediaIndex = state.images.length;
+        state.images.push(loaded);
+        clips.push({ type: 'image', mediaIndex, duration: photoDur });
+        addedImages++;
+      }
+    }
+
+    if (!clips.length) {
+      toast('No se pudo cargar ningún archivo válido del álbum.');
+      return -1;
+    }
+
+    if (metaPromises.length) {
+      await Promise.allSettled(metaPromises);
+      const badVids = clips.filter(c => c.type === 'video' && (!state.videos[c.mediaIndex]?.width || !state.videos[c.mediaIndex]?.duration)).length;
+      if (badVids > 0) {
+        toast(`⚠️ ${badVids} video(s) no pudieron decodificarse (codec incompatible como HEVC/MOV o descarga inválida).`);
+      }
+    }
+
+    // Aplicar transiciones automáticas a todas las fotos/clips (excepto el primero que es el arranque)
+    const seedKey = `album-${Date.now().toString(36)}-${clips.length}`;
+    if (txStyle === 'soft') {
+      clips.forEach((c, idx) => { if (idx > 0) c.transition = CLEAN_TX_SOFT[(idx - 1) % CLEAN_TX_SOFT.length]; });
+    } else if (txStyle === 'dynamic') {
+      clips.forEach((c, idx) => { if (idx > 0) c.transition = CLEAN_TX_DYNAMIC[(idx - 1) % CLEAN_TX_DYNAMIC.length]; });
+    } else {
+      varyCuts(clips, seedKey);
+    }
+
+    const row = {
+      id: `album-${Date.now().toString(36)}`,
+      badge: '',
+      hook: '',
+      reveal: '',
+      description: '',
+      hashtags: '',
+      clips,
+      cfg: {
+        cleanPhotosOnly: true,
+        clipTransition: txStyle === 'dynamic' ? 'whip-pan' : txStyle === 'soft' ? 'crossfade' : 'zoom-in',
+        clipTransitionDur: 0.65,
+        clipSfx: 'none',
+        framing: fxStyle === 'none' ? 'full' : 'ken-burns',
+        cameraMotion: fxStyle === 'none' ? 'still' : (fxStyle === 'soft' ? 'zoom-in-slow' : 'ken-burns'),
+        colorGrade: fxStyle === 'vivid-kb' ? 'f-mejorada' : 'none',
+        bgEffect: 'none',
+        sceneTransition: 'none',
+        shade: 0,
+        beatsOn: false,
+        beats: [],
+        extraTexts: [],
+        stickers: [],
+        dynamicFx: [],
+        customSfx: [],
+        dynamicBeats: false,
+        autoMotionKit: false,
+        progressBar: false,
+        autoContrast: false
+      }
+    };
+
+    state.rows.push(row);
+    $('to').value = String(state.rows.length);
+    updateVideoLibraryUI();
+    if (state.exporting) {
+      renderList();
+    } else {
+      state.current = state.rows.length - 1;
+      state.selectedClipIdx = 0;
+      activateWorkspaceStep('timelineCard');
+      refreshAll();
+      await loadVideo(state.current);
+      drawCurrent(0);
+    }
+    changed();
+    status(`✨ Reel limpio creado con ${clips.length} medio(s) (${addedImages} foto(s), ${addedVideos} video(s)) · sin guion, subtítulos ni botones.`);
+    return state.rows.length - 1;
+  };
 })();

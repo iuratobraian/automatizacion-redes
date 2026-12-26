@@ -3093,10 +3093,11 @@
     // Aislamiento total para Diseños KS+: sin marcos ni textos estándar de la plantilla previa,
     // pero permitiendo accesorios agregados desde la línea de tiempo (extraTexts, beats, bgEffect, sceneTransition, colorGrade, cameraMotion).
     if (renderOpts.ksActive === true) {
+      const isCleanPhotos = o.cleanPhotosOnly === true;
       const cleanPreset = { id: 'ks-clean', layout: 'kinetic-clean', mode: 'kinetic-clean', isZeroBase: true, tint: ['#0b0912', '#0b0912'], defaults: { cameraMotion: 'still' } };
       const cleanOpts = {
         ...o,
-        framing: 'full',
+        framing: isCleanPhotos ? (o.framing || 'ken-burns') : 'full',
         colorGrade: o.colorGrade || 'none',
         bgEffect: o.bgEffect || 'none',
         shade: Number.isFinite(Number(o.shade)) ? Number(o.shade) : 0,
@@ -3107,7 +3108,7 @@
       };
       const ksHitBoxes = renderOpts.outHitBoxes || { media: { x: 0, y: 0, w: W, h: H } };
       paintBackground(ctx, t, cleanPreset, colors, cleanOpts, video);
-      if (video?.src || video?.current) {
+      if (!isCleanPhotos && (video?.src || video?.current)) {
         const topScrim = ctx.createLinearGradient(0, 0, 0, H * 0.28);
         topScrim.addColorStop(0, 'rgba(6,8,14,0.45)');
         topScrim.addColorStop(1, 'rgba(6,8,14,0)');

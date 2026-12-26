@@ -338,8 +338,10 @@
             </div>
           </div>
           <div id="imageRequirementBanner" class="req-banner" hidden></div>
-          <div id="quickVideoChips" class="video-chips-row" hidden></div>
-          <div id="quickImageChips" class="video-chips-row" hidden></div>
+          <div class="media-tray-scroll">
+            <div id="quickVideoChips" class="video-chips-row" hidden></div>
+            <div id="quickImageChips" class="video-chips-row" hidden></div>
+          </div>
         </div>
 
         <section id="factoryBoard" class="factory-board" aria-label="AI Video Factory: estado de cada reel del lote" aria-live="polite" hidden></section>
@@ -892,7 +894,8 @@
                   <button id="clipSpeedAll" type="button" class="mini-btn" title="Usar esta velocidad en todos los videos del reel">Aplicar a todos</button>
                 </div>
               </div>
-              <div id="trimTrack" class="trim-track" title="Arrastra los bordes verdes para recortar o haz clic para situar el corte">
+              <div id="trimTrack" class="trim-track" title="Arrastra los bordes para recortar o haz clic sobre un fotograma para situar el corte">
+                <div id="trimFilmstrip" class="trim-filmstrip" aria-hidden="true"></div>
                 <div id="trimSelectedBar" class="trim-selected-bar"></div>
                 <div id="trimHandleStart" class="trim-handle left" role="slider" aria-label="Inicio del recorte" tabindex="0"></div>
                 <div id="trimHandleEnd" class="trim-handle right" role="slider" aria-label="Fin del recorte" tabindex="0"></div>
@@ -924,6 +927,13 @@
                 <div class="tl-transport-group">
                   <button id="tlPlayBtn" type="button" class="mini-btn tl-play-btn" title="Reproducir / Pausar desde el cabezal">▶</button>
                   <span id="tlTimecode" class="tl-timecode">0.0s / 8.0s</span>
+                  <div class="tl-zoom-group" title="Zoom con la rueda del mouse · Shift+rueda para desplazarte · arrastrá la esquina inferior derecha para cambiar el alto">
+                    <button id="tlZoomOutBtn" type="button" class="mini-btn tl-zoom-btn" title="Achicar zoom de la línea de tiempo">−</button>
+                    <input id="tlZoomRange" type="range" min="1" max="20" step="0.25" value="1" aria-label="Zoom de la línea de tiempo">
+                    <button id="tlZoomInBtn" type="button" class="mini-btn tl-zoom-btn" title="Agrandar zoom de la línea de tiempo">+</button>
+                    <span id="tlZoomVal" class="tl-zoom-val">100%</span>
+                    <button id="tlZoomFitBtn" type="button" class="mini-btn tl-zoom-btn" title="Encajar toda la línea de tiempo en pantalla">Encajar</button>
+                  </div>
                 </div>
                 <div class="tl-head-actions">
                   <button id="tlAddHookBtn" type="button" class="mini-btn" title="Agregar otro gancho en el cabezal">+ Gancho</button>
@@ -1523,6 +1533,7 @@
   <script defer src="./ad-scripts-data.js"></script>
   <script defer src="./ad-scripts.js"></script>
   <script defer src="./motion-studio.js"></script>
+  <script defer src="./stock-niche-catalog.js"></script>
   <script defer src="./pixabay-panel.js"></script>
   <script defer src="./google-photos-panel.js"></script>
   <script defer src="./viral-panel.js"></script>

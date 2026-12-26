@@ -76,6 +76,10 @@
   #pixabayDlg .px-meta{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:10px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.8));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #pixabayDlg .px-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;position:sticky;bottom:-16px;background:var(--surface,#11131a);padding:10px 0}
   #pixabayDlg .px-note{font-size:11.5px;color:var(--muted);line-height:1.5}
+  #pixabayDlg .px-niche-bar{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin:2px 0 8px}
+  #pixabayDlg .px-chips{display:flex;gap:5px;flex-wrap:wrap;flex:1;min-width:220px}
+  #pixabayDlg .px-chip{padding:4px 9px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+  #pixabayDlg .px-chip:hover,#pixabayDlg .px-chip.on{background:var(--pink-soft);border-color:var(--pink)}
   #pixabayDlg .px-music{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2)}
   `;
 
@@ -90,10 +94,14 @@
       <div class="modal-head"><h3>🖼 Pixabay + Pexels · medios libres para tus reels</h3><button id="pxClose" type="button" class="icon-btn" aria-label="Cerrar">×</button></div>
       <div class="px-tabs" id="pxTabs">${KINDS.map(k => `<button type="button" data-k="${k.id}">${k.label}</button>`).join('')}</div>
       <div id="pxSearchBar" class="px-bar">
-        <input id="pxQuery" type="search" placeholder="Buscar (ej.: café, uñas, oficina, playa, ropa)" />
+        <input id="pxQuery" type="search" placeholder="Buscar (ej.: luxury sports car, café, oficina, playa)" />
         <select id="pxProvider" title="Banco de medios"><option value="all">Pixabay + Pexels</option><option value="pixabay">Solo Pixabay</option><option value="pexels">Solo Pexels</option></select>
         <select id="pxOrient" title="Orientación"><option value="vertical">Vertical (ideal reels)</option><option value="all">Cualquiera</option><option value="horizontal">Horizontal</option></select>
         <button id="pxSearch" type="button" class="primary-btn">Buscar</button>
+      </div>
+      <div id="pxNicheBar" class="px-niche-bar" hidden>
+        <select id="pxNiche" title="Sugerencias visuales por nicho"></select>
+        <div id="pxChips" class="px-chips"></div>
       </div>
       <div id="pxStatus" class="px-note"></div>
       <div id="px3dInfo" class="px-music" hidden>
@@ -120,6 +128,43 @@
         </div>
       </div>`;
     document.body.appendChild(dlg);
+
+    const catalog = window.StockNicheCatalog;
+    const renderChips = nicheId => {
+      if (!catalog?.listNiches) return;
+      const list = catalog.listNiches();
+      const chosen = list.find(n => n.id === nicheId) || list[0];
+      if (!chosen) return;
+      $('pxChips').innerHTML = '';
+      for (const chip of chosen.chips || []) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'px-chip';
+        b.textContent = chip.label;
+        b.title = `Buscar "${chip.q}"`;
+        b.onclick = () => {
+          $('pxChips').querySelectorAll('.px-chip').forEach(el => el.classList.remove('on'));
+          b.classList.add('on');
+          $('pxQuery').value = chip.q;
+          search(true, 'en');
+        };
+        $('pxChips').appendChild(b);
+      }
+    };
+    if (catalog?.listNiches) {
+      const list = catalog.listNiches();
+      const sel = $('pxNiche');
+      for (const n of list) {
+        const opt = document.createElement('option');
+        opt.value = n.id;
+        opt.textContent = n.label;
+        sel.appendChild(opt);
+      }
+      const initial = catalog.resolveNiche?.(window.__reelsClientTopic || '')?.id;
+      sel.value = list.some(n => n.id === initial) ? initial : (list[0]?.id || 'trading');
+      sel.onchange = () => renderChips(sel.value);
+      renderChips(sel.value);
+    }
 
     $('pxClose').onclick = () => dlg.close();
     $('pxTabs').addEventListener('click', e => {
@@ -175,6 +220,8 @@
     $('pxOrient').hidden = music || threeD || st.kind === 'video';
     $('pxProvider').hidden = music || threeD;
     $('pxSearch').hidden = music || threeD;
+    const nb = $('pxNicheBar');
+    if (nb) nb.hidden = music || threeD || !window.StockNicheCatalog?.listNiches;
     if (music) { $('pxStatus').textContent = ''; }
     syncSel();
   }
@@ -183,23 +230,30 @@
     $('pxAdd').disabled = !st.selected.size || st.busy;
   }
 
-  async function search(reset) {
+  const EN_HINT_RE = /\b(luxury|sports|car|yacht|sailing|ocean|mansion|pool|wall|street|exchange|jet|ski|fine|dining|restaurant|watch|private|hotel|city|night|penthouse|view|stock|market|chart|trader|laptop|screen|office|workspace|meeting|business|success|coffee|shopping|smartphone|social|media|entrepreneur|modern|house|beauty|skincare|gym|workout|running|sunrise|sunset|beach|travel|airplane|dog|cat|wedding|party|studio|fashion|camera|coding|robot|artificial|intelligence)\b/i;
+
+  async function search(reset, forceLang = '') {
     const q = ($('pxQuery').value || '').trim();
     if (st.kind === 'music') return;
+    st.reqId = (st.reqId || 0) + 1;
+    const myReq = st.reqId;
     st.q = q;
     st.page = reset ? 1 : st.page + 1;
     if (reset) { st.items = []; st.selected.clear(); }
     $('pxStatus').textContent = '🔎 Buscando en los bancos de medios…';
     try {
-      const params = new URLSearchParams({ q, kind: st.kind, page: String(st.page), orientation: $('pxOrient').value, provider: $('pxProvider').value });
+      const lang = forceLang || (/[ñáéíóú]/i.test(q) ? 'es' : (EN_HINT_RE.test(q) ? 'en' : 'es'));
+      const params = new URLSearchParams({ q, kind: st.kind, page: String(st.page), orientation: $('pxOrient').value, provider: $('pxProvider').value, lang });
       const res = await pixabayFetch(`/api/agency/admin/pixabay/search?${params}`);
       const data = await res.json().catch(() => ({}));
+      if (myReq !== st.reqId) return;
       if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
       st.items = reset ? data.items : st.items.concat(data.items);
       render();
       $('pxStatus').textContent = data.items.length ? `${data.total.toLocaleString('es-AR')} resultados (${$('pxProvider').selectedOptions[0]?.textContent || 'Pixabay'})` : 'Sin resultados. Probá con otra palabra (en español o inglés).';
       $('pxMore').hidden = st.items.length >= data.total || !data.items.length;
     } catch (err) {
+      if (myReq !== st.reqId) return;
       $('pxStatus').textContent = `❌ ${err.message}`;
     }
     syncSel();
@@ -208,7 +262,7 @@
   function render() {
     const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     $('pxGrid').innerHTML = st.items.map(it => `
-      <div class="px-item${st.selected.has(it.id) ? ' sel' : ''}" data-id="${it.id}" title="${esc(it.tags)} · por ${esc(it.user)}">
+      <div class="px-item${st.selected.has(it.id) ? ' sel' : ''}" data-id="${esc(it.id)}" title="${esc(it.tags)} · por ${esc(it.user)}">
         ${it.kind === 'video'
           ? `<video src="${esc(it.preview)}" poster="${esc(it.thumb)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>`
           : `<img src="${esc(it.thumb)}" alt="${esc(it.tags)}" loading="lazy">`}

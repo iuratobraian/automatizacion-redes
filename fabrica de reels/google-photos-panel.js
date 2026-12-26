@@ -37,7 +37,7 @@
         const res = await fetch(t.url, { headers });
         if (res.ok) return res;
         lastRes = res;
-        if (![401, 404, 503].includes(res.status)) return res;
+        if (![401, 404, 413, 503].includes(res.status)) return res;
       } catch (err) { lastErr = err; }
     }
     if (lastRes) return lastRes;
@@ -46,9 +46,9 @@
   }
 
   // El álbum vive solo en memoria: sigue disponible para armar más reels hasta cerrar o recargar la página.
-  // Solo se bajan las fotos elegidas (como mucho MAX_PICK por vez) y la grilla muestra de a PAGE miniaturas,
-  // para no cargar cientos de archivos de una y colgar la Fábrica o la PC.
-  const MAX_PICK = 20;
+  // Solo se bajan los archivos elegidos (hasta el mismo tope de 300 que lee el servidor) y la grilla muestra
+  // de a PAGE miniaturas para no colgar la Fábrica ni la PC.
+  const MAX_PICK = 300;
   const PAGE = 60;
   const st = { items: [], selected: new Map(), used: new Set(), shown: PAGE, url: '', busy: false };
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -65,6 +65,11 @@
   #gphotosDlg .gp-item.sel .gp-check{background:var(--pink)}
   #gphotosDlg .gp-vid{position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;font-weight:700}
   #gphotosDlg .gp-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;position:sticky;bottom:-16px;background:var(--surface,#11131a);padding:10px 0}
+  #gphotosDlg .gp-opts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 4px;padding:8px 10px;border-radius:10px;background:var(--surface-2,rgba(255,255,255,.04));border:1px solid var(--line-strong,rgba(255,255,255,.12));font-size:12px}
+  #gphotosDlg .gp-opts label.gp-chk{display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;margin:0}
+  #gphotosDlg .gp-opts select{background:var(--surface,#11131a);color:var(--ink,#fff);border:1px solid var(--line-strong,rgba(255,255,255,.2));border-radius:7px;padding:4px 8px;font:inherit;font-size:12px}
+  #gphotosDlg .gp-opts-sub{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #gphotosDlg .gp-opts-sub[hidden]{display:none}
   #gphotosDlg .gp-note{font-size:11.5px;color:var(--muted);line-height:1.5}
   #gphotosDlg .gp-ask{margin:6px 0 10px;padding:10px 12px;border-radius:10px;background:var(--pink-soft);border:1px solid var(--pink);font-size:13px;font-weight:700}
   #gphotosDlg .gp-item.used img{opacity:.45}
@@ -87,12 +92,34 @@
         <button id="gpLoad" type="button" class="primary-btn">Abrir álbum</button>
       </div>
       <div id="gpStatus" class="gp-note"></div>
-      <div id="gpAsk" class="gp-ask" hidden>¿Qué fotos o videos querés usar para este reel? Tocá hasta ${MAX_PICK}. El álbum queda abierto para armar más reels después.</div>
+      <div id="gpAsk" class="gp-ask" hidden>¿Qué fotos o videos querés usar para este reel? Elegí todas las que necesites (hasta ${MAX_PICK}). El álbum queda abierto para armar más reels después.</div>
+      <div id="gpOpts" class="gp-opts" hidden>
+        <label class="gp-chk"><input id="gpCleanMode" type="checkbox" checked> ✨ Solo fotos/videos con efectos y transiciones automáticas (sin subtítulos, botones ni guiones)</label>
+        <div id="gpOptsSub" class="gp-opts-sub">
+          <select id="gpTxStyle" title="Tipo de transiciones automáticas entre fotos">
+            <option value="varied">Transiciones: Variadas automáticas</option>
+            <option value="soft">Transiciones: Suaves (crossfade/zoom)</option>
+            <option value="dynamic">Transiciones: Dinámicas (scroll/whip/flash)</option>
+          </select>
+          <select id="gpFxStyle" title="Efecto visual y movimiento automático">
+            <option value="vivid-kb">Efecto: Color vivo + Ken Burns</option>
+            <option value="soft">Efecto: Ken Burns suave</option>
+            <option value="none">Efecto: Sin movimiento</option>
+          </select>
+          <select id="gpPhotoDur" title="Duración por foto">
+            <option value="1.5">1.5 s / foto</option>
+            <option value="1.8" selected>1.8 s / foto</option>
+            <option value="2.2">2.2 s / foto</option>
+            <option value="3.0">3.0 s / foto</option>
+          </select>
+        </div>
+      </div>
       <div id="gpGrid" class="gp-grid"></div>
       <div style="text-align:center;margin-top:8px"><button id="gpMore" type="button" class="secondary-btn" hidden>Mostrar más fotos</button></div>
       <div class="gp-foot">
         <div class="gp-note"><span id="gpSelCount">0 seleccionados</span></div>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button id="gpSelectAll" type="button" class="secondary-btn" hidden>Seleccionar todas</button>
           <button id="gpForget" type="button" class="secondary-btn" hidden>Cerrar álbum</button>
           <button id="gpClear" type="button" class="secondary-btn" hidden>Limpiar selección</button>
           <button id="gpAdd" type="button" class="primary-btn" disabled>➕ Usar en el reel</button>
@@ -105,6 +132,15 @@
     $('gpUrl').addEventListener('keydown', e => { if (e.key === 'Enter') loadAlbum(); });
     try { $('gpUrl').value = localStorage.getItem(LAST_KEY) || ''; } catch {}
     $('gpClear').onclick = () => { st.selected.clear(); render(); syncSel(); };
+    $('gpSelectAll').onclick = () => {
+      st.selected.clear();
+      st.items.slice(0, MAX_PICK).forEach(it => st.selected.set(it.id, it));
+      render();
+      syncSel();
+    };
+    $('gpCleanMode').onchange = () => {
+      $('gpOptsSub').hidden = !$('gpCleanMode').checked;
+    };
     $('gpMore').onclick = () => { st.shown += PAGE; render(); };
     $('gpForget').onclick = forgetAlbum;
     $('gpAdd').onclick = addSelected;
@@ -127,11 +163,15 @@
 
   function syncSel() {
     const used = st.used.size ? ` · ${st.used.size} ya usada${st.used.size === 1 ? '' : 's'}` : '';
-    $('gpSelCount').textContent = `${st.selected.size}/${MAX_PICK} elegida${st.selected.size === 1 ? '' : 's'} · álbum de ${st.items.length}${used}`;
+    const cap = Math.min(MAX_PICK, st.items.length || MAX_PICK);
+    $('gpSelCount').textContent = `${st.selected.size} elegida${st.selected.size === 1 ? '' : 's'}${st.items.length ? ` de ${st.items.length}` : ''}${st.items.length > MAX_PICK ? ` (máx. ${cap})` : ''}${used}`;
     $('gpAdd').disabled = !st.selected.size || st.busy;
     $('gpClear').hidden = !st.selected.size;
+    $('gpSelectAll').hidden = !st.items.length || st.selected.size >= cap;
     $('gpForget').hidden = !st.items.length;
     $('gpAsk').hidden = !st.items.length;
+    $('gpOpts').hidden = !st.items.length;
+    $('gpOptsSub').hidden = !$('gpCleanMode')?.checked;
     syncChip();
   }
 
@@ -215,13 +255,19 @@
     }
   }
 
-  /** Baja el archivo: directo si Google lo permite, si no por el proxy de medios del servidor. */
-  async function download(url) {
-    try {
-      const r = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
-      if (r.ok) return await r.blob();
-    } catch {}
-    const res = await apiFetch(`/api/agency/admin/media-proxy?url=${encodeURIComponent(url)}`);
+  /** Baja el archivo: los enlaces de Google Fotos van directo por el proxy local (Google bloquea CORS
+   *  y los videos iPhone .MOV/HEVC se convierten solos a MP4 H.264 compatible con el navegador). */
+  async function download(url, isVideoHint = false) {
+    const isGooglePhoto = /^https:\/\/lh[3-6]\.googleusercontent\.com\//i.test(String(url || ''));
+    if (!isGooglePhoto) {
+      try {
+        const r = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
+        const ct = String(r.headers.get('content-type') || '');
+        if (r.ok && /^(image|video)\//i.test(ct)) return await r.blob();
+      } catch {}
+    }
+    const compat = isVideoHint ? '&compat=1' : '';
+    const res = await apiFetch(`/api/agency/admin/media-proxy?url=${encodeURIComponent(url)}${compat}`);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || `No se pudo descargar (${res.status})`);
@@ -249,7 +295,7 @@
       i++;
       $('gpStatus').textContent = `⬇️ Bajando ${i}/${st.selected.size}…`;
       try {
-        const blob = await download(it.url);
+        const blob = await download(it.url, it.type === 'video');
         const isVideo = it.type === 'video' || String(blob.type).startsWith('video/');
         const ext = isVideo ? 'mp4' : (String(blob.type).includes('png') ? 'png' : String(blob.type).includes('webp') ? 'webp' : 'jpg');
         files.push(new File([blob], `gfotos-${i}-${it.id.slice(-8)}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
@@ -265,8 +311,24 @@
       syncSel();
       return;
     }
-    injectFiles(files);
-    toast(`📷 ${files.length} medio(s) agregados al reel. El álbum sigue abierto: tocá «📷 Álbum abierto» para elegir más.`);
+    const cleanMode = Boolean($('gpCleanMode')?.checked);
+    const opts = {
+      txStyle: $('gpTxStyle')?.value || 'varied',
+      fxStyle: $('gpFxStyle')?.value || 'vivid-kb',
+      photoDur: Number($('gpPhotoDur')?.value) || 1.8
+    };
+    if (cleanMode && typeof window.__reelsCreateCleanAlbumReel === 'function') {
+      const rowIdx = await window.__reelsCreateCleanAlbumReel(files, opts);
+      if (rowIdx < 0) {
+        $('gpStatus').textContent = '❌ No se pudo cargar ninguna de las fotos/videos en la Fábrica.';
+        syncSel();
+        return;
+      }
+      toast(`✨ ${files.length} medio(s) en un reel limpio con transiciones y efectos automáticos (sin guion, textos ni botones).`);
+    } else {
+      injectFiles(files);
+      toast(`📷 ${files.length} medio(s) agregados al reel. El álbum sigue abierto: tocá «📷 Álbum abierto» para elegir más.`);
+    }
     render();
     if (failed.length) {
       $('gpStatus').textContent = `⚠️ Se agregaron ${files.length}; fallaron ${failed.length} (siguen marcadas): ${failed.slice(0, 2).join(' · ')}`;

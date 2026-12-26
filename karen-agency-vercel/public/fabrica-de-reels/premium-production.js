@@ -644,20 +644,25 @@
   };
 
   function buildStageVisualQueries(stage, row = {}, clientMeta = {}) {
-    const nicheKey = String(clientMeta?.niche || row.topicId || row.topic || '').toLowerCase();
+    const rawNiche = clientMeta?.niche || row.topicId || row.topic || '';
+    const catalog = globalThis.StockNicheCatalog;
+    if (catalog?.queriesForStage) {
+      return catalog.queriesForStage(rawNiche, stage, row);
+    }
+    // Fallback corto (≤4 palabras) para entornos aislados sin stock-niche-catalog.js
+    const nicheKey = String(rawNiche).toLowerCase();
     const nicheMatch = Object.keys(NICHE_VISUAL_MAP).find(k => nicheKey.includes(k));
-    const nicheTerms = nicheMatch ? NICHE_VISUAL_MAP[nicheMatch] : (cleanUsable(row.mediaQuery) || 'modern business studio');
-    const intentTerms = INTENT_VISUAL_MAP[stage.visualIntent] || 'cinematic natural light';
-
-    const text = `${stage.narration} ${stage.headline}`.toLowerCase();
+    const nicheTerms = (nicheMatch ? NICHE_VISUAL_MAP[nicheMatch] : (cleanUsable(row.mediaQuery) || 'modern business studio'))
+      .split(/\s+/).slice(0, 3).join(' ');
+    const text = `${stage.narration || ''} ${stage.headline || ''}`.toLowerCase();
     let semanticBoost = '';
     if (/tel[eé]fono|celular|instagram|perfil|mensaje|dm|bio/.test(text)) semanticBoost = 'smartphone person';
     else if (/client|venta|compr|negocio|local/.test(text)) semanticBoost = 'customer service shop';
     else if (/dinero|precio|costo|perder/.test(text)) semanticBoost = 'finance office desk';
     else if (/equipo|reuni|estrateg|plan/.test(text)) semanticBoost = 'team strategy desk';
-
-    const primary = `${nicheTerms} ${semanticBoost || intentTerms}`.replace(/\s+/g, ' ').trim();
-    const secondary = `${nicheTerms} ${stage.stage === 'PROBLEMA' ? 'stressed' : 'cinematic'}`.trim();
+    const isPain = stage.stage === 'PROBLEMA' || stage.visualIntent === 'relatable_pain';
+    const primary = `${nicheTerms.split(/\s+/).slice(0, 2).join(' ')} ${semanticBoost || (isPain ? 'stressed' : 'cinematic')}`.trim();
+    const secondary = `${nicheTerms.split(/\s+/).slice(0, 2).join(' ')} ${isPain ? 'desk night' : 'modern office'}`.trim();
     return [primary, secondary, nicheTerms].filter((q, idx, arr) => q && arr.indexOf(q) === idx);
   }
 
@@ -1427,30 +1432,41 @@
         // Variedad entre reels del lote: cada reel/tramo rota la búsqueda y la página de resultados
         // (antes todos usaban la misma consulta y la página 1, y los reels salían parecidos)
         const vSeed = hashStr(`${row.id || ''}|${row.hook || ''}|${st.stage}|${sIdx}|${forceNewClips ? Date.now() : ''}`);
-        const q = queries[vSeed % Math.min(2, queries.length)] || queries[0];
-        if (!q) continue;
+        const qList = [];
+        for (let qi = 0; qi < Math.min(3, queries.length); qi++) {
+          const candQ = queries[(vSeed + qi) % queries.length];
+          if (candQ && !qList.includes(candQ)) qList.push(candQ);
+        }
+        if (!qList.length) continue;
         const page = String(1 + ((vSeed >>> 4) % 3) + (forceNewClips ? 1 : 0));
         onProgress?.(
           0.35 + ((sIdx + 0.5) / Math.max(1, uniqueStages.length)) * 0.20,
           `🔎 Buscando video HD (${sIdx + 1}/${uniqueStages.length}): ${st.stage}…`
         );
         try {
-          log?.(`🔎 Escena "${st.stage}" (${q})…`);
           const stagePool = [];
-          // Página variable; si no deja ningún candidato válido (vacía o todo repetido/descartado) se prueba la 1
-          for (const pg of [page, '1'].filter((x, k, a) => a.indexOf(x) === k)) {
-            const qs = new URLSearchParams({ q, kind: 'video', page: pg, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
-            let { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
-            if (res.status === 401 || res.status === 404) {
-              res = (await bridge.fetch(`/api/pixabay/search?${qs}`)).res;
+          const seenInStage = new Set();
+          for (const q of qList) {
+            log?.(`🔎 Escena "${st.stage}" (${q})…`);
+            // Página variable; si no deja ningún candidato válido (vacía o todo repetido/descartado) se prueba la 1
+            for (const pg of [page, '1'].filter((x, k, a) => a.indexOf(x) === k)) {
+              const qs = new URLSearchParams({ q, kind: 'video', page: pg, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
+              let { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
+              if (res.status === 401 || res.status === 404) {
+                res = (await bridge.fetch(`/api/pixabay/search?${qs}`)).res;
+              }
+              const data = await res.json().catch(() => ({}));
+              for (const it of data.items || []) {
+                if (!it.url || usedIds.has(it.id) || seenInStage.has(it.id)) continue;
+                const scored = scoreVisualCandidate(it, st, defaultMemory, q);
+                if (scored.ok && !excludeFps.has(scored.fingerprint)) {
+                  seenInStage.add(it.id);
+                  stagePool.push({ ...it, source: 'pixabay', ...scored });
+                }
+              }
+              if (stagePool.some(c => c.score >= 45)) break;
             }
-            const data = await res.json().catch(() => ({}));
-            for (const it of data.items || []) {
-              if (!it.url || usedIds.has(it.id)) continue;
-              const scored = scoreVisualCandidate(it, st, defaultMemory, q);
-              if (scored.ok && !excludeFps.has(scored.fingerprint)) stagePool.push({ ...it, source: 'pixabay', ...scored });
-            }
-            if (stagePool.length) break;
+            if (stagePool.some(c => c.score >= 45)) break;
           }
           stagePool.sort((a, b) => b.score - a.score);
           // Entre los buenos (hasta 8 puntos debajo del mejor, máx. 4) se sortea: misma calidad, más variedad

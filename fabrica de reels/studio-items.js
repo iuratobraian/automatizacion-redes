@@ -22,6 +22,7 @@
   const hasAutoRevealStages = row => !row?.cfg?.director && Array.isArray(row?.cfg?.extraTexts) && row.cfg.extraTexts.some(x => x && x.autoRevealStage && x.text);
   const beatsVisible = row => {
     if (Object.hasOwn(row?.cfg || {}, 'beatsOn')) return row.cfg.beatsOn === true;
+    if (row?.cfg?.cleanPhotosOnly === true) return false;
     if (hasAutoRevealStages(row)) return false;
     return Boolean(studio().state.dynamicBeats || isLongRow(row));
   };

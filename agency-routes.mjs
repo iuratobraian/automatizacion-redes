@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
+import { Readable } from 'stream';
 import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
@@ -4256,23 +4257,151 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (parsed.protocol !== 'https:' || !MEDIA_PROXY_HOSTS.test(parsed.hostname)) {
         return res.status(403).json({ success: false, error: 'Dominio no permitido en el proxy de medios' });
       }
-      const upstream = await fetch(parsed.toString(), {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenStudioProxy/1.0)' },
-        signal: AbortSignal.timeout(15000)
-      });
-      if (!upstream.ok) return res.status(upstream.status).json({ success: false, error: `Error trayendo archivo (${upstream.status})` });
+      const ac = new AbortController();
+      const timeoutMs = 120_000;
+      const timer = setTimeout(() => ac.abort(new Error('Tiempo de espera agotado descargando el archivo')), timeoutMs);
+      req.on('close', () => { if (!res.writableEnded) ac.abort(); });
+      let upstream;
+      try {
+        upstream = await fetch(parsed.toString(), {
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenStudioProxy/1.0)' },
+          signal: ac.signal
+        });
+      } catch (fetchErr) {
+        clearTimeout(timer);
+        throw fetchErr;
+      }
+      if (!upstream.ok) {
+        clearTimeout(timer);
+        return res.status(upstream.status).json({ success: false, error: `Error trayendo archivo (${upstream.status})` });
+      }
       const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
       if (!/^(image|video)\//i.test(contentType)) {
+        clearTimeout(timer);
         return res.status(415).json({ success: false, error: 'Tipo de contenido no permitido' });
       }
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      if (buf.length > 15 * 1024 * 1024) {
-        return res.status(413).json({ success: false, error: 'El archivo supera el máximo de 15 MB' });
+      // En local permitimos videos grandes (hasta 500 MB) e imágenes hasta 25 MB usando streaming
+      // para no cargar todo el archivo en RAM.
+      const isVideo = /^video\//i.test(contentType);
+      const maxBytes = isVideo ? 500 * 1024 * 1024 : 25 * 1024 * 1024;
+      const maxMb = isVideo ? 500 : 25;
+      const declaredLen = Number(upstream.headers.get('content-length') || 0);
+      if (declaredLen > maxBytes) {
+        clearTimeout(timer);
+        ac.abort();
+        return res.status(413).json({ success: false, error: `El archivo supera el máximo local de ${maxMb} MB` });
+      }
+      const wantsCompat = req.query.compat === '1' || /quicktime/i.test(contentType);
+      if (isVideo && wantsCompat) {
+        const cacheDir = path.join(__dirname, '.agent', 'tmp-media', 'gp-proxy-cache');
+        fs.mkdirSync(cacheDir, { recursive: true });
+        const key = crypto.createHash('sha1').update(parsed.toString()).digest('hex');
+        const cachedMp4 = path.join(cacheDir, `${key}.mp4`);
+        if (fs.existsSync(cachedMp4) && fs.statSync(cachedMp4).size > 0) {
+          clearTimeout(timer);
+          ac.abort();
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Content-Type', 'video/mp4');
+          res.setHeader('Cache-Control', 'private, max-age=3600');
+          return res.sendFile(cachedMp4);
+        }
+        if (!upstream.body) {
+          clearTimeout(timer);
+          return res.status(502).json({ success: false, error: 'Respuesta vacía del servidor de medios' });
+        }
+        const rawPath = path.join(cacheDir, `${key}.raw.${Date.now()}.tmp`);
+        const outPath = path.join(cacheDir, `${key}.out.${Date.now()}.mp4`);
+        const ws = fs.createWriteStream(rawPath);
+        const nodeStream = Readable.fromWeb(upstream.body);
+        let received = 0;
+        try {
+          await new Promise((resolve, reject) => {
+            nodeStream.on('data', chunk => {
+              received += chunk.length;
+              if (received > maxBytes) {
+                ac.abort();
+                const e = new Error(`El archivo supera el máximo local de ${maxMb} MB`);
+                nodeStream.destroy(e);
+                ws.destroy(e);
+              }
+            });
+            nodeStream.on('error', reject);
+            ws.on('error', reject);
+            ws.on('finish', resolve);
+            nodeStream.pipe(ws);
+          });
+          clearTimeout(timer);
+          // Revisar códec real: iPhone/Google Fotos suelen devolver MOV/HEVC 10-bit que Chrome Linux
+          // muestra en negro. Si no es H.264 yuv420p en MP4, lo convertimos con ffmpeg.
+          let isBrowserSafe = false;
+          try {
+            const { stdout } = await execFileAsync('ffprobe', [
+              '-v', 'error', '-select_streams', 'v:0',
+              '-show_entries', 'stream=codec_name,pix_fmt',
+              '-of', 'json', rawPath
+            ], { timeout: 15_000 });
+            const st = JSON.parse(stdout || '{}').streams?.[0];
+            isBrowserSafe = st?.codec_name === 'h264' && st?.pix_fmt === 'yuv420p' && !/quicktime/i.test(contentType);
+          } catch {}
+          if (isBrowserSafe) {
+            fs.renameSync(rawPath, cachedMp4);
+          } else {
+            const staticFfmpeg = path.join(__dirname, 'fabrica de reels', 'node_modules', 'ffmpeg-static', 'ffmpeg');
+            const ffmpegBin = fs.existsSync(staticFfmpeg) ? staticFfmpeg : 'ffmpeg';
+            await execFileAsync(ffmpegBin, [
+              '-y', '-i', rawPath,
+              '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22',
+              '-pix_fmt', 'yuv420p',
+              '-vf', "scale='min(1080,iw)':-2",
+              '-c:a', 'aac', '-b:a', '128k',
+              '-movflags', '+faststart',
+              outPath
+            ], { timeout: 180_000 });
+            fs.renameSync(outPath, cachedMp4);
+            try { fs.unlinkSync(rawPath); } catch {}
+          }
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Content-Type', 'video/mp4');
+          res.setHeader('Cache-Control', 'private, max-age=3600');
+          return res.sendFile(cachedMp4);
+        } catch (err) {
+          clearTimeout(timer);
+          try { if (fs.existsSync(rawPath)) fs.unlinkSync(rawPath); } catch {}
+          try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
+          const isTooBig = /máximo local/i.test(String(err?.message || ''));
+          return res.status(isTooBig ? 413 : 502).json({ success: false, error: err?.message || 'Error procesando video' });
+        }
       }
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', contentType);
+      if (declaredLen > 0) res.setHeader('Content-Length', String(declaredLen));
       res.setHeader('Cache-Control', 'private, max-age=300');
-      return res.send(buf);
+      if (!upstream.body) {
+        clearTimeout(timer);
+        return res.status(502).json({ success: false, error: 'Respuesta vacía del servidor de medios' });
+      }
+      const nodeStream = Readable.fromWeb(upstream.body);
+      let received = 0;
+      nodeStream.on('data', chunk => {
+        received += chunk.length;
+        if (received > maxBytes) {
+          clearTimeout(timer);
+          ac.abort();
+          nodeStream.destroy(new Error(`El archivo supera el máximo local de ${maxMb} MB`));
+        }
+      });
+      nodeStream.on('error', err => {
+        clearTimeout(timer);
+        if (!res.headersSent) {
+          const isTooBig = /máximo local/i.test(String(err?.message || ''));
+          res.status(isTooBig ? 413 : 502).json({ success: false, error: err?.message || 'Error en proxy de medios' });
+        } else {
+          res.destroy(err);
+        }
+      });
+      nodeStream.on('end', () => clearTimeout(timer));
+      res.on('close', () => clearTimeout(timer));
+      return nodeStream.pipe(res);
     } catch (err) {
       return res.status(502).json({ success: false, error: err?.message || 'Error en proxy de medios' });
     }
