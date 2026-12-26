@@ -22,6 +22,7 @@ import {
   QUALITY_SELF_CHECK_10,
   callStudioAiJson
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { callFreeLlmApi, isTextOnlyGeminiParts } from './llm-router.mjs';
 
 const execFileAsync = promisify(execFile);
 export const GEMINI_MODEL = 'gemini-2.5-flash';
@@ -45,6 +46,16 @@ const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const noEmoji = s => String(s || '').replace(/\p{Extended_Pictographic}|️/gu, '').replace(/\s+/g, ' ').trim();
 
 export async function callGemini({ apiKey, parts, temperature = 0.7, fetchImpl = fetch, timeoutMs = 120_000 }) {
+  if (fetchImpl === fetch && isTextOnlyGeminiParts(parts)) {
+    const pooled = await callFreeLlmApi({
+      userPrompt: parts.map((p) => p.text).join('\n\n'),
+      profile: 'quality',
+      temperature,
+      json: true,
+      timeoutMs: Math.min(timeoutMs, 60_000)
+    });
+    if (pooled?.json) return pooled.json;
+  }
   if (!apiKey) throw new Error('Falta GEMINI_API_KEY');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);

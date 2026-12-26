@@ -342,6 +342,8 @@
     const ctaStart = Math.max(D - ctaDur - 0.1, 2.3);
     const phrases = storyPhrases(row);
     const teasers = TEASERS.slice().sort(() => rnd() - 0.5);
+    const usedTeasers = new Set();
+    const allowTeasers = !row?.directorPlan;
     const maxByMode = { problema: 9, tutorial: 9, contraste: 8, historia: 8 };
     const maxBeats = Math.min(maxByMode[mode] || 6, clamp(Math.floor(D / 4.2) + 2, 3, 9));
     const gap = mode === 'tutorial' ? (D > 24 ? 4.2 : 3.4) : mode === 'historia' ? 4.6 : (D > 18 ? 4.2 : 2.8);
@@ -354,9 +356,12 @@
         const item = phrases.shift();
         const sk = skinForRole(item.role, undefined);
         beats.push(mk('phrase', pickFrom(emojis, rnd), item.text, cursor, life, { skin: sk, stepNum: mi + 1 }));
-      } else {
-        const tz = teasers[mi % teasers.length];
-        beats.push(mk('teaser', tz.e, tz.t, cursor, life));
+      } else if (allowTeasers) {
+        const tz = teasers.find(x => !usedTeasers.has(x.t));
+        if (tz) {
+          usedTeasers.add(tz.t);
+          beats.push(mk('teaser', tz.e, tz.t, cursor, life));
+        }
       }
       cursor += gap;
       mi += 1;

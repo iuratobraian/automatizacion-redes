@@ -1455,6 +1455,84 @@
             ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
             ctx.stroke();
             ctx.restore();
+          } else if (ov.mode === 'pip-circle') {
+            // B-roll a pantalla completa + avatar en silencio en un círculo flotante con transición de entrada
+            drawVideoCover(ctx, video, 0, 0, W, H, cam.zoom, cam.panX, cam.panY, cam.rot);
+            const posTop = ov.position === 'top';
+            const baseDiam = Math.round(W * 0.28);
+            const marginX = Math.round(W * 0.045);
+            // Abajo más despejado para no chocar con los subtítulos centrados
+            const marginY = Math.round(posTop ? H * 0.095 : H * 0.055);
+            const cx = W - marginX - baseDiam / 2;
+            const cy = posTop ? (marginY + baseDiam / 2) : (H - marginY - baseDiam / 2);
+            const ct = Math.max(0, Number(mediaState.clipTime) || 0);
+            const enterDur = 0.48;
+            const p = Math.min(1, ct / enterDur);
+            // easeOutBack suave para un pop natural al pasar del avatar hablando a la asistente
+            const c1 = 1.70158;
+            const c3 = c1 + 1;
+            const easePop = p >= 1 ? 1 : (1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2));
+            const alpha = Math.min(1, p * 1.4);
+            const diam = Math.max(24, baseDiam * (0.28 + 0.72 * easePop));
+            const r = diam / 2;
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.globalAlpha = alpha;
+            // Halo de transición que se expande al aparecer
+            if (p < 1) {
+              const pulseR = r * (1.05 + p * 0.38);
+              ctx.save();
+              ctx.globalAlpha = (1 - p) * 0.65;
+              ctx.strokeStyle = 'rgba(245,185,66,0.9)';
+              ctx.lineWidth = Math.max(2, 6 * (1 - p));
+              ctx.beginPath();
+              ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Sombra exterior y fondo del círculo
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.52)';
+            ctx.shadowBlur = 22;
+            ctx.shadowOffsetY = 8;
+            ctx.fillStyle = '#070a12';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            // Video del avatar en silencio recortado en círculo con encuadre en la cara (en píxeles)
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.clip();
+            const { w: ovW, h: ovH } = mediaDimensions(ov.src);
+            const ovZoom = 1.04;
+            const ovScale = Math.max(diam / ovW, diam / ovH) * ovZoom;
+            const ovDw = ovW * ovScale;
+            const ovDh = ovH * ovScale;
+            // En retratos verticales 9:16 la cara está ~32% desde arriba; en horizontal/cuadrado ~42%.
+            const faceAnchorY = ovH > ovW ? 0.32 : 0.42;
+            const desiredTop = cy - ovDh * faceAnchorY;
+            const minTop = (cy + r) - ovDh;
+            const maxTop = cy - r;
+            const ovDy = clamp(desiredTop, minTop, maxTop);
+            const ovDx = cx - ovDw / 2;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(ov.src, ovDx, ovDy, ovDw, ovDh);
+            ctx.restore();
+            // Anillo exterior limpio dorado/blanco
+            ctx.strokeStyle = 'rgba(245,185,66,0.92)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           } else if (ov.mode === 'broll') {
             // Apoyo a pantalla completa (el video base sigue reproduciendo su audio)
             drawVideoCover(ctx, ov.src, 0, 0, W, H, 1, 0, 0, 0);

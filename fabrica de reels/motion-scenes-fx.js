@@ -774,8 +774,9 @@
         ctx.save(); ctx.fillStyle = pal.accent; ctx.globalAlpha *= 0.85;
         ctx.beginPath(); ctx.moveTo(hx, ly - 16); ctx.lineTo(hx + hw * p, ly - 19); ctx.lineTo(hx + hw * p + 4, ly + 18); ctx.lineTo(hx - 3, ly + 20); ctx.closePath(); ctx.fill(); ctx.restore();
       }
-      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10;
-      txt(ctx, ln, 0, ly, `900 34px ${TEXT_FONT}`, pal.ink); ctx.restore();
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.72)'; ctx.shadowBlur = 12; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineJoin = 'round';
+      ctx.font = `900 34px ${TEXT_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeText(ln, 0, ly);
+      txt(ctx, ln, 0, ly, `900 34px ${TEXT_FONT}`, '#f8fafc'); ctx.restore();
     });
     return { w, h };
   }
@@ -933,7 +934,7 @@
     { id: 'ms-sticky-notes', icon: '🗒️', label: 'Notas adhesivas', desc: 'Post-its que caen y se pegan (subtítulo con |, hasta 4)', render: renderStickyNotes, defaultY: 0.44, defaultDur: 4, defaults: { title: 'Mi semana', subtitle: 'Grabar 3 reels | Responder DMs | Publicar 19 h | Medir', theme: 'dark' } },
     { id: 'ms-qa-card', icon: '❓', label: 'Pregunta y respuesta', desc: 'Pregunta (título) y la respuesta (subtítulo) que aparece después', render: renderQaCard, defaultY: 0.42, defaultDur: 4.4, defaults: { title: '¿Cuántas veces hay que publicar por semana?', subtitle: 'Las que puedas sostener. 3 bien hechas le ganan a 7 apuradas.', badge: 'PREGUNTA FRECUENTE', theme: 'dark' } },
     { id: 'ms-error-dialog', icon: '⚠️', label: 'Ventana de error', desc: 'Alerta del sistema que tiembla, con botón (valor) para arreglarlo', render: renderErrorDialog, defaultY: 0.4, defaultDur: 3.6, defaults: { title: 'Estás publicando sin estrategia', subtitle: 'Esto te cuesta alcance', badge: 'Error crítico', value: 'Arreglarlo', theme: 'cream' } },
-    { id: 'ms-highlighter', icon: '🖍️', label: 'Frase resaltada', desc: 'Frase grande con la palabra clave (valor) pintada con resaltador', render: renderHighlighter, defaultY: 0.4, defaultDur: 3.4, defaults: { title: 'Lo que te hace vender es la confianza, no el precio', value: 'la confianza', theme: 'dark' } },
+    { id: 'ms-highlighter', icon: '🖍️', label: 'Frase resaltada', desc: 'Frase grande con la palabra clave (valor) pintada con resaltador', noCard: true, render: renderHighlighter, defaultY: 0.4, defaultDur: 3.4, defaults: { title: 'Lo que te hace vender es la confianza, no el precio', value: 'la confianza', theme: 'dark' } },
     { id: 'ms-loading-bar', icon: '⏳', label: 'Barra de carga', desc: 'Barra que llega al 100 % y cambia al texto final (valor)', render: renderLoadingBar, defaultY: 0.4, defaultDur: 3.6, defaults: { title: 'Cargando tu próximo reel viral...', value: 'Listo ✓', subtitle: '', theme: 'dark' } },
     { id: 'ms-tip-bulb', icon: '💡', label: 'Tip con lamparita', desc: 'Tip (título) con una lamparita que se enciende; valor = número de tip', render: renderTipBulb, defaultY: 0.42, defaultDur: 4, defaults: { title: 'Grabá 5 ganchos distintos para el mismo video y quedate con el que más retiene.', value: '1', badge: 'TIP #1', theme: 'dark' } },
     { id: 'ms-streak-grid', icon: '🔥', label: 'Racha de días', desc: 'Grilla de días que se van tildando (valor = cantidad de días)', render: renderStreakGrid, defaultY: 0.42, defaultDur: 4, defaults: { title: 'Racha de publicación', value: '21', theme: 'dark' } },

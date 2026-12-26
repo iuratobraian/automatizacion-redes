@@ -258,33 +258,76 @@
   }
 
   // Palabras que no sirven para saber si el video "es del tema" (aparecen en cualquier escena)
-  const GENERIC = new Set(['person', 'people', 'man', 'woman', 'friends', 'hand', 'hands', 'night', 'day', 'home', 'kitchen', 'phone', 'smartphone', 'looking', 'worried', 'happy', 'sharing', 'party', 'in', 'on', 'at', 'the', 'a', 'of', 'with', 'and', 'for', 'de', 'la', 'el', 'en', 'con', 'y']);
+  const GENERIC = new Set(['person', 'people', 'man', 'woman', 'friends', 'hand', 'hands', 'night', 'day', 'home', 'kitchen', 'phone', 'smartphone', 'looking', 'worried', 'happy', 'sharing', 'party', 'screen', 'monitor', 'desk', 'office', 'room', 'city', 'luxury', 'modern', 'lifestyle', 'close', 'up', 'in', 'on', 'at', 'the', 'a', 'of', 'with', 'and', 'for', 'de', 'la', 'el', 'en', 'con', 'y']);
 
-  // Tags fuera de tema (pacientes con barbijo, camas, hospital, etc.) salvo que el nicho sea salud/mascotas
-  const OFF_TOPIC_STOCK_RE = /\b(covid|coronavirus|mask|surgical|hospital|doctor|nurse|patient|sick|virus|vaccine|medicine|clinic|surgery|bed|sleeping|baby|toddler)\b/i;
+  // Tags fuera de tema (hospital, frutas, utensilios, yoga, cascadas, golf, TV retro, veleros, medieval, béisbol, algas, flores, etc.)
+  const OFF_TOPIC_STOCK_RE = /\b(covid|coronavirus|mask|surgical|hospital|doctor|nurse|patient|sick|virus|vaccine|medicine|clinic|surgery|bed|sleeping|baby|toddler|lemon|orange|citrus|fruit|vegetable|spoon|fork|cutlery|kitchenware|yoga|meditat\w*|waterfall|golf|firework\w*|crt|television|retro tv|tv screen|sailboat|marina|yacht|jet ski|elderly|senior portrait|autumn forest|medieval|costume|cosplay|baseball|sports card|vintage card|seaweed|algae|fish|seafood|flower|flowers|floral|bouquet|candle|candles|garden|plant|leaf|leaves|wedding|bride|painting|illustration|drawing|sketch|animal|bird|insect|dog|cat|horse|cartoon|3d|render|green screen|chroma)\b/i;
   const HEALTH_NICHE_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat)/i;
+  const FINANCE_NICHE_RE = /(trading|finanz|dinero|crypto|cripto|bolsa|invers|forex|econom)/i;
+  const FINANCE_TAGS_RE = /\b(stock market|stock chart|stocks|candlestick|trading|trader|forex|crypto|cryptocurrency|bitcoin|btc|eth|finance|financial|money|dollar|dollars|cash|currency|economy|economic|investor|investment|wall street|nasdaq|bank|banking|analytics|graph|graphs|chart|charts|portfolio|ticker|broker|laptop|computer|office|workspace)\b/i;
+  const NATURE_NICHE_RE = /(turismo|travel|viaj|fitness|gym|salud|psicol|gastro|cocina|comida|mascota|pet)/i;
   const isHealthQuery = (q, row) => HEALTH_NICHE_RE.test(`${q || ''} ${row?.topicId || ''} ${row?.topic || ''} ${typeof window !== 'undefined' ? window.__reelsClientTopic || '' : ''}`);
+  const isFinanceRow = (q, row) => FINANCE_NICHE_RE.test(`${q || ''} ${row?.topicId || ''} ${row?.topic || ''} ${typeof window !== 'undefined' ? window.__reelsClientTopic || '' : ''}`);
+  const isNatureRow = (q, row) => NATURE_NICHE_RE.test(`${q || ''} ${row?.topicId || ''} ${row?.topic || ''} ${typeof window !== 'undefined' ? window.__reelsClientTopic || '' : ''}`);
+  const tagHasWord = (tagsLower, word) => {
+    const esc = String(word || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return esc ? new RegExp(`\\b${esc}\\b`, 'i').test(tagsLower) : false;
+  };
 
-  /** Busca y se queda con videos cuyas etiquetas incluyan la palabra concreta (ej. «pizza»). */
-  async function pixabayVideos(query, need, seed = 0, row = null) {
+  /** Busca y se queda con videos curados por el agente IA (Pixabay + Pexels, sin repetir ni fuera de tema). */
+  async function pixabayVideos(query, need, seed = 0, row = null, kind = 'video') {
+    const picked = [];
+    // 1) Intentar primero el curador IA local (Pixabay + Pexels + memoria anti-repetición por cliente/rubro)
+    try {
+      const clientId = typeof window !== 'undefined' ? String(window.ReelStudio?.state?.clientContext?.id || '') : '';
+      const niche = String(row?.topicId || row?.topic || (typeof window !== 'undefined' ? window.__reelsClientTopic || '' : '')).trim();
+      const phrase = String(row?.hook || row?.script || query || '').slice(0, 220);
+      const curated = await apiJson('/api/agency/admin/stock/curate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query,
+          phrase,
+          niche,
+          clientId,
+          kind,
+          need,
+          excludeIds: [...used.pixabay]
+        })
+      }).catch(() => null);
+      if (curated?.success && Array.isArray(curated.items) && curated.items.length) {
+        for (const it of curated.items) {
+          const sid = String(it?.id ?? '');
+          if (!it?.url || !sid || used.pixabay.has(sid) || picked.some(p => String(p.id) === sid)) continue;
+          picked.push(it);
+          if (picked.length >= need) return picked;
+        }
+      }
+    } catch (_) {}
+
     const w = words(query.toLowerCase());
     const anchors = w.filter(x => !GENERIC.has(x) && x.length > 2);
-    const anchor = anchors[0] || w[0] || '';
     const allowHealth = isHealthQuery(query, row);
-    // De más específica a más amplia, pero siempre manteniendo la palabra ancla del rubro
-    const tries = [query, [anchor, ...anchors.slice(1, 2)].join(' '), anchor, w.slice(0, 2).join(' ')]
+    const financeStrict = isFinanceRow(query, row) && !/\b(yacht|luxury sports car|mansion|jet ski|private jet|fine dining|watch)\b/i.test(query);
+    const allowNature = isNatureRow(query, row);
+    // Mantener al menos 2 palabras con sentido cuando existen (evita caer a búsquedas de 1 palabra genérica)
+    const twoWord = anchors.length >= 2 ? anchors.slice(0, 2).join(' ') : '';
+    const tries = [query, twoWord, w.slice(0, 3).join(' ')]
       .filter((q, i, a) => q && a.indexOf(q) === i);
-    const picked = [];
     // La página de resultados varía por reel (la 1 siempre traía los mismos videos para todos)
     const pages = [String(1 + (seed % 3)), '1'].filter((p, i, a) => a.indexOf(p) === i);
     for (const q of tries.flatMap(q => pages.map(page => ({ q, page })))) {
-      const data = await apiJson(`/api/agency/admin/pixabay/search?${new URLSearchParams({ q: q.q, kind: 'video', page: q.page, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q.q) ? 'es' : 'en' })}`).catch(() => ({}));
+      const data = await apiJson(`/api/agency/admin/pixabay/search?${new URLSearchParams({ q: q.q, kind, page: q.page, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q.q) ? 'es' : 'en' })}`).catch(() => ({}));
       const items = (data.items || []).filter(it => {
         const tags = String(it.tags || '');
-        if (!it.url || used.pixabay.has(it.id) || picked.some(p => p.id === it.id) || Number(it.duration) < 3) return false;
+        const tagsLower = tags.toLowerCase();
+        const sid = String(it?.id ?? '');
+        if (!it.url || !sid || used.pixabay.has(sid) || picked.some(p => String(p.id) === sid)) return false;
+        if (kind === 'video' && Number(it.duration) < 3) return false;
         if (/facebook|instagram|youtube|tiktok|logo|icon|emoji|animation|cartoon|3d|render|text|green screen|chroma/i.test(tags)) return false;
-        if (!allowHealth && OFF_TOPIC_STOCK_RE.test(tags)) return false;
-        if (anchors.length && !anchors.some(a => tags.toLowerCase().includes(a))) return false;
+        if (!allowHealth && !allowNature && OFF_TOPIC_STOCK_RE.test(tags)) return false;
+        if (financeStrict && !FINANCE_TAGS_RE.test(tagsLower)) return false;
+        if (anchors.length && !anchors.some(a => tagHasWord(tagsLower, a))) return false;
         return true;
       });
       items.sort((a, b) => {
@@ -376,8 +419,16 @@
       const found = [];
       for (let v = 0; v < qs.length; v++) {
         const got = await pixabayVideos(qs[v], 1, seed + v, row).catch(() => []);
-        const it = got.find(g => !found.some(f => f.id === g.id));
-        if (it) { found.push(it); used.pixabay.add(it.id); }
+        const it = got.find(g => !found.some(f => String(f.id) === String(g.id)));
+        if (it) { found.push(it); used.pixabay.add(String(it.id)); }
+      }
+      const needStock = need - files.length;
+      if (found.length < needStock) {
+        const fallbackQs = queriesFor(row);
+        for (let k = 0; k < fallbackQs.length && found.length < needStock; k++) {
+          const got = await pixabayVideos(fallbackQs[k], needStock - found.length, seed + 17 + k, row).catch(() => []);
+          got.forEach(it => { if (found.length < needStock && !found.some(f => String(f.id) === String(it.id))) { found.push(it); used.pixabay.add(String(it.id)); } });
+        }
       }
       for (const it of found) {
         try { files.push(new File([await blobFrom(it.urlLight || it.url, '/api/agency/admin/pixabay/file')], `pixabay-${it.id}.mp4`, { type: 'video/mp4' })); } catch {}
@@ -400,14 +451,14 @@
       // Un video por búsqueda (rotando), y si alguna no trae nada se completa con la principal
       const found = [];
       for (let v = 0; v < need && qs.length; v++) {
-        const got = await pixabayVideos(qs[(seed + v) % qs.length], 1, seed + v).catch(() => []);
-        got.forEach(it => { if (!found.some(f => f.id === it.id)) { found.push(it); used.pixabay.add(it.id); } });
+        const got = await pixabayVideos(qs[(seed + v) % qs.length], 1, seed + v, row).catch(() => []);
+        got.forEach(it => { if (!found.some(f => String(f.id) === String(it.id))) { found.push(it); used.pixabay.add(String(it.id)); } });
       }
-      if (found.length < need) (await pixabayVideos(qs[0] || queryFor(row), need - found.length, seed).catch(() => [])).forEach(it => { if (!found.some(f => f.id === it.id)) found.push(it); });
+      if (found.length < need) (await pixabayVideos(qs[0] || queryFor(row), need - found.length, seed, row).catch(() => [])).forEach(it => { if (!found.some(f => String(f.id) === String(it.id))) found.push(it); });
       for (const it of found) {
         try {
           files.push(new File([await blobFrom(it.urlLight || it.url, '/api/agency/admin/pixabay/file')], `pixabay-${it.id}.mp4`, { type: 'video/mp4' }));
-          used.pixabay.add(it.id);
+          used.pixabay.add(String(it.id));
         } catch {}
       }
     }
@@ -552,7 +603,7 @@
   async function loadAvatarMedia(id) {
     if (!id) return [];
     // Sale del material fresco del cliente (sin papelera): antes quedaba fijo toda la sesión
-    avatarMediaCache = (await fetchClientMedia(id)).filter(x => x.kind === 'video' && isAvatarItem(x));
+    avatarMediaCache = (await fetchClientMedia(id)).filter(x => x.kind === 'video' && isAvatarItem(x) && !x.lookDisabled);
     avatarMediaCache.clientId = id;
     return avatarMediaCache;
   }
@@ -566,6 +617,7 @@
    * Grupos de clips con la misma ropa: por look (`avatarLookId`); sin look todavía, Avatar y clon viejo van aparte.
    * El primero sale al azar según cuántos clips tiene cada uno (así se usan todos), el resto por tamaño.
    */
+  let lastPickedLookKey = '';
   function lookGroups(items) {
     const m = new Map();
     for (const x of items) {
@@ -573,17 +625,26 @@
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(x);
     }
-    const groups = [...m.values()].sort((a, b) => b.length - a.length);
-    const total = groups.reduce((n, g) => n + g.length, 0);
+    const entries = [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+    let pickPool = entries;
+    if (entries.length > 1 && lastPickedLookKey) {
+      const rotated = entries.filter(([k]) => k !== lastPickedLookKey);
+      if (rotated.length) pickPool = rotated;
+    }
+    const total = pickPool.reduce((n, [, g]) => n + g.length, 0);
     let r = Math.random() * total;
-    const first = groups.findIndex(g => (r -= g.length) < 0);
-    if (first > 0) groups.unshift(...groups.splice(first, 1));
-    return groups;
+    const chosenEntry = pickPool.find(([, g]) => (r -= g.length) < 0) || pickPool[0];
+    if (chosenEntry) {
+      lastPickedLookKey = chosenEntry[0];
+      const idx = entries.findIndex(([k]) => k === chosenEntry[0]);
+      if (idx > 0) entries.unshift(...entries.splice(idx, 1));
+    }
+    return entries.map(([, g]) => g);
   }
   async function listCueMedia(id) {
     const videos = (await fetchClientMedia(id)).filter(x => x.kind === 'video');
     // Un reel usa un solo look: si se mezclan clips con distinta ropa se nota el corte.
-    const pool = videos.filter(x => isAvatarItem(x) || isCloneItem(x));
+    const pool = videos.filter(x => (isAvatarItem(x) || isCloneItem(x)) && !x.lookDisabled);
     cueMediaCache = lookGroups(pool)[0] || [];
     cueMediaCache.clientId = id;
     return cueMediaCache;
@@ -1424,7 +1485,12 @@
       try { localStorage.setItem('ks-director-mode', tg.checked ? '1' : '0'); } catch {}
       window.__reelsSetDirectorMode?.(tg.checked);
       if (!tg.checked) return undirectAll();
-      window.__reelsFactory?.produceRows?.().catch(() => {});
+      const st = document.getElementById('factoryStatus');
+      const say = m => { if (st) st.textContent = m; };
+      const r = await window.__reelsFactory?.produceRows?.({ force: true, autoScripts: true, autoExport: true }).catch(err => ({ ok: false, reason: err?.message || String(err) }));
+      if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
+      else if (r?.ok === false && r?.reason) say(`⚠️ ${r.reason}`);
+      else if (r && !r.count) say('⚠️ No había guiones ni biblioteca disponible para armar el lote.');
     };
     // Recordar el Director entre recargas: si estaba prendido, los reels ya armados se conservan
     let savedOn = false;
@@ -1511,7 +1577,15 @@
     try { localStorage.setItem('ks-director-mode', '1'); } catch {}
     window.__reelsDirectorArmed = true;
     window.__reelsSetDirectorMode?.(true);
-    window.__reelsFactory?.produceRows?.().catch(() => {});
+    const st = document.getElementById('factoryStatus');
+    const say = m => { if (st) st.textContent = m; };
+    window.__reelsFactory?.produceRows?.({ force: true, autoScripts: true, autoExport: true })
+      .then(r => {
+        if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
+        else if (r?.ok === false && r?.reason) say(`⚠️ ${r.reason}`);
+        else if (r && !r.count) say('⚠️ No había guiones ni biblioteca disponible para armar el lote.');
+      })
+      .catch(err => say(`⚠️ ${err?.message || err}`));
     return true;
   }
 

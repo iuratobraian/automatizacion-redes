@@ -11,6 +11,8 @@
 #   pickle     OpenCode + Big Pickle (gratis) · agente plan: no edita, puede correr comandos
 #   muse       OpenCode + muse-ember-1.1-free (gratis, el más rápido en la prueba: 6/6 bugs en ~20 s)
 #   hy4        OpenCode + hy4-flash-free (gratis, suplente: 6/6 bugs en ~20 s)
+#   pool       FreeLLMAPI local (auto → qwen3.8-27b → gemini-3.8-flash) · rotación sobre todas tus keys
+#   freellmapi/<modelo> Cualquier modelo registrado en FreeLLMAPI, ej: freellmapi/qwen3.8-27b
 #   <modelo>   Cualquier modelo de OpenCode, ej: opencode/deepseek-v4.1-flash-free
 #   muse-edita OpenCode + muse-ember con permiso de EDITAR (agente build). Sin commits, sin instalar,
 #              sin cuentas ni servicios. Deja <ia>.diff con el cambio para que Claude lo revise.
@@ -48,13 +50,15 @@ mensajes ni toques cuentas, bases de datos o servicios externos. Mantené el est
 
 # OpenCode con relevo: si un modelo gratis se queda sin cupo, sigue el próximo (muse → hy4 → big-pickle)
 oc_run() { # oc_run <agente> <prompt> <modelo1> [modelo2...]
-  local agent="$1" prompt="$2" m out; shift 2
+  local agent="$1" prompt="$2" m out rc; shift 2
   for m in "$@"; do
     out="$(timeout "$TIMEOUT" opencode run --model "$m" --agent "$agent" --auto --archived --title "Equipo IA (${EQUIPO_IA_JEFE})" "$prompt" 2>&1 </dev/null)"
+    rc=$?
     if printf '%s' "$out" | grep -qiE 'usage limit|rate limit|quota'; then echo "[relevo] $m sin cupo, pruebo el siguiente"; continue; fi
+    if [ "$rc" -ne 0 ]; then echo "[relevo] $m falló (código $rc), pruebo el siguiente"; continue; fi
     echo "[modelo] $m"; printf '%s\n' "$out"; return 0
   done
-  echo "Error: ningún modelo gratis de OpenCode tiene cupo ahora."; return 1
+  echo "Error: ningún modelo disponible de OpenCode/FreeLLMAPI respondió."; return 1
 }
 
 run_one() {
@@ -66,11 +70,12 @@ run_one() {
     agy)    timeout "$TIMEOUT" agy -p "$PROMPT
 IMPORTANTE: NO ejecutes comandos de terminal (en este modo se aborta la revisión). Solo leé archivos." --mode plan --sandbox --print-timeout "$TIMEOUT" ;;
     codex)  timeout "$TIMEOUT" codex exec -s read-only --ephemeral -C "$PWD" -o "$file.last" "$PROMPT" ;;
-    pickle) timeout "$TIMEOUT" opencode run --model opencode/big-pickle --agent plan --auto --archived --title "Equipo IA (${EQUIPO_IA_JEFE})" "$PROMPT" ;;
+    pickle) oc_run plan "$PROMPT" opencode/big-pickle freellmapi/auto ;;
+    pool)   oc_run plan "$PROMPT" freellmapi/auto freellmapi/qwen3.8-27b freellmapi/gemini-3.8-flash ;;
     muse-edita) oc_run build "$PROMPT_EDIT" opencode/muse-ember-1.1-free opencode/hy4-flash-free opencode/big-pickle ;;
-    muse)   oc_run plan "$PROMPT" opencode/muse-ember-1.1-free opencode/hy4-flash-free opencode/big-pickle ;;
+    muse)   oc_run plan "$PROMPT" opencode/muse-ember-1.1-free opencode/hy4-flash-free opencode/big-pickle freellmapi/auto ;;
     hy4)    timeout "$TIMEOUT" opencode run --model opencode/hy4-flash-free --agent plan --auto --archived --title "Equipo IA (${EQUIPO_IA_JEFE})" "$PROMPT" ;;
-    opencode/*) timeout "$TIMEOUT" opencode run --model "$ia" --agent plan --auto --archived --title "Equipo IA (${EQUIPO_IA_JEFE})" "$PROMPT" ;;
+    opencode/*|freellmapi/*) timeout "$TIMEOUT" opencode run --model "$ia" --agent plan --auto --archived --title "Equipo IA (${EQUIPO_IA_JEFE})" "$PROMPT" ;;
     *) echo "IA desconocida: $ia"; return 2 ;;
   esac >"$file" 2>&1 </dev/null
   code=$?

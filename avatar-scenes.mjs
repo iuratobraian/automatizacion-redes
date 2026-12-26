@@ -299,26 +299,40 @@ export function moodInstruction(md) {
 }
 
 // Copia local exacta de AVATAR_WARDROBE_LINE (avatar-hooks.mjs importa avatar-scenes.mjs; evitar ciclo ESM).
-const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas, sin textos ni dibujos, limpia y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
+const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas ni textos en la tela, prolija y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo, los tatuajes y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
 
 /**
  * Prompt para clip reutilizable de presencia silenciosa (~10 s, boca cerrada):
  * ideal como plano base mientras corre texto en pantalla o voz en off.
  */
-export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar' } = {}) {
+export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar', keepPhoto = false, position = 'bottom' } = {}) {
   void language;
   void look;
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
+  const pos = position === 'top' ? 'top' : position === 'center' ? 'center' : 'bottom';
+  const gestureLine = pos === 'bottom'
+    ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma real y cada tanto señala con el dedo índice hacia ARRIBA (como indicando el contenido o el texto que se explica arriba en pantalla), alternando con gestos suaves y medidos con las manos.'
+    : pos === 'top'
+      ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma real y cada tanto señala con el dedo índice hacia ABAJO (como indicando el contenido o el texto que se explica abajo en pantalla), alternando con gestos suaves y medidos con las manos.'
+      : 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma real y hace gestos suaves y medidos con las manos, ideal para mostrar mientras se explica una idea con texto o voz en off.';
   return [
-    'Usá la foto adjunta solo como referencia facial exacta de la persona real (rostro, rasgos, corte de pelo y señas particulares).',
-    AVATAR_WARDROBE_LINE,
-    'Ignorá por completo la ropa, accesorios o el torso descubierto de la foto adjunta: la persona siempre aparece vestida con la remera blanca lisa obligatoria.',
+    keepPhoto
+      ? 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, tatuajes, ropa, accesorios y señas particulares).'
+      : 'Usá la foto adjunta solo como referencia facial exacta de la persona real (rostro, rasgos, corte de pelo, tatuajes y señas particulares).',
+    keepPhoto
+      ? 'Mantené exactamente la misma ropa, accesorios y estilo de la foto adjunta durante todo el video, sin cambiar nada.'
+      : AVATAR_WARDROBE_LINE,
+    keepPhoto
+      ? ''
+      : 'Ignorá por completo la ropa, accesorios o el torso descubierto de la foto adjunta: la persona siempre aparece vestida con la remera blanca lisa obligatoria.',
     cam
       ? `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${angleInstruction(cam)}`
       : 'Creá un video vertical 9:16 de aproximadamente 10 segundos en plano medio (pecho y hombros, con manos visibles cuando acompañan suavemente), encuadre fijo.',
-    'Fondo interior moderno, limpio y suavemente difuminado (bokeh suave) con luz suave y pareja durante todo el video. NO copies playa, exteriores ni el fondo de la foto adjunta.',
+    keepPhoto
+      ? 'Mantené exactamente el mismo lugar, fondo, iluminación y ambiente de la foto adjunta durante todo el video, sin cambiar el entorno.'
+      : 'Fondo interior moderno, limpio y suavemente difuminado (bokeh suave) con luz suave y pareja durante todo el video. NO copies playa, exteriores ni el fondo de la foto adjunta.',
     'SIN HABLAR: la persona mantiene la boca cerrada durante todo el video, sin diálogo, sin murmullos ni audio hablado.',
-    'Mira a cámara con expresión natural, serena y cercana; hace leves asentimientos, parpadeo real y gestos suaves y medidos con las manos, ideal para mostrar mientras se explica una idea con texto o voz en off.',
+    gestureLine,
     'Sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.'
   ].filter(Boolean).join(' ');
 }

@@ -253,12 +253,32 @@
     }
     flush();
 
-    for (let i = 0; i < cues.length - 1; i++) {
-      if (cues[i].end > cues[i + 1].start) {
-        cues[i].end = round(Math.max(cues[i].start + 0.16, cues[i + 1].start));
+    // Fusionar subtítulos huérfanos de 1 palabra (ej. «esto.», «que...») o que terminan en conector colgado
+    const DANGLING_SUB = /^(a|al|de|del|el|la|los|las|un|una|y|o|u|e|que|con|sin|en|por|para|pero|si|no|es|son|se|te|me|su|tu|mi)$/i;
+    const merged = [];
+    for (let i = 0; i < cues.length; i++) {
+      const cur = cues[i];
+      const prev = merged[merged.length - 1];
+      const curWords = cur.text.split(/\s+/).filter(Boolean);
+      const prevWords = prev ? prev.text.split(/\s+/).filter(Boolean) : [];
+      const prevEndsDangling = prev && DANGLING_SUB.test(prevWords[prevWords.length - 1].replace(/[^\p{L}]/gu, ''));
+      const gap = prev ? cur.start - prev.end : Infinity;
+      const combinedLen = prev ? `${prev.text} ${cur.text}`.length : Infinity;
+      const combinedWords = prevWords.length + curWords.length;
+      if (prev && gap <= 0.45 && combinedLen <= 42 && combinedWords <= 6 && (curWords.length === 1 || prevEndsDangling || /^\.{2,}$/.test(cur.text))) {
+        prev.end = cur.end;
+        prev.text = `${prev.text} ${cur.text}`.replace(/\s+([.,?!;:¡¿])/g, '$1').trim();
+      } else {
+        merged.push({ ...cur });
       }
     }
-    return cues;
+
+    for (let i = 0; i < merged.length - 1; i++) {
+      if (merged[i].end > merged[i + 1].start) {
+        merged[i].end = round(Math.max(merged[i].start + 0.16, merged[i + 1].start));
+      }
+    }
+    return merged;
   }
 
   const textAt = (cues, t) => (cues || []).find(c => t >= c.start && t < c.end)?.text || '';

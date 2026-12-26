@@ -237,7 +237,7 @@
    * Devuelve { clips, beats, voiceAt: [inicio de la voz de cada bloque], total }.
    */
   const AVATAR_IN = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up'];
-  function planTimeline({ cues, blocks = [], fillers: fillerList = [], length = 'corto', transitions = [], onExhausted = null } = {}) {
+  function planTimeline({ cues, blocks = [], fillers: fillerList = [], length = 'corto', transitions = [], onExhausted = null, silentMediaIndex = -1 } = {}) {
     const fillers = [...fillerList];
     const clips = [];
     const beats = [];
@@ -314,10 +314,15 @@
         const want = targets && targets.length ? Math.min(span, targets[0]) : (span <= CUT_EVERY * 1.3 ? span : CUT_EVERY);
         const f = nextFiller(want);
         if (!f) break;
-        const transition = first && transitions.length ? transitions[tx++ % transitions.length] : 'none';
+        const transition = first && afterCue && silentMediaIndex >= 0
+          ? 'circle-reveal'
+          : (first && transitions.length ? transitions[tx++ % transitions.length] : 'none');
+        const silentOv = (silentMediaIndex >= 0 && f.mediaIndex !== silentMediaIndex)
+          ? { overlayMedia: { type: 'video', mediaIndex: silentMediaIndex, mode: 'pip-circle', position: 'bottom' } }
+          : {};
         if (isImg(f)) {
           const d = Math.max(0.5, Math.min(want, Number(f.duration) || want));
-          clips.push({ type: 'image', mediaIndex: f.mediaIndex, duration: r2(d), transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue });
+          clips.push({ type: 'image', mediaIndex: f.mediaIndex, duration: r2(d), transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue, ...silentOv });
           beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: 0, mediaIndex: f.mediaIndex, text: b.title, sub: `Paso ${k + 1} de ${n}` });
           t += d;
           span -= d;
@@ -327,7 +332,7 @@
           const from = used.get(f.mediaIndex) || 0;
           const d = Math.max(0.5, Math.min(want, left(f) || want));
           used.set(f.mediaIndex, from + d);
-          clips.push({ type: 'video', mediaIndex: f.mediaIndex, trimStart: r2(from), trimEnd: r2(from + d), muted: true, transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue });
+          clips.push({ type: 'video', mediaIndex: f.mediaIndex, trimStart: r2(from), trimEnd: r2(from + d), muted: true, transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue, ...silentOv });
           beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: r2(from), mediaIndex: f.mediaIndex, text: b.title, sub: `Paso ${k + 1} de ${n}` });
           t += d;
           span -= d;
@@ -555,7 +560,8 @@
       copies++;
       return { mediaIndex: ix, duration: Number(b.videos()[ix]?.duration) || f.duration };
     };
-    const tl = planTimeline({ cues, blocks: blocks.map((bl, k) => ({ title: bl.title, dur: voiced[k].dur, wordTimings: voiced[k].wordTimings })), fillers, length, transitions, onExhausted });
+    const silentMediaIndex = silentFillIdx.size ? [...silentFillIdx][0] : -1;
+    const tl = planTimeline({ cues, blocks: blocks.map((bl, k) => ({ title: bl.title, dur: voiced[k].dur, wordTimings: voiced[k].wordTimings })), fillers, length, transitions, onExhausted, silentMediaIndex });
     const parts = voiced.map((v, k) => ({ buffer: v.buffer, at: tl.voiceAt[k], wordTimings: v.wordTimings }));
     const voiceFile = mixVoice(parts, tl.total);
     const wordTimings = shiftWordTimings(parts);

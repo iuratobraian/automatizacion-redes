@@ -2286,13 +2286,14 @@
   function resolveOverlayMedia(clip, clipLocalT, speed, opts = {}) {
     const ov = clip?.overlayMedia;
     if (!ov || typeof ov !== 'object') return null;
-    const mode = ov.mode === 'split' || ov.mode === 'pip' || ov.mode === 'broll' ? ov.mode : null;
+    const mode = ov.mode === 'split' || ov.mode === 'pip' || ov.mode === 'pip-circle' || ov.mode === 'broll' ? ov.mode : null;
     if (!mode) return null;
+    const position = ov.position === 'top' ? 'top' : 'bottom';
     const idx = Number(ov.mediaIndex);
     if (!Number.isInteger(idx) || idx < 0) return null;
     if (ov.type === 'image') {
       const img = state.images[idx]?.img || null;
-      return img ? { type: 'image', mode, src: img } : null;
+      return img ? { type: 'image', mode, position, src: img } : null;
     }
     if (ov.type === 'video') {
       const vEntry = state.videos[idx];
@@ -2325,7 +2326,7 @@
         }, { once: true });
         if (ovVid.networkState === 0) ovVid.load();
       }
-      return { type: 'video', mode, src: ovVid, el: ovVid };
+      return { type: 'video', mode, position, src: ovVid, el: ovVid };
     }
     return null;
   }
@@ -2612,13 +2613,13 @@
       clipDuration: clipDur,
       clipIndex,
       isImage: clip.type === 'image',
-      clipCameraMotion: avatarNow ? 'still' : (clip.cameraMotion || ''),
+      clipCameraMotion: avatarNow ? (clip.cameraMotion || (clipIndex % 2 === 0 ? 'zoom-in-slow' : 'zoom-out-slow')) : (clip.cameraMotion || ''),
       clipColorGrade: avatarNow ? 'none' : (clip.colorGrade || ''),
       clipZoomBias: avatarNow ? 1 : (Number(clip.zoomBias) || 1),
       clipPanBiasX: avatarNow ? 0 : (Number(clip.panBiasX) || 0),
       clipPanBiasY: avatarNow ? 0 : (Number(clip.panBiasY) || 0),
       isAvatar: avatarNow,
-      overlayMedia: overlay ? { type: overlay.type, mode: overlay.mode, src: overlay.src } : null
+      overlayMedia: overlay ? { type: overlay.type, mode: overlay.mode, position: overlay.position || 'bottom', src: overlay.src } : null
     };
   }
 
@@ -11186,8 +11187,11 @@
         if (score < bestScore) { bestScore = score; best = y; bestMean = b.mean; }
       });
       fx.y = Number(best.toFixed(3));
-      // Tema: solo en modelos de tarjeta (los cinematográficos y los botones 3D tienen su propio estilo)
-      if (!model?.cinematicFx && !model?.social3d) fx.theme = bestMean > 0.55 ? 'dark' : 'cream';
+      // Tema: en modelos sin tarjeta (texto directo sobre video) el texto va blanco sobre video oscuro/normal;
+      // en tarjetas sólidas se invierte para contrastar con el fondo.
+      if (!model?.cinematicFx && !model?.social3d) {
+        fx.theme = model?.noCard ? (bestMean > 0.72 ? 'cream' : 'dark') : (bestMean > 0.55 ? 'dark' : 'cream');
+      }
       fx.adapted = true;
     });
   }
@@ -11723,12 +11727,13 @@
       const normalizeOverlay = ov => {
         if (!ov || typeof ov !== 'object') return null;
         if (ov.type !== 'image' && ov.type !== 'video') return null;
-        if (ov.mode !== 'split' && ov.mode !== 'pip' && ov.mode !== 'broll') return null;
+        if (ov.mode !== 'split' && ov.mode !== 'pip' && ov.mode !== 'pip-circle' && ov.mode !== 'broll') return null;
         const idx = Number(ov.mediaIndex);
         if (!Number.isInteger(idx) || idx < 0) return null;
         if (ov.type === 'image' && !state.images[idx]) return null;
         if (ov.type === 'video' && !state.videos[idx]) return null;
-        return { type: ov.type, mediaIndex: idx, mode: ov.mode };
+        const position = ov.position === 'top' ? 'top' : ov.position === 'bottom' ? 'bottom' : undefined;
+        return position ? { type: ov.type, mediaIndex: idx, mode: ov.mode, position } : { type: ov.type, mediaIndex: idx, mode: ov.mode };
       };
       const resolveVideoIdx = b => {
         if (b.videoUrl && videoIndexByUrl.has(String(b.videoUrl).trim())) {

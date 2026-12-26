@@ -26,7 +26,7 @@ import {
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas, pickTalkOpener, normalizeTalkLook, isAvatarTalkClip, clipPhraseText, CLONE_SPEECH_MAX_UNITS, migrateLegacyCloneUploads } from './clone-talks.mjs';
 import { CLONE_WORDS_PER_TAKE, CLONE_WORD_GROUPS, cloneActiveWords, planCloneSpeech, recordedCloneUnits, isCloneWordUnit, speechTokens } from './clone-words.mjs';
-import { normalizeLooks, findLook, ensureWhiteLook, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo } from './avatar-looks.mjs';
+import { normalizeLooks, findLook, ensureWhiteLook, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo, disabledLookIds } from './avatar-looks.mjs';
 import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS, buildSilentPresencePrompt } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, reviewAutoTalk, buildAutoTalkPrompt, buildAutoTalkReviewPrompt, bankAutoTalk, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR, usesAgencyTalkBank } from './clone-auto-talks.mjs';
 import {
@@ -51,6 +51,7 @@ import {
   saveRawClientUploadFile,
   generateAiDmReply,
   generateUniqueAiDmReply,
+  analyzeAndReplyDm,
   generateAccountGrowthAudit,
   computeWalletSummary,
   analyzeImageAndDraftCopy,
@@ -77,7 +78,7 @@ import { watchChild } from './child-watchdog.mjs';
 // Tiempo máximo de los bots de Instagram lanzados como proceso aparte (al vencer se cortan y guardan lo hecho).
 const DM_ROUND_TIMEOUT_MS = 20 * 60_000;
 const BOT_PROCESS_TIMEOUT_MS = 45 * 60_000;
-import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/_shared/pixabay.mjs';
+import { searchPixabay, searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { getBotMemorySummary, clearAccountCooldown } from './chrome-bot-memory.mjs';
 import { mountAgencyFinanceRoutes } from './agency-finance-routes.mjs';
@@ -125,6 +126,11 @@ import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import { SHOTS_DIR as PROSPECT_SHOTS_DIR, SHOT_FILE_RE } from './prospect-screenshots.mjs';
 import { planForPanel, todaysSearch, normalizeCustomNiche, nicheList, buildOutreachMessage, recommendServices, detectCountry, capProspects, MESSAGE_VERSION } from './prospect-search-plan.mjs';
 import { buildFollowUpMessage, isFollowUpDue, localDay, isSameLocalDay } from './prospect-messages.mjs';
+import { personalizeProspectMessageWithAI } from './prospect-messages.mjs';
+import { callFreeLlmApi } from './llm-router.mjs';
+import { recordEvolutionEvent, getEvolutionState, buildDailyExecutiveSummary } from './evolution-memory.mjs';
+import { curateStockMedia } from './stock-curator.mjs';
+import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problems.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
   listAvailableBrowserProfiles,
@@ -1037,6 +1043,36 @@ export function mountAgencyRoutes(app, orchestrator) {
         res.status(500).json({ error: `No se pudo mezclar la voz en off con ffmpeg: ${err.message}` });
       } finally {
         try { if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath); } catch {}
+      }
+    });
+
+    app.post('/api/video/normalize', express.raw({ type: '*/*', limit: '350mb' }), async (req, res) => {
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) return res.status(400).json({ error: 'Video vacío.' });
+      const rawName = decodeURIComponent(String(req.headers['x-filename'] || 'reel.webm')).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const rawExt = path.extname(rawName) || '.webm';
+      const tmpId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      fs.mkdirSync(HF_RENDERS_DIR, { recursive: true });
+      const inPath = path.join(HF_RENDERS_DIR, `.norm-in-${tmpId}${rawExt}`);
+      const outPath = path.join(HF_RENDERS_DIR, `.norm-out-${tmpId}.mp4`);
+      try {
+        fs.writeFileSync(inPath, buffer);
+        const result = await ensureInstagramMp4(inPath, { outPath, normalize: true, preset: 'fast', crf: 20 });
+        const finalPath = result.path && fs.existsSync(result.path) ? result.path : inPath;
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Content-Length', String(fs.statSync(finalPath).size));
+        res.setHeader('X-Normalized', result.converted ? '1' : '0');
+        const stream = fs.createReadStream(finalPath);
+        stream.on('error', () => { try { res.end(); } catch {} });
+        stream.on('close', () => {
+          try { fs.unlinkSync(inPath); } catch {}
+          try { fs.unlinkSync(outPath); } catch {}
+        });
+        stream.pipe(res);
+      } catch (err) {
+        try { fs.unlinkSync(inPath); } catch {}
+        try { fs.unlinkSync(outPath); } catch {}
+        res.status(500).json({ error: `No se pudo normalizar el video: ${err.message}` });
       }
     });
 
@@ -4177,6 +4213,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
   function clientMediaPayload(client) {
     const clientNiche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
+    const disabledLooks = disabledLookIds(client);
     const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => {
       const phraseText = String(u.avatarPhrase || u.clonePhrase || '').trim();
       const avatarFn = phraseText ? avatarPhraseFunction(phraseText, clientNiche) : '';
@@ -4214,6 +4251,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
         avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo), cloneUnit: u.cloneUnit || '', cloneLegacy: Boolean(u.cloneLegacy),
         avatarLookId: u.avatarLookId || '',
+        avatarLocation: u.avatarLocation || '',
+        avatarMood: u.avatarMood || '',
+        lookDisabled: Boolean(u.avatarLookId && disabledLooks.has(u.avatarLookId)),
         // Contrato unificado de clip hablado para Fábrica (Avatar + MI clon)
         phraseText, look, singlePhrase, spokenRole,
         // Para que el director de la Fábrica no repita material ya usado
@@ -8138,6 +8178,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     (async () => {
       let sent = 0;
       let attempts = 0; // envíos intentados (ok o fallidos): no superan el cupo del día
+      const recentSentInRound = [];
       try {
         for (const queued of queue) {
           if (attempts >= budget) break;
@@ -8148,9 +8189,18 @@ export function mountAgencyRoutes(app, orchestrator) {
           const stillValid = cur && (queued.isFollowUp ? isFollowUpDue(cur) : cur.status === 'approved');
           if (!stillValid) { appendLog(key, `↷ @${queued.username} salteado (cambió de estado).`); continue; }
           const target = { ...cur, isFollowUp: queued.isFollowUp };
-          const text = target.isFollowUp
+          const rawText = target.isFollowUp
             ? buildFollowUpMessage(target, agencyName)
             : (target.message?.trim() || buildAgencyDm(target, agencyName));
+          const text = await personalizeProspectMessageWithAI({
+            prospect: target,
+            agencyName,
+            baseMessage: rawText,
+            isFollowUp: target.isFollowUp,
+            recentMessages: recentSentInRound
+          }).catch(() => rawText);
+          if (text) recentSentInRound.push(text);
+          if (recentSentInRound.length > 6) recentSentInRound.shift();
           appendLog(key, `→ @${target.username}${target.isFollowUp ? ' (seguimiento)' : ''}`);
           let lastLine = '';
           attempts++;
@@ -8567,6 +8617,14 @@ export function mountAgencyRoutes(app, orchestrator) {
         avatarSlotsBlock = avatarSlotsPromptBlock(avatarPlan);
       }
     }
+    const nicheProblems = await researchNicheProblems({
+      niche: client?.niche || topic,
+      client,
+      count: Math.max(6, safeCount)
+    }).catch(() => []);
+    if (nicheProblems.length) {
+      recordEvolutionEvent('niche_problems', { niche: String(client?.niche || topic).slice(0, 60), count: nicheProblems.length });
+    }
     const prompt = buildReelScriptPrompt({
       count: safeCount,
       topicLabel: topic,
@@ -8579,7 +8637,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       targetDuration: String(targetDuration || 'medio'),
       preferredContentTypes,
       learnedHints,
-      avatarSlotsBlock
+      avatarSlotsBlock,
+      nicheProblemsBlock: formatNicheProblemsBlock(nicheProblems, { limit: safeCount })
     });
     // Segunda pasada: los guiones que el juez rechaza se reescriben con un modelo mejor (si mejora, se reemplaza)
     const polish = async ideas => polishReelScripts(ideas, {
@@ -8669,10 +8728,19 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, model: out.model, provider: out.provider || 'Aurora / IA', ideas: out.ideas, dbSaved, ...(out.avatarSlots ? { avatarSlots: out.avatarSlots } : {}) });
   };
 
-  // Pixabay: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
+  // Pixabay + Pexels: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
   app.get('/api/agency/admin/pixabay/search', async (req, res) => {
     try {
-      const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, lang: req.query.lang, key: pixabayKey() });
+      const out = await searchStock({
+        provider: req.query.provider || 'all',
+        q: req.query.q,
+        kind: req.query.kind,
+        page: req.query.page,
+        orientation: req.query.orientation,
+        lang: req.query.lang,
+        key: pixabayKey(),
+        pexels: pexelsKey()
+      });
       if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
       res.json({ success: true, ...out });
     } catch (err) {
@@ -9328,26 +9396,44 @@ export function mountAgencyRoutes(app, orchestrator) {
   const METRICS_MIN_AGE_MS = 24 * 3600_000;   // antes de 24 h los números no dicen mucho
   const METRICS_MAX_AGE_MS = 21 * 86_400_000; // después de 3 semanas ya no cambian
   const METRICS_REFRESH_MS = 48 * 3600_000;   // cada reel se vuelve a medir cada 2 días mientras tanto
+  const METRICS_ATTEMPT_COOLDOWN_MS = 12 * 3600_000; // si no hubo coincidencia o falló, no reintentar cada 20 min
   let metricsJobRunning = null;
 
-  function postsNeedingMetrics(client, now = Date.now()) {
+  function postsNeedingMetrics(client, now = Date.now(), { ignoreCooldown = false } = {}) {
     return (client.posts || []).filter(p => {
       if (!p.publishedAt || !['reel', 'feed', 'carousel', 'post', 'image'].includes(p.type || 'reel')) return false;
       const age = now - new Date(p.publishedAt).getTime();
       if (!(age >= METRICS_MIN_AGE_MS && age <= METRICS_MAX_AGE_MS)) return false;
-      const last = p.metrics?.collectedAt ? new Date(p.metrics.collectedAt).getTime() : 0;
-      return now - last >= METRICS_REFRESH_MS;
+      const collectedMs = p.metrics?.collectedAt ? Date.parse(p.metrics.collectedAt) : 0;
+      const updatedMs = p.metricsUpdatedAt ? Date.parse(p.metricsUpdatedAt) : 0;
+      const last = Math.max(
+        Number.isFinite(collectedMs) ? collectedMs : 0,
+        Number.isFinite(updatedMs) ? updatedMs : 0
+      );
+      if (now - last < METRICS_REFRESH_MS) return false;
+      if (!ignoreCooldown && p.metricsAttemptAt) {
+        const lastTry = new Date(p.metricsAttemptAt).getTime();
+        if (Number.isFinite(lastTry) && now - lastTry < METRICS_ATTEMPT_COOLDOWN_MS) return false;
+      }
+      return true;
     });
   }
 
+  function markMetricsAttempted(client, postIds, nowIso) {
+    if (!postIds.size) return;
+    for (const post of client.posts || []) {
+      if (postIds.has(post.id)) post.metricsAttemptAt = nowIso;
+    }
+  }
+
   /** Une los números leídos con las publicaciones: por enlace y, si no hay enlace, por hora de publicación. */
-  function applyMetricsToClient(client, rows, now = Date.now()) {
+  function applyMetricsToClient(client, rows, now = Date.now(), { ignoreCooldown = false } = {}) {
     const byCode = new Map();
     for (const r of rows) if (r.shortcode) byCode.set(r.shortcode, { ...(byCode.get(r.shortcode) || {}), ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)) });
     const all = [...byCode.values()];
     const usedCodes = new Set();
     let updated = 0;
-    for (const post of postsNeedingMetrics(client, now)) {
+    for (const post of postsNeedingMetrics(client, now, { ignoreCooldown })) {
       let row = byCode.get(shortcodeFromUrl(post.igPostUrl));
       if (!row) {
         const t = new Date(post.publishedAt).getTime();
@@ -9359,17 +9445,143 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!post.igPostUrl) post.igPostUrl = `https://www.instagram.com/reel/${row.shortcode}/`;
       post.metrics = { views: row.views ?? null, likes: row.likes ?? null, comments: row.comments ?? null, collectedAt: new Date(now).toISOString() };
       post.metricsHistory = [...(post.metricsHistory || []), { ...post.metrics }].slice(-6);
+      delete post.metricsAttemptAt;
       updated++;
     }
     return updated;
   }
 
-  function runPostMetricsForClient(clientId, { onDone } = {}) {
-    if (metricsJobRunning || activeBrowsers.has(clientId)) return false;
+  function runPostMetricsViaApi(clientId, { onDone, ignoreCooldown = false } = {}) {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === clientId);
-    if (!client?.igHandle) return false;
-    const need = postsNeedingMetrics(client);
+    if (!client) return false;
+    const provider = client.igApiProvider || 'auto';
+    const hasMeta = Boolean(client.metaInstagram?.accessToken);
+    const composioApiKey = resolveComposioApiKey(db.settings);
+    const hasComposio = Boolean(composioApiKey && client.composioConnected);
+    if (!hasMeta && !hasComposio) return false;
+
+    const need = postsNeedingMetrics(client, Date.now(), { ignoreCooldown });
+    const attemptedIds = new Set(need.map(p => p.id).filter(Boolean));
+    const key = `${client.id}:post_metrics`;
+    const metaCfg = resolveMetaConfig(db.settings);
+    const metaToken = client.metaInstagram?.accessToken || '';
+    const metaIgUserId = client.metaInstagram?.igUserId || 'me';
+    const composioUserId = client.composioUserId || client.id;
+    const igHandle = client.igHandle || client.businessName || client.id;
+
+    metricsJobRunning = { clientId: client.id, startedAt: Date.now(), via: 'api' };
+    activeProcesses.set(key, { pid: null, status: 'running', startedAt: new Date().toISOString(), logs: [`📡 Leyendo números de @${igHandle} por API oficial (sin navegador)...`] });
+
+    (async () => {
+      let sourceLabel = '';
+      let rows = [];
+      let metaAnalytics = null;
+      let errMsg = '';
+
+      if (hasMeta && (provider !== 'composio' || !hasComposio)) {
+        try {
+          metaAnalytics = await getInstagramAnalytics({
+            accessToken: metaToken,
+            igUserId: metaIgUserId,
+            mediaLimit: 25,
+            apiVersion: metaCfg.apiVersion
+          });
+          sourceLabel = 'API propia de Meta';
+          rows = (metaAnalytics.recentMedia || []).map(m => ({
+            shortcode: shortcodeFromUrl(m.permalink),
+            views: m.insights?.views ?? null,
+            likes: Number.isFinite(Number(m.like_count)) ? Number(m.like_count) : null,
+            comments: Number.isFinite(Number(m.comments_count)) ? Number(m.comments_count) : null,
+            takenAt: m.timestamp || null
+          })).filter(r => r.shortcode);
+        } catch (e) {
+          errMsg = `Meta API: ${e.message}`;
+          appendLog(key, `⚠️ ${errMsg}`);
+        }
+      }
+
+      if (!sourceLabel && hasComposio) {
+        try {
+          const data = await fetchComposioInstagramAnalytics({ apiKey: composioApiKey, userId: composioUserId, mediaLimit: 25 });
+          sourceLabel = 'Composio';
+          rows = (data.topPosts || []).map(m => ({
+            shortcode: shortcodeFromUrl(m.permalink),
+            views: m.views ?? null,
+            likes: Number.isFinite(Number(m.likes)) ? Number(m.likes) : null,
+            comments: Number.isFinite(Number(m.comments)) ? Number(m.comments) : null,
+            takenAt: m.timestamp || null
+          })).filter(r => r.shortcode);
+        } catch (e) {
+          errMsg = [errMsg, `Composio: ${e.message}`].filter(Boolean).join(' · ');
+          appendLog(key, `⚠️ Composio: ${e.message}`);
+        }
+      }
+
+      let updated = 0;
+      let code = sourceLabel ? 0 : 1;
+      try {
+        const fresh = readAgencyDB();
+        const fc = (fresh.clients || []).find(c => c.id === client.id);
+        if (fc) {
+          const now = Date.now();
+          const nowIso = new Date(now).toISOString();
+          if (metaAnalytics) {
+            applyMetaAnalyticsToClient(fc, metaAnalytics);
+            // Sincronizar metrics/metricsHistory para las publicaciones actualizadas por Meta API en esta corrida
+            for (const post of fc.posts || []) {
+              if (!attemptedIds.has(post.id)) continue;
+              const updMs = post.metricsUpdatedAt ? Date.parse(post.metricsUpdatedAt) : 0;
+              if (post.metricsSource === 'meta_api' && updMs >= now) {
+                post.metrics = { views: post.views ?? null, likes: post.likes ?? null, comments: post.comments ?? null, collectedAt: nowIso };
+                post.metricsHistory = [...(post.metricsHistory || []), { ...post.metrics }].slice(-6);
+                delete post.metricsAttemptAt;
+                updated++;
+              }
+            }
+          }
+          if (sourceLabel && rows.length) {
+            updated += applyMetricsToClient(fc, rows, now, { ignoreCooldown });
+          }
+          // Marcar las que no coincidieron (o si falló la API) para no reintentar cada 20 min en bucle
+          markMetricsAttempted(fc, new Set([...attemptedIds].filter(id => {
+            const p = (fc.posts || []).find(x => x.id === id);
+            return p && !(p.metrics?.collectedAt === nowIso);
+          })), nowIso);
+          fc.lastPostMetricsAt = nowIso;
+          saveAgencyDB(fresh);
+        }
+        const proc = activeProcesses.get(key);
+        if (proc) proc.status = code === 0 ? 'completed' : 'error';
+        if (sourceLabel) appendLog(key, `✅ ${updated} publicación(es) actualizadas vía ${sourceLabel} (sin abrir navegador).`);
+        else appendLog(key, `❌ No se pudieron leer métricas por API (${errMsg || 'sin detalle'}). Reintento en 12 h.`);
+      } catch (e) {
+        code = 1;
+        console.warn('[METRICAS-API]', e.message);
+        appendLog(key, `❌ Error guardando métricas: ${e.message}`);
+      } finally {
+        metricsJobRunning = null;
+        try { onDone?.(code, updated); } catch {}
+      }
+    })();
+    return true;
+  }
+
+  function runPostMetricsForClient(clientId, { onDone, ignoreCooldown = false } = {}) {
+    if (metricsJobRunning) return false;
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return false;
+    // Si tiene API de Meta o Composio conectada, leer por API y nunca abrir el navegador
+    const hasMeta = Boolean(client.metaInstagram?.accessToken);
+    const hasComposio = Boolean(client.composioConnected && resolveComposioApiKey(db.settings));
+    if (hasMeta || hasComposio) {
+      return runPostMetricsViaApi(clientId, { onDone, ignoreCooldown });
+    }
+    if (!client.igHandle) return false;
+    if (activeBrowsers.has(clientId)) return false;
+    const need = postsNeedingMetrics(client, Date.now(), { ignoreCooldown });
+    const attemptedIds = new Set(need.map(p => p.id).filter(Boolean));
     const codes = need.map(p => shortcodeFromUrl(p.igPostUrl)).filter(Boolean);
     const cfgB = resolveClientBrowserConfig(client);
     const args = [
@@ -9412,9 +9624,15 @@ export function mountAgencyRoutes(app, orchestrator) {
         const fresh = readAgencyDB();
         const fc = (fresh.clients || []).find(c => c.id === client.id);
         if (fc) {
-          updated = applyMetricsToClient(fc, rows);
+          const now = Date.now();
+          const nowIso = new Date(now).toISOString();
+          updated = applyMetricsToClient(fc, rows, now, { ignoreCooldown });
+          markMetricsAttempted(fc, new Set([...attemptedIds].filter(id => {
+            const p = (fc.posts || []).find(x => x.id === id);
+            return p && !(p.metrics?.collectedAt === nowIso);
+          })), nowIso);
           if (Number.isFinite(followers)) fc.metrics = { ...(fc.metrics || {}), followers };
-          fc.lastPostMetricsAt = new Date().toISOString();
+          fc.lastPostMetricsAt = nowIso;
           saveAgencyDB(fresh);
         }
         appendLog(key, `✅ ${updated} publicación(es) con números actualizados.`);
@@ -9485,7 +9703,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   app.post('/api/agency/admin/clients/:id/growth/metrics', (req, res) => {
-    const started = runPostMetricsForClient(req.params.id);
+    const started = runPostMetricsForClient(req.params.id, { ignoreCooldown: true });
     res.json({ success: started, message: started ? '📈 Leyendo los números de las publicaciones…' : 'Ahora no se puede: hay otro bot usando el navegador de la cuenta o ya se está midiendo.' });
   });
 
@@ -9921,14 +10139,16 @@ export function mountAgencyRoutes(app, orchestrator) {
     // «Agregar videos a este look»: usa la foto del look (la de siempre si no se pide uno).
     const askedLook = b.lookId ? findLook(client, String(b.lookId)) : null;
     if (b.lookId && !askedLook) return res.status(404).json({ success: false, error: 'Ese look ya no existe.' });
-    // Un look viejo (otra ropa) usa su propia foto y el prompt mantiene esa ropa; el resto sale con remera blanca.
-    const keepOutfit = Boolean(askedLook && askedLook.id !== WHITE_LOOK_ID);
-    if (keepOutfit && !askedLook.photoUrl) return res.status(400).json({ success: false, error: 'Ese look no tiene foto para generar. Tocá «Ordenar looks» para que tome una portada.' });
-    const photoUrl = String((keepOutfit ? askedLook.photoUrl : '') || b.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
+    // Un look viejo (otra ropa) usa su propia foto y el prompt mantiene esa ropa; el resto sale con remera blanca salvo que se pida mantener la foto.
+    const keepPhoto = Boolean(b.keepPhoto);
+    const askedKeepOutfit = Boolean(askedLook && askedLook.id !== WHITE_LOOK_ID);
+    const keepOutfit = askedKeepOutfit || keepPhoto;
+    if (askedKeepOutfit && !askedLook.photoUrl) return res.status(400).json({ success: false, error: 'Ese look no tiene foto para generar. Tocá «Ordenar looks» para que tome una portada.' });
+    const photoUrl = String((askedKeepOutfit ? askedLook.photoUrl : '') || b.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
     if (!photoUrl) {
       return res.status(400).json({ success: false, error: 'Falta la foto de perfil del cliente para generar el Avatar.' });
     }
-    const lookId = keepOutfit ? askedLook.id : ensureWhiteLook(client);
+    const lookId = askedKeepOutfit ? askedLook.id : ensureWhiteLook(client);
     saveAgencyDB(db);
     // Gemini corre siempre en el perfil real de Chrome del propio cliente (KS-<usuario>), nunca en el navegador bot:
     // así su sesión de Google y su historial en Gemini quedan guardados y lo va conociendo.
@@ -9978,12 +10198,15 @@ export function mountAgencyRoutes(app, orchestrator) {
         phrases: [],
         roles: [],
         angle: b.angle || '',
-        location: '',
-        mood: '',
+        location: keepPhoto ? 'foto' : (b.location || ''),
+        mood: b.mood || '',
+        position: b.position === 'top' ? 'top' : b.position === 'center' ? 'center' : 'bottom',
         prompt: buildSilentPresencePrompt({
           angle: b.angle || '',
           language: b.language || client.avatarConfig?.language || 'es-AR',
-          look: 'avatar'
+          look: 'avatar',
+          keepPhoto,
+          position: b.position === 'top' ? 'top' : b.position === 'center' ? 'center' : 'bottom'
         })
       }]
       : (batch?.groups || []).slice(0, maxVideos).map((g, gi) => {
@@ -9993,11 +10216,11 @@ export function mountAgencyRoutes(app, orchestrator) {
           phrases: g.phrases,
           roles: g.roles,
           angle: scene.angle.id,
-          location: scene.location.id,
+          location: keepPhoto ? 'foto' : scene.location.id,
           mood: scene.mood.id,
           prompt: buildAvatarVideoPrompt({
             angle: scene.angle,
-            location: scene.location,
+            location: keepPhoto ? '' : scene.location,
             mood: scene.mood,
             closers: g.closers,
             roles: g.roles,
@@ -10008,7 +10231,8 @@ export function mountAgencyRoutes(app, orchestrator) {
             voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
             language: b.language || client.avatarConfig?.language,
             voiceSeed: client.id,
-            keepOutfit
+            keepOutfit,
+            keepPhoto
           })
         };
       });
@@ -10150,11 +10374,15 @@ export function mountAgencyRoutes(app, orchestrator) {
                 up.isAvatarHook = false;
                 up.sharedWardrobe = true;
                 up.durationSec = 10;
+                if (jobHook?.location) up.avatarLocation = jobHook.location;
+                if (jobHook?.mood) up.avatarMood = jobHook.mood;
+                if (jobHook?.position) up.avatarSilentPosition = jobHook.position;
               } else {
                 up.isAvatarHook = true;
                 up.avatarHook = String(piece.phrase || info.hook || '').slice(0, 200);
                 if (jobHook?.location) up.avatarLocation = jobHook.location;
                 if (jobHook?.mood) up.avatarMood = jobHook.mood;
+                if (jobHook?.position) up.avatarSilentPosition = jobHook.position;
                 if (piece.index < 0) {
                   up.avatarRole = 'unsplit';
                   up.avatarUnsplit = true;
@@ -10949,15 +11177,19 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   app.put('/api/agency/admin/clients/:id/avatar/looks/:lookId', (req, res) => {
-    const name = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return res.status(400).json({ success: false, error: 'Poné un nombre para el look.' });
+    const hasName = req.body && Object.prototype.hasOwnProperty.call(req.body, 'name');
+    const hasDisabled = req.body && Object.prototype.hasOwnProperty.call(req.body, 'disabled');
+    const name = hasName ? String(req.body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    if (hasName && !name) return res.status(400).json({ success: false, error: 'Poné un nombre para el look.' });
+    if (!hasName && !hasDisabled) return res.status(400).json({ success: false, error: 'Nada para actualizar en el look.' });
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const looks = normalizeLooks(client.avatarConfig?.looks);
     const look = looks.find(l => l.id === req.params.lookId);
     if (!look) return res.status(404).json({ success: false, error: 'Ese look no existe.' });
-    look.name = name;
+    if (hasName) look.name = name;
+    if (hasDisabled) look.disabled = Boolean(req.body.disabled);
     client.avatarConfig = { ...(client.avatarConfig || {}), looks };
     saveAgencyDB(db);
     res.json({ success: true, ...looksView(client) });
@@ -11614,7 +11846,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       // Se decide por el códec real: el navegador puede grabar VP9/Opus dentro de un «.mp4»
       // (antes, con extensión .mp4 no se convertía y llegaba a Instagram así).
       try {
-        const out = await ensureInstagramMp4(rawAbs, { outPath: path.join(dirs.reelsDir, `${baseStem}.mp4`) });
+        const out = await ensureInstagramMp4(rawAbs, { outPath: path.join(dirs.reelsDir, `${baseStem}.mp4`), normalize: true });
         if (out.converted) {
           finalAbs = out.path;
           finalFilename = path.basename(out.path);
@@ -12185,5 +12417,109 @@ export function mountAgencyRoutes(app, orchestrator) {
     // 7. Crecimiento: cada 20 min mide las publicaciones de un cliente o, una vez por semana, Gemini saca conclusiones
     setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();
     setInterval(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 20 * 60_000).unref();
+
+    // Resumen diario automático al arrancar (una vez) y cada 24 h
+    setTimeout(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 2 * 60_000).unref();
+    setInterval(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 24 * 60 * 60_000).unref();
   }
+
+  // 11. Asistente IA local + Mentor del Director + Memoria Evolutiva (usa pool FreeLLMAPI)
+  // Fuera del guard de schedulers para que las rutas se registren siempre al montar la app.
+  const isLocalReq = (req) => {
+    const addr = String(req.socket?.remoteAddress || req.ip || '');
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  };
+
+  app.post('/api/ai/chat', async (req, res) => {
+    if (!isLocalReq(req)) return res.status(403).json({ success: false, error: 'Solo disponible en local' });
+    const message = String(req.body?.message || '').trim();
+    if (!message) return res.status(400).json({ success: false, error: 'Falta message' });
+    const systemPrompt = String(req.body?.systemPrompt || '').trim();
+    const profile = req.body?.profile === 'quality' ? 'quality' : 'fast';
+    const pooled = await callFreeLlmApi({
+      systemPrompt,
+      userPrompt: message,
+      profile,
+      temperature: 0.8,
+      maxTokens: 220,
+      timeoutMs: 12_000
+    });
+    if (!pooled?.text) return res.json({ success: false, error: 'Pool IA no disponible' });
+    return res.json({ success: true, reply: pooled.text, model: pooled.model });
+  });
+
+  app.post('/api/director/ai-critique', async (req, res) => {
+    if (!isLocalReq(req)) return res.status(403).json({ success: false, error: 'Solo disponible en local' });
+    const { hook = '', niche = 'general', videoType = '', beats = [], decisions = [], localScore = null, localThoughts = [] } = req.body || {};
+    const sysPrompt = `Sos el Director Creativo Senior acompañando en tiempo real a un Director automático de Reels. Evaluá el plan y ayudalo a mejorar. Respondé SIEMPRE en español rioplatense claro, corto y sin tecnicismos.
+Devolvé SOLO JSON válido:
+{"score":0-100,"verdict":"frase corta de evaluación","strengths":["..."],"improvements":["..."],"hookSuggestion":"apertura mejorada si hace falta o cadena vacía","decisionFeedback":[{"type":"scene|template|transition","option":"nombre exacto","good":true,"reason":"motivo corto"}]}`;
+    const userPrompt = [
+      `Rubro: ${String(niche).slice(0, 60)} | Formato: ${String(videoType || 'auto').slice(0, 40)}`,
+      `Apertura (hook): "${String(hook).slice(0, 220)}"`,
+      localScore != null ? `Nota local del Director: ${Number(localScore)}/100` : '',
+      Array.isArray(localThoughts) && localThoughts.length ? `Lo que pensó el Director: ${localThoughts.slice(0, 4).join(' · ')}` : '',
+      Array.isArray(beats) && beats.length ? `Bloques del reel:\n${beats.slice(0, 8).map((b, i) => `${i + 1}. [${b.role || ''}] ${b.text || ''}`).join('\n')}` : '',
+      Array.isArray(decisions) && decisions.length ? `Decisiones a evaluar:\n${decisions.slice(0, 8).map(d => `- ${d.type} "${d.option}" (texto: "${d.text || ''}")`).join('\n')}` : ''
+    ].filter(Boolean).join('\n');
+
+    const pooled = await callFreeLlmApi({
+      systemPrompt: sysPrompt,
+      userPrompt,
+      profile: 'quality',
+      json: true,
+      temperature: 0.4,
+      maxTokens: 900,
+      timeoutMs: 35_000
+    });
+    if (!pooled?.json) return res.json({ success: false, error: 'El Mentor IA no respondió en este momento.' });
+    const c = pooled.json;
+    const critique = {
+      score: Number.isFinite(Number(c.score)) ? Math.max(0, Math.min(100, Math.round(Number(c.score)))) : null,
+      verdict: String(c.verdict || '').slice(0, 220),
+      strengths: Array.isArray(c.strengths) ? c.strengths.map(s => String(s).slice(0, 140)).slice(0, 3) : [],
+      improvements: Array.isArray(c.improvements) ? c.improvements.map(s => String(s).slice(0, 160)).slice(0, 3) : [],
+      hookSuggestion: String(c.hookSuggestion || '').slice(0, 180),
+      decisionFeedback: Array.isArray(c.decisionFeedback) ? c.decisionFeedback.slice(0, 6) : []
+    };
+    recordEvolutionEvent('director', {
+      niche: String(niche).slice(0, 60),
+      score: critique.score,
+      verdict: critique.verdict,
+      improvement: critique.improvements[0] || ''
+    });
+    return res.json({ success: true, critique, model: pooled.model });
+  });
+
+  app.get('/api/evolution/summary', (req, res) => {
+    if (!isLocalReq(req)) return res.status(403).json({ success: false, error: 'Solo disponible en local' });
+    return res.json({ success: true, ...getEvolutionState() });
+  });
+
+  app.post('/api/evolution/summary/refresh', async (req, res) => {
+    if (!isLocalReq(req)) return res.status(403).json({ success: false, error: 'Solo disponible en local' });
+    const summary = await buildDailyExecutiveSummary({ db: readAgencyDB() });
+    return res.json({ success: true, summary });
+  });
+
+  app.post('/api/agency/admin/stock/curate', async (req, res) => {
+    if (!isLocalReq(req)) return res.status(403).json({ success: false, error: 'Solo disponible en local' });
+    try {
+      const input = req.body && typeof req.body === 'object' ? req.body : {};
+      const out = await curateStockMedia({
+        query: input.query,
+        phrase: input.phrase,
+        niche: input.niche,
+        clientId: input.clientId,
+        kind: input.kind || 'video',
+        need: input.need || 3,
+        excludeIds: input.excludeIds || [],
+        provider: input.provider || 'all',
+        searchFn: (opts) => searchStock({ ...opts, key: pixabayKey(), pexels: pexelsKey() })
+      });
+      return res.json({ success: true, ...out });
+    } catch (err) {
+      return res.status(502).json({ success: false, error: err.message });
+    }
+  });
 }

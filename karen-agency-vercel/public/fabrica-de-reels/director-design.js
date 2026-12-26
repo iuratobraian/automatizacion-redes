@@ -296,7 +296,7 @@
         const scene = DX?.createEffect && usedScenes.size < MAX_SCENES ? pickScene(b.text, usedScenes, r, Object.assign(brain, { position: (Number(b.start) || 0) / beatsEnd })) : null;
         if (scene) {
           // Las escenas que ya muestran la frase completa reemplazan la tarjeta (sin texto repetido)
-          fx.push(DX.createEffect(scene.id, { start: b.start + 0.05, duration: b.dur - 0.1, x: 0.5, y: scene.full ? 0.5 : 0.36, scale: scene.full ? 1.18 : 1.12, theme: pick(['cream', 'dark'], r), auto: true, ...scene.props }));
+          fx.push(DX.createEffect(scene.id, { start: b.start + 0.05, duration: b.dur - 0.1, x: 0.5, y: scene.full ? 0.5 : 0.36, scale: scene.full ? 1.18 : 1.12, theme: 'dark', auto: true, ...scene.props }));
         }
         screenN++;
         if (!role.sticker && !scene) { // con escena no va: el widget ocupa el ancho y el emoji quedaría encima

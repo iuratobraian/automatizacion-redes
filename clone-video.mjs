@@ -457,8 +457,8 @@ export function buildCloneVideoPrompt({
   const approxSec = unit === 'palabra' && n > 3 ? '10 segundos' : n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
   const avatarLook = look === 'avatar';
   const refLine = matchAvatarWardrobe
-    ? 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo y señas particulares).'
-    : 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa y señas particulares).';
+    ? 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, tatuajes y señas particulares).'
+    : 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa, tatuajes y señas particulares).';
   const wardrobeLine = matchAvatarWardrobe ? AVATAR_WARDROBE_LINE : '';
 
   if (avatarLook) {

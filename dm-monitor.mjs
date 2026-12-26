@@ -8,7 +8,7 @@ import { isWithinHumanHours } from './utils/social-db.mjs';
 import { readLeadsDB, saveLeadsDB } from './data-manager.mjs';
 import { scoreAndEnrichLead, scoreLeadMessage } from './lead-scoring-engine.mjs';
 import { ramTelemetry } from './ram-savings-tracker.mjs';
-import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, saveAgencyDbChanges, generateAiDmReply, generateUniqueAiDmReply, addAdminNotification } from './agency-manager.mjs';
+import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, saveAgencyDbChanges, generateAiDmReply, generateUniqueAiDmReply, analyzeAndReplyDm, addAdminNotification } from './agency-manager.mjs';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -350,7 +350,7 @@ async function run() {
           try {
             const prompt = `Actuá como trader experimentado de TradeShare. El prospecto @${chatUser} (Perfil: ${scoring.category}, Paso del embudo: ${nextFunnelStep}/4) nos escribió en Instagram DM: "${lastMsgData.text}". Ángulo: ${scoring.suggestedResponseAngle}. Mensaje base: "${replyText}". Generá una respuesta ultra corta (máximo 1-2 oraciones), empática, en español rioplatense (usando vos/sos). Mantén el objetivo del paso ${nextFunnelStep} (Paso 2=preguntar par/operativa, Paso 3=mencionar TradeShare y bitácora, Paso 4=invitación suave a trade-share.com sin presión).`;
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2000);
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
             const aiRes = await fetch('http://localhost:5680/api/ai/chat', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -880,12 +880,15 @@ async function runAgencyDmRound() {
         const lastMsgInThread = threadMsgs[threadMsgs.length - 1];
         if (newInboundEntries.length > 0 && !isExcluded && lastMsgInThread?.isThem) {
           const combinedIncoming = newInboundEntries.map(e => e.message).join(' | ').slice(0, 900);
-          const draft = await generateUniqueAiDmReply({
+          const analysis = await analyzeAndReplyDm({
             client: target,
             incomingText: combinedIncoming,
             senderUsername: resolvedUser,
+            displayName: headerInfo.displayName || chat.username,
+            threadHistory: mappedMsgs.slice(-6),
             recentReplies
           });
+          const draft = analysis?.reply || '';
           if (draft) recentReplies.unshift(draft);
           for (const existingDm of target.dms) {
             const dUser = String(existingDm.username || '').toLowerCase().replace(/^@+/, '');
@@ -896,7 +899,18 @@ async function runAgencyDmRound() {
           const latestInbound = newInboundEntries[newInboundEntries.length - 1];
           for (const entry of newInboundEntries) {
             entry.aiSuggestedReply = draft;
+            entry.hotLead = Boolean(analysis?.hotLead);
+            entry.intent = analysis?.intent || '';
             entry.status = entry === latestInbound ? (draft ? 'queued_reply' : 'ai_drafted') : 'ai_drafted';
+          }
+          if (analysis?.hotLead) {
+            addAdminNotification(freshDb, {
+              clientId: target.id,
+              clientName: target.businessName,
+              type: 'dm_hot_lead',
+              message: `🔥 Lead listo para cerrar: @${resolvedUser} en @${target.igHandle} (${analysis.intent || 'interés alto'}) — "${combinedIncoming.slice(0, 80)}"`
+            });
+            log(`🔥 [Lead caliente] @${resolvedUser}: ${analysis.summary || analysis.intent || 'interés detectado'}`);
           }
         }
 

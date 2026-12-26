@@ -90,21 +90,31 @@ export async function ensureInstagramMp4(inputPath, opts = {}) {
   const log = opts.log || (() => {});
   const probe = await probeVideo(inputPath);
   const issues = instagramIssues(probe);
-  if (!issues.length) return { path: inputPath, converted: false, issues };
+  const forceNormalize = Boolean(opts.normalize);
+  if (!issues.length && !forceNormalize) return { path: inputPath, converted: false, issues };
 
   const dir = opts.tmpDir || path.dirname(inputPath);
   const stem = path.basename(inputPath).replace(/\.[^.]+$/, '');
   let outPath = opts.outPath || path.join(dir, `${stem}_h264.mp4`);
   if (path.resolve(outPath) === path.resolve(inputPath)) outPath = path.join(dir, `${stem}_h264.mp4`);
-  log(`🎬 Convirtiendo ${path.basename(inputPath)} a H.264/AAC 30 fps (${issues.join(', ')})...`);
+  const needsVideoEncode = issues.some(x => x !== `audio ${probe.audio?.codec_name}`);
+  const reason = issues.length ? issues.join(', ') : 'normalización -14 LUFS';
+  log(`🎬 ${needsVideoEncode ? 'Convirtiendo' : 'Normalizando'} ${path.basename(inputPath)} a H.264/AAC 30 fps -14 LUFS (${reason})...`);
 
+  const af = forceNormalize || opts.loudnorm !== false
+    ? ['-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000']
+    : [];
   const audioArgs = probe.audio
-    ? (probe.audio.codec_name === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000'])
+    ? (!forceNormalize && opts.loudnorm === false && probe.audio.codec_name === 'aac'
+        ? ['-c:a', 'copy']
+        : [...af, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000'])
     : ['-an'];
   // MediaRecorder graba en rango completo (pc → yuvj420p): se pasa a rango tv, el estándar de las redes
   const vf = 'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos:out_range=tv,format=yuv420p,fps=30';
-  const videoArgs = ['-c:v', 'libx264', '-preset', 'medium', '-crf', String(opts.crf ?? 18), '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p', '-color_range', 'tv'];
-  const args = ['-y', '-i', inputPath, '-vf', vf, ...videoArgs, ...audioArgs, '-movflags', '+faststart', outPath];
+  const videoArgs = needsVideoEncode
+    ? ['-vf', vf, '-c:v', 'libx264', '-preset', opts.preset || 'medium', '-crf', String(opts.crf ?? 20), '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p', '-color_range', 'tv']
+    : ['-c:v', 'copy'];
+  const args = ['-y', '-i', inputPath, ...videoArgs, ...audioArgs, ...(probe.audio ? ['-shortest'] : []), '-movflags', '+faststart', outPath];
 
   const bins = [...new Set([ffmpegBin(), fs.existsSync(STATIC_FFMPEG) ? STATIC_FFMPEG : null].filter(Boolean))];
   let lastErr = null;
@@ -119,5 +129,6 @@ export async function ensureInstagramMp4(inputPath, opts = {}) {
       lastErr = err;
     }
   }
+  try { fs.unlinkSync(outPath); } catch {}
   throw new Error(`No se pudo convertir ${path.basename(inputPath)} a H.264: ${lastErr?.message?.split('\n').slice(-2).join(' ') || 'ffmpeg falló'}`);
 }

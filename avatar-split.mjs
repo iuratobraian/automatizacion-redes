@@ -53,9 +53,12 @@ async function probeDuration(file) {
   return Number(String(stdout).trim()) || 0;
 }
 
-async function detectSilences(file, noise, minDur) {
+async function detectSilences(file, noise, minDur, { bandpass = false } = {}) {
+  const af = bandpass
+    ? `highpass=f=200,lowpass=f=3200,silencedetect=noise=${noise}:d=${minDur}`
+    : `silencedetect=noise=${noise}:d=${minDur}`;
   const { stderr } = await execFileAsync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn',
-    '-af', `silencedetect=noise=${noise}:d=${minDur}`, '-f', 'null', '-'], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+    '-af', af, '-f', 'null', '-'], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
   return parseSilences(stderr);
 }
 
@@ -69,8 +72,18 @@ export async function splitAvatarVideo(file, phrases = [], { outDir = path.dirna
   const dur = await probeDuration(file).catch(() => 0);
   if (dur < n * 1.2) return [];
   let segs = null;
-  for (const [noise, d] of [['-35dB', 0.25], ['-30dB', 0.18], ['-26dB', 0.15]]) {
-    segs = phraseSegmentsFromSilences(await detectSilences(file, noise, d).catch(() => []), dur, { phrases: n, minSeg });
+  // Primero pasadas limpias; si hay ruido ambiente (playa, viento, calle) filtra la banda de voz (200–3200 Hz)
+  const passes = [
+    ['-35dB', 0.25, false],
+    ['-30dB', 0.18, false],
+    ['-26dB', 0.15, false],
+    ['-28dB', 0.20, true],
+    ['-24dB', 0.16, true],
+    ['-20dB', 0.14, true],
+    ['-17dB', 0.12, true]
+  ];
+  for (const [noise, d, bandpass] of passes) {
+    segs = phraseSegmentsFromSilences(await detectSilences(file, noise, d, { bandpass }).catch(() => []), dur, { phrases: n, minSeg });
     if (segs) break;
   }
   if (!segs) return [];

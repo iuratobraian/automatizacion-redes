@@ -4,6 +4,7 @@
  * manteniendo consistencia de voz (persona vs negocio) en español (AR) o portugués (BR).
  */
 import { SERVICES, recommendServices, classifyWebPresence, classifyBusinessModel, detectCountry } from './prospect-search-plan.mjs';
+import { callFreeLlmApi } from './llm-router.mjs';
 
 export const MESSAGE_VERSION = 3;
 
@@ -395,4 +396,63 @@ export function buildFollowUpMessage(p, agencyName = 'Karen Studio', { variant =
   const fill = s => String(s).replace(/\{(\w+)\}/g, (_, k) => ({ n: person, u: p.username, ag: agencyName }[k] ?? ''));
   return [pick(t.greet[voice], seed, 'g'), pick(t.body[voice], seed, 'b'), pick(t.close[voice], seed, 'c')]
     .map(fill).join(' ').replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * Reescribe el mensaje de contacto en frío con el pool local de IA para que cada persona
+ * reciba un mensaje 100% único y humano (manteniendo idioma, tono y objetivo del mensaje base).
+ * Si el pool no responde o la salida no pasa los controles, devuelve `baseMessage` intacto.
+ */
+export async function personalizeProspectMessageWithAI({
+  prospect = {},
+  agencyName = 'Karen Studio',
+  baseMessage = '',
+  isFollowUp = false,
+  recentMessages = [],
+  fetchImpl = fetch,
+  apiKey
+} = {}) {
+  const fallback = String(baseMessage || '').trim();
+  if (!fallback) return '';
+  const lang = (prospect.country || detectCountry(prospect)) === 'BR' ? 'portugués de Brasil' : 'español rioplatense natural';
+  const person = personFirstName(prospect.fullName, prospect.username);
+  const voice = person ? `trato de persona (llamalo ${person})` : 'trato cercano a una marca o negocio';
+  const avoid = (recentMessages || []).filter(Boolean).slice(-6).map((m, i) => `${i + 1}. "${String(m).slice(0, 120)}"`).join('\n');
+  const ctxParts = [
+    prospect.username ? `Usuario: @${String(prospect.username).replace(/^@/, '')}` : '',
+    prospect.fullName ? `Nombre visible: ${String(prospect.fullName).slice(0, 60)}` : '',
+    prospect.category || prospect.niche ? `Rubro: ${String(prospect.category || prospect.niche).slice(0, 60)}` : '',
+    prospect.city ? `Ciudad: ${String(prospect.city).slice(0, 40)}` : '',
+    prospect.bio ? `Bio: ${String(prospect.bio).replace(/\s+/g, ' ').slice(0, 180)}` : ''
+  ].filter(Boolean).join(' | ');
+
+  const systemPrompt = `Sos quien escribe los primeros mensajes de Instagram para "${agencyName}". Reescribí el mensaje base para que suene 100% humano, cálido, breve (máximo 260 caracteres) y escrito en ${lang} con ${voice}. No parezcas robot ni vendedor agresivo. Usá un solo saludo distinto a los anteriores, cero markdown, cero comillas envolventes, cero placeholders entre llaves. Devolvé solo el texto final listo para enviar.`;
+  const userPrompt = [
+    `Tipo: ${isFollowUp ? 'seguimiento corto y amable' : 'primer mensaje de contacto en frío'}.`,
+    ctxParts ? `Datos reales del perfil: ${ctxParts}.` : '',
+    `Mensaje base a respetar en sentido e idioma: "${fallback}"`,
+    avoid ? `NO repitas saludos, frases ni estructuras similares a estos mensajes ya enviados:\n${avoid}` : '',
+    `Escribí el mensaje final:`
+  ].filter(Boolean).join('\n');
+
+  const res = await callFreeLlmApi({
+    systemPrompt,
+    userPrompt,
+    profile: 'fast',
+    temperature: 0.9,
+    maxTokens: 200,
+    timeoutMs: 12_000,
+    fetchImpl,
+    apiKey
+  });
+  if (!res?.text) return fallback;
+  const cleaned = res.text
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length < 35 || cleaned.length > 320) return fallback;
+  if (/[{}]/.test(cleaned)) return fallback;
+  if (/^(mensaje|respuesta|aquí|aqui)\s*:/i.test(cleaned)) return fallback;
+  return cleaned;
 }

@@ -15,7 +15,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DirectorMind = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
-  const CURRICULUM_VERSION = 1;
+  const CURRICULUM_VERSION = 2;
   const brain = () => root.DirectorBrain;
 
   const AV_TX = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up', 'whip-pan', 'light-leak'];
@@ -26,19 +26,71 @@
     numero: 'hud-metrica', porcentaje: 'hud-metrica', comparacion: 'antes-y-despues', lista: 'checklist-3-pasos' };
   const TEMPLATES = ['tip-numerado', 'pregunta-directa', 'hud-metrica', 'checklist-3-pasos', 'error-comun', 'mito-vs-realidad', 'antes-y-despues'];
 
-  // Frases de ejemplo por intención (en varios rubros) para el conocimiento base
+  // Frases de ejemplo por intención y por rubro para el conocimiento base
   const EXAMPLES = [
-    'Mito: necesitás mucho capital para empezar', 'Te dijeron que hay que publicar todos los días y no es verdad',
-    'El error que más plata te hace perder', 'Nunca entres sin stop, es el riesgo más grande',
-    'El 90% abandona en el primer mes', 'Subí 35% las ventas en dos semanas',
-    '3 reglas que uso todos los días', 'Hice 120 clientes con este sistema',
-    '¿Por qué siempre entrás tarde?', '¿Sabés cuánto arriesgás en cada operación?',
-    'Tip clave: definí tu stop antes de entrar', 'Consejo: grabá en luz natural',
-    'Plan, disciplina, paciencia', 'Proteína, descanso, constancia',
-    'Operar por impulso vs operar con plan', 'Antes improvisaba, después tuve un sistema',
-    'Lo que nadie te dice del apalancamiento', 'La clave está en la gestión de riesgo',
-    'La constancia gana siempre', 'Esto cambia tu forma de trabajar'
+    // Mito / Creencia falsa
+    'Mito: necesitás mucho capital para empezar en trading',
+    'Te dijeron que hay que publicar todos los días y no es verdad',
+    'Es falso que entrenar en ayunas queme más grasa',
+    'Mito: para bajar de peso tenés que dejar los hidratos',
+    // Error / Riesgo / Pérdida
+    'El error que más plata te hace perder en el mercado',
+    'Nunca entres sin stop, es el riesgo más grande',
+    'El error de marketing que te cuesta clientes todas las semanas',
+    'Evitá firmar un alquiler sin revisar estas cláusulas',
+    'Por qué tu negocio vende bien pero siempre pierde margen',
+    // Porcentaje / Estadística
+    'El 90% abandona en el primer mes de trading',
+    'Subí 35% las ventas en dos semanas con este ajuste',
+    'Solo el 15% de tus seguidores ve un post sin gancho',
+    'Reducí un 40% las consultas perdidas respondiendo rápido',
+    // Números / Cantidades
+    '3 reglas de gestión de riesgo que uso todos los días',
+    'Hice 120 clientes con este sistema de marketing',
+    '5 minutos de orden a la mañana cambian toda tu semana',
+    '4 métricas que miro antes de lanzar cualquier campaña',
+    // Preguntas
+    '¿Por qué siempre entrás tarde al movimiento en trading?',
+    '¿Sabés cuánto arriesgás en cada operación?',
+    '¿Por qué tus reels tienen vistas pero no generan mensajes?',
+    '¿Sentís que trabajás todo el día y no avanzás?',
+    '¿Sabías qué te está frenando hoy para crecer?',
+    // Tips / Consejos / Pasos
+    'Tip clave: definí tu stop antes de entrar al gráfico',
+    'Consejo: grabá en luz natural y con un solo tema por video',
+    'Primero definí tu oferta, después armá el anuncio',
+    'Paso práctico: revisá tu plan antes de abrir la plataforma',
+    'El hábito que cambió mi mentalidad y mi disciplina diaria',
+    // Listas
+    'Plan, disciplina, paciencia',
+    'Proteína, descanso, constancia',
+    'Gancho, historia, llamado a la acción',
+    'Capital, riesgo, ratio beneficio',
+    // Comparaciones
+    'Operar por impulso vs operar con plan',
+    'Antes improvisaba en redes, después tuve un sistema',
+    'Vender precio vs vender confianza en tu servicio',
+    'Trabajar ocupado vs avanzar en lo importante',
+    // Secretos / Claves
+    'Lo que nadie te dice del apalancamiento en trading',
+    'La clave está en la gestión de riesgo y el tamaño de lote',
+    'El secreto de un buen gancho en los primeros 3 segundos',
+    'Lo que nadie te cuenta sobre construir marca personal',
+    // Llamados a la acción y general
+    'Comentá PLAN y te mando la guía por mensaje',
+    'Guardalo para revisar antes de tu próxima operación',
+    'La constancia gana siempre cuando tenés un método',
+    'Esto cambia tu forma de trabajar desde hoy',
+    'Escuchá esto si sentís que te cuesta sostener el foco'
   ];
+
+  function nicheOfExample(text) {
+    const s = String(text || '').toLowerCase();
+    if (/trading|stop|apalancamiento|lote|mercado|gr[aá]fico|operaci[oó]n|capital|ratio/.test(s)) return 'trading';
+    if (/marketing|reels?|seguidores|campa[ñn]a|anuncio|oferta|marca personal|gancho|publicar/.test(s)) return 'marketing';
+    if (/mentalidad|disciplina|frenando|avanz[aá]s|foco|h[aá]bito|constancia|motivaci/.test(s)) return 'coaching';
+    return '';
+  }
 
   const intentsOf = text => brain()?.intents?.(text) || ['general'];
 
@@ -69,14 +121,22 @@
         for (const o of opts) if (!good.has(o.id) || o.rank < good.get(o.id)) good.set(o.id, o.rank); // el mejor rank
         for (const id of universe) {
           const rank = good.get(id);
-          add('scene', id, { text, niche: 'general' }, rank == null ? 0.15 : rank === 0 ? 0.92 : rank === 1 ? 0.74 : 0.6);
+          const score = rank == null ? 0.15 : rank === 0 ? 0.92 : rank === 1 ? 0.74 : 0.6;
+          add('scene', id, { text, niche: 'general' }, score);
+          const specNiche = nicheOfExample(text);
+          if (specNiche) add('scene', id, { text, niche: specNiche }, score);
         }
       }
     }
     // Plantillas: la que va con la intención de la frase
     for (const text of EXAMPLES) {
       const wish = intentsOf(text).map(it => TEMPLATE_FOR[it]).filter(Boolean);
-      for (const id of TEMPLATES.filter(hasTemplate)) add('template', id, { text, niche: 'general', style: 'avatar' }, wish.includes(id) ? 0.88 : 0.3);
+      const specNiche = nicheOfExample(text);
+      for (const id of TEMPLATES.filter(hasTemplate)) {
+        const val = wish.includes(id) ? 0.88 : 0.3;
+        add('template', id, { text, niche: 'general', style: 'avatar' }, val);
+        if (specNiche) add('template', id, { text, niche: specNiche, style: 'avatar' }, val);
+      }
     }
     // Transiciones: suaves al entrar el avatar, con energía al pasar a un apoyo, nunca la misma dos veces seguidas
     for (const kind of ['avatar', 'apoyo']) {
@@ -178,6 +238,25 @@
     if (beats.length && kinds.size >= 3) thoughts.push(`Ritmo variado: ${[...kinds].join(' → ')}.`);
     const hookWords = String(row.hook || '').split(/\s+/).filter(Boolean).length;
     if (hookWords > 16) { structure -= 0.1; thoughts.push(`El gancho tiene ${hookWords} palabras: en los primeros 2 s se lee mejor con 12 o menos.`); }
+    // 1. Repetición de clips de apoyo (B-roll) dentro del mismo reel
+    const nonAvatar = clips.filter(c => c && !c.avatar && c.mediaIndex != null);
+    const brollRepeats = nonAvatar.length - new Set(nonAvatar.map(c => `${c.type || 'video'}:${c.mediaIndex}`)).size;
+    if (brollRepeats > 0) {
+      structure -= Math.min(0.25, brollRepeats * 0.1);
+      thoughts.push(`Repetí ${brollRepeats} clip(s) de apoyo en el mismo reel: cada video o imagen debe mostrarse una sola vez.`);
+    }
+    // 2. Cobertura de escenas 3D en tramos de apoyo
+    const brollBlocks = new Set(beats.filter(b => b.kind === 'broll').map(b => b.block ?? b.start)).size;
+    const fxCount = (row.cfg?.dynamicFx || []).length;
+    if (brollBlocks >= 4 && fxCount < 3) {
+      structure -= 0.15;
+      thoughts.push('Faltan escenas 3D en los tramos de apoyo: conviene cubrir cada bloque con un recurso visual distinto.');
+    }
+    // 3. Fuga de indicación de guion («Mostrando cómo…») en títulos en pantalla
+    if (beats.some(b => /^(?:mostrando|explicando)\s+c[oó]mo\b/i.test(String(b?.text || '').trim()))) {
+      structure -= 0.12;
+      thoughts.push('Quedó una indicación de guion («Mostrando cómo…») como título en pantalla: conviene limpiarla.');
+    }
     // Señales reales de QC editorial y de avatar (row.qcReport y ReelQC.evaluateScript si existe)
     const evalFn = typeof deps.evaluateScript === 'function'
       ? deps.evaluateScript
@@ -294,6 +373,80 @@
     return lessons;
   }
 
+  /* ---------- 4. Mentor IA en tiempo real (acompaña al Director y entrena su red) ---------- */
+  const aiPending = new WeakSet();
+
+  async function critiqueWithAI(row, plan, { niche = 'general', onUpdate, force = false } = {}) {
+    if (!row || !plan || typeof fetch !== 'function') return null;
+    if (typeof window === 'undefined') return null; // solo en el navegador de Fábrica de Reels
+    if (!force && (plan.aiMentor || aiPending.has(plan))) return plan.aiMentor || null;
+    aiPending.add(plan);
+    try {
+      const B = brain();
+      const idx = Math.max(0, root.ReelStudio?.state?.rows?.indexOf(row) ?? 0);
+      const rKey = row.__brainKey || B?.reelKey?.(row, idx);
+      const decisions = (rKey && B?.decisionsFor?.(rKey)) || [];
+      const payload = {
+        hook: String(row.hook || '').slice(0, 220),
+        niche,
+        videoType: plan.videoType || plan.style || '',
+        localScore: Math.round((Number(plan.brainScore) || 0) * 100) || null,
+        localThoughts: Array.isArray(plan.thoughts) ? plan.thoughts.slice(0, 6) : [],
+        beats: (Array.isArray(plan.beats) ? plan.beats : []).slice(0, 10).map(b => ({
+          role: b.stage || b.role || b.kind || '',
+          text: String(b.text || b.templateText || '').slice(0, 140)
+        })),
+        decisions: decisions.slice(0, 8).map(d => ({
+          type: d.type,
+          option: d.option,
+          text: String(d.why?.text || '').slice(0, 80)
+        }))
+      };
+      const res = await fetch('/api/director/ai-critique', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data.critique) return null;
+      const c = data.critique;
+      plan.aiMentor = {
+        at: new Date().toISOString(),
+        model: data.model || '',
+        score: Number.isFinite(Number(c.score)) ? Math.max(0, Math.min(100, Math.round(Number(c.score)))) : null,
+        verdict: String(c.verdict || '').slice(0, 220),
+        strengths: Array.isArray(c.strengths) ? c.strengths.map(s => String(s).slice(0, 140)).slice(0, 3) : [],
+        improvements: Array.isArray(c.improvements) ? c.improvements.map(s => String(s).slice(0, 160)).slice(0, 3) : [],
+        hookSuggestion: String(c.hookSuggestion || '').slice(0, 180)
+      };
+      if (plan.aiMentor.verdict) {
+        const line = `Mentor IA (${plan.aiMentor.score ?? '—'}/100): ${plan.aiMentor.verdict}`;
+        plan.thoughts = [line, ...(plan.thoughts || []).filter(t => !String(t).startsWith('Mentor IA ('))].slice(0, 9);
+      }
+      // Enseñar a la red neuronal del Director a partir del feedback del Mentor IA
+      if (B && Array.isArray(c.decisionFeedback) && c.decisionFeedback.length) {
+        const lessons = [];
+        for (const df of c.decisionFeedback.slice(0, 6)) {
+          if (!df || !['scene', 'template', 'transition'].includes(df.type) || !df.option) continue;
+          const match = decisions.find(d => d.type === df.type && d.option === df.option);
+          const ctxText = match?.why?.text || payload.hook;
+          B.teach(df.type, df.option, { niche, text: ctxText }, df.good ? 0.9 : 0.2, { source: 'ai-mentor', persist: false });
+          if (df.reason) lessons.push(`${df.good ? 'confirmé' : 'ajusté'} ${df.option}: ${String(df.reason).slice(0, 80)}`);
+        }
+        B.flush?.();
+        if (lessons.length) {
+          root.__directorLessons = [...lessons.map(l => `Mentor IA: ${l}`), ...(root.__directorLessons || [])].slice(0, 12);
+        }
+      }
+      if (typeof onUpdate === 'function') onUpdate(plan.aiMentor);
+      return plan.aiMentor;
+    } catch (_) {
+      return null;
+    } finally {
+      aiPending.delete(plan);
+    }
+  }
+
   // En el navegador: el conocimiento base se carga solo, cuando ya están el catálogo de escenas y las plantillas
   if (typeof document !== 'undefined') {
     // Espera a que estén el catálogo de escenas y las plantillas (scripts que cargan después); reintenta unas veces
@@ -305,5 +458,5 @@
     if (document.readyState === 'complete') boot(); else root.addEventListener('load', boot, { once: true });
   }
 
-  return Object.freeze({ CURRICULUM_VERSION, pretrain, critique, snapshot, learnFromEdits });
+  return Object.freeze({ CURRICULUM_VERSION, pretrain, critique, critiqueWithAI, snapshot, learnFromEdits });
 });

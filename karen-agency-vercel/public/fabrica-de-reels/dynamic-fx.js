@@ -376,7 +376,7 @@
       dx: Number(overrides.dx) || 0,
       dy: Number(overrides.dy) || 0,
       scale: Number.isFinite(Number(overrides.scale)) ? Number(overrides.scale) : (p.defaultScale || 1),
-      theme: overrides.theme || d.theme || 'cream',
+      theme: overrides.theme || d.theme || 'dark',
       title: overrides.title !== undefined ? overrides.title : (d.title || ''),
       subtitle: overrides.subtitle !== undefined ? overrides.subtitle : (d.subtitle || ''),
       value: withClientHandle(overrides.value !== undefined ? overrides.value : (d.value || '')),

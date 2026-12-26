@@ -1193,12 +1193,17 @@
     const shown = sc && AVATAR_LOCATION_ID.test(String(s.location || ''))
       && (Object.prototype.hasOwnProperty.call(sc.autos || {}, s.location) || [...(sc.rubro || []), ...(sc.vida || [])].some(x => x.id === s.location));
     if (!out.location && shown) out.location = s.location;
+    if (s.keepPhoto) {
+      out.keepPhoto = true;
+      delete out.location;
+    }
     const extra = String(s.extra || '').trim().slice(0, 300);
     if (extra) out.style = extra;
     return out;
   }
   function avatarScenePicker(c) {
     const s = avatarScene(c.id);
+    const keepPhoto = Boolean(s.keepPhoto);
     const sc = avatarScenariosOf(c);
     const opt = (k, v, l) => `<option value="${esc(v)}"${s[k] === v ? ' selected' : ''}>${esc(l)}</option>`;
     const nicheName = sc?.niche ? sc.niche[0].toUpperCase() + sc.niche.slice(1) : 'Rubro';
@@ -1211,14 +1216,16 @@
         ${sc.vida?.length ? `<optgroup label="🌴 Estilo de vida y libertad">${sc.vida.map(x => opt('location', x.id, x.label)).join('')}</optgroup>` : ''}
         <optgroup label="📍 Lugares generales">${generic}</optgroup>`;
     };
-    const sel = (k) => `<label style="display:flex;flex-direction:column;gap:5px;min-width:0"><span style="font-size:12px;font-weight:600;color:var(--ks-text-soft)">${AVATAR_SCENE_OPTS[k].label}</span>
-      <select data-avatar-scene="${k}" class="ksd-select-box">${k === 'location' ? locationOpts() : `<option value="">${esc(AVATAR_SCENE_OPTS[k].auto || 'Automático (cambia en cada video)')}</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => opt(k, v, l)).join('')}`}</select></label>`;
+    const sel = (k) => `<label style="display:flex;flex-direction:column;gap:5px;min-width:0;${k === 'location' && keepPhoto ? 'opacity:.55;' : ''}"><span style="font-size:12px;font-weight:600;color:var(--ks-text-soft)">${AVATAR_SCENE_OPTS[k].label}</span>
+      <select data-avatar-scene="${k}" class="ksd-select-box"${k === 'location' && keepPhoto ? ' disabled' : ''}>${k === 'location' ? locationOpts() : `<option value="">${esc(AVATAR_SCENE_OPTS[k].auto || 'Automático (cambia en cada video)')}</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => opt(k, v, l)).join('')}`}</select></label>`;
     const fixed = Object.keys(avatarSceneBody(c)).length;
     const picked = sc && [...(sc.rubro || []), ...(sc.vida || [])].find(x => x.id === s.location);
     const rotating = !sc ? [] : s.location === 'auto_vida' ? (sc.vida || []) : s.location === 'auto_rubro' ? (sc.rubro || []) : !s.location ? [...(sc.rubro || []), ...(sc.libertad || !sc.rubro?.length ? (sc.vida || []) : [])] : [];
-    const preview = picked
-      ? `La persona está en ${esc(picked.prompt)}.`
-      : rotating.length ? `Cada video usa otro escenario: ${rotating.map(x => esc(x.label)).join(' · ')}.` : 'En automático cada video combina un escenario del rubro, ángulo y estilo distintos.';
+    const preview = keepPhoto
+      ? 'Se mantiene exactamente el lugar, la luz, la ropa, los tatuajes y el estilo de la foto subida (sin imponer remera blanca ni cambiar el fondo).'
+      : picked
+        ? `La persona está en ${esc(picked.prompt)}.`
+        : rotating.length ? `Cada video usa otro escenario: ${rotating.map(x => esc(x.label)).join(' · ')}.` : 'En automático cada video combina un escenario del rubro, ángulo y estilo distintos.';
     return `<section class="ksd-glass-card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:8px">
@@ -1230,6 +1237,10 @@
       <div class="ksd-grid-2">
         ${['location', 'angle', 'mood', 'focus'].map(sel).join('')}
       </div>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--ks-text);padding:8px 10px;border-radius:10px;background:${keepPhoto ? 'rgba(245,185,66,0.14)' : 'rgba(var(--ks-ink-rgb),0.04)'};border:1px solid ${keepPhoto ? 'rgba(245,185,66,0.45)' : 'rgba(var(--ks-ink-rgb),0.12)'}">
+        <input data-avatar-scene="keepPhoto" type="checkbox"${keepPhoto ? ' checked' : ''} style="width:16px;height:16px;accent-color:#f5b942">
+        <span>📷 Mantener lugar, ropa y estilo de la foto (sin remera blanca)</span>
+      </label>
       <div class="ksd-soft-box">
         <div style="font-size:12px;font-weight:700;color:var(--ks-magenta-text,#DC1786);margin-bottom:3px">Prompt del escenario</div>
         <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.48">${preview}</div>
@@ -1336,7 +1347,50 @@
   }
 
   /** Cajita de cada clip de avatar con el texto que dice. */
-  function avatarClipBox(u, i, sel) {
+  function avatarLocationLabel(c, locId) {
+    const id = String(locId || '').trim();
+    if (!id) return 'Sin lugar';
+    const sc = avatarScenariosOf(c);
+    const hit = sc && [...(sc.rubro || []), ...(sc.vida || [])].find(x => x.id === id);
+    if (hit?.label) return hit.label;
+    if (AVATAR_SCENE_OPTS.location?.opts?.[id]) return AVATAR_SCENE_OPTS.location.opts[id];
+    return id.replace(/^(trading|vida|general)_/, '').replace(/_/g, ' ').replace(/\b\w/g, m => m.toUpperCase());
+  }
+  function renderAvatarLocationsBar(c, vids) {
+    const counts = new Map();
+    for (const u of vids) {
+      const k = String(u.avatarLocation || '').trim() || '_none';
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const sc = avatarScenariosOf(c);
+    const expected = sc ? [...(sc.rubro || []), ...(sc.vida || [])].map(x => ({ id: x.id, label: x.label, group: sc.rubro?.some(r => r.id === x.id) ? 'rubro' : 'vida' })) : [];
+    const seen = new Set(expected.map(x => x.id));
+    const extras = [...counts.keys()].filter(k => k !== '_none' && !seen.has(k)).map(k => ({ id: k, label: avatarLocationLabel(c, k), group: 'extra' }));
+    const allLocs = [...expected, ...extras];
+    const missing = expected.filter(x => !(counts.get(x.id) > 0)).length;
+    const active = S.avatarLoc || '';
+    const chip = (id, label, n, isMissing = false) => {
+      const on = active === id;
+      const border = on ? 'rgba(245,185,66,0.75)' : isMissing ? 'rgba(244,63,94,0.35)' : 'rgba(var(--ks-ink-rgb),0.14)';
+      const bg = on ? 'rgba(245,185,66,0.22)' : isMissing ? 'rgba(244,63,94,0.08)' : 'var(--ks-raised)';
+      const color = on ? 'var(--ks-gold-text)' : isMissing ? 'var(--ks-rose-text)' : 'var(--ks-text-soft)';
+      return `<button type="button" data-a="avatarLocFilter" data-loc="${esc(id)}" style="height:26px;padding:0 9px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">${esc(label)} · ${n}</button>`;
+    };
+    const noneCount = counts.get('_none') || 0;
+    return `<div style="display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.12)">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        <strong style="font-size:12px;color:var(--ks-text)">📍 Lugares grabados</strong>
+        <span style="font-size:11px;color:${missing ? 'var(--ks-rose-text)' : 'var(--ks-green-text)'};font-weight:700">${expected.length ? (missing ? `Faltan ${missing} lugar${missing === 1 ? '' : 'es'}` : 'Todos cubiertos') : `${counts.size - (noneCount ? 1 : 0)} lugar(es)`}</span>
+        ${active ? `<button type="button" data-a="avatarLocFilter" data-loc="" style="margin-left:auto;height:24px;padding:0 8px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.18);background:transparent;color:var(--ks-text-soft);font-size:11px;cursor:pointer">Mostrar todos</button>` : ''}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${chip('', 'Todos', vids.length)}
+        ${allLocs.map(x => { const n = counts.get(x.id) || 0; return chip(x.id, x.label, n, n === 0); }).join('')}
+        ${noneCount ? chip('_none', 'Sin lugar', noneCount, false) : ''}
+      </div>
+    </div>`;
+  }
+  function avatarClipBox(u, i, sel, c = null) {
     const phrase = u.avatarPhrase || String(u.avatarHook || u.notes || '').replace(/^Avatar (?:Hook|frase \d+\/\d+|video entero[^:]*|sin cortar):\s*/i, '');
     const isSilent = u.avatarRole === 'silent' || u.spokenRole === 'silencio';
     const isUnsplit = !isSilent && (u.avatarRole === 'unsplit' || Boolean(u.avatarUnsplit) || phrase.includes(' | '));
@@ -1356,9 +1410,12 @@
       : (isSilent || isUnsplit) ? 'var(--ks-text-muted)'
       : 'var(--ks-gold-text)';
     const text = phrase.split(' | ').map(p => `“${esc(p)}”`).join('<br>');
+    const locId = String(u.avatarLocation || '').trim();
+    const locTag = `<div style="font-size:10px;font-weight:600;color:${locId ? 'var(--ks-text-soft)' : 'var(--ks-text-muted)'}">📍 ${esc(avatarLocationLabel(c, locId))}</div>`;
     return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.32)">
       ${matCell(u, i, sel, false)}
       <div style="font-size:11px;font-weight:700;color:${roleColor}">${label}</div>
+      ${locTag}
       <div style="font-size:12px;line-height:1.35;color:var(--ks-text)">${text || '<span style="color:var(--ks-text-muted)">Sin texto</span>'}</div>
     </div>`;
   }
@@ -1502,7 +1559,7 @@
   }
 
   function renderAvatarFolderPanel(c, all, sel) {
-    const avatarItems = all.filter(u => isAvatarUpload(u) && u.type === 'video');
+    const avatarItems = all.filter(u => isAvatarUpload(u) && u.type === 'video' && u.status !== 'trashed');
     const cfg = c.avatarConfig || {};
     const photo = cfg.photoUrl || picOf(c);
     const nicheKey = cfg.niche || c.niche || 'general';
@@ -1598,17 +1655,21 @@
   const lookKeyOf = (u) => u.avatarLookId || '_none';
   function avatarLooksOf(c) {
     const cached = avatarLooksCache.get(c.id)?.looks;
-    return (cached || c.avatarConfig?.looks || []).map(l => ({ id: l.id, name: l.name || 'Look', photoUrl: l.photoUrl || '' }));
+    return (cached || c.avatarConfig?.looks || []).map(l => ({ id: l.id, name: l.name || 'Look', photoUrl: l.photoUrl || '', disabled: Boolean(l.disabled) }));
   }
   /** Caja de un clip dentro de su look, con botón para elegirlo y unirlo. */
-  function lookClipBox(u, i, sel) {
+  function lookClipBox(u, i, sel, c = null) {
     if (u.cloneLegacy || u.cloneType === 'complete') return cloneVideoBox(u, i, sel);
     const order = [...sel].indexOf(u.id);
     const picked = order >= 0;
-    return avatarClipBox(u, i, sel).replace(/<\/div>\s*$/, `<button type="button" data-a="pick" data-id="${esc(u.id)}" style="height:28px;border-radius:8px;border:1px solid rgba(245,185,66,0.45);background:${picked ? '#f5b942' : 'transparent'};color:${picked ? '#040712' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700;cursor:pointer">${picked ? `#${order + 1} elegido para unir` : '+ Elegir para unir'}</button></div>`);
+    return avatarClipBox(u, i, sel, c).replace(/<\/div>\s*$/, `<button type="button" data-a="pick" data-id="${esc(u.id)}" style="height:28px;border-radius:8px;border:1px solid rgba(245,185,66,0.45);background:${picked ? '#f5b942' : 'transparent'};color:${picked ? '#040712' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700;cursor:pointer">${picked ? `#${order + 1} elegido para unir` : '+ Elegir para unir'}</button></div>`);
   }
   function renderAvatarLooksSection(c, all, sel) {
-    const vids = all.filter(u => isAvatarUpload(u) && u.type === 'video');
+    const allVids = all.filter(u => isAvatarUpload(u) && u.type === 'video' && u.status !== 'trashed');
+    const locFilter = S.avatarLoc || '';
+    const vids = locFilter
+      ? allVids.filter(u => (String(u.avatarLocation || '').trim() || '_none') === locFilter)
+      : allVids;
     const entry = avatarLooksCache.get(c.id);
     if (!entry) loadAvatarLooks(c);
     const looks = avatarLooksOf(c);
@@ -1620,7 +1681,8 @@
     if (byLook.get('_none')?.length) cards.push({ id: '_none', name: 'Sin ordenar', photoUrl: '', items: byLook.get('_none') });
     const classifying = Boolean(entry?.classifying);
     const errBox = entry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(entry.error)}</div>` : '';
-    if (!vids.length && !cards.length) {
+    const locsBar = allVids.length ? renderAvatarLocationsBar(c, allVids) : '';
+    if (!allVids.length && !cards.length) {
       return `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`;
     }
     const open = S.avatarLook ? cards.find(l => l.id === S.avatarLook) : null;
@@ -1630,10 +1692,17 @@
         const cover = l.photoUrl ? `<img src="${esc(l.photoUrl)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
           : first?.url ? `<video src="${esc(first.url)}#t=0.6" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none"></video>`
           : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px">👕</div>`;
-        return `<div data-a="avatarLookOpen" data-id="${esc(l.id)}" title="Abrir este look" style="cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid ${l.id === '_none' ? 'rgba(var(--ks-ink-rgb),0.2)' : 'rgba(245,185,66,0.38)'}">
-          <div style="position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--ks-raised)">${cover}</div>
-          <div style="font-size:13px;font-weight:700;color:var(--ks-text)">${l.id === '_none' ? '❔ ' : '👕 '}${esc(l.name)}</div>
-          <div style="font-size:11px;color:var(--ks-text-muted)">${l.items.length} clip${l.items.length === 1 ? '' : 's'}</div>
+        const real = l.id !== '_none';
+        const toggleBtn = real
+          ? `<button type="button" data-a="avatarLookToggle" data-id="${esc(l.id)}" data-disabled="${l.disabled ? '1' : '0'}" title="${l.disabled ? 'Volver a usar este look en los reels' : 'Restringir este look para que el Director no lo use'}" style="height:26px;border-radius:8px;border:1px solid ${l.disabled ? 'rgba(52,211,153,0.45)' : 'rgba(244,63,94,0.45)'};background:transparent;color:${l.disabled ? 'var(--ks-green-text)' : 'var(--ks-rose-text)'};font-size:11px;font-weight:700;cursor:pointer">${l.disabled ? '✅ Activar en reels' : '🚫 No usar en reels'}</button>`
+          : '';
+        return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid ${l.id === '_none' ? 'rgba(var(--ks-ink-rgb),0.2)' : l.disabled ? 'rgba(244,63,94,0.38)' : 'rgba(245,185,66,0.38)'};${l.disabled ? 'opacity:.68;' : ''}">
+          <div data-a="avatarLookOpen" data-id="${esc(l.id)}" title="Abrir este look" style="cursor:pointer;display:flex;flex-direction:column;gap:6px">
+            <div style="position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--ks-raised)">${cover}${real ? `<span style="position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(4,7,18,0.78);color:${l.disabled ? '#fb7185' : '#34d399'}">${l.disabled ? '🚫 Pausado' : '✅ Activo'}</span>` : ''}</div>
+            <div style="font-size:13px;font-weight:700;color:var(--ks-text)">${l.id === '_none' ? '❔ ' : '👕 '}${esc(l.name)}</div>
+            <div style="font-size:11px;color:var(--ks-text-muted)">${l.items.length} clip${l.items.length === 1 ? '' : 's'}</div>
+          </div>
+          ${toggleBtn}
         </div>`;
       };
       return `<div style="display:flex;flex-direction:column;gap:10px">
@@ -1642,6 +1711,7 @@
           <span style="font-size:12px;color:var(--ks-text-muted)">Cada look es una ropa distinta: los reels y las charlas usan clips de un solo look.</span>
           <button type="button" data-a="avatarLooksClassify" ${classifying ? 'disabled' : ''} style="margin-left:auto;${T.btnGhost};height:34px;padding:0 12px;font-size:12px;${classifying ? 'opacity:.55;cursor:wait' : ''}">${classifying ? '⏳ Ordenando looks…' : '🔄 Ordenar looks'}</button>
         </div>
+        ${locsBar}
         ${errBox}
         <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards.map(card).join('')}</div>
       </div>`;
@@ -1659,7 +1729,8 @@
         <button type="button" data-a="avatarLookBack" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px">← Looks</button>
         <strong style="color:var(--ks-gold-text);font-size:15px">👕 ${esc(open.name)} (${items.length})</strong>
         <span style="padding:2px 9px;border-radius:999px;background:var(--ks-raised);color:${lookInv.balanced ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:11px;font-weight:700" title="${esc(lookInv.statusText)}">${lookMini}</span>
-        ${real ? `<button type="button" data-a="avatarLookRename" data-id="${esc(open.id)}" style="${T.btnGhost};height:34px;padding:0 10px;font-size:12px">✏️ Renombrar</button>` : ''}
+        ${real ? `<button type="button" data-a="avatarLookRename" data-id="${esc(open.id)}" style="${T.btnGhost};height:34px;padding:0 10px;font-size:12px">✏️ Renombrar</button>
+        <button type="button" data-a="avatarLookToggle" data-id="${esc(open.id)}" data-disabled="${open.disabled ? '1' : '0'}" title="${open.disabled ? 'Volver a usar este look en los reels' : 'Restringir este look para que el Director no lo use'}" style="height:34px;padding:0 10px;border-radius:8px;border:1px solid ${open.disabled ? 'rgba(52,211,153,0.45)' : 'rgba(244,63,94,0.45)'};background:transparent;color:${open.disabled ? 'var(--ks-green-text)' : 'var(--ks-rose-text)'};font-size:12px;font-weight:700;cursor:pointer">${open.disabled ? '✅ Activar en reels' : '🚫 No usar en reels'}</button>` : ''}
         <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           ${real ? `<button type="button" data-a="avatarLookGenerate" data-id="${esc(open.id)}" title="Próxima tanda equilibrada en este look: ${esc(lookTake)}" style="${T.btnGrad};height:34px;padding:0 12px;font-size:12px">⚖️ Grabar equilibrado (${esc(lookTake)})</button>` : ''}
           <button type="button" data-a="cloneCompose" ${picked.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;${picked.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${picked.length})</button>
@@ -1668,8 +1739,9 @@
         </div>
       </div>
       ${real ? '' : `<div style="font-size:12px;color:var(--ks-text-muted)">Estos clips todavía no tienen look. Tocá «← Looks» y «🔄 Ordenar looks», o elegilos y movelos a mano.</div>`}
+      ${locsBar}
       ${errBox}
-      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${items.map((u, i) => lookClipBox(u, i, sel)).join('')}</div>
+      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${items.map((u, i) => lookClipBox(u, i, sel, c)).join('')}</div>
     </div>`;
   }
 
@@ -2001,7 +2073,7 @@
     let visibleGalleryTitle = 'Material del cliente';
     const rawGalleryPool = all.filter(u => u.status !== 'trashed');
     if (S.matFolder === 'folder_avatar') {
-      visibleGalleryItems = all.filter(isAvatarUpload);
+      visibleGalleryItems = all.filter(u => isAvatarUpload(u) && u.status !== 'trashed');
       visibleGalleryTitle = 'Carpeta Avatar';
       bodyHtml = renderAvatarFolderPanel(c, all, sel);
     } else if (S.matFolder === 'folder_mi_clon') {
@@ -2711,6 +2783,7 @@
   function openClient(id, tab) {
     S.menuOpen = false;
     S.section = 'clientes'; S.clientId = id; S.tab = mapTab(tab); S.matLimit = 40; S.draft = null; S.calDay = '';
+    S.avatarLoc = '';
     S.dossierGroup = 'base'; S.dossierShowAll = false; S.dossierEditing = {};
     const now = new Date(); S.calY = now.getFullYear(); S.calM = now.getMonth();
     const f = g('enterClientSpace');
@@ -2798,6 +2871,22 @@
         const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/looks/${encodeURIComponent(el.dataset.id)}`, { method: 'PUT', body: JSON.stringify({ name: String(name).trim() }) }, true);
         if (!r?.success) throw new Error(r?.error || 'No se pudo renombrar');
         avatarLooksCache.set(c.id, { ...(avatarLooksCache.get(c.id) || {}), looks: r.looks, classifying: Boolean(r.classifying), error: '' });
+        renderScreen();
+      } catch (err) { toast(err.message); }
+    },
+    avatarLocFilter: (el) => {
+      S.avatarLoc = String(el.dataset.loc || '');
+      renderScreen();
+    },
+    avatarLookToggle: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const lookId = el.dataset.id;
+      const nextDisabled = el.dataset.disabled !== '1';
+      try {
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/looks/${encodeURIComponent(lookId)}`, { method: 'PUT', body: JSON.stringify({ disabled: nextDisabled }) }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudo actualizar el look');
+        avatarLooksCache.set(c.id, { ...(avatarLooksCache.get(c.id) || {}), looks: r.looks, classifying: Boolean(r.classifying), error: '' });
+        toast(nextDisabled ? '🚫 Look restringido: el Director no usará esta carpeta en reels' : '✅ Look activado: el Director ya puede usar esta carpeta');
         renderScreen();
       } catch (err) { toast(err.message); }
     },
@@ -3892,6 +3981,13 @@
         const c = clientById(S.clientId);
         if (!c) return;
         const k = e.target.dataset.avatarScene;
+        if (k === 'keepPhoto') {
+          const on = Boolean(e.target.checked);
+          setAvatarScene(c.id, { keepPhoto: on });
+          toast(on ? '📷 Se mantiene lugar, ropa y estilo de la foto (sin remera blanca)' : '👕 Volvió el modo con escenario y remera blanca');
+          renderScreen();
+          return;
+        }
         setAvatarScene(c.id, { [k]: k === 'extra' ? String(e.target.value || '').trim().slice(0, 300) : e.target.value });
         toast(e.target.value ? '🎬 Guardado: los próximos videos usan esto' : '🔀 En automático: cambia en cada video');
         renderScreen();

@@ -454,6 +454,34 @@ export async function callStudioAiJson({
 
   const fullPrompt = systemPrompt ? `${systemPrompt}\n\n${prompt}` : prompt;
 
+  // En local, usar primero el pool de FreeLLMAPI (rotación de todas las cuentas).
+  // Import dinámico dentro de try/catch para no romper despliegues en Vercel ni mocks de tests.
+  if (
+    typeof process !== 'undefined' &&
+    !process.env.VERCEL &&
+    fetchImpl === fetch &&
+    String(process.env.DISABLE_FREELLMAPI || '') !== '1'
+  ) {
+    try {
+      const { callFreeLlmApi } = await import('../../../llm-router.mjs');
+      const pooled = await callFreeLlmApi({
+        systemPrompt,
+        userPrompt: prompt,
+        profile: 'quality',
+        temperature,
+        maxTokens: maxOutputTokens,
+        json: true,
+        timeoutMs: Math.min(timeoutMs, 60_000)
+      });
+      if (pooled?.text) {
+        const parsed = extractJsonRobust(pooled.text, expectArray);
+        return { data: parsed, text: pooled.text, provider: 'FreeLLMAPI Pool', model: pooled.model, fallbackUsed: false };
+      }
+    } catch (e) {
+      errors.push(`FreeLLMAPI Pool: ${e.message}`);
+    }
+  }
+
   if (gKey) {
     for (const model of (Array.isArray(models) && models.length ? models : STUDIO_GEMINI_MODELS)) {
       try {

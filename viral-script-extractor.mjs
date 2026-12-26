@@ -18,6 +18,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ffmpegBin } from './video-compat.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
+import { callFreeLlmApi, isTextOnlyGeminiParts } from './llm-router.mjs';
 
 const execFileAsync = promisify(execFile);
 const MAX_AUDIO_SECONDS = 20 * 60; // Gemini inline: 20 min de audio a 32 kbps ≈ 5 MB
@@ -328,6 +329,17 @@ async function downloadSubtitles(url, track, dir) {
 // ───────────────────────── Gemini ─────────────────────────
 
 export async function geminiJson({ apiKey, parts, temperature = 0.4, maxOutputTokens = 8192, fetchImpl = fetch, timeoutMs = 180_000, models = geminiTextModels() }) {
+  if (fetchImpl === fetch && isTextOnlyGeminiParts(parts)) {
+    const pooled = await callFreeLlmApi({
+      userPrompt: parts.map((p) => p.text).join('\n\n'),
+      profile: 'quality',
+      temperature,
+      maxTokens: maxOutputTokens,
+      json: true,
+      timeoutMs: Math.min(timeoutMs, 60_000)
+    });
+    if (pooled?.json) return { data: pooled.json, model: `freellmapi/${pooled.model}` };
+  }
   if (!apiKey) throw new Error('Falta GEMINI_API_KEY (en .env.local) para la IA.');
   // Tope total: si varios modelos están saturados no queremos esperar timeoutMs × N.
   const deadline = Date.now() + timeoutMs * 2;

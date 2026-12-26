@@ -14,6 +14,7 @@ import { transcribeVideo } from '../video-transcribe.mjs';
 import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from '../viral-script-extractor.mjs';
 import { downloadYoutubeAudio } from '../youtube-audio-downloader.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
+import { ensureInstagramMp4 } from '../video-compat.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');
@@ -540,6 +541,47 @@ async function safeProbe(file, expect) {
   catch (err) { return { ok: null, error: `No se pudo analizar el video: ${err.message}` }; }
 }
 
+async function normalizeExportVideo(req, res) {
+  const MAX_BYTES = 350 * 1024 * 1024;
+  const rawName = String(req.headers['x-filename'] || 'reel.webm').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const rawExt = path.extname(rawName) || '.webm';
+  const tmpId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  mkdirSync(HF_RENDERS_DIR, { recursive: true });
+  const inPath = path.join(HF_RENDERS_DIR, `.norm-in-${tmpId}${rawExt}`);
+  const outPath = path.join(HF_RENDERS_DIR, `.norm-out-${tmpId}.mp4`);
+  try {
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > MAX_BYTES) return send(res, 413, { error: 'Video demasiado grande para normalizar.' });
+      chunks.push(chunk);
+    }
+    if (!total) return send(res, 400, { error: 'Video vacío.' });
+    writeFileSync(inPath, Buffer.concat(chunks));
+    const result = await ensureInstagramMp4(inPath, { outPath, normalize: true, preset: 'fast', crf: 20 });
+    const finalPath = result.path && existsSync(result.path) ? result.path : inPath;
+    const size = statSync(finalPath).size;
+    res.writeHead(200, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': String(size),
+      'X-Normalized': result.converted ? '1' : '0',
+      'X-Issues': encodeURIComponent((result.issues || []).join(', '))
+    });
+    const stream = createReadStream(finalPath);
+    stream.on('error', () => { try { res.end(); } catch {} });
+    stream.on('close', () => {
+      try { rmSync(inPath, { force: true }); } catch {}
+      try { rmSync(outPath, { force: true }); } catch {}
+    });
+    stream.pipe(res);
+  } catch (err) {
+    try { rmSync(inPath, { force: true }); } catch {}
+    try { rmSync(outPath, { force: true }); } catch {}
+    return send(res, 500, { error: `No se pudo normalizar el video: ${err.message}` });
+  }
+}
+
 async function addAudioToRender(req, res) {
   let input;
   // La mezcla de voz + música viaja en base64 (~1 MB cada 15 s de WAV mono): límite propio de 40 MB
@@ -729,6 +771,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/preview') return previewHyperframes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/render') return renderHyperframes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/add-audio') return addAudioToRender(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/video/normalize') return normalizeExportVideo(req, res);
   if (req.method === 'GET' && url.pathname === '/api/voiceover/status') return voiceoverStatus(req, res);
   if (req.method === 'POST' && url.pathname === '/api/voiceover/generate') return voiceoverGenerate(req, res);
   if (req.method === 'GET' && url.pathname.startsWith('/api/hyperframes/download/')) {

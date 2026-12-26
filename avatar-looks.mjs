@@ -46,6 +46,7 @@ export function normalizeLooks(list) {
       name: cleanName(l.name) || 'Look',
       photoUrl: String(l.photoUrl || '').slice(0, 600),
       coverUploadId: String(l.coverUploadId || '').slice(0, 60),
+      disabled: Boolean(l.disabled),
       createdAt: l.createdAt || new Date().toISOString()
     });
   }
@@ -60,6 +61,10 @@ function looksOf(client) {
 
 export function findLook(client, lookId) {
   return normalizeLooks(client?.avatarConfig?.looks).find(l => l.id === lookId) || null;
+}
+
+export function disabledLookIds(client) {
+  return new Set(normalizeLooks(client?.avatarConfig?.looks).filter(l => l.disabled).map(l => l.id));
 }
 
 /** Asegura el look «Remera blanca» (el de todo lo que se genera hoy) y devuelve su id. */

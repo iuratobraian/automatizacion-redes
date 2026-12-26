@@ -2126,8 +2126,7 @@
     const voice = window.StudioAudio?.voiceEnd(i) || 0;
     if (row && Array.isArray(row.clips) && row.clips.length > 0) {
       const clipsTotal = Math.max(1.5, Number(mediaTimelineEntries(i).reduce((sum, entry) => sum + entry.duration, 0).toFixed(2)));
-      const dirTotal = Number(row.directorPlan?.total) || 0;
-      const best = Math.max(clipsTotal, voice > clipsTotal ? Math.min(90, Number(voice.toFixed(2))) : 0, dirTotal > clipsTotal ? Math.min(90, dirTotal) : 0);
+      const best = Math.max(clipsTotal, voice > clipsTotal ? Math.min(90, Number(voice.toFixed(2))) : 0);
       return state._storyPass ? Math.min(best, 15) : best;
     }
     const rowAutoDuration = row?.cfg?.durationMode === 'auto'
@@ -2286,13 +2285,14 @@
   function resolveOverlayMedia(clip, clipLocalT, speed, opts = {}) {
     const ov = clip?.overlayMedia;
     if (!ov || typeof ov !== 'object') return null;
-    const mode = ov.mode === 'split' || ov.mode === 'pip' || ov.mode === 'broll' ? ov.mode : null;
+    const mode = ov.mode === 'split' || ov.mode === 'pip' || ov.mode === 'pip-circle' || ov.mode === 'broll' ? ov.mode : null;
     if (!mode) return null;
+    const position = ov.position === 'top' ? 'top' : 'bottom';
     const idx = Number(ov.mediaIndex);
     if (!Number.isInteger(idx) || idx < 0) return null;
     if (ov.type === 'image') {
       const img = state.images[idx]?.img || null;
-      return img ? { type: 'image', mode, src: img } : null;
+      return img ? { type: 'image', mode, position, src: img } : null;
     }
     if (ov.type === 'video') {
       const vEntry = state.videos[idx];
@@ -2325,7 +2325,7 @@
         }, { once: true });
         if (ovVid.networkState === 0) ovVid.load();
       }
-      return { type: 'video', mode, src: ovVid, el: ovVid };
+      return { type: 'video', mode, position, src: ovVid, el: ovVid };
     }
     return null;
   }
@@ -2612,13 +2612,13 @@
       clipDuration: clipDur,
       clipIndex,
       isImage: clip.type === 'image',
-      clipCameraMotion: avatarNow ? 'still' : (clip.cameraMotion || ''),
+      clipCameraMotion: avatarNow ? (clip.cameraMotion || (clipIndex % 2 === 0 ? 'zoom-in-slow' : 'zoom-out-slow')) : (clip.cameraMotion || ''),
       clipColorGrade: avatarNow ? 'none' : (clip.colorGrade || ''),
       clipZoomBias: avatarNow ? 1 : (Number(clip.zoomBias) || 1),
       clipPanBiasX: avatarNow ? 0 : (Number(clip.panBiasX) || 0),
       clipPanBiasY: avatarNow ? 0 : (Number(clip.panBiasY) || 0),
       isAvatar: avatarNow,
-      overlayMedia: overlay ? { type: overlay.type, mode: overlay.mode, src: overlay.src } : null
+      overlayMedia: overlay ? { type: overlay.type, mode: overlay.mode, position: overlay.position || 'bottom', src: overlay.src } : null
     };
   }
 
@@ -5518,7 +5518,7 @@
       // Capas KS (textos, botones, formas) también en los reels del Director: antes no se dibujaban nunca
       try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
       const avoidBoxesD = Object.entries(hitBoxes)
-        .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
+        .filter(([k]) => /^(dynamicfx|beat|ks|kslayer|sticker|emoji):/.test(k))
         .map(([, b]) => b);
       const subOvD = row?.cfg?.layoutOverrides?.subtitle || {};
       const subCueD = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
@@ -5616,7 +5616,7 @@
     }
     const subOv = row?.cfg?.layoutOverrides?.subtitle || {};
     const avoidBoxes = Object.entries(hitBoxes)
-      .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
+      .filter(([k]) => /^(dynamicfx|beat|ks|kslayer|sticker|emoji):/.test(k))
       .map(([, b]) => b);
     let subCue = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
     if (!subCue && row?.avatarMode && row?.directorPlan?.subs && window.StudioAudio?.subtitlesOn?.() !== false) {
@@ -6318,6 +6318,26 @@
     changed();
   }
 
+  async function normalizeExportedBlob(blob, filename) {
+    if (!blob || !blob.size) return { blob, filename };
+    const isLocalBridge = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (!isLocalBridge) return { blob, filename };
+    try {
+      const res = await fetch('/api/video/normalize', {
+        method: 'POST',
+        headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(filename) },
+        body: blob
+      });
+      if (!res.ok) return { blob, filename };
+      const outBlob = await res.blob();
+      if (!outBlob.size) return { blob, filename };
+      const mp4Name = String(filename || 'reel.mp4').replace(/\.[^.]+$/, '') + '.mp4';
+      return { blob: outBlob, filename: mp4Name, normalized: true };
+    } catch {
+      return { blob, filename };
+    }
+  }
+
   function download(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -6392,10 +6412,10 @@
           'video/mp4;codecs=avc1.4d402a,mp4a.40.2',
           'video/mp4;codecs=avc1,mp4a.40.2',
           'video/mp4;codecs=h264,aac',
-          'video/mp4',
           'video/webm;codecs=h264,opus',
           'video/webm;codecs=vp8,opus',
           'video/webm;codecs=vp9,opus',
+          'video/mp4',
           'video/webm'
         ]
       : [
@@ -6403,10 +6423,10 @@
           'video/mp4;codecs=avc1.4d402a',
           'video/mp4;codecs=avc1',
           'video/mp4;codecs=h264',
-          'video/mp4',
           'video/webm;codecs=h264',
           'video/webm;codecs=vp8',
           'video/webm;codecs=vp9',
+          'video/mp4',
           'video/webm'
         ];
     const mime = candidates.find(m => MediaRecorder.isTypeSupported(m));
@@ -10549,8 +10569,19 @@
               thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
             }
           } catch {}
-          const ext = String(blob.type || '').toLowerCase().includes('mp4') ? 'mp4' : 'webm';
-          const filename = `${kind === 'story' ? 'historia' : 'reel'}-${String(i + 1).padStart(3, '0')}.${ext}`;
+          let outBlob = blob;
+          let ext = String(blob.type || '').toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+          let filename = `${kind === 'story' ? 'historia' : 'reel'}-${String(i + 1).padStart(3, '0')}.${ext}`;
+          if (blob) {
+            status(`🎚 Normalizando ${kind === 'story' ? 'historia' : 'reel'} ${i + 1} a H.264/AAC 30 fps (-14 LUFS)…`);
+            const norm = await normalizeExportedBlob(blob, filename);
+            outBlob = norm.blob;
+            filename = norm.filename;
+            if (norm.normalized) {
+              blob = outBlob;
+              ext = 'mp4';
+            }
+          }
           const idea = state.rows[i] || {};
           // Un reel frenado por calidad (p. ej. grabado a saltos) se descarga para revisarlo, pero NO se programa ni se publica
           const heldForReview = idea.production?.stage === 'intervencion';
@@ -11186,8 +11217,11 @@
         if (score < bestScore) { bestScore = score; best = y; bestMean = b.mean; }
       });
       fx.y = Number(best.toFixed(3));
-      // Tema: solo en modelos de tarjeta (los cinematográficos y los botones 3D tienen su propio estilo)
-      if (!model?.cinematicFx && !model?.social3d) fx.theme = bestMean > 0.55 ? 'dark' : 'cream';
+      // Tema: en modelos sin tarjeta (texto directo sobre video) el texto va blanco sobre video oscuro/normal;
+      // en tarjetas sólidas se invierte para contrastar con el fondo.
+      if (!model?.cinematicFx && !model?.social3d) {
+        fx.theme = model?.noCard ? (bestMean > 0.72 ? 'cream' : 'dark') : (bestMean > 0.55 ? 'dark' : 'cream');
+      }
       fx.adapted = true;
     });
   }
@@ -11473,6 +11507,13 @@
       updateVideoLibraryUI();
       return files.map((_, k) => start + k);
     },
+    async addImages(files) {
+      const start = state.images.length;
+      const loaded = (await Promise.all(files.map(loadImageFile))).filter(Boolean);
+      state.images.push(...loaded);
+      if (loaded.length) updateVideoLibraryUI();
+      return loaded.map((_, k) => start + k);
+    },
     // Mismo archivo, reproductor aparte: si dos escenas del reel usan el mismo video, el único
     // <video> tenía que saltar hacia atrás durante la grabación y la escena salía en negro.
     cloneVideo(ix) {
@@ -11723,12 +11764,13 @@
       const normalizeOverlay = ov => {
         if (!ov || typeof ov !== 'object') return null;
         if (ov.type !== 'image' && ov.type !== 'video') return null;
-        if (ov.mode !== 'split' && ov.mode !== 'pip' && ov.mode !== 'broll') return null;
+        if (ov.mode !== 'split' && ov.mode !== 'pip' && ov.mode !== 'pip-circle' && ov.mode !== 'broll') return null;
         const idx = Number(ov.mediaIndex);
         if (!Number.isInteger(idx) || idx < 0) return null;
         if (ov.type === 'image' && !state.images[idx]) return null;
         if (ov.type === 'video' && !state.videos[idx]) return null;
-        return { type: ov.type, mediaIndex: idx, mode: ov.mode };
+        const position = ov.position === 'top' ? 'top' : ov.position === 'bottom' ? 'bottom' : undefined;
+        return position ? { type: ov.type, mediaIndex: idx, mode: ov.mode, position } : { type: ov.type, mediaIndex: idx, mode: ov.mode };
       };
       const resolveVideoIdx = b => {
         if (b.videoUrl && videoIndexByUrl.has(String(b.videoUrl).trim())) {

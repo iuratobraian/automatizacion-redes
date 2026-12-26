@@ -27,6 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
 export const GEMINI_LIMIT_RE = /(alcanzaste|llegaste|superaste)[^.]{0,50}l[ií]mite|l[ií]mite (diario|de generaci)|daily limit|limit reached|try again (tomorrow|later)|volv[eé] a intentarlo (ma[ñn]ana|m[aá]s tarde)|no pod[eé]s (crear|generar) m[aá]s v[ií]deos|quota exceeded/i;
+export const GEMINI_REFUSAL_RE = /no puedo crear v[ií]deos de personas reales|i can'?t create videos of real people|no puedo generar este v[ií]deo|violates? (our )?polic/i;
 
 function parseArgs(argv = process.argv.slice(2)) {
   const out = {};
@@ -34,7 +35,92 @@ function parseArgs(argv = process.argv.slice(2)) {
   return out;
 }
 
-const COMPOSER = 'rich-textarea div[contenteditable="true"], div[contenteditable="true"][role="textbox"], textarea[aria-label], div[contenteditable="true"]';
+const COMPOSER = 'rich-textarea div.ql-editor[contenteditable="true"], rich-textarea div[contenteditable="true"], div[contenteditable="true"][role="textbox"], textarea[aria-label*="prompt" i], textarea[aria-label*="mensaje" i], textarea[aria-label], div[contenteditable="true"]';
+
+async function findVisibleComposer(page, timeoutMs = 30_000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const loc = page.locator(COMPOSER);
+    const count = await loc.count().catch(() => 0);
+    for (let k = 0; k < count; k++) {
+      const el = loc.nth(k);
+      const ok = await el.isVisible().catch(() => false);
+      if (ok) return el;
+    }
+    await sleep(300);
+  }
+  throw new Error('No encontré el cuadro de texto visible en Gemini para escribir el prompt.');
+}
+
+async function readComposerText(box) {
+  return box.evaluate(el => (el.value ?? el.innerText ?? el.textContent ?? '').trim()).catch(() => '');
+}
+
+async function sendPrompt(page, text) {
+  const prompt = String(text || '').trim();
+  if (!prompt) throw new Error('El prompt del avatar está vacío.');
+  // Esperar a que termine de procesarse la vista previa de la foto antes de escribir
+  await sleep(1200);
+  const box = await findVisibleComposer(page, 30_000);
+  const minExpected = Math.min(20, Math.floor(prompt.length * 0.5));
+
+  const tryInsert = async (mode) => {
+    try {
+      await box.scrollIntoViewIfNeeded().catch(() => {});
+      await box.click({ timeout: 5000 }).catch(() => {});
+      await box.focus().catch(() => {});
+      if (mode === 'insertText') {
+        await page.keyboard.insertText(prompt);
+      } else if (mode === 'fill') {
+        await box.fill(prompt, { timeout: 8000 });
+      } else if (mode === 'execCommand') {
+        await box.evaluate((el, value) => {
+          el.focus();
+          if ('value' in el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) {
+            el.value = value;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            return;
+          }
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          sel.removeAllRanges();
+          sel.addRange(range);
+          if (!document.execCommand('insertText', false, value)) {
+            el.textContent = value;
+          }
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+        }, prompt);
+      }
+      await sleep(500);
+      const got = await readComposerText(box);
+      return got.length >= minExpected;
+    } catch {
+      return false;
+    }
+  };
+
+  let inserted = false;
+  for (const mode of ['insertText', 'execCommand', 'fill']) {
+    if (await tryInsert(mode)) {
+      inserted = true;
+      break;
+    }
+    log(`⚠️ Reintentando pegar el prompt en Gemini (método: ${mode})...`);
+  }
+  if (!inserted) {
+    throw new Error('Subí la foto pero no pude escribir el prompt en el cuadro de texto de Gemini.');
+  }
+
+  await sleep(600);
+  const send = page.locator('button[aria-label*="Enviar"], button[aria-label*="Send"], button.send-button, button[mattooltip*="Enviar"], button[type="submit"]').last();
+  if (await send.isVisible().catch(() => false) && await send.isEnabled().catch(() => false)) {
+    await send.click();
+  } else {
+    await box.press('Enter').catch(() => page.keyboard.press('Enter'));
+  }
+}
 
 async function isLoggedIn(page) {
   const url = page.url();
@@ -116,22 +202,6 @@ async function attachPhoto(page, photoPath) {
   await sleep(2500);
 }
 
-async function sendPrompt(page, text) {
-  const box = page.locator(COMPOSER).last();
-  await box.waitFor({ state: 'visible', timeout: 30_000 });
-  await box.click();
-  await page.keyboard.press('Control+A').catch(() => {});
-  await page.keyboard.press('Backspace').catch(() => {});
-  await page.keyboard.insertText(text);
-  await sleep(600);
-  const send = page.locator('button[aria-label*="Enviar"], button[aria-label*="Send"], button.send-button, button[mattooltip*="Enviar"], button[type="submit"]').last();
-  if (await send.isVisible().catch(() => false) && await send.isEnabled().catch(() => false)) {
-    await send.click();
-  } else {
-    await page.keyboard.press('Enter');
-  }
-}
-
 async function videoSources(page) {
   return page.evaluate(() => {
     const srcOf = v => v.currentSrc || v.src || v.querySelector('source')?.src || '';
@@ -160,6 +230,9 @@ async function waitForGeneratedVideo(page, seen) {
     const tail = await lastReplyText(page);
     if (GEMINI_LIMIT_RE.test(tail)) {
       return { limit: tail.match(GEMINI_LIMIT_RE)?.[0] || 'Límite de Gemini alcanzado' };
+    }
+    if (GEMINI_REFUSAL_RE.test(tail)) {
+      return { refusal: tail.match(GEMINI_REFUSAL_RE)?.[0] || 'Gemini rechazó el prompt por política de seguridad' };
     }
     if (Date.now() - lastLog > 30_000) {
       lastLog = Date.now();
@@ -295,6 +368,10 @@ export async function runGeminiAvatarBot(opts) {
         console.log(`LIMIT:${JSON.stringify({ message: got.limit })}`);
         log(`🛑 Gemini avisó el límite después de ${done} video(s).`);
         return GEMINI_EXIT.LIMIT;
+      }
+      if (got && got.refusal) {
+        log(`🛑 Gemini rechazó "${item.hook}": ${got.refusal}. Probá otra foto de referencia o suavizar el prompt.`);
+        return done ? GEMINI_EXIT.OK : GEMINI_EXIT.ERROR;
       }
       if (!got) {
         // No reintento con otro gancho: si Gemini no entregó este, el siguiente casi siempre falla igual

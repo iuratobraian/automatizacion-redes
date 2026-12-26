@@ -28,6 +28,12 @@
     const mind = (plan.thoughts || []).length || whyList
       ? `<div class="fb-mind"><p class="fb-meta"><b>🧠 Lo que pensó el Director</b></p><ul class="fb-variants">${(plan.thoughts || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${whyList ? `<details><summary class="fb-meta">Por qué eligió cada cosa</summary><ul class="fb-variants">${whyList}</ul></details>` : ''}</div>`
       : '';
+    const m = plan.aiMentor;
+    const mentorBtnIdx = Math.max(0, studio()?.state?.rows?.indexOf(row) ?? -1);
+    const mentorBtn = mentorBtnIdx >= 0 ? `<button type="button" class="mini-btn" data-fb-mentor="${mentorBtnIdx}">${m ? '🔄 Re-evaluar con IA' : '🤖 Pedir revisión IA'}</button>` : '';
+    const mentor = m
+      ? `<div class="fb-mind"><p class="fb-meta"><b>🤖 Mentor IA en vivo</b>${m.score != null ? ` · <b>${m.score}/100</b>` : ''} ${mentorBtn}</p>${m.verdict ? `<p class="fb-meta">${esc(m.verdict)}</p>` : ''}${(m.improvements || []).length ? `<ul class="fb-variants">${m.improvements.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${m.hookSuggestion ? `<p class="fb-meta">Apertura sugerida: <i>«${esc(m.hookSuggestion)}»</i></p>` : ''}</div>`
+      : (Object.keys(plan).length ? `<p class="fb-meta">${mentorBtn}</p>` : '');
     const beats = Array.isArray(plan.beats) ? plan.beats : [];
     const interRaw = plan.interaction;
     const interText = interRaw
@@ -52,14 +58,14 @@
         const text = b.text || '';
         return `<tr><td>${esc(role)}</td><td>${start.toFixed(1)}–${end.toFixed(1)} s</td><td>${esc(note)}</td><td>${esc(text)}</td></tr>`;
       }).join('');
-      return `${mind}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa / rol</th><th>Tiempo</th><th>Emoción / nota</th><th>Contenido</th></tr></thead><tbody>${bRows}</tbody></table>${variants}${qcHtml}${ai}`;
+      return `${mind}${mentor}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa / rol</th><th>Tiempo</th><th>Emoción / nota</th><th>Contenido</th></tr></thead><tbody>${bRows}</tbody></table>${variants}${qcHtml}${ai}`;
     }
     const head = `<p class="fb-meta">Video <b>${esc(plan.videoType || '—')}</b> · apertura <b>${esc(ND?.HOOK_TYPES?.[plan.hookType] || plan.hookType || '—')}</b>`
       + ` · perfil ${esc(plan.durationProfile || '—')} · ${plan.voiceSyncedCuts ? 'cortes sincronizados con la voz' : 'cortes por etapa'}</p>`;
     const rows = dirs.map(d => `<tr><td>${esc(d.stage)}</td><td>${Number(d.start || 0).toFixed(1)}–${(Number(d.start || 0) + Number(d.dur || 0)).toFixed(1)} s</td>`
       + `<td>${esc(d.emotion || '')}</td><td><span class="fb-bar"><i style="width:${Math.round((Number(d.intensity) || 0) * 100)}%"></i></span></td>`
       + `<td>${esc(d.shot || '')}</td><td>${d.editorial ? '✍️ texto' : ''}${d.graphic ? ` · ${esc(d.graphic)}` : ''}</td></tr>`).join('');
-    return `${mind}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa</th><th>Tiempo</th><th>Emoción</th><th>Intensidad</th><th>Plano</th><th>En pantalla</th></tr></thead><tbody>${rows}</tbody></table>${variants}${qcHtml}${ai}`;
+    return `${mind}${mentor}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa</th><th>Tiempo</th><th>Emoción</th><th>Intensidad</th><th>Plano</th><th>En pantalla</th></tr></thead><tbody>${rows}</tbody></table>${variants}${qcHtml}${ai}`;
   }
 
   function render() {
@@ -157,6 +163,17 @@
       const t = e.target.closest('button');
       if (!t) return;
       if (t.dataset.fbBoard != null) { const i = Number(t.dataset.fbBoard); open.has(i) ? open.delete(i) : open.add(i); render(); }
+      else if (t.dataset.fbMentor != null) {
+        const i = Number(t.dataset.fbMentor);
+        const r = studio()?.state?.rows?.[i];
+        if (r?.directorPlan && window.DirectorMind?.critiqueWithAI) {
+          t.disabled = true;
+          t.textContent = '⏳ Revisando...';
+          const niche = window.__reelsFactory?.clientTopicId?.() || 'general';
+          window.DirectorMind.critiqueWithAI(r, r.directorPlan, { niche, force: true, onUpdate: () => render() })
+            .finally(() => render());
+        }
+      }
       else if (t.dataset.fbRetry != null) retry([Number(t.dataset.fbRetry)]);
       else if (t.dataset.fbStart != null) window.ReelDirector?.start?.().then(render);
       else if (t.dataset.fbTopic != null) {
@@ -182,10 +199,35 @@
     ['directorModeToggle', 'directorStyleSelect', 'directorLengthSelect'].forEach(id => $(id)?.addEventListener('change', schedule));
     // Mientras la fábrica trabaja, el paso actual del Director se actualiza solo
     setInterval(() => { if (busy) schedule(); }, 1500);
+    // Acompañamiento automático del Mentor IA para reels ya listos (tope por sesión para no spamear lotes grandes)
+    const mentorRequested = new WeakSet();
+    let autoMentorCount = 0;
+    const MAX_AUTO_MENTOR = 3;
+    const READY_STAGES = new Set(['listo', 'aprobado', 'exportado', 'publicado', 'en_cola']);
+    const maybeAutoCritique = () => {
+      if (autoMentorCount >= MAX_AUTO_MENTOR) return;
+      const DM = window.DirectorMind;
+      if (!DM?.critiqueWithAI) return;
+      const rows = studio()?.state?.rows || [];
+      const niche = window.__reelsFactory?.clientTopicId?.() || 'general';
+      for (const r of rows) {
+        const p = r?.directorPlan;
+        const stage = r?.production?.stage;
+        const isReady = READY_STAGES.has(stage) || Boolean(r?.production?.qc);
+        if (isReady && p && !p.aiMentor && !mentorRequested.has(p) && (p.beats?.length || p.stageDirection?.length)) {
+          mentorRequested.add(p);
+          autoMentorCount += 1;
+          DM.critiqueWithAI(r, p, { niche, onUpdate: schedule });
+          break;
+        }
+      }
+    };
+    window.addEventListener('reels:production', maybeAutoCritique);
     // Al recargar, lo que quedó a medias vuelve a «pendiente» (los clips no sobreviven a la recarga)
     const rows = studio()?.state?.rows || [];
     if (PQ()?.normalizeAfterReload(rows)) studio()?.changed?.();
     render();
+    setTimeout(maybeAutoCritique, 2500);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(bind, 0));

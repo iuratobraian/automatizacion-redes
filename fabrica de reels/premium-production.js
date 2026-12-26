@@ -795,7 +795,7 @@
         const piece = Math.min(remaining, Math.max(0.5, fullDur - trimStart));
         const trimEnd = round2(trimStart + piece);
         mediaCursor.set(src.mediaIndex, trimEnd);
-        clips.push({
+        const clipEntry = {
           type: src.type || 'video',
           mediaIndex: src.mediaIndex,
           trimStart: round2(trimStart),
@@ -809,7 +809,9 @@
           speedRamp: first ? speedRamp : 'none',
           stage: st.stage,
           fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
-        });
+        };
+        if (clipEntry.type === 'image') clipEntry.duration = round2(Math.max(0.5, trimEnd - trimStart));
+        clips.push(clipEntry);
         remaining = round2(remaining - piece);
         first = false;
         src = sources[(sources.indexOf(src) + 1) % sources.length];
@@ -833,7 +835,7 @@
       const camPool = arch.cameraPool.filter(c => c !== prevCam);
       const cameraMotion = camPool[extraIdx % camPool.length] || arch.cameraPool[0];
       prevCam = cameraMotion;
-      clips.push({
+      const extraClip = {
         type: src.type || 'video',
         mediaIndex: src.mediaIndex,
         trimStart: round2(trimStart),
@@ -847,7 +849,9 @@
         speedRamp: 'none',
         stage: 'ENTREGA',
         fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
-      });
+      };
+      if (extraClip.type === 'image') extraClip.duration = round2(Math.max(0.5, trimEnd - trimStart));
+      clips.push(extraClip);
       clipsSum += Math.max(0.2, trimEnd - trimStart);
       extraIdx++;
     }

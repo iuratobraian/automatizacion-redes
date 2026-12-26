@@ -6,6 +6,7 @@ import { normalizeNicheDossier } from './karen-agency-vercel/api/_shared/studio-
 import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 import { prepayQuote } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
+import { callFreeLlmApi } from './llm-router.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1824,11 +1825,20 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
   const audience = client?.targetAudience || (isPersonal ? 'seguidores y comunidad' : 'clientes ideales');
   const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
+  const sysPrompt = isPersonal
+    ? `Sos el Asistente de Contenido de Karen Studio. Esta es una CUENTA PERSONAL (no comercial): ${biz} | Categoría: ${category} | Temas: ${niche} | Tono: ${tone} | Comunidad: ${audience} | Formato foco: ${format}.${aiBrief} No propongas ventas, turnos ni mensajes de estética/servicios que no correspondan a la cuenta. Pedido del admin: ${cleanPrompt}`
+    : `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
+
+  const pooled = await callFreeLlmApi({ userPrompt: sysPrompt, profile: 'quality', temperature: 0.6, maxTokens: 500 });
+  if (pooled?.text) {
+    const out = { answer: pooled.text, engine: `FreeLLMAPI Pool (${pooled.model})`, cached: false };
+    cache[cacheKey] = out;
+    saveVisionCache(cache);
+    return out;
+  }
+
   if (geminiKey) {
     try {
-      const sysPrompt = isPersonal
-        ? `Sos el Asistente de Contenido de Karen Studio. Esta es una CUENTA PERSONAL (no comercial): ${biz} | Categoría: ${category} | Temas: ${niche} | Tono: ${tone} | Comunidad: ${audience} | Formato foco: ${format}.${aiBrief} No propongas ventas, turnos ni mensajes de estética/servicios que no correspondan a la cuenta. Pedido del admin: ${cleanPrompt}`
-        : `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
       const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1922,7 +1932,8 @@ Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption"
       ? `Generá un caption natural en primera persona para la cuenta personal "${biz}" (categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format}${niche ? `, temas habituales: ${niche}` : ''}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} NO vendas servicios ni pongas CTA comercial a DM. JSON: {"title":"título corto sin prefijos FEED/REEL","hook":"primera frase","caption":"descripción personal natural","ctaDm":""}`
       : `Generá una pieza para "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} JSON: {"title":"título corto atractivo sin prefijos FEED/REEL","hook":"gancho","caption":"copy persuasivo con CTA a DM","ctaDm":"CTA a DM"}`,
     temperature: 0.75,
-    maxTokens: 550
+    maxTokens: 550,
+    json: true
   });
   if (textRaw) {
     try {
@@ -1946,7 +1957,11 @@ Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption"
  * Cadena multi-proveedor inspirada en bitacoraAgent.ts de TradeShare:
  * Groq (llama-3.3-70b-versatile) -> Gemini 2.0 Flash -> OpenRouter (openrouter/free).
  */
-export async function callTradeShareMultiAI({ systemPrompt = '', userPrompt = '', temperature = 0.75, maxTokens = 450 } = {}) {
+export async function callTradeShareMultiAI({ systemPrompt = '', userPrompt = '', temperature = 0.75, maxTokens = 450, json = false } = {}) {
+  const pooled = await callFreeLlmApi({ systemPrompt, userPrompt, profile: 'fast', temperature, maxTokens, json });
+  if (json && pooled?.json) return JSON.stringify(pooled.json);
+  if (!json && pooled?.text) return pooled.text;
+
   const groqKey = loadAuroraEnvKey('GROQ_API_KEY');
   if (groqKey) {
     try {
@@ -2022,33 +2037,7 @@ export async function callTradeShareMultiAI({ systemPrompt = '', userPrompt = ''
  * Si el cliente no tiene TiendaCloud contratada, actúa como primer eslabón de conexión
  * (cálido, abre conversación sin presionar venta). Si tiene TiendaCloud, orienta a catálogo/cierre.
  */
-export async function generateUniqueAiDmReply({ client, incomingText = '', senderUsername = '', recentReplies = [] }) {
-  const biz = client?.businessName || 'nuestro equipo';
-  const niche = client?.niche || 'servicios';
-  const tone = client?.brandTone || 'cercano, cálido y humano';
-  const hasTiendaCloud = Boolean(
-    client?.hasTiendaCloud ||
-    client?.socialLinks?.storeUrl ||
-    (client?.extras || []).some(e => e.serviceId === 'srv_tiendacloud')
-  );
-  const avoidList = (recentReplies || []).filter(Boolean).slice(-6).map((r, i) => `${i + 1}. "${r.slice(0, 120)}"`).join('\n');
-
-  const roleGoal = hasTiendaCloud
-    ? 'El cliente tiene TiendaCloud integrada: podés responder su consulta con calidez y compartirle el acceso a la tienda/catálogo para avanzar con su compra.'
-    : 'Somos el PRIMER ESLABÓN DE CONEXIÓN humana: NO presiones venta ni cierres precios; respondé con cercanía, validá su mensaje y hacé una pregunta amable para que siga conversando con el creador de la cuenta.';
-
-  const aiReply = await callTradeShareMultiAI({
-    systemPrompt: `Sos la voz humana de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}. ${roleGoal} REGLA ANTI-SPAM OBLIGATORIA: Escribí 1 solo mensaje breve (1 a 3 oraciones), completamente distinto en palabras, saludo y estructura a los envíos recientes. No uses comillas ni explicaciones.`,
-    userPrompt: `Mensaje recibido de @${senderUsername}: "${incomingText}"\n${avoidList ? `NO repitas frases ni inicios similares a estos envíos anteriores:\n${avoidList}` : ''}\nRespuesta única y natural:`,
-    temperature: 0.92,
-    maxTokens: 180
-  });
-
-  if (aiReply) {
-    return aiReply.replace(/^["']|["']$/g, '').trim().slice(0, 450);
-  }
-
-  // Fallback variado sin repetición
+function buildDeterministicDmReply({ biz, senderUsername = '', hasTiendaCloud = false }) {
   const firstName = String(senderUsername || '').replace(/^@/, '').split(/[._\s]/)[0] || '';
   const greetings = ['¡Hola', '¡Buenas', 'Qué tal', 'Holaaa', 'Cómo estás'];
   const closings = hasTiendaCloud
@@ -2066,6 +2055,122 @@ export async function generateUniqueAiDmReply({ client, incomingText = '', sende
   const g = greetings[Math.floor(Math.random() * greetings.length)];
   const c = closings[Math.floor(Math.random() * closings.length)];
   return `${g}${firstName ? ` ${firstName}` : ''}! Recibimos tu mensaje en ${biz}. ${c}`;
+}
+
+export async function generateUniqueAiDmReply({ client, incomingText = '', senderUsername = '', displayName = '', threadHistory = [], recentReplies = [] }) {
+  const biz = client?.businessName || 'nuestro equipo';
+  const niche = client?.niche || 'servicios';
+  const tone = client?.brandTone || 'cercano, cálido y humano';
+  const hasTiendaCloud = Boolean(
+    client?.hasTiendaCloud ||
+    client?.socialLinks?.storeUrl ||
+    (client?.extras || []).some(e => e.serviceId === 'srv_tiendacloud')
+  );
+  const avoidList = (recentReplies || []).filter(Boolean).slice(-6).map((r, i) => `${i + 1}. "${r.slice(0, 120)}"`).join('\n');
+  const historyBlock = (Array.isArray(threadHistory) ? threadHistory : []).slice(-6)
+    .map(m => `${m.direction === 'sent' ? 'Nosotros' : `@${senderUsername}`}: "${String(m.text || '').replace(/\s+/g, ' ').slice(0, 180)}"`)
+    .join('\n');
+
+  const roleGoal = hasTiendaCloud
+    ? 'El cliente tiene TiendaCloud integrada: podés responder su consulta con calidez y compartirle el acceso a la tienda/catálogo para avanzar con su compra.'
+    : 'Somos el PRIMER ESLABÓN DE CONEXIÓN humana: NO presiones venta ni cierres precios; respondé con cercanía, validá su mensaje y hacé una pregunta amable para que siga conversando con el creador de la cuenta.';
+
+  const nameHint = displayName && displayName !== senderUsername ? ` (se muestra como "${displayName}")` : '';
+  const aiReply = await callTradeShareMultiAI({
+    systemPrompt: `Sos la voz humana real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal} REGLAS ANTI-SPAM Y HUMANIZACIÓN: 1 a 2 oraciones cortas (máximo 280 caracteres), escritura natural sin frases hechas de bot ni exceso de emojis (máximo 1), completamente distinta en saludo y estructura a los mensajes previos. Devolvé solo el texto listo para enviar, sin comillas.`,
+    userPrompt: `${historyBlock ? `Últimos mensajes del hilo:\n${historyBlock}\n\n` : ''}Mensaje recibido de @${senderUsername}: "${incomingText}"\n${avoidList ? `NO repitas frases ni inicios similares a estos envíos anteriores:\n${avoidList}` : ''}\nRespuesta única y natural:`,
+    temperature: 0.9,
+    maxTokens: 180
+  });
+
+  if (aiReply) {
+    return aiReply.replace(/^["'“”]+|["'“”]+$/g, '').trim().slice(0, 420);
+  }
+
+  // Fallback variado sin repetición ni llamadas externas
+  return buildDeterministicDmReply({ biz, senderUsername, hasTiendaCloud });
+}
+
+const HOT_LEAD_RE = /\b(precio|precios|cu[aá]nto|valor|sale|turno|turnos|agend[aeo]|horario|disponib|link|cat[aá]logo|contratar|presupuesto|cotizaci[oó]n|comprar|quiero|me interesa|reservar|seña|transfer|alias|cbu)\b/i;
+
+/**
+ * Analiza un DM entrante y redacta una respuesta humana única, detectando si la persona
+ * está lista para cerrar (lead caliente) para avisar al dueño sin esperar.
+ */
+export async function analyzeAndReplyDm({
+  client,
+  incomingText = '',
+  senderUsername = '',
+  displayName = '',
+  threadHistory = [],
+  recentReplies = [],
+  fetchImpl = fetch,
+  apiKey
+} = {}) {
+  const cleanIncoming = String(incomingText || '').trim();
+  const biz = client?.businessName || 'nuestro equipo';
+  const niche = client?.niche || 'servicios';
+  const tone = client?.brandTone || 'cercano, cálido y humano';
+  const hasTiendaCloud = Boolean(
+    client?.hasTiendaCloud ||
+    client?.socialLinks?.storeUrl ||
+    (client?.extras || []).some(e => e.serviceId === 'srv_tiendacloud')
+  );
+  const avoidList = (recentReplies || []).filter(Boolean).slice(-6).map((r, i) => `${i + 1}. "${String(r).slice(0, 120)}"`).join('\n');
+  const historyBlock = (Array.isArray(threadHistory) ? threadHistory : []).slice(-6)
+    .map(m => `${m.direction === 'sent' ? 'Nosotros' : `@${senderUsername}`}: "${String(m.text || '').replace(/\s+/g, ' ').slice(0, 180)}"`)
+    .join('\n');
+  const roleGoal = hasTiendaCloud
+    ? 'El cliente tiene tienda online: podés responder con calidez y ofrecer el link o ayuda para concretar la compra.'
+    : 'Somos el primer eslabón de conexión humana: respondé con cercanía, validá lo que preguntó y abrí la conversación sin sonar vendedor agresivo.';
+
+  const nameHint = displayName && displayName !== senderUsername ? ` (nombre visible: "${displayName}")` : '';
+  const systemPrompt = `Sos el asistente humano real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal}
+Reglas obligatorias:
+- "reply": 1 solo mensaje breve (1 a 2 oraciones, máximo 280 caracteres), natural, cálido, máximo 1 emoji, sin repetir saludos ni frases de mensajes previos.
+- "hotLead": true solo si la persona pregunta por precio, turno, disponibilidad, link de compra, presupuesto o muestra interés claro en avanzar/contratar.
+- "intent": etiqueta corta en español (ej. "consulta precio", "quiere turno", "interés general", "saludo", "duda producto").
+- "summary": frase de 5 a 10 palabras resumiendo qué necesita.
+Respondé SOLO JSON válido: {"reply":"...","hotLead":false,"intent":"...","summary":"..."}`;
+
+  const userPrompt = [
+    historyBlock ? `Últimos mensajes del hilo:\n${historyBlock}` : '',
+    `Nuevo mensaje de @${senderUsername}: "${cleanIncoming}"`,
+    avoidList ? `NO repitas frases ni inicios de estos envíos previos:\n${avoidList}` : ''
+  ].filter(Boolean).join('\n\n');
+
+  const pooled = await callFreeLlmApi({
+    systemPrompt,
+    userPrompt,
+    profile: 'fast',
+    json: true,
+    temperature: 0.85,
+    maxTokens: 280,
+    timeoutMs: 25_000,
+    fetchImpl,
+    apiKey
+  });
+
+  if (pooled?.json && typeof pooled.json.reply === 'string' && pooled.json.reply.trim().length >= 8) {
+    const reply = pooled.json.reply.replace(/^["'“”]+|["'“”]+$/g, '').trim().slice(0, 420);
+    return {
+      reply,
+      hotLead: Boolean(pooled.json.hotLead),
+      intent: String(pooled.json.intent || '').slice(0, 60),
+      summary: String(pooled.json.summary || '').slice(0, 120),
+      engine: `freellmapi/${pooled.model}`
+    };
+  }
+
+  const fallbackReply = buildDeterministicDmReply({ biz, senderUsername, hasTiendaCloud });
+  const isHot = HOT_LEAD_RE.test(cleanIncoming);
+  return {
+    reply: fallbackReply,
+    hotLead: isHot,
+    intent: isHot ? 'posible interés de compra' : 'conversación',
+    summary: cleanIncoming.slice(0, 80),
+    engine: 'fallback'
+  };
 }
 
 
