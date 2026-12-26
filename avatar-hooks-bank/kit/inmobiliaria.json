@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error en una operación inmobiliaria sale carísimo.",
+    "Veo este error en casi todas las propiedades que tasamos."
+  ],
+  "abre_mito": [
+    "Esto que todos creen del mercado inmobiliario no es así.",
+    "Hay un mito de las propiedades que te hace perder plata."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan en cada visita a una propiedad.",
+    "La duda que más escucho antes de firmar."
+  ],
+  "abre_secreto": [
+    "Esto las inmobiliarias no te lo suelen contar.",
+    "Te cuento lo que pasa detrás de una operación."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, antes de que firmes nada.",
+    "Anotá estos pasos si estás por comprar o alquilar."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto con las propiedades?",
+    "¿Y por qué tanta gente cae en esto?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá está la letra chica.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con una operación real.",
+    "Mirá cómo se ve esto en una propiedad concreta."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo te cuidás antes de firmar.",
+    "Entonces, ¿qué tenés que hacer vos?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de la operación.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos comprarías o alquilarías?",
+    "¿Vos qué harías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando vayas a ver una propiedad.",
+    "Guardalo antes de firmar cualquier contrato."
+  ],
+  "cierra_consulta": [
+    "Si estás buscando propiedad, escribime y lo vemos.",
+    "Escribime y te asesoro con tu operación."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

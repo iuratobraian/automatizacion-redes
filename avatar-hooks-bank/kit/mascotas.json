@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error con las mascotas lo veo todos los días.",
+    "Hay un error con tu mascota que casi nadie nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice de las mascotas no es así.",
+    "Hay un mito que le hace mal a tu mascota."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre en la consulta.",
+    "La duda que más me hacen sobre las mascotas."
+  ],
+  "abre_secreto": [
+    "Esto casi nadie te lo explica de tu mascota.",
+    "Te cuento lo que tu mascota te quiere decir."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos para cuidar a tu mascota."
+  ],
+  "giro_causa": [
+    "¿Y por qué hace esto tu mascota?",
+    "¿Y por qué le pasa esto?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá muchos se equivocan.",
+    "Ahora, hay una señal que casi nadie mira."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso real.",
+    "Mirá cómo se ve esto en casa."
+  ],
+  "giro_solucion": [
+    "Ahora, qué podés hacer vos.",
+    "Entonces, ¿qué cambiás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿tu mascota lo hace?",
+    "¿Vos lo sabías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo, que te va a servir.",
+    "Guardalo y compartilo con quien tenga mascota."
+  ],
+  "cierra_consulta": [
+    "Si te pasa, escribinos y lo vemos.",
+    "Escribinos y te ayudamos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

@@ -1283,7 +1283,7 @@
           if (max) return (Number(x.usageCount) || 0) < max;
           return x.status !== 'used' && x.status !== 'published';
         };
-        for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook && usable(x))) {
+        for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook && !x.avatarTalkVideo && usable(x))) {
           // Cada video del cliente se compara con lo que se dice en cada etapa, no solo con el gancho
           const stageScores = {};
           let best = null;

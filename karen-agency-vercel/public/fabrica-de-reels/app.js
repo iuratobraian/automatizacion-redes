@@ -1677,6 +1677,7 @@
     if (!state.rows[i]) return;
     // Borrar mientras la fábrica exporta deja el índice apuntando a un reel que ya no existe («6 / 3»).
     if (state.exporting) { toast('Esperá a que termine la exportación para borrar reels.'); return; }
+    window.DirectorBrain?.reward(window.DirectorBrain.reelKey(state.rows[i], i), 0.1);
     state.rows.splice(i, 1);
     if (state.current >= state.rows.length) {
       state.current = Math.max(0, state.rows.length - 1);
@@ -2160,6 +2161,7 @@
     const entries = mediaTimelineEntries(i);
     if (!entries.length) return null;
     let acc = 0;
+    let afterTemplate = false;
     for (const entry of entries) {
       const dur = entry.duration;
       if (t < acc + dur || entry === entries[entries.length - 1]) {
@@ -2179,7 +2181,8 @@
         return {
           clipIndex: idx,
           clip: c,
-          prevClip: idx > 0 ? clips[idx - 1] : null,
+          // Después de una pausa de plantilla no hay clip saliente: no mezclar con un cuadro de antes de la pausa
+          prevClip: idx > 0 && !afterTemplate ? clips[idx - 1] : null,
           clipLocalT: localT,
           clipDur: dur,
           clipStartGlobal: acc,
@@ -2188,6 +2191,7 @@
         };
       }
       acc += dur;
+      afterTemplate = entry.kind === 'template';
     }
     return null;
   }
@@ -2381,7 +2385,8 @@
     const { clipIndex, clip, prevClip, clipLocalT, clipDur, transitionProgress } = info;
     // El avatar se ve entero y quieto: sin transiciones que lo mezclen ni efectos de cámara
     const avatarNow = isAvatarClip(clip);
-    const transitionId = (avatarNow || (isAvatarClip(prevClip) && !clip?.allowAvatarTransition)) ? 'none' : info.transitionId;
+    // …salvo que el Director pida que el avatar entre o salga con transición (allowAvatarTransition)
+    const transitionId = ((avatarNow || isAvatarClip(prevClip)) && !clip?.allowAvatarTransition) ? 'none' : info.transitionId;
     const clipChanged = clipIndex !== state.activeTimelineClipIdx;
 
     if (clipChanged) {
@@ -2472,7 +2477,9 @@
           clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
           try { clipVid.currentTime = targetTime; } catch (_) {}
         }
-        if (clipVid.readyState >= 2 && clipVid.videoWidth > 0 && !clipVid.seeking) {
+        // Durante la transición NO se recaptura: el cuadro guardado es el del clip que sale (si no, la transición
+        // mezclaba el clip entrante consigo mismo y no se notaba)
+        if (transitionProgress >= 0.999 && clipVid.readyState >= 2 && clipVid.videoWidth > 0 && !clipVid.seeking) {
           capturePrevFrameFromSource(clipVid);
         }
         currentSource = clipVid;
@@ -2782,6 +2789,16 @@
   }
 
   /* ---------- Tema del reel: preguntar o dejar que elija la Fábrica ---------- */
+  // El admin manda el rubro como texto libre («Trading», «Trading de futuros»). La biblioteca solo entiende
+  // ids de tema («trading»): sin esto pick() no encuentra guiones del tema y mezcla todos (salía marketing).
+  function normalizeClientTopic(raw, meta = {}) {
+    const lib = window.ReelsIdeaLibrary;
+    const text = String(raw || '').trim();
+    const known = new Set([...(lib?.baseThemeIds?.() || []), ...((lib?.getCustomLists?.() || []).map(l => l.id))]);
+    if (text && known.has(text)) return text;
+    if (text && known.has(text.toLowerCase())) return text.toLowerCase();
+    return lib?.resolveTopicForClient?.({ ...meta, topic: '', niche: text || meta.niche || '' }) || text.toLowerCase() || 'marketing';
+  }
   function autoTopicChoice() {
     const ctxTopic = state.clientContext?.topic;
     if (ctxTopic) return ctxTopic;
@@ -5265,7 +5282,8 @@
     // Se arma solo en cuanto se ve el reel (antes solo al exportar: la vista previa mostraba la plantilla encimada)
     // Ya no arma el reel por su cuenta: le pasa los reels con guion sin armar a la AI Video Factory
     // (cola + control de calidad), así hay un solo constructor y no dos pisándose.
-    if (row && state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
+    // Solo si el usuario lo pidió EN ESTA SESIÓN (al recargar no arranca solo a generar)
+    if (row && state.directorMode === true && window.__reelsDirectorArmed === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
       row.__dirTried = true;
       window.__reelsFactory?.produceRows?.().catch(() => {});
     }
@@ -8893,10 +8911,11 @@
           usePixabay: Boolean(parsed?.usePixabay),
           autoProduce: parsed?.autoProduce !== false,
           useVoice: parsed?.useVoice !== false,
-          level: parsed?.level === 'fabrica' ? 'fabrica' : 'asistido'
+          level: parsed?.level === 'fabrica' ? 'fabrica' : 'asistido',
+          avatar: ['avatar', 'asistente', 'auto', 'no'].includes(parsed?.avatar) ? parsed.avatar : 'auto'
         };
       } catch {
-        return { usePixabay: false, autoProduce: true, useVoice: true, level: 'asistido' };
+        return { usePixabay: false, autoProduce: true, useVoice: true, level: 'asistido', avatar: 'auto' };
       }
     };
     const saveBatchPrefs = prefs => {
@@ -9178,6 +9197,7 @@
         log: m => {
           if (runId !== activeBatchRunId) return;
           status(`🎬 Reel ${i + 1}: ${m}`);
+          window.__reelsFactoryNow = { index: i, msg: String(m), at: Date.now() };
           const stage = /pixabay|pexels|material|clon|avatar|buscando/i.test(m) ? 'material' : /voz|graband|asistente|subt/i.test(m) ? 'edicion' : null;
           if (stage && row.production?.stage !== stage) { PQ()?.mark(row, stage, m); notifyProduction(); }
           // Avance aproximado según el paso que cuenta el Director (nunca retrocede)
@@ -9203,15 +9223,28 @@
         log: m => { if (runId === activeBatchRunId) status(`✨ Reel ${i + 1}: ${m}`); }
       }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }));
       if (res?.cancelled) { PQ()?.mark(row, 'pendiente', 'cancelado'); notifyProduction(); return res; }
+      const brainKey = window.DirectorBrain?.reelKey(row, i);
+      if (brainKey) row.__brainKey = brainKey; // el tablero muestra el «por qué» con la misma clave
       if (!res?.ok) {
         PQ()?.fail(row, res?.error || res?.reason || 'Premium no pudo armar el reel');
+        if (brainKey) window.DirectorBrain.reward(brainKey, 0.15);
       } else {
         PQ()?.mark(row, 'control');
         if (window.ReelQC) {
           const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice), maxDuration: 90, clipDuration: qcClipDuration(i) }); // se pidió voz: si no se generó, el reel no se aprueba
           row.qcReport = report;
           PQ()?.afterQc(row, report);
+          // La red del Director aprende del control de calidad (queda abierta: exportar o borrar suma otro premio)
+          if (brainKey) window.DirectorBrain.reward(brainKey, (Number(row.production?.qc?.score) || 0) / 100, { keep: true });
         } else PQ()?.mark(row, 'listo');
+        // Pensamiento del Director: revisa su propio plan (aprende de eso) y saca una foto para aprender de tus cambios
+        if (brainKey && window.DirectorMind) {
+          try {
+            const crit = window.DirectorMind.critique(row, brainKey);
+            if (row.directorPlan) row.directorPlan.thoughts = crit.thoughts;
+            row.__dirSnapshot = window.DirectorMind.snapshot(row);
+          } catch (_) {}
+        }
       }
       notifyProduction();
       changed();
@@ -9279,7 +9312,52 @@
       status(`🏭 AI Video Factory: ${ok}/${todo.length} reel(s) armados. Revisalos en el tablero y tocá Exportar.`);
       return { ok: true, count: todo.length, done: ok };
     };
-    window.__reelsFactory = Object.freeze({ retryReel, produceOneReel, produceRows });
+    /** Rubro del cliente activo (id de tema de la biblioteca: trading, fitness…). */
+    const clientTopicId = () => {
+      const t = state.clientContext?.topic || '';
+      return t && t !== 'all' ? t : '';
+    };
+    /** Reels cuyo guion salió de OTRO tema (p. ej. marketing con un cliente de trading). */
+    const offTopicRows = () => {
+      const t = clientTopicId();
+      if (!t) return [];
+      return state.rows.map((r, i) => i).filter(i => {
+        const r = state.rows[i];
+        return r && r.topicId && r.topicId !== t && !r.custom && r.production?.stage !== 'entregado';
+      });
+    };
+    /** Cambia todos los guiones del lote por guiones del rubro del cliente (mismos videos/fotos). */
+    const replaceScriptsForClient = () => {
+      const t = clientTopicId();
+      if (!t || !window.ReelsIdeaLibrary) return 0;
+      const label = window.ReelsIdeaLibrary.themes?.find(x => x.id === t)?.label || t;
+      const off = offTopicRows();
+      let n;
+      if (!state.rows.length || off.length === state.rows.length) {
+        n = Math.max(1, state.rows.length || Number(ideaCount.value) || 6);
+        setIdeasBatchInProject(window.ReelsIdeaLibrary.pick(t, n), `guiones de ${label}`, n);
+      } else {
+        // Solo se cambian los de otro tema: los reels del rubro (y lo ya producido) quedan como están
+        const ideas = window.ReelsIdeaLibrary.pick(t, off.length);
+        n = 0;
+        off.forEach((i, k) => {
+          const idea = ideas[k];
+          const r = state.rows[i];
+          if (!idea || !r) return;
+          const { id, ...text } = idea;
+          Object.assign(r, text, { topicId: idea.topicId || t });
+          delete r.directorPlan; delete r.production; delete r.__dirTried;
+          n++;
+        });
+        window.ReelsIdeaLibrary.markUsed?.(ideas.map(x => x.id));
+        refreshAll();
+      }
+      if ($('ideaTopic') && [...$('ideaTopic').options].some(o => o.value === t)) $('ideaTopic').value = t;
+      changed();
+      notifyProduction();
+      return n;
+    };
+    window.__reelsFactory = Object.freeze({ retryReel, produceOneReel, produceRows, offTopicRows, replaceScriptsForClient, clientTopicId });
 
     const prepareBatchWithPremium = async ({ usePixabay = false, useVoice = true } = {}) => {
       if (!window.PremiumProducer || !state.rows.length) return;
@@ -9325,10 +9403,30 @@
       return true;
     };
 
-    const runLibraryBatch = ({ usePixabay = false, autoProduce = true, useVoice = true, level = 'asistido' } = {}) => {
+    /** Opción «Videos del avatar» del lote: el Director arma cada reel con el avatar del cliente (o sin él). */
+    const applyBatchAvatarChoice = (choice, { useVoice = true } = {}) => {
+      if (!['avatar', 'asistente', 'no'].includes(choice)) return; // automático: decide el Director reel por reel
+      if (choice !== 'no') window.__reelsSetDirectorMode?.(true);
+      // Las frases del avatar son ganchos sueltos ya grabados: no pueden contar el guion. Con voz en off, el avatar
+      // abre y cierra y la voz cuenta la idea entera (estilo asistente); si eso falla, sigue Producción Premium con voz.
+      const style = choice === 'no' ? 'auto' : (choice === 'avatar' && useVoice ? 'asistente' : choice);
+      state.rows.forEach(r => {
+        r.cfg = { ...(r.cfg || {}), directorStyle: style, directorFallback: choice !== 'no' && useVoice };
+        if (!r.cfg.directorFallback) delete r.cfg.directorFallback;
+        if (choice === 'no') r.avatarMode = false; else delete r.avatarMode;
+        delete r.directorPlan; // se vuelve a armar con el estilo nuevo
+      });
+      if ($('directorStyleSelect') && choice !== 'no') $('directorStyleSelect').value = style;
+      if ($('directorModeToggle') && choice !== 'no') $('directorModeToggle').checked = true;
+      window.__reelsDirectorArmed = choice !== 'no'; // el usuario pidió el lote: el Director puede trabajar
+      changed();
+    };
+
+    const runLibraryBatch = ({ usePixabay = false, autoProduce = true, useVoice = true, level = 'asistido', avatar = 'auto' } = {}) => {
       const requested = Math.max(1, Number(ideaCount.value) || 6);
       const ideas = window.ReelsIdeaLibrary.pick(ideaTopic.value, requested);
       setIdeasBatchInProject(ideas, 'la base de datos local', requested);
+      applyBatchAvatarChoice(avatar, { useVoice });
       if (autoProduce && window.PremiumProducer) {
         // Nivel «fábrica»: después de armar, graba sola todo el lote (el control de calidad saltea los rechazados)
         prepareBatchWithPremium({ usePixabay, useVoice }).then(completed => {
@@ -9357,7 +9455,8 @@
           usePixabay: Boolean($('batchOptPixabay')?.checked),
           autoProduce: Boolean($('batchOptAutoProduce')?.checked),
           useVoice: Boolean($('batchOptVoice')?.checked),
-          level: $('batchOptLevel')?.value === 'fabrica' ? 'fabrica' : 'asistido'
+          level: $('batchOptLevel')?.value === 'fabrica' ? 'fabrica' : 'asistido',
+          avatar: $('batchOptAvatar')?.value || 'auto'
         };
         saveBatchPrefs(prefs);
         closeDlg();
@@ -9386,6 +9485,7 @@
         if ($('batchOptAutoProduce')) $('batchOptAutoProduce').checked = prefs.autoProduce;
         if ($('batchOptVoice')) $('batchOptVoice').checked = prefs.useVoice;
         if ($('batchOptLevel')) $('batchOptLevel').value = prefs.level;
+        if ($('batchOptAvatar')) $('batchOptAvatar').value = prefs.avatar;
         if (typeof batchDlg.showModal === 'function') {
           if (!batchDlg.open) batchDlg.showModal();
         } else {
@@ -10018,7 +10118,7 @@
             status(`⚠️ Reel ${i + 1}: grabado a ${rend.fps} cuadros/s, se ve a saltos. Queda para revisar.`);
             emit('reels:production', { index: i });
             persist();
-          } else if (blob) { window.ProductionQueue?.mark(state.rows[i], 'entregado', kind === 'story' ? 'historia' : 'reel'); emit('reels:production', { index: i }); persist(); }
+          } else if (blob) { window.ProductionQueue?.mark(state.rows[i], 'entregado', kind === 'story' ? 'historia' : 'reel'); try { window.DirectorMind?.learnFromEdits(state.rows[i], window.DirectorBrain?.nicheOf(state.rows[i])); } catch (_) {} window.DirectorBrain?.reward(window.DirectorBrain.reelKey(state.rows[i], i), 1); emit('reels:production', { index: i }); persist(); }
           let thumbnailDataUrl = '';
           try {
             const thumbCanvas = document.createElement('canvas');
@@ -10539,7 +10639,17 @@
   initSelects();
   bindEvents();
   // Al llegar la estrategia del cliente, el semáforo de la Biblia se recalcula con sus datos comprobados
-  window.addEventListener('ks:strategy', () => { const r = state.rows[state.current]; if (r) renderBibleUi(r); });
+  window.addEventListener('ks:strategy', e => {
+    // Si la Fábrica se abrió solo con ?clientId=, el rubro sale de la estrategia del cliente
+    const niche = String(e.detail?.niche || '').trim();
+    if (niche && !state.clientContext?.niche) {
+      const meta = { ...(state.clientContext || {}), name: state.clientContext?.name || e.detail?.businessName || '', niche };
+      state.clientContext = { id: state.clientContext?.id || new URLSearchParams(location.search).get('clientId') || 'client', ...meta, topic: normalizeClientTopic(niche, meta) };
+      window.__reelsClientTopic = state.clientContext.topic;
+      if ($('ideaTopic') && [...$('ideaTopic').options].some(o => o.value === state.clientContext.topic)) $('ideaTopic').value = state.clientContext.topic;
+    }
+    const r = state.rows[state.current]; if (r) renderBibleUi(r);
+  });
   // Detectar contexto automático de cliente desde URL (?client=...&topic=...&handle=...)
   try {
     const qs = new URLSearchParams(window.location.search);
@@ -10551,7 +10661,8 @@
         id: qs.get('clientId') || qHandle || qClient || 'client',
         name: qClient || '',
         handle: qHandle || '',
-        topic: qTopic || window.ReelsIdeaLibrary?.resolveTopicForClient?.({ name: qClient, handle: qHandle, niche: qTopic }) || 'marketing'
+        niche: qTopic || '',
+        topic: normalizeClientTopic(qTopic, { name: qClient, handle: qHandle })
       };
       if (qHandle) {
         state.handle = qHandle.startsWith('@') ? qHandle : `@${qHandle}`;
@@ -11019,9 +11130,9 @@
         state.clientContext = null;
         return;
       }
-      const resolvedTopic = meta.topic || window.ReelsIdeaLibrary?.resolveTopicForClient?.(meta) || 'marketing';
+      const resolvedTopic = normalizeClientTopic(meta.topic || meta.niche || meta.rubro || '', meta);
       const savedProf = loadClientVisualProfile(meta);
-      state.clientContext = { ...meta, topic: resolvedTopic, ...(savedProf ? { visualProfile: savedProf } : {}) };
+      state.clientContext = { ...meta, niche: meta.niche || meta.topic || '', topic: resolvedTopic, ...(savedProf ? { visualProfile: savedProf } : {}) };
       if (savedProf) {
         if (Number.isFinite(Number(savedProf.watermarkSize))) state.watermarkSize = clamp(Number(savedProf.watermarkSize), 8, 36);
         if (Number.isFinite(Number(savedProf.logoSize))) state.logoSize = Number(savedProf.logoSize);

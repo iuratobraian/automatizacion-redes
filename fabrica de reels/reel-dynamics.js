@@ -23,6 +23,22 @@
     return 1 + p * p * ((s + 1) * p + s);
   };
 
+  /**
+   * Frase corta para un chip sin cortar palabras: si no entra, la primera parte completa (hasta «:», «,» o «;»);
+   * si tampoco, hasta la última palabra entera con «…». Antes se cortaba a 58 letras («…dolor casi n»).
+   */
+  const DANGLING = new Set(['a', 'al', 'el', 'la', 'los', 'las', 'lo', 'un', 'una', 'de', 'del', 'en', 'con', 'por', 'para', 'y', 'o', 'que', 'se', 'su', 'tu', 'tus', 'sin', 'pero', 'es', 'no', 'te', 'como', 'más', 'cuando', 'si', 'ni']);
+  function shortLine(text, max = 58) {
+    const s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= max) return s;
+    const clause = s.split(/(?<=[:;,.!?])\s/)[0].replace(/[:;,]$/, '');
+    if (clause.length >= 18 && clause.length <= max) return clause;
+    const words = s.slice(0, max).split(' ');
+    words.pop(); // la última puede venir cortada
+    while (words.length > 3 && DANGLING.has(words[words.length - 1].toLowerCase().replace(/[^\p{L}]/gu, ''))) words.pop();
+    return `${words.join(' ').replace(/[:;,]$/, '')}…`;
+  }
+
   function hashStr(str) {
     let h = 2166136261;
     const s = String(str || '');
@@ -305,9 +321,9 @@
       const longList = longBeats(row, D, rnd, mk, emojis, opts);
       if (row.hook2 && longList.length && longList[0].kind === 'teaser') {
         longList[0].kind = 'opener';
-        longList[0].text = String(row.hook2).slice(0, 58);
+        longList[0].text = shortLine(row.hook2);
       } else if (row.hook2 && (!longList.length || longList[0].start > 2.2)) {
-        longList.unshift(mk('opener', pickFrom(emojis, rnd), String(row.hook2).slice(0, 58), Math.max(1.2, (Number(opts.from) || 2.5) - 0.4), 1.8, { inAnim: 'zoom-punch' }));
+        longList.unshift(mk('opener', pickFrom(emojis, rnd), shortLine(row.hook2), Math.max(1.2, (Number(opts.from) || 2.5) - 0.4), 1.8, { inAnim: 'zoom-punch' }));
       }
       beats.push(...longList);
       const cta = resolveCtaBeat(row, index);
@@ -318,7 +334,7 @@
     }
 
     // 1) Apertura: prioriza hook2 real del guion para sostener la intriga en el primer tramo
-    const op = row.hook2 ? { e: pickFrom(emojis, rnd), t: String(row.hook2).slice(0, 58) } : pickFrom(OPENERS, rnd);
+    const op = row.hook2 ? { e: pickFrom(emojis, rnd), t: shortLine(row.hook2) } : pickFrom(OPENERS, rnd);
     beats.push(mk('opener', op.e, op.t, 0.16, Math.min(1.85, D * 0.24), { inAnim: 'zoom-punch', rain: false }));
 
     // 2) Mensajes intermedios con frases reales (problema, pasos, valor, pregunta) + teasers, escalando hasta 14 beats
@@ -663,5 +679,5 @@
     }
   }
 
-  window.ReelDynamics = Object.freeze({ beatsFor, draw, ZONES, ALIGNS, SKINS, BUTTONS, ALL_STYLES, TOPIC_EMOJI });
+  window.ReelDynamics = Object.freeze({ beatsFor, draw, shortLine, ZONES, ALIGNS, SKINS, BUTTONS, ALL_STYLES, TOPIC_EMOJI });
 })();

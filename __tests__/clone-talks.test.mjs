@@ -11,7 +11,8 @@ import {
   CLONE_TALK_PHRASE_MAX_CHARS,
   CLONE_TALK_MAX_PHRASES,
   CLONE_TALK_BANK,
-  findBankTalk
+  findBankTalk,
+  pickTalkOpener
 } from '../clone-talks.mjs';
 import { clonePhraseKey } from '../clone-video.mjs';
 
@@ -37,6 +38,21 @@ test('buildTalkPhrases pone arranque y cierre y nunca mete un conector dentro de
   assert.ok(!['Y aparte...', 'Encima...'].includes(out[i + 1]), 'el conector no corta la oración');
   assert.ok(out.length > ideas.flat().length);
   assert.deepEqual(buildTalkPhrases({ ideas: ['a', 'b'], withConnectors: false }), ['a', 'b']);
+});
+
+test('buildTalkPhrases: cierre que termina (nunca «Así que nada...») y conectores sin posición fija', () => {
+  const ideas = ['Idea uno.', 'Idea dos.', 'Idea tres.', 'Idea cuatro.', 'Idea cinco.', 'Idea seis.'];
+  const out = buildTalkPhrases({ ideas, availableKeys: new Set(['asi que nada']) });
+  assert.notEqual(out.at(-1), 'Así que nada...');
+  for (const bad of ['Lo segundo es esto.', 'Y lo tercero...', 'Volviendo a lo anterior...', 'Es un golazo.', 'La verdad que...']) {
+    assert.ok(!out.includes(bad), `no mete «${bad}» a ciegas`);
+  }
+});
+
+test('buildTalkPhrases usa el arranque pedido y puede no sumar cierre (charla automática)', () => {
+  const out = buildTalkPhrases({ ideas: [['Frase a.', 'Frase b.']], opener: 'Fijate esto.', closer: false });
+  assert.deepEqual(out, ['Fijate esto.', 'Frase a.', 'Frase b.']);
+  assert.ok(typeof pickTalkOpener() === 'string' && pickTalkOpener().length > 3);
 });
 
 test('buildTalkPhrases prefiere conectores que ya tienen clip', () => {
@@ -101,4 +117,11 @@ test('normalizeTalk limpia y acota la charla', () => {
   assert.equal(t.status, 'draft');
   assert.equal(t.joinMode, 'directo');
   assert.equal(t.title, 'Hola.');
+});
+
+test('buildTalkPhrases no repite un conector que ya está en la charla y normalizeTalk acepta «review»', () => {
+  const out = buildTalkPhrases({ ideas: ['Uno.', 'Y fijate una cosa.', 'Tres.', 'Cuatro.', 'Probalo y contame.'], closer: true });
+  const keys = out.map(clonePhraseKey);
+  assert.equal(new Set(keys).size, keys.length, `sin repetidas: ${out.join(' | ')}`);
+  assert.equal(normalizeTalk({ phrases: ['a b', 'c d'], status: 'review' }).status, 'review');
 });

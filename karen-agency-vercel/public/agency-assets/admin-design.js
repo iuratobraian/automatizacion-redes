@@ -1373,6 +1373,7 @@
           </div>
         </div>
       </div>
+      ${renderCloneTalksSection(c)}
       ${avatarItems.length
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${sortAvatarClips(avatarItems).map((u, i) => avatarClipBox(u, i, sel)).join('')}</div>`
         : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`}`;
@@ -1430,13 +1431,13 @@
     }
     entry.loading = false;
     const typing = ['ksdTalkTitle', 'ksdTalkScript'].includes(document.activeElement?.id);
-    if (S.matFolder === 'folder_mi_clon' && S.clientId === c.id && !(quiet && typing)) renderScreen();
+    if (S.matFolder === 'folder_avatar' && S.clientId === c.id && !(quiet && typing)) renderScreen();
     clearTimeout(cloneTalksTimer);
     if (entry.talks.some(t => t.running)) {
-      cloneTalksTimer = setTimeout(() => { if (S.matFolder === 'folder_mi_clon' && S.clientId === c.id) loadCloneTalks(c, { quiet: true }).then(() => g('loadOverview')?.(true)); }, 10000);
+      cloneTalksTimer = setTimeout(() => { if (S.matFolder === 'folder_avatar' && S.clientId === c.id) loadCloneTalks(c, { quiet: true }).then(() => g('loadOverview')?.(true)); }, 10000);
     }
   }
-  const TALK_STATUS = { draft: ['Borrador', 'var(--ks-text-muted)'], generating: ['⏳ Generando frases', 'var(--ks-gold-text)'], composing: ['🎞️ Uniendo', 'var(--ks-gold-text)'], done: ['✅ Lista', 'var(--ks-green-text)'], error: ['⚠️ Se frenó', 'var(--ks-rose-text)'] };
+  const TALK_STATUS = { draft: ['Borrador', 'var(--ks-text-muted)'], review: ['👀 Para revisar', 'var(--ks-violet-text)'],generating: ['⏳ Generando frases', 'var(--ks-gold-text)'], composing: ['🎞️ Uniendo', 'var(--ks-gold-text)'], done: ['✅ Lista', 'var(--ks-green-text)'], error: ['⚠️ Se frenó', 'var(--ks-rose-text)'] };
   /** Estado del bot que crea una charla por día (activar, progreso del «vocabulario», hacer la de hoy). */
   function autoTalksBox(c, entry) {
     const a = entry?.auto;
@@ -1449,12 +1450,12 @@
     return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.4)">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;color:var(--ks-text-soft)">
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;color:var(--ks-violet-text)"><input id="ksdAutoTalks" type="checkbox"${cfg.enabled ? ' checked' : ''}> 🤖 Charla diaria automática <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(139,92,246,.2)">BETA</span></label>
-        <span>${cfg.lastRunDay === todayKey ? '✅ La de hoy ya arrancó' : cfg.enabled ? `Próxima: hoy desde las ${a.hour} h` : 'Pausada'}</span>
+        <span>${(entry.talks || []).some(t => t.status === 'review') ? '👀 Hay una charla esperando tu revisión' : cfg.lastRunDay === todayKey ? '✅ La de hoy ya está escrita' : cfg.enabled ? `Próxima: hoy desde las ${a.hour} h` : 'Pausada'}</span>
         <button type="button" data-a="cloneAutoTalkNow" ${running ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;margin-left:auto;${running ? 'opacity:.5;cursor:not-allowed' : ''}">▶ Hacer una ahora</button>
       </div>
       <div style="font-size:12px;color:var(--ks-text-soft)">Próximo tema: <strong style="color:var(--ks-text)">${esc(a.nextTopic || '—')}</strong></div>
       <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ks-text-muted)">
-        <span>Contexto del clon: ${a.vocabulary} / ${a.contextGoal} frases grabadas</span>
+        <span>Frases del Avatar para charlas: ${a.vocabulary} / ${a.contextGoal} frases grabadas</span>
         <div style="flex:1;max-width:240px;height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.12);overflow:hidden"><div style="width:${pct}%;height:100%;background:#8b5cf6"></div></div>
       </div>
       ${cfg.lastError ? `<div style="font-size:12px;color:var(--ks-rose-text)">Última vez: ${esc(cfg.lastError)}</div>` : ''}
@@ -1470,8 +1471,10 @@
     const talkCard = (t) => {
       const [stLabel, stColor] = TALK_STATUS[t.status] || TALK_STATUS.draft;
       const withClip = (t.coverage || []).filter(x => x.uploadId).length;
-      const chips = (t.coverage || []).map(x => `<span title="${x.uploadId ? 'Ya tiene clip' : 'Se va a generar'}" style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px ${x.uploadId ? 'solid rgba(16,185,129,0.45)' : 'dashed rgba(139,92,246,0.5)'};color:${x.uploadId ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};background:var(--ks-card)">${x.uploadId ? '✓ ' : ''}${esc(x.phrase)}</span>`).join('');
+      // Una frase repetida usa el mismo clip que la primera vez: no se graba de nuevo.
+      const chips = (t.coverage || []).map(x => `<span title="${x.repeat ? 'Repetida: usa el mismo clip, no se graba de nuevo' : x.uploadId ? 'Ya tiene clip' : 'Se va a generar'}" style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px ${x.uploadId ? 'solid rgba(16,185,129,0.45)' : x.repeat ? 'dotted rgba(139,92,246,0.35)' : 'dashed rgba(139,92,246,0.5)'};color:${x.uploadId ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};background:var(--ks-card);${x.repeat && !x.uploadId ? 'opacity:.7' : ''}">${x.uploadId ? '✓ ' : x.repeat ? '↻ ' : ''}${esc(x.phrase)}</span>`).join('');
       const busy = t.running || t.status === 'generating' || t.status === 'composing';
+      const review = t.status === 'review';
       return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.3)">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
           <strong style="font-size:14px;color:var(--ks-text)">${t.auto ? '🤖' : '🎙️'} ${esc(t.title)}</strong>
@@ -1479,20 +1482,24 @@
           <span style="font-size:11px;color:var(--ks-text-muted)">${(t.phrases || []).length} frases · ${withClip} con clip${t.missingCount ? ` · faltan ${t.missingCount} (≈ ${t.takesNeeded} toma${t.takesNeeded === 1 ? '' : 's'} de Gemini)` : ''}</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
             ${t.video ? `<button type="button" data-a="cloneTalkToFabrica" data-talk="${esc(t.id)}" style="${T.btnGold};height:30px;padding:0 10px;font-size:12px">🎬 Abrir en Fábrica</button><a href="${esc(t.video.url)}" target="_blank" rel="noopener" style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none">▶ Ver${t.video.durationSec ? ` (${Math.round(t.video.durationSec)} s)` : ''}</a>` : ''}
-            <button type="button" data-a="cloneTalkRun" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;${busy ? 'opacity:.5;cursor:not-allowed' : ''}">${t.video ? '↻ Rehacer video' : t.missingCount ? '🤖 Crear charla' : '🎞️ Unir charla'}</button>
+            <button type="button" data-a="cloneTalkRun" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;${busy ? 'opacity:.5;cursor:not-allowed' : ''}">${review ? '✅ Confirmar y grabar' : t.video ? '↻ Rehacer video' : t.missingCount ? '🤖 Crear charla' : '🎞️ Unir charla'}</button>
             <button type="button" data-a="cloneTalkEdit" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px">✏️</button>
             <button type="button" data-a="cloneTalkDelete" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;color:var(--ks-rose-text)">🗑</button>
           </div>
         </div>
         ${t.progress ? `<div style="font-size:12px;color:var(--ks-gold-text)">${esc(t.progress)}</div>` : ''}
         ${t.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(t.error)}</div>` : ''}
+        ${review ? `<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.35)">
+          <span style="font-size:12px;font-weight:700;color:var(--ks-violet-text)">Leé el guion de corrido. Si está bien, tocá «✅ Confirmar y grabar»; si algo no cierra, editalo con ✏️ o borralo. No se graba nada hasta que confirmes.</span>
+          <span style="font-size:13px;line-height:1.5;color:var(--ks-text)">${esc((t.phrases || []).join(' '))}</span>
+        </div>` : ''}
         <div style="display:flex;flex-wrap:wrap;gap:5px">${chips}</div>
       </div>`;
     };
     return `<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.1),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.4)">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <strong style="color:var(--ks-violet-text);font-size:15px">🎙️ Charlas largas con tu clon</strong>
-        <span style="font-size:12px;color:var(--ks-text-soft)">Automáticas: una por día, sobre un tema del nicho. La IA escribe el guion, se graban solas las frases que falten y se unen en un video largo. Cada charla suma frases grabadas para que el clon hable cada vez más natural.</span>
+        <strong style="color:var(--ks-violet-text);font-size:15px">🎙️ Charlas largas del Avatar</strong>
+        <span style="font-size:12px;color:var(--ks-text-soft)">Automáticas: una por día, sobre un tema del nicho. La IA escribe el guion y te lo muestra para que lo revises; al confirmarlo se graban solas las frases que falten y se unen en un video largo. Cada frase que se graba queda suelta en esta carpeta: la reusan las próximas charlas y los reels de la Fábrica. Las charlas viejas de MI clon siguen usando sus clips.</span>
       </div>
       ${autoTalksBox(c, entry)}
       <details${editing ? ' open' : ''} style="display:flex;flex-direction:column;gap:6px">
@@ -1580,7 +1587,6 @@
           </div>
         </div>
       </div>
-      ${renderCloneTalksSection(c)}
       ${cloneItems.length
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
         : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «🤖 Crear próximas 3 frases» para empezar con la foto del Avatar.</div>`}`;
@@ -2522,7 +2528,7 @@
         toast('🤖 Escribiendo la charla del día con IA…');
         const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/auto-talks`, { method: 'POST', body: JSON.stringify({ runNow: true }) }, true);
         if (!r?.success) throw new Error(r?.error || 'No se pudo crear la charla');
-        toast(`🎙️ «${r.title || 'Charla'}»: ${r.message || 'en marcha'}`);
+        toast(r.review ? `📝 «${r.title || 'Charla'}»: ${r.message}` : `🎙️ «${r.title || 'Charla'}»: ${r.message || 'en marcha'}`);
       } catch (err) { toast(err.message); }
       loadCloneTalks(c);
     },
@@ -2572,13 +2578,14 @@
     },
     cloneTalkRun: async (el) => {
       const c = clientById(S.clientId); if (!c) return;
-      if (!(c.avatarConfig?.photoUrl || picOf(c))) return toast('Subí primero la foto en la carpeta Avatar para usarla en MI clon.');
+      if (!(c.avatarConfig?.photoUrl || picOf(c))) return toast('Subí primero la foto en la carpeta Avatar para grabar la charla.');
       try {
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks/${encodeURIComponent(el.dataset.talk)}/run`, {
           method: 'POST',
           body: JSON.stringify({
-            voiceStyle: $id('ksdCloneVoice')?.value || c.cloneConfig?.voiceStyle || 'natural',
-            language: $id('ksdCloneLang')?.value || c.cloneConfig?.language || 'es-AR',
+            // Las charlas viven en la carpeta Avatar: usan la voz e idioma del Avatar
+            voiceStyle: $id('ksdAvatarVoice')?.value || c.avatarConfig?.voiceStyle || c.cloneConfig?.voiceStyle || 'natural',
+            language: $id('ksdAvatarLang')?.value || c.avatarConfig?.language || c.cloneConfig?.language || 'es-AR',
             keepBackground: $id('ksdCloneKeepBg') ? $id('ksdCloneKeepBg').checked : (c.cloneConfig?.keepBackground !== false)
           })
         }, true);

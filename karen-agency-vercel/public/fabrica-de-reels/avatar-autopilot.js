@@ -211,8 +211,8 @@
 
   /**
    * Clon digital: elige `count` clips de UNA frase (carpeta Avatar) para un reel, mezclando videos distintos.
-   * Prioriza los menos usados (`uses`: url → veces, guardado entre reels), no repite la misma frase y
-   * evita que dos clips salgan del mismo video mientras haya otros. La frase de apertura (índice 0) va primero.
+   * Prioriza los menos usados (`uses`: url → veces, guardado entre reels), no repite la misma frase y evita que
+   * dos clips salgan del mismo video mientras haya otros. La frase de apertura (índice 0) va primero.
    * Con `guion` (guionContext) solo entran frases que encajan con ese guion: primero las del tema, después las
    * universales; si ninguna encaja devuelve [] (nunca una frase de otro tema).
    * Devuelve null si no hay clips de una frase (se usa el video entero como antes).
@@ -247,6 +247,15 @@
         if (x.avatarSourceId) sources.add(x.avatarSourceId);
       }
     }
+    // Un conector («Te explico por qué pasa esto») nunca abre el reel: va entre explicaciones
+    const isConn = (typeof globalThis !== 'undefined' && globalThis.AssistantDirector?.isAvatarConnector) || (() => false);
+    // Frase del kit (avatarFn): solo abre una función «abre_*»; si no es del kit, se mira cómo empieza
+    const opens = x => (x.avatarFn ? /^abre_/.test(x.avatarFn) : !isConn(x.avatarPhrase));
+    const firstOpen = picked.findIndex(opens);
+    if (firstOpen > 0) picked.unshift(...picked.splice(firstOpen, 1));
+    // Y un cierre del kit («Contame: ¿vos cuál…?», «Guardalo…») va al final, nunca en el medio
+    const closeAt = picked.findIndex((x, i) => i > 0 && /^cierra_/.test(x.avatarFn || ''));
+    if (closeAt > 0 && closeAt < picked.length - 1) picked.push(...picked.splice(closeAt, 1));
     // Con guion, la que mejor encaja abre el reel; sin guion, la frase de apertura de su toma (índice 0) va primero
     return guion ? picked : picked.sort((a, b) => (a.avatarPhraseIndex ?? 1) - (b.avatarPhraseIndex ?? 1));
   }

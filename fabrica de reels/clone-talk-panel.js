@@ -1,7 +1,7 @@
 /* clone-talk-panel.js — «🎙️ Charla clon» en la Fábrica de Reels.
  *
  * Videos largos con el clon del cliente hablando:
- *  - «Charlas listas»: las charlas creadas en MI clon (panel de admin) que ya se unieron en un video largo.
+ *  - «Charlas listas»: las charlas creadas en la carpeta Avatar (panel de admin) que ya se unieron en un video largo.
  *  - «Armar con clips»: elegís clips de MI clon en orden (frases y conectores), el puente los une en un
  *    solo video y entra a la Fábrica como video del reel (para sumarle subtítulos, música y apoyo).
  * Se une en el puente (ffmpeg) y no en el navegador porque la Fábrica graba como mucho 4 videos a la vez.
@@ -47,7 +47,7 @@
     d.className = 'cm-dialog';
     d.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px;padding:18px;max-height:86vh">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <strong style="font-size:16px">🎙️ Charla con MI clon</strong>
+        <strong style="font-size:16px">🎙️ Charlas del Avatar</strong>
         <div id="ctTabs" class="cm-tabs" style="display:flex;gap:6px">
           <button type="button" class="mini-btn" data-tab="talks">Charlas listas</button>
           <button type="button" class="mini-btn" data-tab="clips">Armar con clips</button>
@@ -80,10 +80,10 @@
       const list = state.talks;
       $('ctBody').innerHTML = list.length ? list.map(t => `<div style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;border:1px solid rgba(139,92,246,.35);margin-bottom:8px">
           <div style="flex:1;min-width:0"><div style="font-weight:700">🎙️ ${esc(t.title)}</div>
-          <div style="font-size:12px;opacity:.75">${(t.phrases || []).length} frases · ${t.video ? `✅ lista ${fmt(t.video.durationSec)}` : t.running ? `⏳ ${esc(t.progress || 'generando…')}` : t.missingCount ? `faltan ${t.missingCount} frases: creala desde MI clon` : 'sin unir todavía'}</div></div>
+          <div style="font-size:12px;opacity:.75">${(t.phrases || []).length} frases · ${t.video ? `✅ lista ${fmt(t.video.durationSec)}` : t.running ? `⏳ ${esc(t.progress || 'generando…')}` : t.missingCount ? `faltan ${t.missingCount} frases: creala desde la carpeta Avatar` : 'sin unir todavía'}</div></div>
           ${t.video ? `<button type="button" class="mini-btn" data-load-talk="${esc(t.id)}">➕ Usar en el reel</button>` : ''}
         </div>`).join('')
-        : '<div style="padding:24px;text-align:center;opacity:.75">Todavía no hay charlas. Creálas en el panel de admin → Material → 🧬 MI clon → «Charlas largas», o armá una acá con «Armar con clips».</div>';
+        : '<div style="padding:24px;text-align:center;opacity:.75">Todavía no hay charlas. Creálas en el panel de admin → Material → 🧑 Avatar → «Charlas largas», o armá una acá con «Armar con clips».</div>';
       $('ctFoot').innerHTML = '<button type="button" class="mini-btn" data-act="reload">↻ Actualizar</button>';
       return;
     }
@@ -98,7 +98,7 @@
           <div class="cm-meta"><span>“${esc(String(u.clonePhrase || '').slice(0, 70))}”</span><small>${fmt(u.durationSec)}</small></div>
         </div>`;
       }).join('')}</div>`
-      : '<div style="padding:24px;text-align:center;opacity:.75">No hay clips de MI clon. Generalos en el panel de admin → Material → 🧬 MI clon.</div>';
+      : '<div style="padding:24px;text-align:center;opacity:.75">No hay clips de charlas. Generalos en el panel de admin → Material → 🧑 Avatar → «Charlas largas».</div>';
     const total = state.order.reduce((a, id) => a + (Number(clips.find(c => c.id === id)?.durationSec) || 0), 0);
     $('ctStatus').textContent = state.order.length ? `${state.order.length} clips · ~${Math.round(total)} s` : '';
     $('ctFoot').innerHTML = `<button type="button" class="mini-btn" data-act="clear" ${state.order.length ? '' : 'disabled'}>Vaciar</button>
@@ -114,7 +114,7 @@
       ]);
       state.talks = talks.talks || [];
       state.clips = (media.items || []).filter(it => it.kind === 'video' && it.status !== 'trashed'
-        && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && it.cloneType !== 'complete');
+        && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo || it.avatarTalkClip) && it.cloneType !== 'complete');
       $('ctStatus').textContent = talks.error ? `⚠️ ${talks.error}` : '';
     } catch (err) {
       $('ctStatus').textContent = `❌ ${err.message}`;
@@ -149,7 +149,7 @@
       await loadIntoFactory(r.upload.url, 'clips');
       state.order = [];
       $('ctDialog').close();
-      toast(`🎙️ Video del clon unido (${r.clipCount} clips · ${r.durationSec} s) y cargado en la Fábrica. También quedó guardado en MI clon.`);
+      toast(`🎙️ Video del clon unido (${r.clipCount} clips · ${r.durationSec} s) y cargado en la Fábrica. También quedó guardado en el material del cliente.`);
     } catch (err) {
       $('ctStatus').textContent = `❌ ${err.message}`;
     } finally {
@@ -186,8 +186,8 @@
       b.id = 'cloneTalkBtn';
       b.type = 'button';
       b.className = 'mini-btn';
-      b.title = 'Charla clon: carga un video largo de tu clon hablando (armado en MI clon) o une clips de MI clon en orden';
-      b.textContent = '🎙️ Charla clon';
+      b.title = 'Charlas del Avatar: carga una charla larga ya unida o une clips de charlas en orden';
+      b.textContent = '🎙️ Charlas';
       b.onclick = open;
       anchor.insertAdjacentElement('afterend', b);
     }

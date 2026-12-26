@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error al viajar lo veo todo el tiempo.",
+    "Hay un error que te arruina las vacaciones."
+  ],
+  "abre_mito": [
+    "Esto que se dice de viajar no es así.",
+    "Hay un mito de los viajes que te hace gastar de más."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre antes de viajar.",
+    "La duda que más me llega de viajeros."
+  ],
+  "abre_secreto": [
+    "Esto las agencias de viaje no te lo cuentan.",
+    "Te cuento lo que no sale en las fotos del destino."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para tu próximo viaje.",
+    "Anotá estos pasos antes de reservar."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto en los viajes?",
+    "¿Y por qué terminás pagando de más?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá está la letra chica.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un viaje real.",
+    "Mirá cómo se ve esto en el destino."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo planeás bien.",
+    "Entonces, ¿qué hacés antes de viajar?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante del viaje.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos a dónde irías?",
+    "¿Playa o montaña? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu próximo viaje.",
+    "Guardalo y compartilo con quien viaja con vos."
+  ],
+  "cierra_consulta": [
+    "Si querés armar tu viaje, escribinos.",
+    "Escribinos y te pasamos opciones."
+  ],
+  "cierra_serie": [
+    "En el próximo video te muestro la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

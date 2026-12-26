@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error legal lo veo todo el tiempo.",
+    "Hay un error con los papeles que después sale carísimo."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la ley no es así.",
+    "Hay un mito legal que te puede salir caro."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan en cada consulta.",
+    "La duda legal que más me llega."
+  ],
+  "abre_secreto": [
+    "Esto casi nadie te lo explica claro.",
+    "Te cuento lo que dice la letra chica de verdad."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos antes de firmar."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto?",
+    "¿Y por qué tanta gente se complica acá?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá están los plazos.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso real.",
+    "Mirá cómo se ve esto en un contrato."
+  ],
+  "giro_solucion": [
+    "Ahora, qué tenés que hacer vos.",
+    "Entonces, ¿cómo te cuidás?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿a vos te pasó?",
+    "¿Vos lo sabías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo, que te va a servir.",
+    "Guardalo antes de firmar cualquier cosa."
+  ],
+  "cierra_consulta": [
+    "Si te pasa, escribime y lo vemos.",
+    "Escribime y te asesoro con tu caso."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

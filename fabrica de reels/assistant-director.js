@@ -8,7 +8,7 @@
  *  largo ≈ 45–70 s: gancho → 3 explicaciones → pie del avatar/clon → 3 más → cierre
  *
  * Lo usa reel-director.js (prepare con estilo «asistente», o «auto» cuando hay avatar o clon).
- * window.AssistantDirector = { LENGTHS, narrationBlocks, classifyCue, pickCues, planTimeline, shiftWordTimings, encodeWav, prepare }
+ * window.AssistantDirector = { LENGTHS, narrationBlocks, classifyCue, isAvatarConnector, pickCues, planTimeline, shiftWordTimings, encodeWav, prepare }
  */
 (() => {
   'use strict';
@@ -74,7 +74,9 @@
     // Lo que falta sale del guion completo, repartido en explicaciones de 1–3 oraciones para que cada una
     // desarrolle la idea (antes era una oración suelta por bloque y el reel terminaba sin explicar nada)
     const used = new Set(out.map(b => keyOf(b.voice).slice(0, 60)));
-    let pool = [row.problem, row.development || row.bridge, row.value, row.delivery || row.solution, row.application, row.reveal]
+    // Arranca por la situación (gancho del guion) y la idea clave (hook2/bridge): el avatar abre con una frase
+    // suelta ya grabada, así que si la voz no dice esto el reel nunca plantea de qué se trata
+    let pool = [row.hook, row.hook2 || row.bridge, row.problem, row.development, row.value, row.delivery || row.solution, row.application, row.reveal]
       .flatMap(s => sentences(s));
     if (pool.length < 3) pool = pool.concat(sentences(row.voiceover));
     pool = pool.filter((s, k, a) => !used.has(keyOf(s).slice(0, 60)) && a.findIndex(x => keyOf(x) === keyOf(s)) === k);
@@ -100,10 +102,25 @@
   const CLOSE_RE = /(segu[ií]me|guardalo|escrib[ií]me|coment|link|bio|nos vemos|hasta la pr[oó]xima|chau|contame|compart|me cont[aá]s|activ[aá]|ya sab[eé]s|empez[aá] hoy|esto fue todo)/i;
   const OPEN_RE = /^(mir[aá]|escuch[aá]|bueno|la verdad|¿sab[eé]s|¿viste|te cuento|prest[aá]|dejame|ojo|vamos|a ver|hoy|che|te lo digo|fijate|te voy|una cosa|esto es lo que|arranco|par[aá]|te hago|antes de|hablemos|una pregunta)/i;
   const MID_RE = /(y aparte|encima|el tema es|pasa que|o sea|por eso|entonces|y ac[aá]|ahora|por otro lado|lo segundo|lo tercero|pero|y fijate|te explico|lo mejor|adem[aá]s|volviendo|la clave|primero|despu[eé]s|no te olvides|mir[aá] lo que pasa|esto es clave|anotalo)/i;
+  // Conectores del avatar (avatar-hooks-bank/_conectores.json): frases que le pasan la palabra a la asistente
+  // («Te explico por qué pasa esto», «Pero ojo, hay algo más»). Solo cuentan si la frase ARRANCA así.
+  const AVATAR_CONNECTOR_RE = /^(¿?y |pero |te explico|te cuento (por qu[eé]|c[oó]mo|lo que)|fijate (lo que|qu[eé]|c[oó]mo)|ahora |entonces|por eso|lo que sigue|vamos (al|a lo)|ac[aá] (viene|est[aá])|lo (importante|m[aá]s importante|que nadie)|la clave|esto es clave|adem[aá]s|el tema es|pasa que|o sea|por otro lado|lo (primero|segundo|tercero)|segu[ií] mirando|quedate|¿(por qu[eé]|c[oó]mo|qu[eé]) (pasa|se|hacer|hago))/i;
+  const isAvatarConnector = text => AVATAR_CONNECTOR_RE.test(String(text || '').trim());
+  /** Rol de una frase del kit por su función (avatar-phrase-kit.mjs): abre_* → gancho, giro_* → pie, cierra_* → cierre. */
+  const kitRole = fn => {
+    const m = /^(abre|giro|cierra)_/.exec(String(fn || ''));
+    return m ? { abre: 'gancho', giro: 'pie', cierra: 'cierre' }[m[1]] : '';
+  };
   function classifyCue(item = {}) {
     if (item.avatarRole === 'closer' || item.avatarCloser) return 'cierre';
+    if (item.avatarRole === 'connector') return 'pie';
+    // Frase del kit del nicho (el servidor manda su función en avatarFn): manda la función, no cómo empieza la frase
+    const fnRole = kitRole(item.avatarFn);
+    if (fnRole) return fnRole;
     const text = String(item.avatarPhrase || item.clonePhrase || '').trim();
     if (!text || text.includes(' | ')) return 'otro';
+    // El avatar aparece también ENTRE explicaciones diciendo un conector (antes toda frase del avatar era gancho)
+    if (item.avatarPhrase && AVATAR_CONNECTOR_RE.test(text)) return 'pie';
     if (item.avatarPhrase || item.isAvatarHook) return 'gancho';
     if (CLOSE_RE.test(text)) return 'cierre';
     if (OPEN_RE.test(text)) return 'arranque';
@@ -126,7 +143,8 @@
     // Tampoco se repite la misma frase dicha en dos clips distintos
     const phraseKey = x => keyOf(x.avatarPhrase || x.clonePhrase || x.url);
     // Solo clips con UNA frase (o el gesto de cierre marcado): un video de avatar entero sin frase dura demasiado
-    const spoken = x => Boolean(String(x.avatarPhrase || x.clonePhrase || '').trim()) || x.avatarRole === 'closer' || x.avatarCloser;
+    // Una toma sin cortar («a | b | c») dura de más y deja «|» en los subtítulos: solo si es el gesto de cierre
+    const spoken = x => { const t = String(x.avatarPhrase || x.clonePhrase || '').trim(); return (Boolean(t) && !t.includes(' | ')) || x.avatarRole === 'closer' || x.avatarCloser; };
     const best = (roles, taken) => usable.filter(x => spoken(x) && roles.includes(classifyCue(x)) && !taken.has(x.url) && !taken.has(phraseKey(x)))
       .sort((a, b) => score(a) - score(b))[0] || null;
     const taken = new Set();
@@ -152,6 +170,7 @@
    *  cues: { opener:{mediaIndex,dur,text}, mid?, closer? } · blocks: [{title, dur}] · fillers: [{mediaIndex, duration}]
    * Devuelve { clips, beats, voiceAt: [inicio de la voz de cada bloque], total }.
    */
+  const AVATAR_IN = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up'];
   function planTimeline({ cues, blocks = [], fillers: fillerList = [], length = 'corto', transitions = [], onExhausted = null } = {}) {
     const fillers = [...fillerList];
     const clips = [];
@@ -164,7 +183,9 @@
     const addCue = (cue, role) => {
       if (!cue) return;
       const dur = Math.max(0.6, Number(cue.dur) || 2.5);
-      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: 0, trimEnd: r2(dur), avatar: true, avatarPhrase: 1, transition: 'none', sfx: 'none' });
+      // El avatar entra con transición (menos el primero, que abre el video)
+      const tr = clips.length && transitions.length ? AVATAR_IN[clips.length % AVATAR_IN.length] : 'none';
+      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: 0, trimEnd: r2(dur), avatar: true, avatarPhrase: 1, transition: tr, sfx: tr === 'none' ? 'none' : 'auto', allowAvatarTransition: tr !== 'none' });
       beats.push({ kind: 'avatar', role, start: r2(t), dur: r2(dur), src: 0, mediaIndex: cue.mediaIndex, text: '', sub: '' });
       t += dur;
     };
@@ -310,7 +331,7 @@
       // La voz gratis a veces corta la conexión a mitad de frase: se reintenta antes de dar el reel por perdido
       let file = null, lastErr = null;
       for (let a = 0; a < 3 && !file; a++) {
-        try { file = await window.VoxPanel.generateVoiceFile(blocks[k].voice, voice, '', { provider: 'free' }); }
+        try { file = await window.VoxPanel.generateVoiceFile(blocks[k].voice, voice, '', { provider: row.cfg?.assistantVoiceProvider === 'gemini' ? 'gemini' : 'free' }); }
         catch (err) {
           lastErr = err;
           log?.(`🎙️ La voz se cortó (intento ${a + 1}/3), reintento la explicación ${k + 1}…`);
@@ -370,7 +391,8 @@
     const before = { clips: row.clips, directorPlan: row.directorPlan, cfg: row.cfg, avatarMode: row.avatarMode };
     row.clips = tl.clips;
     row.avatarMode = true;
-    row.directorPlan = { style: 'asistente', length, editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats: tl.beats, subs, total: tl.total, blocks };
+    row.directorPlan = { style: 'asistente', length, editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats: tl.beats, subs, total: tl.total, blocks,
+      voiceSpans: tl.voiceAt.map((at, k) => ({ at, dur: Math.round(voiced[k].dur * 100) / 100 })) };
     row.cfg = {
       // beatsOn: false → sin los carteles automáticos de reel largo («⚡ Paso clave»…), que pisaban «Paso N de M»
       ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1, beatsOn: false, beats: [],
@@ -401,7 +423,7 @@
     return { ok: true, total: tl.total, style: 'asistente' };
   }
 
-  const api = { LENGTHS, lengthOf, narrationBlocks, classifyCue, pickCues, planTimeline, shiftWordTimings, encodeWav, prepare };
+  const api = { LENGTHS, lengthOf, narrationBlocks, classifyCue, isAvatarConnector, pickCues, planTimeline, shiftWordTimings, encodeWav, prepare };
   if (typeof window !== 'undefined') window.AssistantDirector = Object.freeze(api);
   if (typeof globalThis !== 'undefined') globalThis.__AssistantDirectorForTests = api;
 })();

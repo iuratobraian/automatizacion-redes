@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo en casi todas las casas que visito.",
+    "Hay un error que después sale carísimo arreglar."
+  ],
+  "abre_mito": [
+    "Esto que se dice de los arreglos no es así.",
+    "Hay un mito que te hace gastar de más."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan en cada trabajo.",
+    "La duda que más me hacen los clientes."
+  ],
+  "abre_secreto": [
+    "Esto muchos técnicos no te lo cuentan.",
+    "Te cuento lo que pasa detrás de un buen trabajo."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos antes de llamar a alguien."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto?",
+    "¿Y por qué se rompe siempre lo mismo?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá muchos lo hacen mal.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un trabajo real.",
+    "Mirá cómo se ve esto en una casa."
+  ],
+  "giro_solucion": [
+    "Ahora, qué podés hacer vos.",
+    "Entonces, ¿cómo lo evitás?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿a vos te pasó?",
+    "¿Vos lo arreglás o llamás a alguien? Te leo."
+  ],
+  "cierra_guardar": [
+    "Guardalo, que te va a servir.",
+    "Guardalo para cuando te pase."
+  ],
+  "cierra_consulta": [
+    "Si te pasa, escribime y te paso presupuesto.",
+    "Escribime y lo vemos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

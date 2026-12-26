@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error vacía más cuentas de trading que cualquier otro.",
+    "Veo este error en casi todos los que empiezan a operar."
+  ],
+  "abre_mito": [
+    "Esto que se dice del trading es mentira.",
+    "Hay un mito del mercado que te está costando plata."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan todos los que arrancan a operar.",
+    "La duda de trading que más me llega por mensaje."
+  ],
+  "abre_secreto": [
+    "Esto los que venden cursos de trading no te lo cuentan.",
+    "Te cuento lo que no se ve detrás de una operación."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, antes de tu próxima operación.",
+    "Anotá estos pasos para tu plan de trading."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto en el mercado?",
+    "¿Y por qué el trader cae siempre en lo mismo?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá es donde se pierde la cuenta.",
+    "Ahora, hay una trampa que el gráfico no te muestra."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con una operación real.",
+    "Mirá cómo se ve esto en un gráfico."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo manejás con gestión de riesgo.",
+    "Entonces, ¿qué cambiás en tu próxima operación?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo el trading.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cómo operás esto?",
+    "¿Vos qué hacés en este caso? Te leo."
+  ],
+  "cierra_guardar": [
+    "Guardalo y revisalo antes de operar.",
+    "Guardalo para tu plan de trading."
+  ],
+  "cierra_consulta": [
+    "Si querés aprender a operar con método, escribime.",
+    "Escribime y te cuento cómo trabajamos."
+  ],
+  "cierra_serie": [
+    "En el próximo video sigo con la segunda parte.",
+    "Seguime, que mañana te muestro cómo seguir."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo en muchísimas cocinas.",
+    "Hay un error que arruina el plato y casi nadie lo nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice en la cocina no es así.",
+    "Hay un mito de la comida que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto nos lo preguntan siempre en el local.",
+    "La pregunta que más nos hacen en la mesa."
+  ],
+  "abre_secreto": [
+    "Esto en un restaurante casi nunca te lo cuentan.",
+    "Te cuento lo que pasa adentro de nuestra cocina."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, como lo hacemos en la cocina.",
+    "Anotá estos pasos para que te salga perfecto."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto en la cocina?",
+    "¿Y por qué el sabor cambia tanto?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá es donde se arruina el plato.",
+    "Ahora, hay un detalle que casi nadie cuida."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con uno de nuestros platos.",
+    "Mirá cómo se ve esto en la cocina."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo hacés bien.",
+    "Entonces, ¿qué cambiás la próxima vez?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante del plato.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cuál elegís?",
+    "¿Vos cómo lo comés? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para la próxima vez que cocines.",
+    "Guardalo y probalo este fin de semana."
+  ],
+  "cierra_consulta": [
+    "Si querés probarlo, escribinos y reservás.",
+    "Escribinos y te pasamos la carta."
+  ],
+  "cierra_serie": [
+    "En el próximo video te mostramos la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

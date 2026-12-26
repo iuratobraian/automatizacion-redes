@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Esto lo veo muchísimo en terapia.",
+    "Hay algo que hacemos sin darnos cuenta y nos hace mal."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la salud mental no es así.",
+    "Hay un mito de la terapia que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan mucho en consulta.",
+    "La duda que más escucho de mis pacientes."
+  ],
+  "abre_secreto": [
+    "Esto casi nadie lo habla en voz alta.",
+    "Te cuento lo que pasa por dentro cuando sentís esto."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos para cuando te pase."
+  ],
+  "giro_causa": [
+    "¿Y por qué nos pasa esto?",
+    "¿Y por qué cuesta tanto salir de ahí?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá solemos ser muy duros con nosotros.",
+    "Ahora, hay algo que casi nadie tiene en cuenta."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con una situación cotidiana.",
+    "Mirá cómo se ve esto en el día a día."
+  ],
+  "giro_solucion": [
+    "Ahora, qué podés hacer cuando te pasa.",
+    "Entonces, ¿por dónde empezar?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿a vos te pasa?",
+    "¿Te sentiste identificado? Te leo."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando lo necesites.",
+    "Guardalo y compartilo con alguien que lo necesite."
+  ],
+  "cierra_consulta": [
+    "Si querés trabajarlo en terapia, escribime.",
+    "Escribime y coordinamos una primera sesión."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error en un evento lo veo todo el tiempo.",
+    "Hay un error que arruina la fiesta y casi nadie lo prevé."
+  ],
+  "abre_mito": [
+    "Esto que se dice de organizar eventos no es así.",
+    "Hay un mito de las fiestas que te hace gastar de más."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre antes de una fiesta.",
+    "La duda que más me hacen al organizar un evento."
+  ],
+  "abre_secreto": [
+    "Esto muchos organizadores no te lo cuentan.",
+    "Te cuento lo que pasa detrás de un evento perfecto."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para tu evento.",
+    "Anotá estos pasos antes de contratar nada."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto en los eventos?",
+    "¿Y por qué siempre falla lo mismo?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá está el gasto escondido.",
+    "Ahora, hay un detalle que casi nadie prevé."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un evento real.",
+    "Mirá cómo se ve esto en una fiesta."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo organizás bien.",
+    "Entonces, ¿qué tenés que prever?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante del evento.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cuál elegirías?",
+    "¿Vos qué harías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando organices tu evento.",
+    "Guardalo y compartilo con quien lo organiza con vos."
+  ],
+  "cierra_consulta": [
+    "Si tenés un evento, escribinos y lo armamos.",
+    "Escribinos y te pasamos presupuesto."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

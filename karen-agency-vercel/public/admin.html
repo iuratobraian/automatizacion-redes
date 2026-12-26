@@ -708,7 +708,7 @@
           <div id="cqBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:var(--ks-gold-text);">💻 Esta cola crea los videos en tu PC: encendé el puente local.</div>
           <div id="cqBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
             <div class="ap-controls">
-              <label class="ap-field ap-small"><span>Cola</span><select id="cqEnabled"><option value="1">Encendida</option><option value="0">Apagada</option></select></label>
+              <label class="ap-field" title="Apagado: los videos que subas quedan en Material sin usar y no se crea ni programa ningún reel solo."><span>Crear reels solos con videos nuevos</span><select id="cqEnabled"><option value="1">🟢 Encendido</option><option value="0">⛔ Apagado</option></select></label>
               <label class="ap-field"><span>Qué crea</span><select id="cqKind"><option value="reel">Solo reel</option><option value="both">Reel + historia</option></select></label>
               <label class="ap-field"><span>Al terminar</span><select id="cqAutoPublish"><option value="0">Esperar mi aprobación</option><option value="1">Gemini aprueba si el puntaje es alto</option></select></label>
               <label class="ap-field ap-small"><span>Videos por tanda</span><input id="cqMax" type="number" min="1" max="8" value="4" /></label>
@@ -10021,7 +10021,7 @@
           $('cqAutoScore').value = s.autoApproveScore ?? 80;
         }
         const waiting = (res.items || []).filter(i => i.status === 'pending').length;
-        $('cqSummary').textContent = res.running ? `🎬 ${res.running.phase || 'Creando'} · ${res.running.clientName || 'un cliente'}…` : (s.enabled ? `${waiting} en cola` : 'Apagada');
+        $('cqSummary').textContent = res.running ? `🎬 ${res.running.phase || 'Creando'} · ${res.running.clientName || 'un cliente'}…` : (s.enabled ? `🟢 Encendido · ${waiting} en cola` : '⛔ Apagado: no se crean reels solos');
         const log = $('cqLog');
         log.textContent = (res.logs || []).join('\n');
         log.classList.toggle('hidden', !res.running);

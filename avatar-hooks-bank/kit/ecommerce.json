@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error al comprar online lo veo todo el tiempo.",
+    "Hay un error que te hace elegir mal el producto."
+  ],
+  "abre_mito": [
+    "Esto que se dice de comprar online no es así.",
+    "Hay un mito de este producto que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto nos lo preguntan siempre por mensaje.",
+    "La pregunta que más nos llega antes de comprar."
+  ],
+  "abre_secreto": [
+    "Esto muchas tiendas no te lo cuentan.",
+    "Te cuento cómo elegimos lo que vendemos."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, antes de que compres.",
+    "Anotá estos pasos para elegir bien."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto?",
+    "¿Y por qué tanta gente se arrepiente después?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá está la letra chica.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un producto real.",
+    "Mirá cómo se ve esto en la mano."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo elegís bien.",
+    "Entonces, ¿qué tenés que mirar?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cuál elegís?",
+    "¿Vos cuál te llevás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu próxima compra.",
+    "Guardalo y compartilo con quien lo necesite."
+  ],
+  "cierra_consulta": [
+    "Si tenés dudas, escribinos y te asesoramos.",
+    "Escribinos y te ayudamos a elegir."
+  ],
+  "cierra_serie": [
+    "En el próximo video te mostramos la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

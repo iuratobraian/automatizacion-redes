@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error al vestirte lo veo todo el tiempo.",
+    "Hay un error de estilo que casi nadie nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la moda no es así.",
+    "Hay una regla de moda que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre en el local.",
+    "La duda que más escucho en el probador."
+  ],
+  "abre_secreto": [
+    "Esto las marcas no te lo cuentan.",
+    "Te cuento cómo se arma un buen look de verdad."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para armar tu look.",
+    "Anotá estos pasos para tu próximo outfit."
+  ],
+  "giro_causa": [
+    "¿Y por qué no te queda como esperabas?",
+    "¿Y por qué pasa esto con la ropa?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá es donde se arruina el look.",
+    "Ahora, hay un detalle que casi nadie cuida."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un look real.",
+    "Mirá cómo se ve esto puesto."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo combinás bien.",
+    "Entonces, ¿qué cambiás en tu placard?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante del look.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cuál usarías?",
+    "¿Opción uno o dos? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando no sepas qué ponerte.",
+    "Guardalo para tu próximo outfit."
+  ],
+  "cierra_consulta": [
+    "Si te gustó, escribinos y te pasamos talles.",
+    "Escribinos y te ayudamos a armar tu look."
+  ],
+  "cierra_serie": [
+    "En el próximo video te muestro la segunda parte.",
+    "Seguime, que mañana sigo con más looks."
+  ]
+}

@@ -131,3 +131,25 @@ test('reel largo sin clips: aviso de falta de material', () => {
   row.clips = [];
   assert.ok(QC.evaluate(row, { total: 12 }).issues.some(x => x.code === 'sin-material'));
 });
+
+test('reel de 8 s con un guion para contar: rechazado por no desarrollar la idea', () => {
+  const script = {
+    hook: 'Perdiste una semana entera y pensás en dejar todo.',
+    hook2: 'Una mala semana duele, pero decidir desde ese dolor casi nunca es una buena idea.',
+    problem: 'Tomar decisiones grandes en medio del desánimo te lleva a abandonar o a arriesgar de más para recuperar.',
+    development: 'Imaginá que cerrás la semana en rojo y el lunes duplicás el tamaño para recuperar todo de golpe.'
+  };
+  const short = QC.evaluate({ ...script, clips: [{ trimStart: 0, trimEnd: 8 }] }, { total: 8.2 });
+  assert.ok(short.critical.some(x => x.code === 'guion-sin-desarrollar'), JSON.stringify(short.critical));
+  assert.equal(short.status, 'rechazado');
+  // Con el tiempo necesario, no salta
+  const ok = QC.evaluate({ ...script, clips: [{ trimStart: 0, trimEnd: 32 }] }, { total: 32 });
+  assert.ok(!ok.issues.some(x => x.code === 'guion-sin-desarrollar'));
+  // Sin guion largo (una frase suelta), un reel corto sigue siendo solo una advertencia
+  const frase = QC.evaluate({ hook: 'Hoy es viernes', clips: [{ trimStart: 0, trimEnd: 4 }] }, { total: 4 });
+  assert.ok(!frase.critical.some(x => x.code === 'guion-sin-desarrollar'));
+  // Frase cotidiana (gancho + remate corto): reel corto a propósito, no se rechaza
+  const cotidiana = QC.evaluate({ hook: 'Me prometí dormir temprano… otra vez', hook2: 'Y acá estoy, mirando reels a la una',
+    reveal: 'Esta noche probá dejar el celular lejos de la cama. Mañana me contás si funcionó.', clips: [{ trimStart: 0, trimEnd: 11 }] }, { total: 11 });
+  assert.ok(!cotidiana.critical.some(x => x.code === 'guion-sin-desarrollar'));
+});

@@ -14,7 +14,8 @@ import {
   AVATAR_LANGUAGES,
   normalizeAvatarVoice,
   normalizeAvatarLanguage,
-  buildLockedVoiceLine
+  buildLockedVoiceLine,
+  AVATAR_WARDROBE_LINE
 } from './avatar-hooks.mjs';
 import {
   splitAvatarVideo,
@@ -404,6 +405,21 @@ export function groupClonePhrases(phrases = [], perVideo = 3) {
  * Prioriza continuidad visual (misma postura neutra en pausas, mismo fondo/encuadre)
  * para poder cortar cada frase y unirlas después sin saltos bruscos.
  */
+/** Qué dice la persona y la regla de pausas para cortar (igual para el clon y para las charlas del Avatar). */
+function cloneScriptInstruction(list, lang) {
+  const n = list.length;
+  return n > 1
+    ? [
+      `La persona dice exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
+      list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
+      'Regla clave de continuidad: al empezar y al terminar cada frase, la persona vuelve a la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada) y hace una pausa silenciosa clara de alrededor de 0.7 segundos entre frase y frase para poder cortar justo en esas pausas.'
+    ].join(' ')
+    : [
+      `La persona dice exactamente esta frase en ${lang}, sin sobreactuar: "${list[0]}".`,
+      'Al empezar y al terminar la frase, la persona mantiene la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada).'
+    ].join(' ');
+}
+
 export function buildCloneVideoPrompt({
   phrases = [],
   voiceStyle = 'natural',
@@ -411,7 +427,9 @@ export function buildCloneVideoPrompt({
   keepBackground = true,
   toneNotes = '',
   voiceSeed = '',
-  angle = ''
+  angle = '',
+  // 'avatar': charla del Avatar (remera blanca fija y fondo de la foto en todas las tomas). 'clon': ropa de la foto.
+  look = 'clon'
 } = {}) {
   const list = (Array.isArray(phrases) ? phrases : [phrases])
     .map(p => String(p || '').trim())
@@ -423,6 +441,23 @@ export function buildCloneVideoPrompt({
   const voiceLine = buildLockedVoiceLine({ seed: voiceSeed, voiceStyle, language });
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const approxSec = n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
+  const avatarLook = look === 'avatar';
+
+  if (avatarLook) {
+    // Las tomas de una charla se unen: mismo fondo y luz de la foto en todas (sin cambiar de lugar) y la remera del Avatar.
+    const bg = 'manteniendo el mismo fondo y la misma luz de la foto adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).';
+    return [
+      'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo y señas particulares).',
+      cam
+        ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bg} ${angleInstruction(cam)}`
+        : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bg}`,
+      AVATAR_WARDROBE_LINE,
+      cloneScriptInstruction(list, lang),
+      'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
+      voiceLine,
+      'Labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.'
+    ].join(' ');
+  }
 
   const bgInstruction = cam && keepBackground
     ? 'manteniendo el mismo fondo, la misma luz y la misma ropa de la foto adjunta, y el mismo encuadre durante toda la toma (para unir clips con continuidad).'
@@ -430,16 +465,7 @@ export function buildCloneVideoPrompt({
     ? 'manteniendo exactamente el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la foto adjunta (NO cambies el fondo ni muevas la cámara ni el encuadre, para poder unir clips con continuidad total).'
     : 'con un fondo de estudio profesional moderno y suavemente difuminado, iluminación cálida y limpia, manteniendo el mismo fondo, ropa y encuadre fijo durante todo el video para poder unir clips con continuidad.';
 
-  const scriptInstruction = n > 1
-    ? [
-      `La persona dice exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
-      list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
-      'Regla clave de continuidad: al empezar y al terminar cada frase, la persona vuelve a la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada) y hace una pausa silenciosa clara de alrededor de 0.7 segundos entre frase y frase para poder cortar justo en esas pausas.'
-    ].join(' ')
-    : [
-      `La persona dice exactamente esta frase en ${lang}, sin sobreactuar: "${list[0]}".`,
-      'Al empezar y al terminar la frase, la persona mantiene la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada).'
-    ].join(' ');
+  const scriptInstruction = cloneScriptInstruction(list, lang);
 
   const extraTone = String(toneNotes || '').trim()
     ? ` Indicaciones extra de tono y estilo: ${String(toneNotes).trim().slice(0, 240)}.`

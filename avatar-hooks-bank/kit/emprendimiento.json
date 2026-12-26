@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo cometen casi todos los que emprenden.",
+    "Hay un error que hunde emprendimientos y casi nadie lo ve."
+  ],
+  "abre_mito": [
+    "Esto que se dice de emprender es mentira.",
+    "Hay un mito de los negocios que te está frenando."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan todos los que arrancan un negocio.",
+    "La duda que más escucho de emprendedores."
+  ],
+  "abre_secreto": [
+    "Esto nadie te lo cuenta cuando emprendés.",
+    "Te cuento lo que no se ve de un negocio que funciona."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para tu negocio.",
+    "Anotá estos pasos si estás emprendiendo."
+  ],
+  "giro_causa": [
+    "¿Y por qué le pasa esto a tu negocio?",
+    "¿Y por qué tantos emprendedores caen acá?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá es donde se pierde plata.",
+    "Ahora, hay una trampa que casi nadie ve."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un negocio real.",
+    "Mirá cómo se ve esto en el día a día."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo resolvés en tu negocio.",
+    "Entonces, ¿qué cambiás desde mañana?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos qué harías?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu negocio.",
+    "Guardalo y aplicalo esta semana."
+  ],
+  "cierra_consulta": [
+    "Si querés que lo veamos en tu negocio, escribime.",
+    "Escribime y te cuento cómo te puedo ayudar."
+  ],
+  "cierra_serie": [
+    "En el próximo video sigo con la segunda parte.",
+    "Seguime, que mañana te cuento cómo seguir."
+  ]
+}

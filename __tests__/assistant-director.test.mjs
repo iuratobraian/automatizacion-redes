@@ -47,6 +47,11 @@ test('classifyCue y pickCues: gancho del avatar abre, gesto cierra, clon da el p
   // El avatar vuelve entre explicaciones también en el corto
   assert.equal(corto.mids.map(x => x.url).join(','), 'b');
   assert.equal(AD.pickCues(items, { length: 'largo', rnd: () => 0 }).mid.url, 'b');
+  // Solo el clon: abre, da el pie y cierra él mismo
+  const clon = AD.pickCues([
+    { url: 'k1', clonePhrase: 'Escuchá esto.' }, { url: 'k2', clonePhrase: 'Y aparte...' }, { url: 'k3', clonePhrase: 'Seguime para más de esto.' }
+  ], { length: 'corto', rnd: () => 0 });
+  assert.deepEqual([clon.opener.url, clon.mids.map(x => x.url).join(','), clon.closer.url], ['k1', 'k2', 'k3']);
   // Sin frase de cierre: igual cierra con otra frase suelta (antes el avatar salía una sola vez)
   const sinCierre = AD.pickCues([
     { url: 'a', avatarPhrase: 'Tu cuenta no crece por esto' },
@@ -129,4 +134,33 @@ test('pickCues con fit: no usa una frase de otro tema; los cierres sirven para t
   assert.equal(r.closer.url, 'c');
   // Si solo hay frases de otro tema, no hay con qué abrir
   assert.equal(AD.pickCues([items[0]], { fit }), null);
+});
+
+test('narrationBlocks: la voz plantea la situación y la idea clave del guion (hook y hook2)', () => {
+  const trading = {
+    hook: 'Ves una vela subir rápido y entrás por miedo a quedarte afuera.',
+    hook2: 'No es oportunidad: es ansiedad de perderte algo, y entrar sin plan convierte esa emoción en una decisión cara.',
+    problem: 'Operar porque el precio ya se movió te hace entrar tarde, con el stop mal puesto y sin margen.',
+    development: 'Imaginá que ves una subida fuerte en el gráfico y sentís que se te escapa el tren.',
+    delivery: 'Antes de entrar, preguntate si esa operación estaba en tu plan de ayer.'
+  };
+  const blocks = AD.narrationBlocks(trading, 4);
+  const said = blocks.map(b => b.voice).join(' ');
+  assert.ok(said.startsWith('Ves una vela subir rápido'), said);
+  assert.ok(said.includes('No es oportunidad: es ansiedad de perderte algo'), 'la idea clave tiene que decirse');
+  assert.ok(said.includes('preguntate si esa operación estaba en tu plan'), 'y lo que hay que hacer');
+});
+
+test('pickCues: el avatar abre con un gancho y vuelve con conectores entre los bloques de la asistente', () => {
+  const items = [
+    { url: 'c1', avatarPhrase: 'Te explico por qué pasa esto', avatarUniversal: true },
+    { url: 'g1', avatarPhrase: 'Nadie habla de esto y debería', avatarUniversal: true },
+    { url: 'c2', avatarPhrase: 'Pero ojo, hay algo más', avatarUniversal: true },
+    { url: 'c3', avatarPhrase: 'Y acá viene lo importante', avatarUniversal: true },
+    { url: 'z', avatarPhrase: 'Seguime para más de esto', avatarRole: 'closer' }
+  ];
+  const r = AD.pickCues(items, { length: 'largo', rnd: () => 0 });
+  assert.equal(r.opener.url, 'g1', 'un conector no abre');
+  assert.equal(r.closer.url, 'z');
+  assert.equal(r.mids.map(x => x.url).sort().join(','), 'c1,c2,c3');
 });

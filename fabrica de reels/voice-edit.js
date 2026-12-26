@@ -137,12 +137,33 @@
     return found?.kind === 'voice' ? found.clip : null;
   };
 
+  /** Un corte por bloque de voz del Director: arranca donde estaba y dura menos (o más) según la velocidad. */
+  function spansAtRate(spans, rate, mediaDur) {
+    const k = Math.max(TL.RATE_MIN, Math.min(TL.RATE_MAX, Number(rate) || 1));
+    const round = n => Math.round(n * 100) / 100;
+    const list = spans.filter(sp => Number(sp.dur) > 0 && Number(sp.at) >= 0 && (!(mediaDur > 0) || sp.at < mediaDur))
+      .sort((a, b) => a.at - b.at);
+    return list
+      .map((sp, n) => {
+        const span = mediaDur > 0 ? Math.min(Number(sp.dur), mediaDur - sp.at) : Number(sp.dur);
+        // Más lenta: el bloque no puede pasarse del lugar donde arranca el siguiente
+        const room = list[n + 1] ? list[n + 1].at - sp.at - 0.05 : Infinity;
+        const c = TL.newClip({ start: round(sp.at), srcIn: round(sp.at), dur: round(Math.min(span / k, room)) });
+        if (Math.abs(k - 1) >= 0.001) c.rate = k;
+        return c;
+      });
+  }
+
   function setRate(rate, { all = false } = {}) {
     const r = row();
     if (!r?.voice) return studio().toast('Cargá una voz en off primero');
     const clip = all ? null : selectedVoiceClip();
     const before = TL.endOf(r.voiceClips, r.voice.duration);
-    const next = TL.setRate(r.voiceClips || [], clip ? clip.id : null, rate, r.voice.duration);
+    const spans = r.directorPlan?.voiceSpans;
+    // Voz del Director: cada bloque se acelera en su lugar (no se corre), así nunca se encima con el avatar
+    const next = all && Array.isArray(spans) && spans.length
+      ? spansAtRate(spans, rate, r.voice.duration)
+      : TL.setRate(r.voiceClips || [], clip ? clip.id : null, rate, r.voice.duration);
     commit(r, next);
     const after = TL.endOf(r.voiceClips, r.voice.duration);
     return { before, after };

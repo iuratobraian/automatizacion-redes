@@ -165,7 +165,7 @@
   function blockedClientNames() {
     const id = bridge()?.clientId?.();
     if (!id || !clientMediaCache || clientMediaCache.clientId !== id) return new Set();
-    return new Set((clientMediaCache.all || []).filter(x => !x.isAvatarHook && (isTrashed(x) || isSpent(x) || isFactoryExport(x)))
+    return new Set((clientMediaCache.all || []).filter(x => !x.isAvatarHook && !x.avatarTalkVideo && (isTrashed(x) || isSpent(x) || isFactoryExport(x)))
       .map(x => String(x.filename || '').trim()).filter(Boolean));
   }
 
@@ -185,7 +185,8 @@
     const uses = readClientUses(id);
     const timesUsed = x => (Number(uses[x.url]) || 0) + (Number(x.usageCount) || 0);
     return (await fetchClientMedia(id))
-      .filter(x => x.kind === 'video' && !x.isAvatarHook && !isSpent(x) && !isFactoryExport(x) && !used.client.has(x.url))
+      // Una charla del Avatar ya unida es la persona hablando: no sirve de apoyo
+      .filter(x => x.kind === 'video' && !x.isAvatarHook && !x.avatarTalkVideo && !isSpent(x) && !isFactoryExport(x) && !used.client.has(x.url))
       // Primero los que nunca se usaron; entre iguales, al azar (antes siempre salía el primero de la lista)
       .map(x => ({ x, k: timesUsed(x) + Math.random() * 0.5 }))
       .sort((a, b) => a.k - b.k)
@@ -237,8 +238,42 @@
     return picked;
   }
 
+  /* ---------- Apoyo acorde a lo que se dice ----------
+   * Antes: cualquier video del cliente (el menos usado) y, si no había, UNA búsqueda genérica por reel → apoyos que no
+   * tenían nada que ver con la frase. Ahora cada apoyo se busca con el rubro + el concepto de SU frase. */
+  const NICHE_EN = { trading: 'trading', finanzas: 'finance', dinero: 'money', estetica: 'beauty salon', gastronomia: 'restaurant food',
+    fitness: 'gym workout', inmobiliaria: 'real estate house', marketing: 'social media marketing', ia: 'technology computer', salud: 'health doctor',
+    turismo: 'travel', automotor: 'car', construccion: 'construction', 'legal-contable': 'office documents', educacion: 'study classroom',
+    moda: 'fashion clothes', ecommerce: 'online shopping', mascotas: 'dog pet', eventos: 'party event', psicologia: 'therapy calm',
+    productividad: 'desk planning', emprendimiento: 'small business', servicios: 'professional work', creadores: 'content creator camera', motivacion: 'sunrise success' };
+  const CONCEPTS = [
+    [/gr[aá]fic|vela|chart|tendenc|soporte|resistenc|indicador/, 'chart'], [/p[eé]rdid|perd[eéi]|quem|liquid/, 'loss stress'], [/cripto|bitcoin|btc/, 'bitcoin'],
+    [/mercado|bolsa|acciones|nasdaq/, 'stock market'], [/ganan|ganar|profit|beneficio|rentab/, 'success money'], [/dinero|plata|d[oó]lar|capital/, 'money'],
+    [/celular|tel[eé]fono|notific|whatsapp|mensaje/, 'smartphone'], [/computadora|pantalla|monitor|laptop|plataforma/, 'computer screen'],
+    [/miedo|ansied|estr[eé]s|nervi|emoci/, 'stress'], [/plan|estrateg|regla|disciplin|diario|anot/, 'planning notebook'], [/tiempo|esper|paciencia|reloj/, 'clock'],
+    [/riesgo|peligro|cuidado/, 'warning risk'], [/cliente|venta|vend[eé]/, 'customer'], [/equipo|reuni/, 'team meeting'], [/aprend|estudi|curso|clase/, 'study'],
+    [/comida|cocin|plato|receta/, 'cooking'], [/entren|ejercic|rutina/, 'workout'], [/piel|facial|bellez/, 'skincare'], [/casa|depto|propiedad|alquil/, 'house'],
+    [/feliz|logr|[eé]xito|celebr|libertad/, 'happy success'], [/cansad|agotad|frustr|error/, 'frustrated'], [/noche|dormir/, 'night city'], [/caf[eé]|mañana/, 'morning coffee']
+  ];
+  const normTxt = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const nicheOf = row => NICHE_EN[row.topicId] || NICHE_EN[row.topic] || NICHE_EN[window.__reelsClientTopic] || '';
+  function phraseQuery(text, row) {
+    const s = normTxt(text);
+    const concept = CONCEPTS.find(([re]) => re.test(s))?.[1] || '';
+    return [nicheOf(row), concept].filter(Boolean).join(' ').trim() || queryFor(row);
+  }
+  /** ¿El video del cliente tiene que ver con el reel? (nombre, carpeta o descripción comparten palabras con el guion/rubro) */
+  function clientRelevance(x, row, phrases) {
+    const meta = normTxt(`${x.filename || ''} ${x.title || ''} ${x.description || ''} ${x.tags || ''} ${x.aiDescription || ''} ${x.category || ''} ${x.groupName || ''}`)
+      .replace(/\.(mp4|mov|webm)\b/g, ' ');
+    const words = new Set(normTxt(`${phrases.join(' ')} ${row.hook || ''} ${nicheOf(row)} ${row.topicId || ''}`).split(/[^a-z0-9]+/).filter(w => w.length > 4));
+    let hits = 0;
+    for (const w of words) if (meta.includes(w)) hits++;
+    return hits;
+  }
+
   /** Índices de video en la biblioteca para este reel (como mucho `need`). */
-  async function gatherVideos(i, need, log, { ignoreOwn = false } = {}) {
+  async function gatherVideos(i, need, log, { ignoreOwn = false, phrases = [] } = {}) {
     const b = bridge();
     const row = b.row(i);
     const own = ownVideoIndexes(row);
@@ -246,13 +281,41 @@
     row.__fromStock = true;
 
     const files = [];
-    for (const it of (await clientVideos()).slice(0, need)) {
+    // Con frases (apoyo del avatar): solo material del cliente que tenga que ver con el guion; lo demás queda de respaldo
+    const clientAll = await clientVideos();
+    const clientPool = phrases.length ? clientAll.filter(x => clientRelevance(x, row, phrases) > 0) : clientAll;
+    for (const it of clientPool.slice(0, need)) {
       try {
         log?.(`📂 Material del cliente: ${it.filename || 'video'}`);
         files.push(new File([await blobFrom(it.url, '/api/agency/admin/media-proxy')], it.filename || `cliente-${files.length + 1}.mp4`, { type: 'video/mp4' }));
         used.client.add(it.url);
         countClientUse(b.clientId?.(), it.url);
       } catch {}
+    }
+    if (files.length < need && phrases.length) {
+      // Un apoyo por frase, buscado con el rubro + lo que dice esa frase
+      const seed = seedOf(`${row.id || ''}|${row.hook || ''}`);
+      const qs = phrases.slice(0, need - files.length).map(p => phraseQuery(p, row));
+      log?.(`🔎 Pixabay por frase: «${qs.join('», «')}»`);
+      const found = [];
+      for (let v = 0; v < qs.length; v++) {
+        const got = await pixabayVideos(qs[v], 1, seed + v).catch(() => []);
+        const it = got.find(g => !found.some(f => f.id === g.id));
+        if (it) { found.push(it); used.pixabay.add(it.id); }
+      }
+      for (const it of found) {
+        try { files.push(new File([await blobFrom(it.urlLight || it.url, '/api/agency/admin/pixabay/file')], `pixabay-${it.id}.mp4`, { type: 'video/mp4' })); } catch {}
+      }
+      // Si Pixabay no completó: recién ahí el resto del material del cliente
+      if (files.length < need) {
+        for (const it of clientAll.filter(x => !clientPool.includes(x) && !used.client.has(x.url)).slice(0, need - files.length)) {
+          try {
+            files.push(new File([await blobFrom(it.url, '/api/agency/admin/media-proxy')], it.filename || `cliente-${files.length + 1}.mp4`, { type: 'video/mp4' }));
+            used.client.add(it.url);
+            countClientUse(b.clientId?.(), it.url);
+          } catch {}
+        }
+      }
     }
     if (!files.length) {
       const qs = queriesFor(row);
@@ -404,7 +467,8 @@
    * cada frase va en su lugar: avatar → apoyo (Pexels/Pixabay/cliente) → avatar → apoyo … hasta cerrar la idea.
    * Con el avatar en pantalla nada va arriba (la cara): subtítulos y textos van de la mitad para abajo. */
   let avatarMediaCache = null;
-  const isAvatarItem = it => Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook));
+  // Una charla del Avatar ya unida (cloneType 'complete') es un video largo, no un clip para intercalar.
+  const isAvatarItem = it => Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook) && it.cloneType !== 'complete');
 
   /** Clips de la carpeta Avatar del cliente (se piden una vez por cliente). */
   async function loadAvatarMedia(id) {
@@ -504,11 +568,34 @@
     // Apoyo: máx. 4 reproductores de video en total al grabar (del 5.º en adelante salen en negro)
     const maxFill = Math.max(1, 4 - avIdx.length);
     let fillIdx = ownVideoIndexes(row).filter(ix => !avIdx.includes(ix) && !AA.isAvatarVideo(b.videos()[ix]));
-    if (!fillIdx.length) fillIdx = await gatherVideos(i, Math.min(maxFill, avatarSegs.length), log, { ignoreOwn: true }).catch(() => []);
+    // Cada video de apoyo se busca con la frase que va a llevar encima (no una sola búsqueda genérica por reel)
+    const screenTexts = plan.beats.filter(x => x.kind === 'screen').map(x => x.text);
+    if (!fillIdx.length) fillIdx = await gatherVideos(i, Math.min(maxFill, avatarSegs.length), log, { ignoreOwn: true, phrases: screenTexts }).catch(() => []);
     delete row.__fromStock;
     const fillers = fillIdx.filter(ix => !avIdx.includes(ix)).slice(0, maxFill)
       .map(ix => ({ type: 'video', mediaIndex: ix, duration: (d => Math.max(Math.min(d, 0.8), d - 0.4))(Number(b.videos()[ix]?.duration) || 3) }));
-    const clips = AA.buildInterleavedClips({ avatarSegs, fillers });
+    // avatar → apoyo → avatar → PLANTILLA → avatar → apoyo…: uno de cada dos huecos va con una plantilla (otro ritmo).
+    // Sin apoyo, todos los huecos llevan plantilla. Los huecos con plantilla son pausas «between-N» de la línea de tiempo.
+    const clips = [];
+    const slots = []; // en orden: { kind: 'broll', clip } | { kind: 'template', after: índice del clip anterior }
+    let gap = 0, tplPending = false;
+    for (const c of AA.buildInterleavedClips({ avatarSegs, fillers })) {
+      if (c.avatar) {
+        if (clips.length && clips[clips.length - 1].avatar && !tplPending) slots.push({ kind: 'template', after: clips.length - 1 });
+        tplPending = false;
+        clips.push(c);
+      } else if (gap++ % 2 === 1 && clips.length) {
+        slots.push({ kind: 'template', after: clips.length - 1 });
+        tplPending = true;
+      } else {
+        slots.push({ kind: 'broll', clip: c });
+        clips.push(c);
+      }
+    }
+    if (!fillers.length) for (let k = 0; k < clips.length - 1; k++) if (!slots.some(s => s.after === k)) slots.push({ kind: 'template', after: k });
+    // Una pausa «después del último clip» no existe en la línea de tiempo: ahí va la pantalla de CTA
+    for (let k = slots.length - 1; k >= 0; k--) if (slots[k].kind === 'template' && slots[k].after >= clips.length - 1) slots.splice(k, 1);
+    slots.sort((a, b) => (a.kind === 'broll' ? clips.indexOf(a.clip) - 0.5 : a.after) - (b.kind === 'broll' ? clips.indexOf(b.clip) - 0.5 : b.after));
 
     // Subtítulos de lo que dice el avatar (opcional: si la transcripción falla, el reel sale igual)
     const subs = {};
@@ -530,33 +617,89 @@
       }
     }
 
-    // Textos del apoyo: las frases del guion en orden y el cierre (regalo / descripción / pregunta) en el último
+    // Textos: las frases del guion en orden, repartidas entre apoyos y plantillas; el cierre va en la pantalla de CTA
     const screens = plan.beats.filter(x => x.kind === 'screen');
     const closing = [...plan.beats].reverse().find(x => !['hook', 'screen'].includes(x.kind)) || null;
-    const nBroll = clips.filter(c => !c.avatar).length;
-    let t = 0, j = 0;
-    const beats = clips.map(c => {
-      const dur = c.type === 'image' ? Number(c.duration) || 2.5 : c.trimEnd - c.trimStart;
-      const beat = { kind: c.avatar ? 'avatar' : 'broll', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: Number(c.trimStart) || 0, mediaIndex: c.mediaIndex, text: '', sub: '' };
-      if (!c.avatar) {
-        const src = j === nBroll - 1 && closing ? closing : screens[j];
-        beat.text = src?.text || '';
-        beat.sub = src?.sub || '';
-        j++;
+    const TPL_GAP = 2.4, CTA_DUR = 3.4;
+    const brainNiche = window.DirectorBrain?.nicheOf(row) || 'general';
+    const brainReel = window.DirectorBrain?.reelKey(row, i);
+    const tplStyles = new Set();
+    const templateFor = text => {
+      const tpl = window.ReelPresets?.templateById || {};
+      const s = String(text || '').toLowerCase();
+      const wish = /mito|te dijeron|no es verdad/.test(s) ? 'mito-vs-realidad' : /error|no hagas|evit|nunca|cuidado|riesgo/.test(s) ? 'error-comun'
+        : /[?¿]/.test(s) ? 'pregunta-directa' : /tip|truco|consejo|paso|primero/.test(s) ? 'tip-numerado' : /\d/.test(s) ? 'hud-metrica'
+        : /antes|después|despues|vs|en vez de/.test(s) ? 'antes-y-despues' : '';
+      const pool = ['tip-numerado', 'pregunta-directa', 'hud-metrica', 'checklist-3-pasos', 'error-comun', 'mito-vs-realidad', 'antes-y-despues'].filter(id => tpl[id]);
+      let id = wish && tpl[wish] && !tplStyles.has(wish) ? wish : pool.find(p => !tplStyles.has(p)) || pool[0] || '';
+      // La red elige entre las plantillas posibles: la de la regla arranca con ventaja, lo aprendido decide
+      const B = window.DirectorBrain;
+      if (B && pool.length) {
+        id = B.choose('template', pool.map(p => ({ id: p, prior: (p === id ? 1 : 0.3) - (tplStyles.has(p) ? 0.5 : 0) })),
+          { niche: brainNiche, style: 'avatar', text }, { reel: brainReel, avoid: [...tplStyles], explore: 0.3 }) || id;
       }
+      if (id) tplStyles.add(id);
+      return id;
+    };
+    const segments = [];
+    const tplAfter = new Map(); // índice de clip → beat de plantilla que va después
+    let j = 0;
+    for (const s of slots) {
+      const src = screens[j++] || null;
+      if (s.kind === 'broll') { s.clip.__text = src?.text || ''; s.clip.__sub = src?.sub || ''; continue; }
+      const text = src?.text || '';
+      tplAfter.set(s.after, text);
+      segments.push({ id: `between-${s.after}`, enabled: true, duration: TPL_GAP, transition: 'crossfade', styleId: templateFor(text) || undefined,
+        hook: text.slice(0, 120), reveal: String(src?.sub || '').slice(0, 220) });
+    }
+    // Las demás pausas quedan apagadas (si no, la línea de tiempo las prende solas)
+    for (let k = 0; k < clips.length - 1; k++) if (!tplAfter.has(k)) segments.push({ id: `between-${k}`, enabled: false, duration: TPL_GAP, transition: 'crossfade' });
+    // Cierre: pantalla de CTA sobre plantilla de fondo (antes el reel terminaba cortado en el último avatar)
+    const ctaHook = closing?.kind === 'gift' && plan.keyword ? `Comentá «${plan.keyword}»` : (closing?.text || 'Seguime para más ideas como esta');
+    const ctaReveal = closing?.kind === 'gift' ? String(closing.text || '').replace(/^🎁\s*/, '') : (closing?.sub || 'Guardá este video para tenerlo a mano 📌');
+    segments.push({ id: 'tail', enabled: true, duration: CTA_DUR, transition: 'crossfade', styleId: window.ReelPresets?.templateById?.['tarjeta-story-cta'] ? 'tarjeta-story-cta' : undefined,
+      hook: ctaHook.slice(0, 120), reveal: ctaReveal.slice(0, 220) });
+
+    let t = 0;
+    const beats = [];
+    clips.forEach((c, k) => {
+      const dur = c.type === 'image' ? Number(c.duration) || 2.5 : c.trimEnd - c.trimStart;
+      beats.push({ kind: c.avatar ? 'avatar' : 'broll', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: Number(c.trimStart) || 0, mediaIndex: c.mediaIndex,
+        text: c.avatar ? '' : (c.__text || ''), sub: c.avatar ? '' : (c.__sub || '') });
+      delete c.__text; delete c.__sub;
       t += dur;
-      return beat;
+      // La plantilla dibuja su propio texto: el director no escribe nada encima
+      if (tplAfter.has(k)) { beats.push({ kind: 'template', start: Number(t.toFixed(2)), dur: TPL_GAP, text: '', sub: '', templateText: tplAfter.get(k) }); t += TPL_GAP; }
+    });
+    beats.push({ kind: 'cta', start: Number(t.toFixed(2)), dur: CTA_DUR, text: '', sub: '' });
+    t += CTA_DUR;
+    // Escenas 3D, emojis vivos, botón y sonidos en los apoyos y el CTA (sobre el avatar no va nada)
+    const art = window.DirectorDesign?.buildBroll?.(row, beats, i, { keyword: plan.keyword }) || { fx: [], stickers: [], sfx: [] };
+    // Transiciones: el avatar aparece y desaparece (zoom, círculo, barrido…) en vez de cortes secos
+    const AV_TX = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up', 'whip-pan', 'light-leak'];
+    clips.forEach((c, n) => {
+      if (n === 0) return;
+      const B = window.DirectorBrain;
+      const ruled = AV_TX[(n + i) % AV_TX.length];
+      c.transition = B ? B.choose('transition', AV_TX.map(t => ({ id: t, prior: t === ruled ? 0.6 : 0.4 })),
+        { niche: brainNiche, style: 'avatar', prev: n > 1 ? clips[n - 1].transition : '', position: n / clips.length, text: c.avatar ? 'avatar' : 'apoyo' },
+        { reel: brainReel, avoid: n > 1 ? [clips[n - 1].transition] : [], explore: 0.3 }) || ruled : ruled;
+      c.sfx = 'auto';
+      c.allowAvatarTransition = true;
     });
     row.clips = clips;
     row.avatarMode = true;
     row.directorPlan = { style: 'avatar', editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats, subs, total: Number(t.toFixed(2)) };
     row.cfg = {
-      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1,
-      dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+      // beatsOn: false → sin los chips automáticos (iban sobre la cara, encima de los subtítulos, cortados a 58
+      // letras y con un segundo CTA): el Director ya pone sus textos, plantillas y pantalla de cierre
+      ...(row.cfg || {}), director: true, interleaveTemplate: true, templateGap: TPL_GAP, templateSegments: segments, speed: 1, beatsOn: false, beats: [],
+      duration: Number(t.toFixed(2)), // incluye las plantillas y la pantalla de CTA del final
+      dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...art.fx],
       ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
-      stickers: (row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector),
+      stickers: [...(row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector), ...art.stickers],
       extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
-      customSfx: (row.cfg?.customSfx || []).filter(x => !x.auto && !x.autoFx && !x.autoDirector)
+      customSfx: [...(row.cfg?.customSfx || []).filter(x => !x.auto && !x.autoFx && !x.autoDirector), ...art.sfx]
     };
     delete row.cfg.durationMode;
     delete row.cfg.layoutSig;
@@ -615,6 +758,10 @@
     const b = bridge();
     const row = b?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
+    // Antes de rehacerlo: si cambiaste algo de lo que eligió, lo aprende. Después, las elecciones viejas sin premio se olvidan
+    try { window.DirectorMind?.learnFromEdits(row, window.DirectorBrain?.nicheOf(row)); } catch (_) {}
+    delete row.__dirSnapshot; // la foto vieja no sirve para el plan nuevo
+    window.DirectorBrain?.forget(window.DirectorBrain.reelKey(row, i));
     const plan = planFor(row);
     if (!row.cfg?.reelLength && window.__reelsDirectorLength) row.cfg = { ...(row.cfg || {}), reelLength: window.__reelsDirectorLength() };
     // Estilo: «charla» si el reel tiene UN video propio de alguien hablando (como el ejemplo de referencia);
@@ -624,15 +771,17 @@
     await fetchClientMedia(b.clientId?.()).catch(() => []);
     const own = ownVideoIndexes(row);
     // Avatar: si el reel ya trae un video de avatar (o se eligió el estilo), sus 3 frases se intercalan con apoyo.
-    const ownAvatar = own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
+    const ownAvatar = row.avatarMode !== false && own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
     // Clon digital: sin video propio, uno de cada dos reels sale con el avatar (frases distintas cada vez)
     const cloneTurn = style === 'auto' && !own.length && row.avatarMode !== false && i % 2 === 0 && await hasAvatarClone();
     // Avatar + asistente: el avatar/clon abre y cierra, la asistente (voz gratis) explica sobre el apoyo
-    const useAssistant = window.AssistantDirector && (style === 'asistente' || (style === 'auto' && (row.cfg?.lastDirectorStyle === 'asistente' || (!ownAvatar && (row.avatarMode || cloneTurn)))));
+    const useAssistant = window.AssistantDirector && (style === 'asistente' || (style === 'auto' && !row.cfg?.avatarOnlyVoice && (row.cfg?.assistantVoiceProvider || row.cfg?.lastDirectorStyle === 'asistente' || (!ownAvatar && (row.avatarMode || cloneTurn)))));
     if (useAssistant) {
       const r = await window.AssistantDirector.prepare(i, row, plan, log, assistantCtx()).catch(err => ({ ok: false, reason: err.message }));
-      if (r.ok || style === 'asistente') return r;
-      log?.(`${r.reason} → sigo con Avatar + apoyo`);
+      // Lote con voz: si la asistente no puede, sigue Producción Premium (también con voz que cuenta el guion);
+      // nunca el avatar solo con frases sueltas, que no explica la idea
+      if (r.ok || (style === 'asistente' && !row.cfg?.directorFallback)) return r;
+      log?.(style === 'asistente' ? `${r.reason} → sigo con Producción Premium (voz + guion)` : `${r.reason} → sigo con Avatar + apoyo`);
     }
     if (style === 'avatar' || (style === 'auto' && (ownAvatar || row.avatarMode || cloneTurn))) {
       const r = await prepareAvatar(i, row, plan, log).catch(err => ({ ok: false, reason: err.message }));
@@ -993,10 +1142,96 @@
   }
 
   /* ---------- Controles ---------- */
+  /** Diálogo al activar el Director: estilo, duración y de quién es la voz. Aplica la elección a todas las filas. */
+  function askDirectorStart() {
+    const dlg = document.getElementById('directorStartDialog');
+    if (!dlg?.showModal) return Promise.resolve(true);
+    const $ = id => document.getElementById(id);
+    const style = $('directorStartStyle'), len = $('directorStartLength'), voice = $('directorStartVoice');
+    const curStyle = $('directorStyleSelect')?.value || 'auto';
+    if (style) style.value = curStyle;
+    if (len) len.value = $('directorLengthSelect')?.value || 'corto';
+    let savedVoice = 'avatar';
+    try { savedVoice = localStorage.getItem('ks-director-voice') || (curStyle === 'asistente' ? 'free' : 'avatar'); } catch {}
+    if (voice) voice.value = ['avatar', 'free', 'gemini'].includes(savedVoice) ? savedVoice : 'avatar';
+    // Guiones de otro tema (p. ej. marketing con un cliente de trading): ofrecer cambiarlos antes de armar
+    const F = window.__reelsFactory;
+    const off = F?.offTopicRows?.() || [];
+    const topicWrap = $('directorStartTopicWrap');
+    if (topicWrap) {
+      topicWrap.hidden = !off.length;
+      const t = F?.clientTopicId?.() || '';
+      const label = window.ReelsIdeaLibrary?.themes?.find(x => x.id === t)?.label || t;
+      if ($('directorStartTopicText')) $('directorStartTopicText').textContent = `Cambiar ${off.length} guion(es) de otro tema por guiones de ${label} (el rubro del cliente)`;
+      if ($('directorStartTopic')) $('directorStartTopic').checked = true;
+    }
+    // La voz solo importa cuando el video lleva avatar
+    const syncVoice = () => {
+      const show = ['auto', 'avatar', 'asistente'].includes(style?.value);
+      if ($('directorStartVoiceWrap')) $('directorStartVoiceWrap').hidden = !show;
+      if ($('directorStartVoiceNote')) $('directorStartVoiceNote').hidden = !show;
+    };
+    if (style) style.onchange = syncVoice;
+    syncVoice();
+    return new Promise(resolve => {
+      let done = false;
+      const finish = ok => {
+        if (done) return;
+        done = true;
+        dlg.removeEventListener('close', onClose);
+        if (dlg.open) dlg.close();
+        if (ok && off.length && $('directorStartTopic')?.checked) F?.replaceScriptsForClient?.();
+        if (ok) applyDirectorStart(style?.value || 'auto', len?.value || 'corto', voice?.value || 'avatar');
+        resolve(ok);
+      };
+      const onClose = () => finish(false);
+      dlg.addEventListener('close', onClose);
+      if ($('directorStartConfirm')) $('directorStartConfirm').onclick = () => finish(true);
+      if ($('directorStartCancel')) $('directorStartCancel').onclick = () => finish(false);
+      if ($('directorStartClose')) $('directorStartClose').onclick = () => finish(false);
+      try { if (!dlg.open) dlg.showModal(); } catch { finish(false); }
+    });
+  }
+
+  function applyDirectorStart(styleIn, length, voice) {
+    // La voz decide avatar o asistente: «toda la voz del avatar» = solo sus videos; voz gratis/Gemini = asistente
+    let style = styleIn;
+    if (style === 'avatar' && voice !== 'avatar') style = 'asistente';
+    else if (style === 'asistente' && voice === 'avatar') style = 'avatar';
+    try { localStorage.setItem('ks-director-voice', voice); } catch {}
+    const sel = document.getElementById('directorStyleSelect');
+    if (sel) sel.value = style;
+    const lenSel = document.getElementById('directorLengthSelect');
+    if (lenSel) { lenSel.value = length; try { localStorage.setItem('ks-director-length', length); } catch {} }
+    const dur = document.getElementById('aiTargetDuration');
+    if (dur) dur.value = length;
+    const b = bridge();
+    for (let i = 0; b?.row(i); i++) {
+      const row = b.row(i);
+      const cfg = { ...(row.cfg || {}), directorStyle: style, reelLength: length };
+      if (voice === 'avatar') { delete cfg.assistantVoiceProvider; if (style === 'auto') cfg.avatarOnlyVoice = true; else delete cfg.avatarOnlyVoice; }
+      else { cfg.assistantVoiceProvider = voice; delete cfg.avatarOnlyVoice; }
+      row.cfg = cfg;
+      // La voz que había grabado la asistente no puede quedar sonando encima del avatar
+      if (row.directorPlan?.style === 'asistente' && voice === 'avatar') {
+        for (const k of ['voice', 'voiceClips', '_voiceMapClips', 'voiceCutCues', 'voiceWordTimings', 'voiceWordTimingsSrc', '_voiceWordsSig']) delete row[k];
+        if (row.subtitlesSource === 'voice') { row.subtitles = []; delete row.subtitlesSource; }
+      }
+      delete row.directorPlan;
+    }
+    b?.refresh?.(0);
+  }
+
   function bindUi() {
     const tg = document.getElementById('directorModeToggle');
     // Activar el Director: los guiones quedan en su lugar y la AI Video Factory arma cada video (cola + control de calidad)
-    if (tg) tg.onchange = () => {
+    if (tg) tg.onchange = async () => {
+      if (tg.checked) {
+        // Antes de armar nada, preguntar estilo, duración y voz; si cancela, el Director queda apagado
+        const ok = await askDirectorStart();
+        if (!ok) { tg.checked = false; return; }
+      }
+      window.__reelsDirectorArmed = tg.checked; // solo arma reels si el usuario lo activó en esta sesión
       try { localStorage.setItem('ks-director-mode', tg.checked ? '1' : '0'); } catch {}
       window.__reelsSetDirectorMode?.(tg.checked);
       if (!tg.checked) return undirectAll();
@@ -1051,6 +1286,7 @@
       // Con la AI Video Factory disponible, «armar todos» pasa por su cola (estados, control de calidad, reintentos)
       const F = window.__reelsFactory;
       if (F?.produceRows) {
+        window.__reelsDirectorArmed = true;
         window.__reelsSetDirectorMode?.(true);
         const r = await F.produceRows({ force: true }).catch(err => ({ ok: false, reason: err.message }));
         btn.disabled = false;
@@ -1074,7 +1310,21 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindUi); else bindUi();
 
+  /** Activar el Director desde otro lado (tablero de la Factory): pregunta y después arma. */
+  async function start() {
+    const ok = await askDirectorStart();
+    if (!ok) return false;
+    const tg = document.getElementById('directorModeToggle');
+    if (tg) tg.checked = true;
+    try { localStorage.setItem('ks-director-mode', '1'); } catch {}
+    window.__reelsDirectorArmed = true;
+    window.__reelsSetDirectorMode?.(true);
+    window.__reelsFactory?.produceRows?.().catch(() => {});
+    return true;
+  }
+
   window.ReelDirector = Object.freeze({
+    start,
     planFor,
     prepare,
     draw,

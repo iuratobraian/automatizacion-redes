@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "En el gimnasio veo este error todos los días.",
+    "Este error te frena el progreso y nadie te lo corrige."
+  ],
+  "abre_mito": [
+    "Esto que se repite en el gimnasio es mentira.",
+    "Hay un mito del entrenamiento que te está frenando."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre en el gimnasio.",
+    "Me escriben esta duda de entrenamiento todas las semanas."
+  ],
+  "abre_secreto": [
+    "Esto ningún entrenador te lo cuenta.",
+    "Te cuento lo que no se ve de un buen entrenamiento."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, como en una rutina.",
+    "Anotá estos pasos para tu próximo entrenamiento."
+  ],
+  "giro_causa": [
+    "¿Y por qué te pasa esto entrenando?",
+    "¿Y por qué el cuerpo responde así?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá muchos se lesionan.",
+    "Ahora, hay una trampa que casi nadie ve."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso del gimnasio.",
+    "Mirá cómo se ve esto en una rutina real."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo corregís en tu rutina.",
+    "Entonces, ¿qué cambiás desde mañana?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cuál de las dos hacés?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu próximo entrenamiento.",
+    "Guardalo y aplicalo en tu rutina de esta semana."
+  ],
+  "cierra_consulta": [
+    "Si querés que veamos tu rutina, escribime.",
+    "Escribime y armamos un plan para vos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te muestro la segunda parte.",
+    "Seguime, que mañana te cuento cómo seguir."
+  ]
+}

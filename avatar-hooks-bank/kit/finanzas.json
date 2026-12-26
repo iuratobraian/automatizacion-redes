@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error con la plata lo comete casi todo el mundo.",
+    "Hay un error financiero que te come el sueldo."
+  ],
+  "abre_mito": [
+    "Esto que se dice del ahorro es mentira.",
+    "Hay un mito de la plata que te está costando caro."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre sobre la plata.",
+    "La duda de finanzas que más me llega."
+  ],
+  "abre_secreto": [
+    "Esto los bancos no te lo cuentan.",
+    "Te cuento lo que pasa de verdad con tu plata."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para ordenar tu plata.",
+    "Anotá estos pasos antes de cobrar el sueldo."
+  ],
+  "giro_causa": [
+    "¿Y por qué te pasa esto con la plata?",
+    "¿Y por qué nunca llegás a fin de mes?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá están los intereses escondidos.",
+    "Ahora, hay una trampa que casi nadie calcula."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con números reales.",
+    "Mirá cómo se ve esto en un mes cualquiera."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo ordenás vos.",
+    "Entonces, ¿qué hacés con tu plata desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos qué hacés con tu plata?",
+    "¿Vos ahorrás o invertís? Te leo."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando cobres.",
+    "Guardalo y aplicalo este mes."
+  ],
+  "cierra_consulta": [
+    "Si querés ordenar tus finanzas, escribime.",
+    "Escribime y vemos tu caso."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

@@ -6,7 +6,7 @@
  * y menos tomas nuevas hacen falta. Acá solo hay lógica pura (sin base de datos ni red) para probarla.
  */
 import { clonePhraseKey } from './clone-video.mjs';
-import { CLONE_TALK_BANK, findBankTalk } from './clone-talks.mjs';
+import { CLONE_TALK_BANK, findBankTalk, isAvatarTalkClip, clipPhraseText } from './clone-talks.mjs';
 import { normalizeAvatarNiche } from './avatar-hooks.mjs';
 
 /** Hora local desde la que corre la charla del día (antes no, para no pisar la madrugada). */
@@ -127,16 +127,28 @@ export function isAutoTalkDue(client = {}, now = new Date()) {
 /** Charla automática que quedó a medias (se frenó por límite de Gemini o reinicio): se retoma antes de crear otra. */
 export function pendingAutoTalk(client = {}) {
   // Tras 3 intentos fallidos se abandona (si no, una frase imposible trabaría el bot para siempre).
-  return (client.cloneTalks || []).find(t => t.auto && t.status !== 'done' && (Number(t.autoAttempts) || 0) < 3) || null;
+  // Una charla esperando revisión no se graba sola: solo arranca cuando el usuario la confirma.
+  return (client.cloneTalks || []).find(t => t.auto && t.status !== 'done' && t.status !== 'review' && (Number(t.autoAttempts) || 0) < 3) || null;
 }
 
-/** Cuántas frases distintas ya tiene grabadas el clon (su "vocabulario"). */
-export function cloneVocabularySize(uploads = []) {
+/** Charla automática escrita por la IA que todavía espera que el usuario la revise y confirme. */
+export function reviewAutoTalk(client = {}) {
+  return (client.cloneTalks || []).find(t => t.auto && t.status === 'review') || null;
+}
+
+/**
+ * Cuántas frases distintas ya tiene grabadas el Avatar para sus charlas (su "vocabulario").
+ * Por defecto cuenta las del Avatar (las charlas nuevas solo usan esas); `look: 'clon'` cuenta las viejas de MI clon.
+ */
+export function cloneVocabularySize(uploads = [], { look = 'avatar' } = {}) {
   const keys = new Set();
   for (const u of Array.isArray(uploads) ? uploads : []) {
     if (!u || u.status === 'trashed' || u.cloneType === 'complete') continue;
-    if (!(u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo)) continue;
-    String(u.clonePhrase || '').split(' | ').map(clonePhraseKey).filter(Boolean).forEach(k => keys.add(k));
+    const ok = look === 'avatar'
+      ? isAvatarTalkClip(u)
+      : (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo) && !u.avatarTalkClip;
+    if (!ok) continue;
+    clipPhraseText(u).split(' | ').map(clonePhraseKey).filter(Boolean).forEach(k => keys.add(k));
   }
   return keys.size;
 }
@@ -145,7 +157,7 @@ export function cloneVocabularySize(uploads = []) {
  * Prompt para que la IA escriba la charla. Le pasamos frases que el clon YA grabó para que las reuse
  * cuando encajen (así cada charla nueva cuesta menos tomas y el clon suena más fluido).
  */
-export function buildAutoTalkPrompt({ client = {}, topic = '', knownPhrases = [], min = AUTO_TALK_MIN_PHRASES, max = AUTO_TALK_MAX_PHRASES } = {}) {
+export function buildAutoTalkPrompt({ client = {}, topic = '', knownPhrases = [], opener = '', min = AUTO_TALK_MIN_PHRASES, max = AUTO_TALK_MAX_PHRASES } = {}) {
   // Charla del banco: ya está escrita, la IA solo la devuelve (y si falla, parseAutoTalkResponse usa el banco igual).
   const ready = bankAutoTalk(topic);
   if (ready) return `Esta charla a cámara ya está escrita y revisada: no la cambies. Devolvé SOLO este JSON, tal cual: ${JSON.stringify({ title: ready.title, phrases: ready.phrases })}`;
@@ -153,18 +165,40 @@ export function buildAutoTalkPrompt({ client = {}, topic = '', knownPhrases = []
   const tone = clean(d.voiceAndLimits?.tone);
   const never = (d.voiceAndLimits?.neverSay || []).map(clean).filter(Boolean).slice(0, 10);
   const niche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
-  const known = knownPhrases.map(clean).filter(Boolean).slice(0, 60);
+  // Solo frases con contenido: los conectores sueltos («Encima...», «Obvio.») la IA los metía a la fuerza.
+  const known = knownPhrases.map(clean).filter(p => p.split(' ').length >= 4).slice(0, 30);
   return [
     `Sos guionista de videos cortos. Escribí una charla a cámara para ${clean(client.businessName) || 'un negocio'} (nicho: ${niche}) sobre: "${clean(topic)}".`,
     'La dice la misma persona, mirando a cámara, en español rioplatense natural (voseo, como habla un argentino de verdad), sin sonar a publicidad.',
     `Devolvé SOLO un JSON: {"title": "título corto", "phrases": ["frase 1", "frase 2", ...]} con entre ${min} y ${max} frases.`,
-    'Reglas de cada frase: se dice en unos 3 segundos (entre 4 y 12 palabras, máximo 80 caracteres), se entiende sola, sin emojis ni hashtags ni comillas.',
-    'Estructura: gancho fuerte → 2 o 3 ideas concretas con un ejemplo → cierre con una invitación simple (seguir, comentar o escribir).',
+    'Es UN solo monólogo partido en pedacitos: leídas una detrás de otra, las frases tienen que sonar como alguien hablando de corrido.',
+    'Cada frase sigue a la anterior: usá conectores donde hagan falta (porque, entonces, pero, y, o sea, por eso, ¿viste?, el tema es que, por ejemplo). Una oración larga se puede partir en dos frases seguidas.',
+    'Cada frase se dice en unos 3 segundos (entre 4 y 12 palabras, máximo 80 caracteres), sin emojis ni hashtags ni comillas.',
+    'Gramática perfecta: no te comas palabras («No necesitás ser millonario», no «No necesitás millonario»), verbos bien conjugados en voseo, y usá las palabras que se usan de verdad en el rubro (nada de expresiones raras o mezcladas, como «lavarte la plata» por «duplicar la plata»).',
+    'Nada de frases sueltas de relleno que no se conecten con lo anterior.',
+    opener ? `La charla ya arranca con la frase «${opener}»: tu primera frase sigue desde ahí (no repitas otro arranque ni otro saludo).` : '',
+    'Estructura: gancho → 2 o 3 ideas concretas con un ejemplo real → cierre con una invitación simple (seguir, comentar o escribir). La última frase cierra de verdad, no queda colgada.',
     tone ? `Tono de la marca: ${tone}.` : '',
     never.length ? `Nunca digas: ${never.join('; ')}.` : '',
     'No prometas resultados garantizados ni curas.',
-    known.length ? `El clon ya tiene grabadas estas frases: si alguna encaja natural, usala tal cual (ahorra grabaciones): ${known.map(p => `"${p}"`).join(', ')}.` : ''
+    known.length ? `El clon ya tiene grabadas estas frases. Usá una solo si encaja PALABRA POR PALABRA en ese lugar del monólogo; si hay que forzarla, no la uses: ${known.map(p => `"${p}"`).join(', ')}.` : '',
+    'Antes de responder, leé todo de corrido como si lo dijeras en voz alta y corregí lo que suene raro, cortado o sin sentido.'
   ].filter(Boolean).join('\n');
+}
+
+/**
+ * Segunda pasada: un editor corrige gramática, palabras que no encajan y conectores faltantes
+ * sin cambiar el tema ni la cantidad de frases. Si su respuesta no sirve, queda el guion original.
+ */
+export function buildAutoTalkReviewPrompt({ topic = '', opener = '', phrases = [] } = {}) {
+  return [
+    'Sos editor de guiones en español rioplatense. Este monólogo a cámara se graba frase por frase y después se une; tiene que sonar natural dicho de corrido.',
+    `Tema: "${clean(topic)}".${opener ? ` Antes de la primera frase ya se dice «${opener}».` : ''}`,
+    `Frases en orden: ${JSON.stringify(phrases)}`,
+    'Corregí SOLO lo que haga falta: palabras que faltan o sobran, palabras que no concuerdan o no se usan así, voseo mal conjugado, saltos de idea sin conector (sumá «porque», «entonces», «pero», «o sea» al principio de la frase si hace falta) y frases que no tienen sentido con la anterior.',
+    'Si una frase ya está bien, dejala EXACTAMENTE igual (está grabada y cambiarla cuesta). Mismo orden, misma cantidad de frases o una menos si alguna sobra, cada una de 4 a 12 palabras y máximo 80 caracteres.',
+    'Devolvé SOLO un JSON: {"title": "título corto", "phrases": ["...", "..."]}'
+  ].join('\n');
 }
 
 /**

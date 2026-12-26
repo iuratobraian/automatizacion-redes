@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo todos los días en el salón.",
+    "Hay un error que arruina el resultado y casi nadie lo nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice en belleza no es así.",
+    "Hay un mito del cabello que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre en el sillón.",
+    "La duda que más me hacen las clientas."
+  ],
+  "abre_secreto": [
+    "Esto en la peluquería casi nunca te lo cuentan.",
+    "Te cuento lo que pasa detrás de un buen resultado."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, como lo hacemos en el salón.",
+    "Anotá estos pasos para que te dure más."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto?",
+    "¿Y por qué el resultado no te dura?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá es donde se arruina todo.",
+    "Ahora, hay un detalle que casi nadie cuida."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con una clienta real.",
+    "Mirá cómo se ve esto en el salón."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo cuidás en tu casa.",
+    "Entonces, ¿qué cambiás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cuál preferís?",
+    "¿Vos lo hacés así? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu próximo turno.",
+    "Guardalo y mostráselo en tu próximo turno."
+  ],
+  "cierra_consulta": [
+    "Si querés este resultado, escribime y sacás turno.",
+    "Escribime y te digo qué te conviene a vos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te muestro la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

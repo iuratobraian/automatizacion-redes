@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error con la piel lo veo todos los días en cabina.",
+    "Hay un error de cuidado de piel que casi todas cometen."
+  ],
+  "abre_mito": [
+    "Esto que se dice de los tratamientos no es así.",
+    "Hay un mito de la piel que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan en cada consulta de estética.",
+    "La duda que más escucho antes de un tratamiento."
+  ],
+  "abre_secreto": [
+    "Esto en muchos centros de estética no te lo dicen.",
+    "Te cuento lo que pasa de verdad en un tratamiento."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, como en una rutina de piel.",
+    "Anotá estos pasos para cuidar tu piel."
+  ],
+  "giro_causa": [
+    "¿Y por qué le pasa esto a tu piel?",
+    "¿Y por qué el tratamiento no da resultado?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá muchas se arruinan la piel.",
+    "Ahora, hay un detalle que casi nadie tiene en cuenta."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso de cabina.",
+    "Mirá cómo se ve esto en una piel real."
+  ],
+  "giro_solucion": [
+    "Ahora, qué hacés para cuidarla bien.",
+    "Entonces, ¿qué cambiás en tu rutina?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante para tu piel.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos lo hacías así?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu rutina de piel.",
+    "Guardalo y aplicalo esta semana."
+  ],
+  "cierra_consulta": [
+    "Si querés que evaluemos tu piel, escribime.",
+    "Escribime y te recomiendo el tratamiento para vos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

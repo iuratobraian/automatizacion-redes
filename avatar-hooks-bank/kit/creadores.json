@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo cometen casi todos los creadores.",
+    "Hay un error que te frena el crecimiento y nadie lo nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice de crear contenido es mentira.",
+    "Hay un mito del algoritmo que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan todos los que empiezan a crear.",
+    "La duda que más me llega de creadores."
+  ],
+  "abre_secreto": [
+    "Esto los creadores grandes no te lo cuentan.",
+    "Te cuento lo que no se ve detrás de un video."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para tu próximo video.",
+    "Anotá estos pasos antes de grabar."
+  ],
+  "giro_causa": [
+    "¿Y por qué tu contenido no crece?",
+    "¿Y por qué pasa esto con los videos?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá todos se queman.",
+    "Ahora, hay una trampa que casi nadie ve."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un video real.",
+    "Mirá cómo se ve esto en las métricas."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo aplicás en tu contenido.",
+    "Entonces, ¿qué cambiás en tu próximo video?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cómo lo hacés?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando grabes.",
+    "Guardalo y probalo en tu próximo video."
+  ],
+  "cierra_consulta": [
+    "Si querés crecer con tu contenido, escribime.",
+    "Escribime y vemos tu cuenta."
+  ],
+  "cierra_serie": [
+    "En el próximo video sigo con la segunda parte.",
+    "Seguime, que mañana te cuento cómo seguir."
+  ]
+}

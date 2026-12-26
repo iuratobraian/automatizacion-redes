@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { avatarKitPhrases, avatarPhraseFunction } from './avatar-phrase-kit.mjs';
 import { findAvatarAngle, angleInstruction, closersInstruction, findAvatarLocation, findAvatarMood, locationInstruction, moodInstruction } from './avatar-scenes.mjs';
 
 export const AVATAR_HOOKS_BY_NICHE = {
@@ -270,28 +271,36 @@ function hooksBankFor(key) {
 export function getHooksForNiche(niche = '') {
   const key = normalizeAvatarNiche(niche);
   const seen = new Set();
-  // Cada toma (3 frases) lleva 2 arranques universales y 1 del rubro: así el avatar siempre tiene con qué abrir
-  // CUALQUIER video, y las frases de un tema puntual solo se usan cuando el guion habla de ese tema.
+  // Cada toma (3 frases) lleva 1 arranque universal, 1 del rubro y 1 conector («Te explico por qué pasa esto»):
+  // el avatar siempre tiene con qué abrir CUALQUIER video y además con qué volver ENTRE explicaciones para darle
+  // pie a la voz de la asistente. Las frases de un tema puntual solo se usan cuando el guion habla de ese tema.
+  // Antes que todo va el KIT del nicho (avatar-phrase-kit.mjs): frases con palabras del rubro que abren, dan pie a
+  // la asistente o cierran cualquier tema del nicho. Vienen ordenadas para que las primeras 4 ya armen un video
+  // completo; los conectores generales y el resto quedan de reserva para cuando el kit ya está grabado.
   const topical = [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(`${key}-guiones`), ...hooksBankFor(key)];
-  return interleaveTakes(hooksBankFor('_retencion'), topical)
+  return [...avatarKitPhrases(key), ...interleaveTakes(hooksBankFor('_retencion'), topical, hooksBankFor('_conectores'))]
     .filter(h => { const k = avatarHookKey(h); if (!k || seen.has(k)) return false; seen.add(k); return true; });
 }
 
-/** Une universales y del rubro de a tomas de 3: universal, rubro, universal (y lo que sobre de cada una al final). */
-function interleaveTakes(universal = [], topical = []) {
+/**
+ * Une de a tomas de 3: arranque universal, rubro, conector. Cuando se acaban los conectores sigue como antes:
+ * universal, rubro, universal (sin repetir: getHooksForNiche descarta repetidos y correría las tomas).
+ */
+function interleaveTakes(universal = [], topical = [], connectors = []) {
   const out = [];
-  let u = 0, t = 0;
+  let u = 0, t = 0, c = 0;
   while (u < universal.length || t < topical.length) {
     if (u < universal.length) out.push(universal[u++]);
     if (t < topical.length) out.push(topical[t++]);
-    if (u < universal.length) out.push(universal[u++]);
+    if (c < connectors.length) out.push(connectors[c++]);
+    else if (u < universal.length) out.push(universal[u++]);
   }
   return out;
 }
 
 let universalHookKeys = null;
 /**
- * ¿La frase viene del banco universal (_retencion / _cierres)? Esas sirven para abrir o cerrar cualquier video,
+ * ¿La frase viene del banco universal (_retencion / _conectores / _cierres)? Esas sirven para abrir o cerrar cualquier video,
  * aunque nombren palabras como «error» o «resultado». La Fábrica la recibe como `avatarUniversal`.
  */
 export function isUniversalAvatarHook(text = '') {
@@ -303,10 +312,11 @@ export function isUniversalAvatarHook(text = '') {
         return (Array.isArray(raw) ? raw : []).map(c => (Array.isArray(c) ? c[1] : typeof c === 'string' ? c : c?.phrase || '') || '');
       } catch { return []; }
     })();
-    universalHookKeys = new Set([...hooksBankFor('_retencion'), ...closers].map(avatarHookKey).filter(Boolean));
+    universalHookKeys = new Set([...hooksBankFor('_retencion'), ...hooksBankFor('_conectores'), ...closers].map(avatarHookKey).filter(Boolean));
   }
   const k = avatarHookKey(text);
-  return Boolean(k) && universalHookKeys.has(k);
+  // Las frases del kit tampoco nombran un tema puntual: sirven para cualquier guion del nicho.
+  return Boolean(k) && (universalHookKeys.has(k) || Boolean(avatarPhraseFunction(text)));
 }
 
 /**
@@ -393,10 +403,11 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
 }
 
 /**
- * Ropa fija en todos los videos del avatar (ganchos y cierres). Sin esto, cuando la foto muestra solo la cara,
- * Gemini inventaba el torso y a veces lo hacía sin remera o con ropa de entrecasa.
+ * Ropa fija en todos los videos del avatar (ganchos, conectores y cierres): siempre remera blanca lisa, sea cual
+ * sea el lugar, para que las frases de videos distintos se puedan intercalar en un mismo reel sin que cambie la
+ * ropa. Antes copiaba la ropa de la foto y salían tomas con remera gris, negra o con cadena.
  */
-export const AVATAR_WARDROBE_LINE = 'Vestimenta: la persona lleva la misma ropa que se ve en la foto de referencia. Si en la foto no se ve la ropa (solo la cara), vestila con una camisa o una remera lisa de color neutro, limpia y bien puesta, con un look prolijo y profesional, como alguien que presenta su marca. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma ropa durante todo el video y en todos los videos de esta persona.';
+export const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas, sin textos ni dibujos, limpia y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
 
 export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [] } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])

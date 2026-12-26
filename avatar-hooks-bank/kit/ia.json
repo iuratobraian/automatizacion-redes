@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error con la IA lo veo todo el tiempo.",
+    "Hay un error al usar la IA que casi nadie nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la IA no es así.",
+    "Hay un mito de la inteligencia artificial que te frena."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre sobre la IA.",
+    "La duda de inteligencia artificial que más me llega."
+  ],
+  "abre_secreto": [
+    "Esto los que venden IA no te lo cuentan.",
+    "Te cuento cómo se usa la IA de verdad."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para que lo pruebes hoy.",
+    "Anotá estos pasos para usar la IA bien."
+  ],
+  "giro_causa": [
+    "¿Y por qué la IA te responde mal?",
+    "¿Y por qué pasa esto con la tecnología?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá la IA se equivoca.",
+    "Ahora, hay un riesgo que casi nadie mira."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un ejemplo real.",
+    "Mirá cómo se ve esto en la pantalla."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo usás bien.",
+    "Entonces, ¿qué cambiás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos ya la usás?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando uses la IA.",
+    "Guardalo y probalo hoy."
+  ],
+  "cierra_consulta": [
+    "Si querés aplicarlo en tu negocio, escribime.",
+    "Escribime y vemos cómo automatizarlo."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

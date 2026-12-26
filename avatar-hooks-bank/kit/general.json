@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo todo el tiempo en nuestros clientes.",
+    "Hay un error que casi nadie nota y sale caro."
+  ],
+  "abre_mito": [
+    "Esto que todos repiten no es así.",
+    "Hay un mito que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto nos lo preguntan todo el tiempo.",
+    "La pregunta que más nos llega por mensaje."
+  ],
+  "abre_secreto": [
+    "Esto casi nadie te lo cuenta.",
+    "Te cuento cómo trabajamos por dentro."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto?",
+    "¿Y por qué le pasa a tanta gente?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá muchos se equivocan.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso real.",
+    "Mirá cómo se ve esto en la práctica."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo resolvés.",
+    "Entonces, ¿qué cambiás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos qué harías?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo, que te va a servir.",
+    "Guardalo y compartilo con quien lo necesite."
+  ],
+  "cierra_consulta": [
+    "Si querés que lo veamos, escribinos.",
+    "Escribinos y te asesoramos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

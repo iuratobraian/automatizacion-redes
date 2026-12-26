@@ -56,6 +56,31 @@ const OPENER_KEYS = new Set([...CLONE_TALK_BANK.map(t => t.phrases[0]), ...group
 /** Frases que ya cierran una charla (invitación final): detrás no va otro cierre. */
 const CLOSER_KEYS = new Set([...CLONE_TALK_BANK.map(t => t.phrases.at(-1)), ...groupPhrases('cierres'), ...groupPhrases('cta_agencia')].map(clonePhraseKey));
 
+/**
+ * Conectores que se pueden meter en cualquier lugar sin cambiar el sentido. Quedan afuera los que dependen
+ * de la posición («Lo segundo es esto.», «Y lo tercero...», «Volviendo a lo anterior...»), los que piden una
+ * continuación exacta («La verdad que...», «¿Viste cuando pasa esto?») y los que afirman algo del contenido
+ * («Es un golazo.», «Esto ahorra un montón de tiempo.»): metidos a ciegas hacen que la charla no tenga sentido.
+ */
+const SAFE_OPENERS = ['Mirá, te digo la verdad.', 'Escuchá esto.', 'Bueno, a ver...', 'Prestá atención a esto.', 'Dejame que te explique.', 'Vamos al grano.', 'Hoy te quiero contar algo.', 'Fijate esto.', 'Hablemos de algo clave.'];
+// Sin adversativos («Pero ojo...», «Ahora bien...», «Por otro lado...»): metidos a ciegas contradicen una idea que sigue.
+const SAFE_MIDDLES = ['Y fijate una cosa.', 'Y acá viene lo importante.', 'Además de eso...', 'Esto es clave.', 'No es un detalle menor.', 'Anotalo.', 'Esto marca la diferencia.'];
+/** Un cierre tiene que terminar la charla: nada que quede colgado («Así que nada...») ni que prometa otra parte. */
+const SAFE_CLOSERS = ['Probalo y contame.', 'Cualquier duda, acá estoy.', 'Escribime si tenés dudas.', 'Contame en comentarios cómo te fue.', 'Seguime para más de esto.', 'Guardalo para tenerlo a mano.', 'Si te sirvió, compartilo.', 'Te leo en comentarios.'];
+
+/** Rota un pool: primero los que ya tienen clip (no gastan tomas), y entre ellos va cambiando según `seed`. */
+function pickFrom(list, avail, seed = 0) {
+  const known = list.filter(p => avail.has(clonePhraseKey(p)));
+  const pick = known.length ? known : list;
+  return pick[Math.abs(Number(seed) || 0) % pick.length];
+}
+
+/** Arranque para una charla: la IA lo recibe en el prompt para que la primera frase siga natural desde ahí. */
+export function pickTalkOpener(availableKeys = new Set(), seed = Date.now()) {
+  const avail = availableKeys instanceof Set ? availableKeys : new Set(availableKeys || []);
+  return pickFrom(SAFE_OPENERS, avail, Math.floor(Number(seed) / 86400000));
+}
+
 /** Parte un texto largo en trozos de hasta `max` caracteres cortando por comas o espacios. */
 function splitLong(text, max) {
   const out = [];
@@ -109,47 +134,72 @@ export function parseTalkIdeas(script = '') {
  * Prefiere conectores que ya tienen clip (`availableKeys`) para no gastar tomas nuevas,
  * y rota para no repetir el mismo conector seguido.
  */
-export function buildTalkPhrases({ ideas = [], availableKeys = new Set(), withConnectors = true, max = CLONE_TALK_MAX_PHRASES } = {}) {
+export function buildTalkPhrases({ ideas = [], availableKeys = new Set(), withConnectors = true, opener = '', closer = true, max = CLONE_TALK_MAX_PHRASES } = {}) {
   // Cada idea puede ser un texto o un grupo de frases (una oración larga partida): el conector nunca la corta.
   const clean = (Array.isArray(ideas) ? ideas : [])
     .map(i => (Array.isArray(i) ? i : [i]).map(p => String(p || '').trim()).filter(Boolean))
     .filter(g => g.length);
   if (!withConnectors || !clean.length) return clean.flat().slice(0, max);
   const avail = availableKeys instanceof Set ? availableKeys : new Set(availableKeys || []);
-  // Primero los que ya tienen clip, después el resto; cada pool rota.
-  const pool = (keys) => {
-    const all = keys.flatMap(groupPhrases);
-    return [...all.filter(p => avail.has(clonePhraseKey(p))), ...all.filter(p => !avail.has(clonePhraseKey(p)))];
-  };
-  const middles = pool(['transiciones', 'enfasis']);
+  // Primero los que ya tienen clip; si no hay, la lista segura en orden.
+  const ordered = (list) => [...list.filter(p => avail.has(clonePhraseKey(p))), ...list.filter(p => !avail.has(clonePhraseKey(p)))];
+  const middles = ordered(SAFE_MIDDLES);
   let mi = 0;
+  const first = clonePhraseKey(clean[0][0]);
   // Una charla que ya abre con un gancho o cierra con una invitación (las del banco) no lleva otro conector ahí.
-  const out = OPENER_KEYS.has(clonePhraseKey(clean[0][0])) ? [] : [pool(['arranques'])[0]];
+  const start = OPENER_KEYS.has(first) || (opener && clonePhraseKey(opener) === first) ? '' : (opener || ordered(SAFE_OPENERS)[0]);
+  const out = start ? [start] : [];
+  // Un conector no se repite dentro de la charla (dos «Así que nada...» suenan a error, aunque usen el mismo clip).
+  const used = new Set([...clean.flat(), start].map(clonePhraseKey));
   clean.forEach((idea, i) => {
     out.push(...idea);
     // Un conector cada 2 ideas: suficiente para que suene natural sin alargar de más.
-    if (i < clean.length - 1 && i % 2 === 1 && middles.length) out.push(middles[mi++ % middles.length]);
+    if (i < clean.length - 1 && i % 2 === 1) {
+      const next = middles.slice(mi).concat(middles.slice(0, mi)).find(p => !used.has(clonePhraseKey(p)));
+      mi++;
+      if (next) { used.add(clonePhraseKey(next)); out.push(next); }
+    }
   });
-  if (!CLOSER_KEYS.has(clonePhraseKey(clean.at(-1).at(-1)))) out.push(pool(['cierres'])[0]);
+  if (closer && !CLOSER_KEYS.has(clonePhraseKey(clean.at(-1).at(-1)))) {
+    const end = ordered(SAFE_CLOSERS).find(p => !used.has(clonePhraseKey(p)));
+    if (end) out.push(end);
+  }
   return out.filter(Boolean).slice(0, max);
 }
 
-const isUsableClip = (u) => Boolean(
+/**
+ * Estilo («look») de una charla. Las charlas nuevas son del Avatar (remera blanca, fondo de la foto) y solo
+ * se arman con clips de charlas del Avatar; las viejas de MI clon siguen con sus clips. No se mezclan
+ * porque la ropa cambia y el corte se notaría.
+ */
+export const TALK_LOOKS = Object.freeze(['avatar', 'clon']);
+export const normalizeTalkLook = (v) => (v === 'avatar' ? 'avatar' : 'clon');
+
+/** Clip de una charla del Avatar: frase suelta que también usa el resto del Avatar y la Fábrica. */
+export const isAvatarTalkClip = (u) => Boolean(u && u.avatarTalkClip && u.cloneType !== 'complete');
+
+/** Texto que dice un clip (las charlas del Avatar guardan los dos campos; un gancho del Avatar solo `avatarPhrase`). */
+export const clipPhraseText = (u) => String(u?.clonePhrase || u?.avatarPhrase || '');
+
+const isUsableClip = (u, look = 'clon') => Boolean(
   u && u.status !== 'trashed' && u.cloneType !== 'complete'
-  && (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo)
+  && (normalizeTalkLook(look) === 'avatar'
+    ? isAvatarTalkClip(u)
+    : (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo) && !u.avatarTalkClip)
 );
 
 /**
  * Para cada frase de la charla busca un clip de MI clon que la diga.
  * Prefiere un clip de una sola frase. Una toma entera sin cortar («a | b | c») solo sirve si la charla
  * dice esas mismas frases seguidas y en ese orden (si no, el clon diría frases de más); queda marcada `multi`.
+ * `look` elige de qué clips sale la charla ('avatar' o 'clon', ver TALK_LOOKS).
  */
-export function talkCoverage(phrases = [], uploads = []) {
+export function talkCoverage(phrases = [], uploads = [], { look = 'clon' } = {}) {
   const single = new Map();
   const takes = [];
   for (const u of (Array.isArray(uploads) ? uploads : [])) {
-    if (!isUsableClip(u)) continue;
-    const parts = String(u.clonePhrase || '').split(' | ').map(clonePhraseKey).filter(Boolean);
+    if (!isUsableClip(u, look)) continue;
+    const parts = clipPhraseText(u).split(' | ').map(clonePhraseKey).filter(Boolean);
     if (parts.length === 1) { if (!single.has(parts[0])) single.set(parts[0], u.id); }
     else if (parts.length > 1) takes.push({ id: u.id, parts });
   }
@@ -195,7 +245,10 @@ export function normalizeTalk(raw = {}, nowIso = new Date().toISOString()) {
     title: String(raw.title || '').trim().slice(0, 120) || (phrases[0] || 'Charla').slice(0, 60),
     phrases,
     joinMode: raw.joinMode === 'directo' ? 'directo' : 'dinamico',
-    status: ['draft', 'generating', 'composing', 'done', 'error'].includes(raw.status) ? raw.status : 'draft',
+    // Sin `look` guardado = charla vieja de MI clon. Las nuevas las crea el Avatar con look 'avatar'.
+    look: normalizeTalkLook(raw.look),
+    // 'review': la escribió la IA y espera que el usuario la lea y confirme antes de grabar.
+    status: ['draft', 'review', 'generating', 'composing', 'done', 'error'].includes(raw.status) ? raw.status : 'draft',
     progress: String(raw.progress || '').slice(0, 200),
     error: String(raw.error || '').slice(0, 300),
     uploadId: raw.uploadId ? String(raw.uploadId) : '',

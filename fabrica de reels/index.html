@@ -1408,6 +1408,14 @@
     </div>
     <p id="batchOptionsSummary" style="margin:6px 0 12px;opacity:.85;font-size:13px"></p>
     <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0 16px">
+      <label class="checkline" for="batchOptAvatar">Videos del avatar del cliente
+        <select id="batchOptAvatar" class="mini-btn">
+          <option value="avatar">🧑 Usar el avatar: abre y cierra el reel; con voz en off, la voz cuenta el guion entero</option>
+          <option value="asistente">🧑🎙️ Avatar + asistente (el avatar abre y cierra, la asistente explica)</option>
+          <option value="auto">Automático (el Director decide reel por reel)</option>
+          <option value="no">No usar el avatar</option>
+        </select>
+      </label>
       <label class="checkline"><input id="batchOptPixabay" type="checkbox"> Buscar y agregar videos HD automáticos de Pixabay por escena</label>
       <label class="checkline"><input id="batchOptAutoProduce" type="checkbox" checked> Armar el lote listo para ver ahora (Producción Premium: cortes, música y subtítulos)</label>
       <label class="checkline"><input id="batchOptVoice" type="checkbox" checked> Incluir voz en off neural sincronizada</label>
@@ -1421,6 +1429,44 @@
     <div style="display:flex;gap:10px;justify-content:flex-end">
       <button id="batchOptionsCancel" type="button" class="secondary-btn">Cancelar</button>
       <button id="batchOptionsConfirm" type="button" class="bank-action">Crear lote listo</button>
+    </div>
+  </dialog>
+
+  <dialog id="directorStartDialog" class="modal" aria-labelledby="directorStartTitle">
+    <div class="modal-head">
+      <h3 id="directorStartTitle">🎬 Activar Director</h3>
+      <button id="directorStartClose" type="button" class="icon-btn" aria-label="Cerrar">×</button>
+    </div>
+    <p style="margin:6px 0 12px;opacity:.85;font-size:13px">Elegí cómo querés los videos antes de que el Director los arme.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0 16px">
+      <label class="checkline" for="directorStartStyle">Estilo
+        <select id="directorStartStyle" class="mini-btn">
+          <option value="auto">Automático (decide reel por reel)</option>
+          <option value="tarjetas">Tarjetas + B-roll</option>
+          <option value="charla">Charla a cámara</option>
+          <option value="avatar">🧑 Avatar + apoyo + plantillas</option>
+          <option value="asistente">🧑🎙️ Avatar + asistente</option>
+        </select>
+      </label>
+      <label class="checkline" for="directorStartLength">Duración
+        <select id="directorStartLength" class="mini-btn">
+          <option value="corto">⏱ Corto (20–30 s)</option>
+          <option value="largo">⏱ Largo (45–70 s)</option>
+        </select>
+      </label>
+      <label class="checkline" for="directorStartVoice" id="directorStartVoiceWrap">Voz
+        <select id="directorStartVoice" class="mini-btn">
+          <option value="avatar">🧑 Toda la voz del avatar (solo sus videos)</option>
+          <option value="free">🎙️ Avatar + voz gratis (Microsoft)</option>
+          <option value="gemini">✨ Avatar + voz Gemini (si no hay cuota, pasa a la gratis)</option>
+        </select>
+      </label>
+      <label class="checkline" id="directorStartTopicWrap" hidden><input id="directorStartTopic" type="checkbox" checked> <span id="directorStartTopicText">Cambiar los guiones de otro tema por guiones del rubro del cliente</span></label>
+      <p id="directorStartVoiceNote" style="margin:0;opacity:.7;font-size:12px">Gemini no copia la voz del avatar: usa una de sus voces prediseñadas. Para que suene igual que el avatar, elegí «Toda la voz del avatar».</p>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button id="directorStartCancel" type="button" class="secondary-btn">Cancelar</button>
+      <button id="directorStartConfirm" type="button" class="bank-action">Armar los videos</button>
     </div>
   </dialog>
 
@@ -1489,6 +1535,8 @@
   <script defer src="./ai-locks.js"></script>
   <script defer src="./video-qc.js"></script>
   <script defer src="./premium-production.js"></script>
+  <script defer src="./director-brain.js"></script>
+  <script defer src="./director-mind.js"></script>
   <script defer src="./director-design.js"></script>
   <script defer src="./motion-autopilot.js"></script>
   <script defer src="./avatar-autopilot.js"></script>

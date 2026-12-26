@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo todos los días en el consultorio.",
+    "Hay un error con tu salud que casi nadie nota."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la salud no es así.",
+    "Hay un mito que tenés que dejar de creer."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan en cada consulta.",
+    "La duda que más escucho en el consultorio."
+  ],
+  "abre_secreto": [
+    "Esto en una consulta rápida no te lo explican.",
+    "Te cuento lo que pasa en tu cuerpo de verdad."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos para cuidarte mejor."
+  ],
+  "giro_causa": [
+    "¿Y por qué le pasa esto a tu cuerpo?",
+    "¿Y por qué tanta gente lo sufre?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá no conviene automedicarse.",
+    "Ahora, hay una señal que casi nadie mira."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso del consultorio.",
+    "Mirá cómo se ve esto en el día a día."
+  ],
+  "giro_solucion": [
+    "Ahora, qué podés hacer vos.",
+    "Entonces, ¿qué cambiás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante para tu salud.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿a vos te pasa?",
+    "¿Vos lo sabías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo, que te va a servir.",
+    "Guardalo y compartilo con alguien que lo necesite."
+  ],
+  "cierra_consulta": [
+    "Si te pasa, escribime y sacás turno.",
+    "Escribime y lo vemos en una consulta."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

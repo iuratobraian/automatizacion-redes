@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error al estudiar lo veo en casi todos los alumnos.",
+    "Hay un error que te hace estudiar el doble."
+  ],
+  "abre_mito": [
+    "Esto que se dice del estudio no es así.",
+    "Hay un mito del aprendizaje que te está frenando."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre en clase.",
+    "La duda que más me hacen los alumnos."
+  ],
+  "abre_secreto": [
+    "Esto en la escuela no te lo enseñan.",
+    "Te cuento cómo se aprende de verdad."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos, como en una clase.",
+    "Anotá estos pasos para tu próximo examen."
+  ],
+  "giro_causa": [
+    "¿Y por qué te cuesta tanto?",
+    "¿Y por qué se te olvida todo?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá todos se confunden.",
+    "Ahora, hay una trampa que casi nadie ve."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un ejemplo de clase.",
+    "Mirá cómo se ve esto en la práctica."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo estudiás bien.",
+    "Entonces, ¿qué cambiás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cómo estudiás?",
+    "¿Vos lo sabías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando estudies.",
+    "Guardalo y compartilo con un compañero."
+  ],
+  "cierra_consulta": [
+    "Si querés clases, escribime.",
+    "Escribime y te cuento cómo trabajamos."
+  ],
+  "cierra_serie": [
+    "En el próximo video te explico la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

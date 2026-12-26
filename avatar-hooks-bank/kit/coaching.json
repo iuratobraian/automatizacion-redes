@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo en casi todas mis sesiones.",
+    "Hay un error que te frena y casi nadie lo ve."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la motivación es mentira.",
+    "Hay un mito del cambio personal que te está frenando."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan en cada sesión.",
+    "La duda que más me llega de quienes quieren cambiar."
+  ],
+  "abre_secreto": [
+    "Esto los libros de autoayuda no te lo dicen.",
+    "Te cuento lo que pasa de verdad cuando alguien cambia."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos concretos.",
+    "Anotá estos pasos para esta semana."
+  ],
+  "giro_causa": [
+    "¿Y por qué te pasa esto?",
+    "¿Y por qué volvés siempre al mismo lugar?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá es donde la mayoría abandona.",
+    "Ahora, hay una trampa que casi nadie ve."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un caso de sesión.",
+    "Mirá cómo se ve esto en la vida real."
+  ],
+  "giro_solucion": [
+    "Ahora, qué hacés distinto desde hoy.",
+    "Entonces, ¿cuál es tu primer paso?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos en cuál estás?",
+    "¿Vos qué pensás? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando lo necesites.",
+    "Guardalo y releelo esta semana."
+  ],
+  "cierra_consulta": [
+    "Si querés trabajarlo conmigo, escribime.",
+    "Escribime y vemos cómo arrancar."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error lo veo todos los días en el taller.",
+    "Hay un error que te arruina el motor sin que lo notes."
+  ],
+  "abre_mito": [
+    "Esto que se dice de los autos no es así.",
+    "Hay un mito del auto que te hace gastar de más."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre en el taller.",
+    "La duda que más me hacen los dueños de autos."
+  ],
+  "abre_secreto": [
+    "Esto muchos talleres no te lo cuentan.",
+    "Te cuento lo que pasa adentro de tu auto."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos simples.",
+    "Anotá estos pasos para cuidar tu auto."
+  ],
+  "giro_causa": [
+    "¿Y por qué le pasa esto a tu auto?",
+    "¿Y por qué se rompe siempre lo mismo?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá muchos gastan de más.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un auto del taller.",
+    "Mirá cómo se ve esto en el motor."
+  ],
+  "giro_solucion": [
+    "Ahora, qué podés hacer vos.",
+    "Entonces, ¿qué revisás desde hoy?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿a tu auto le pasa?",
+    "¿Vos qué hacés? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para tu próximo service.",
+    "Guardalo y revisá tu auto esta semana."
+  ],
+  "cierra_consulta": [
+    "Si te pasa, escribinos y sacás turno.",
+    "Escribinos y te pasamos presupuesto."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

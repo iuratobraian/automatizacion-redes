@@ -230,7 +230,7 @@
   }
 
   function isAvatarItem(it) {
-    return Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook));
+    return Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook) && it.cloneType !== 'complete');
   }
 
   function matchesType(it, f) {

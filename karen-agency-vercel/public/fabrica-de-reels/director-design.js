@@ -106,6 +106,140 @@
     return null;
   }
 
+  /* ---------- Escenas variadas: varias opciones por intención + rotación entre reels ----------
+   * sceneFor da UNA escena fija por regla (salían siempre las mismas). sceneOptions arma una lista de escenas que
+   * encajan con la frase (llenas con SUS palabras, sin inventar cifras) y pickScene elige la menos usada en los
+   * reels anteriores (contador guardado), sin repetir dentro del mismo reel. */
+  const SCENE_USES_KEY = 'ks-director-scene-uses';
+  const readSceneUses = () => { try { return JSON.parse(localStorage.getItem(SCENE_USES_KEY) || '{}') || {}; } catch { return {}; } };
+  function countScene(id) {
+    const u = readSceneUses();
+    u[id] = (Number(u[id]) || 0) + 1;
+    try { localStorage.setItem(SCENE_USES_KEY, JSON.stringify(u)); } catch {}
+  }
+  // «A, B y C» → ['A','B','C'] (2–4 ítems cortos); si no es una lista, []
+  function listItems(text) {
+    if (!/,/.test(String(text || ''))) return []; // sin comas es una frase con «y», no una lista
+    const parts = String(text || '').replace(/[¿?¡!.]/g, '').split(/\s*(?:,|;|\by\b|\be\b)\s*/i).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2 || parts.length > 4 || parts.some(p => p.split(/\s+/).length > 6)) return [];
+    return parts.map(p => p[0].toUpperCase() + p.slice(1));
+  }
+  function sceneOptions(text) {
+    const src = String(text || '').trim();
+    const t = src.toLowerCase();
+    if (!src) return [];
+    const out = [];
+    const add = (rank, id, props, full = false) => out.push({ rank, id, props, full });
+    const base = sceneFor(src);
+    if (base) add(0, base.id, base.props, base.full);
+    const kw = keyWord(src);
+    const pct = t.match(/\b(\d{1,3})\s*%/);
+    const num = !pct && t.match(/\b(\d+(?:[.,]\d+)?)\s*(k|mil|x|veces|h|horas|minutos|d[ií]as|clientes|trades|operaciones|seguidores)?\b/);
+    if (/\bmito|te dijeron|no es verdad|falso que|nadie te dice/.test(t)) add(0, 'ms-myth-fact', { title: src, subtitle: 'Te cuento lo que sí funciona 👇', badge: 'REALIDAD' }, true);
+    if (/(no hagas|error|errores|evitá|evita|dejá de|nunca|peligro|cuidado|riesgo|perd[eé]s|p[eé]rdida|quem)/.test(t)) {
+      add(0, 'ms-error-dialog', { title: firstWords(src, 7), subtitle: '', badge: /riesgo|perd|p[eé]rdida|quem/.test(t) ? 'Riesgo' : 'Error común', value: 'Corregirlo' });
+      add(1, 'ms-stamp', { title: /riesgo|perd|quem/.test(t) ? 'RIESGO' : 'ERROR', subtitle: firstWords(src, 6) });
+    }
+    if (pct && Number(pct[1]) <= 100) {
+      add(0, 'ms-progress-ring', { title: firstWords(src.replace(pct[0], ''), 3) || 'Resultado', value: pct[1], subtitle: '' });
+      add(1, 'ms-gauge', { title: firstWords(src.replace(pct[0], ''), 4) || 'Nivel', value: pct[1], subtitle: '' });
+    }
+    if (num) add(1, 'ms-counter', { title: firstWords(src.replace(num[0], ''), 4) || 'Dato', value: num[0].trim(), subtitle: '' });
+    if (/(tip|truco|consejo|hack|regla)/.test(t)) {
+      add(0, 'ms-tip-bulb', { title: src, value: '1', badge: 'TIP' }, true);
+      if (kw) add(1, 'ms-highlighter', { title: src, value: kw }, true);
+    }
+    const vs = src.split(/\s+(?:vs\.?|versus|en vez de|en lugar de)\s+/i);
+    if (vs.length === 2 && vs.every(x => x.trim())) add(0, 'ms-versus', { title: 'Antes', badge: 'Después', subtitle: firstWords(vs[0], 6), value: firstWords(vs[1], 6) });
+    const items = listItems(src);
+    if (items.length) {
+      add(0, 'ms-checklist', { title: firstWords(src, 3) || 'La clave', subtitle: items.join(' | ') });
+      add(1, 'ms-steps', { title: 'Así se hace', subtitle: items.join(' | ') });
+      add(1, 'ms-sticky-notes', { title: 'Anotá esto', subtitle: items.join(' | ') });
+    }
+    if (/[?¿]/.test(src)) {
+      add(1, 'ms-quote', { title: src, badge: 'LA PREGUNTA' }, true);
+      add(2, 'ms-search-bar', { title: firstWords(src, 6).toLowerCase(), subtitle: '' });
+    }
+    if (/(secreto|clave|lo importante|la diferencia|lo que nadie)/.test(t) && kw) {
+      add(0, 'ms-highlighter', { title: src, value: kw }, true);
+      add(1, 'ms-stamp', { title: kw.toUpperCase(), subtitle: firstWords(src, 6) });
+    }
+    if (/(espera|esper[aá]|paciencia|tiempo|tarda|cargando|proceso)/.test(t)) add(1, 'ms-loading-bar', { title: firstWords(src, 7), value: 'Listo ✓', subtitle: '' });
+    // Siempre hay opciones genéricas (más abajo en el orden): la frase como cita, resaltada o en un post
+    add(3, 'ms-quote', { title: src, badge: 'EL DETALLE CLAVE' }, true);
+    if (kw) add(3, 'ms-highlighter', { title: src, value: kw }, true);
+    if (kw) add(3, 'ms-stamp', { title: kw.toUpperCase(), subtitle: firstWords(src, 6) });
+    add(4, 'ms-post-card', { title: src, subtitle: '', value: '', badge: '' }, true);
+    return out;
+  }
+  /** Elige escena para la frase: la que mejor encaja y menos se usó antes; nunca una ya usada en este reel. */
+  /** Rubro del cliente para la red del Director (trading, fitness…). */
+  const brainNiche = row => window.DirectorBrain?.nicheOf?.(row) || String(row?.topicId || window.__reelsClientTopic || 'general');
+
+  function pickScene(text, usedInReel, r = Math.random, ctx = null) {
+    const DX = window.DynamicFX;
+    const uses = readSceneUses();
+    const opts = sceneOptions(text).filter(o => !usedInReel.has(o.id) && DX?.byId?.[o.id]);
+    if (!opts.length) return null;
+    let best = null, bestScore = Infinity;
+    const B = window.DirectorBrain;
+    if (B && ctx) {
+      // La red neuronal elige: las reglas (rank) son el punto de partida y lo aprendido de lotes anteriores decide
+      const id = B.choose('scene', opts.map(o => ({ id: o.id, prior: -(o.rank + Math.min(4, (Number(uses[o.id]) || 0) * 0.35)) })),
+        { ...ctx, text }, { reel: ctx.reel, avoid: [...usedInReel], rand: r, explore: 0.4 });
+      best = opts.find(o => o.id === id) || null;
+      if (best) ctx.prev = best.id;
+    }
+    if (!best) for (const o of opts) {
+      const score = o.rank + Math.min(4, (Number(uses[o.id]) || 0) * 0.35) + r() * 0.9;
+      if (score < bestScore) { bestScore = score; best = o; }
+    }
+    usedInReel.add(best.id);
+    countScene(best.id);
+    return best;
+  }
+
+  /**
+   * Arte de los tramos de APOYO del estilo Avatar (antes ese estilo no llevaba ninguna escena ni botón).
+   * Sobre el avatar no va nada (la cara); en cada apoyo una escena 3D distinta arriba del texto y un emoji vivo;
+   * en el cierre CTA, la manito tocando y un widget social.
+   * @param {Array<{kind,text,start,dur}>} beats  beats del plan avatar (avatar | broll | template | cta)
+   */
+  function buildBroll(row, beats, index = 0, { keyword = '' } = {}) {
+    const r = rng(hashStr(`${row.hook}|${index}|${Date.now()}`));
+    const DX = window.DynamicFX;
+    const fx = [], stickers = [], sfx = [];
+    const usedScenes = new Set();
+    const total = beats.reduce((m, x) => Math.max(m, x.start + x.dur), 1);
+    const brain = { niche: brainNiche(row), style: 'avatar', reel: window.DirectorBrain?.reelKey?.(row, index) };
+    let side = r() < 0.5 ? 0 : 1;
+    const id = (p, k) => `dir-av-${p}-${index}-${k}`;
+    beats.forEach((b, k) => {
+      if (b.kind === 'broll' && b.text && b.dur >= 1.2 && DX?.createEffect) {
+        const scene = pickScene(b.text, usedScenes, r, Object.assign(brain, { position: b.start / total }));
+        if (scene) {
+          fx.push(DX.createEffect(scene.id, { start: b.start + 0.1, duration: Math.max(0.9, b.dur - 0.15), x: 0.5, y: 0.34, scale: scene.full ? 1.0 : 0.98,
+            theme: pick(['dark', 'cream'], r), auto: true, autoDirector: true, ...scene.props }));
+          sfx.push({ id: id('sfx', k), preset: pick(['pop', 'ui-click', 'ding-bright', 'whoosh-fast'], r), time: b.start + 0.1, auto: true, autoDirector: true });
+        } else {
+          const live = pick(LIVE_FALLBACK, r);
+          const ms = window.MotionStickers?.byId?.[live];
+          if (ms) { side = 1 - side; stickers.push({ id: id('live', k), motionPreset: live, emoji: ms.emoji, anim: ms.anim, x: side ? 0.84 : 0.16, y: 0.42, scale: 0.62, start: b.start + 0.3, duration: Math.max(0.8, b.dur - 0.5), transition: pick(['pop', 'bounce', 'zoom'], r), autoDirector: true }); }
+        }
+      } else if (b.kind === 'cta') {
+        stickers.push({ id: id('tap', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.74, scale: 0.72, start: b.start + 0.7, duration: Math.max(0.8, b.dur - 0.8), transition: 'pop', autoDirector: true });
+        if (DX?.createEffect && DX.byId?.['save-this']) fx.push(DX.createEffect(keyword && DX.byId['ms-keyword-cta'] ? 'ms-keyword-cta' : 'save-this',
+          { start: b.start + 0.4, duration: Math.max(0.8, b.dur - 0.4), x: 0.5, y: keyword ? 0.22 : 0.2, scale: 0.9, theme: 'dark', auto: true, autoDirector: true,
+            ...(keyword ? { title: 'Comentá', value: String(keyword).toUpperCase().slice(0, 14), subtitle: 'y te lo mando por mensaje' } : {}) }));
+        sfx.push({ id: id('sfx', k), preset: pick(['pop-triple', 'sparkle-rise', 'ding-bright'], r), time: b.start + 0.05, auto: true, autoDirector: true });
+      } else if (b.kind === 'template') {
+        sfx.push({ id: id('sfx', k), preset: pick(['whoosh-fast', 'whoosh-deep', 'pop'], r), time: b.start + 0.02, auto: true, autoDirector: true });
+      }
+    });
+    return { fx, stickers, sfx };
+  }
+
   function topicEmojis(row) {
     const all = window.ReelDynamics?.TOPIC_EMOJI || {};
     const hay = `${row.topicId || ''} ${row.topic || ''} ${row.niche || ''}`;
@@ -126,7 +260,9 @@
     let screenN = 0;
     const usedScenes = new Set();
     let liveSide = r() < 0.5 ? 0 : 1;
-    const MAX_SCENES = 3;
+    const MAX_SCENES = 4;
+    const brain = { niche: brainNiche(row), style: 'tarjetas', reel: window.DirectorBrain?.reelKey?.(row, index) };
+    const beatsEnd = (plan?.beats || []).reduce((m, x) => Math.max(m, (Number(x.start) || 0) + (Number(x.dur) || 0)), 1);
     const id = (p, k) => `dir-${p}-${index}-${k}`;
 
     plan.beats.forEach((b, k) => {
@@ -156,10 +292,9 @@
         const role = roles[Math.min(screenN, roles.length - 1)];
         // Escena animada arriba-centro (y≈0.36) y la frase como tarjeta abajo (zona 5): nunca se tocan
         // Máx. 3 escenas por reel y nunca la misma dos veces: el resto va como tarjeta + emoji vivo
-        let scene = DX?.createEffect && usedScenes.size < MAX_SCENES ? sceneFor(b.text) : null;
-        if (scene && (usedScenes.has(scene.id) || !DX.byId?.[scene.id])) scene = null;
+        // Escena por lo que dice la frase, rotando entre reels (antes sceneFor daba siempre la misma o ninguna)
+        const scene = DX?.createEffect && usedScenes.size < MAX_SCENES ? pickScene(b.text, usedScenes, r, Object.assign(brain, { position: (Number(b.start) || 0) / beatsEnd })) : null;
         if (scene) {
-          usedScenes.add(scene.id);
           // Las escenas que ya muestran la frase completa reemplazan la tarjeta (sin texto repetido)
           fx.push(DX.createEffect(scene.id, { start: b.start + 0.05, duration: b.dur - 0.1, x: 0.5, y: scene.full ? 0.5 : 0.36, scale: scene.full ? 1.18 : 1.12, theme: pick(['cream', 'dark'], r), auto: true, ...scene.props }));
         }
@@ -224,5 +359,5 @@
     (d.stickers || []).forEach((s, k) => { try { window.MotionStickers?.drawSticker(ctx, s, t, W, H, k, accent); } catch (err) { console.warn('[Director stk]', err); } });
   }
 
-  window.DirectorDesign = Object.freeze({ build, draw, sceneFor });
+  window.DirectorDesign = Object.freeze({ build, buildBroll, draw, sceneFor, sceneOptions, pickScene });
 })();

@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error en obra lo veo todo el tiempo.",
+    "Hay un error de construcción que después sale carísimo."
+  ],
+  "abre_mito": [
+    "Esto que se dice de construir no es así.",
+    "Hay un mito de las reformas que te hace gastar de más."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre antes de arrancar una obra.",
+    "La duda que más me hacen los clientes."
+  ],
+  "abre_secreto": [
+    "Esto en muchas obras no te lo cuentan.",
+    "Te cuento lo que no se ve en una obra bien hecha."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos antes de que arranques.",
+    "Anotá estos pasos para tu obra."
+  ],
+  "giro_causa": [
+    "¿Y por qué pasa esto en la obra?",
+    "¿Y por qué aparecen estos problemas después?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá está el gasto escondido.",
+    "Ahora, hay un detalle que casi nadie revisa."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con una obra real.",
+    "Mirá cómo se ve esto en una casa."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo hacés bien desde el principio.",
+    "Entonces, ¿qué tenés que pedir?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de la obra.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos qué elegirías?",
+    "¿Vos qué harías? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para cuando arranques tu obra.",
+    "Guardalo antes de pedir presupuesto."
+  ],
+  "cierra_consulta": [
+    "Si tenés una obra, escribinos y la vemos.",
+    "Escribinos y te pasamos presupuesto."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguinos, que mañana seguimos con esto."
+  ]
+}

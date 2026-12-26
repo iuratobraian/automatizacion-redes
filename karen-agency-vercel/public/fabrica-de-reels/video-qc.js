@@ -13,6 +13,7 @@
   'use strict';
 
   const WEIGHTS = Object.freeze({ narrativa: 20, visual: 25, tipografia: 20, movimiento: 15, audio: 20 });
+  const MIN_SCRIPT_SECONDS = 15; // con un guion para contar, menos que esto no desarrolla la idea
   const MAX_PASSES = 2;
   const round2 = n => Math.round(Number(n || 0) * 100) / 100;
   const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -150,7 +151,12 @@
     if (Number.isFinite(firstVisual) && firstVisual > 1.2) add('narrativa', 'warning', 'hook-tarde', `El primer texto aparece a los ${firstVisual.toFixed(1)} s: el gancho tiene que estar en el primer segundo.`);
     const close = (cfg.beats || []).filter(b => b?.kind === 'close' || /cta/i.test(String(b?.stage || ''))).pop();
     if (close && T > 0 && num(close.start) + Math.min(1.2, num(close.dur, 1.2)) > T + 0.05) add('narrativa', 'critical', 'cta-cortado', 'El cierre/CTA empieza demasiado cerca del final y queda cortado.', 'Darle al menos 1,2 s.');
-    if (T > 0 && T < 5) add('narrativa', 'warning', 'muy-corto', `Dura ${T.toFixed(1)} s: poco para desarrollar una idea.`);
+    // Con guion para desarrollar, menos de 15 s no alcanza para contarlo (salían reels de 8 s que no explicaban nada)
+    const scriptWords = [row?.hook2 || row?.bridge, row?.problem, row?.development, row?.value, row?.delivery || row?.reveal]
+      .filter(Boolean).join(' ').split(/\s+/).filter(Boolean).length;
+    if (T > 0 && T < MIN_SCRIPT_SECONDS && scriptWords >= 35) { // 35+: hay algo que desarrollar (las frases cotidianas cortas no entran)
+      add('narrativa', 'critical', 'guion-sin-desarrollar', `Dura ${T.toFixed(1)} s y el guion tiene ${scriptWords} palabras para contar: no alcanza (mínimo ${MIN_SCRIPT_SECONDS} s).`, 'Rehacerlo con voz en off que cuente el guion, o con más material.');
+    } else if (T > 0 && T < 5) add('narrativa', 'warning', 'muy-corto', `Dura ${T.toFixed(1)} s: poco para desarrollar una idea.`);
 
     /* ---------- Puntaje ---------- */
     const categories = {};
@@ -220,7 +226,7 @@
     return { report, repairs };
   }
 
-  const api = Object.freeze({ evaluate, repair, similarity, voiceEnd, WEIGHTS, MAX_PASSES });
+  const api = Object.freeze({ evaluate, repair, similarity, voiceEnd, WEIGHTS, MAX_PASSES, MIN_SCRIPT_SECONDS });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReelQC = api;
 })(typeof window !== 'undefined' ? window : globalThis);

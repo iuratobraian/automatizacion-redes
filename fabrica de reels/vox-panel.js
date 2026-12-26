@@ -122,7 +122,7 @@
 
   /** Pide la voz a VoxStudio. Devuelve un archivo de audio. Los errores de saturación llevan .retry = true. */
   async function generateVoiceFile(text, voice, style, opts = {}) {
-    const free = opts.provider === 'free' || engineFree();
+    const free = opts.provider === 'free' || (opts.provider !== 'gemini' && engineFree());
     if (free && bridgeOutdated) throw new Error('El puente de tu PC tiene la versión vieja y todavía no sabe usar la voz gratis. Hacé "git pull" y volvé a abrir el puente.');
     const { res } = await api('/api/voiceover/generate', {
       method: 'POST', headers: { 'content-type': 'application/json' },

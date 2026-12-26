@@ -1,0 +1,58 @@
+{
+  "abre_error": [
+    "Este error con tu tiempo lo comete casi todo el mundo.",
+    "Hay un error que te hace perder horas cada día."
+  ],
+  "abre_mito": [
+    "Esto que se dice de la productividad es mentira.",
+    "Hay un mito de la organización que te está frenando."
+  ],
+  "abre_pregunta": [
+    "Esto me lo preguntan siempre sobre organizarse.",
+    "La duda que más me llega sobre el tiempo."
+  ],
+  "abre_secreto": [
+    "Esto las apps de productividad no te lo dicen.",
+    "Te cuento cómo se organiza de verdad la gente que rinde."
+  ],
+  "abre_pasos": [
+    "Te lo explico en pasos para tu semana.",
+    "Anotá estos pasos para mañana a la mañana."
+  ],
+  "giro_causa": [
+    "¿Y por qué no te alcanza el día?",
+    "¿Y por qué te pasa siempre lo mismo?"
+  ],
+  "giro_trampa": [
+    "Pero ojo, que acá todos se desorganizan.",
+    "Ahora, hay una trampa que casi nadie ve."
+  ],
+  "giro_ejemplo": [
+    "Te lo muestro con un día real.",
+    "Mirá cómo se ve esto en una agenda."
+  ],
+  "giro_solucion": [
+    "Ahora, cómo lo organizás vos.",
+    "Entonces, ¿qué cambiás desde mañana?"
+  ],
+  "giro_clave": [
+    "Y esto es lo más importante de todo.",
+    "Si te quedás con una sola cosa, que sea esta."
+  ],
+  "cierra_debate": [
+    "Contame: ¿vos cómo te organizás?",
+    "¿Vos cuál hacés? Te leo en comentarios."
+  ],
+  "cierra_guardar": [
+    "Guardalo para organizar tu semana.",
+    "Guardalo y probalo mañana."
+  ],
+  "cierra_consulta": [
+    "Si querés ordenar tu tiempo, escribime.",
+    "Escribime y te cuento cómo te ayudo."
+  ],
+  "cierra_serie": [
+    "En el próximo video te cuento la segunda parte.",
+    "Seguime, que mañana sigo con esto."
+  ]
+}

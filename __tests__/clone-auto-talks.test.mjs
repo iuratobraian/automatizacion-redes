@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, parseAutoTalkResponse,
-  buildAutoTalkPrompt, localDayKey, AUTO_TALK_HOUR, autoTalkTopics, usesAgencyTalkBank, bankAutoTalk
+  normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, reviewAutoTalk, parseAutoTalkResponse,
+  buildAutoTalkPrompt, buildAutoTalkReviewPrompt, localDayKey, AUTO_TALK_HOUR, autoTalkTopics, usesAgencyTalkBank, bankAutoTalk
 } from '../clone-auto-talks.mjs';
 import { CLONE_TALK_BANK } from '../clone-talks.mjs';
 import {
@@ -59,10 +59,20 @@ test('parseAutoTalkResponse limpia comillas y duplicados', () => {
   assert.equal(parseAutoTalkResponse(null), null);
 });
 
-test('buildAutoTalkPrompt incluye tema y frases ya grabadas', () => {
-  const p = buildAutoTalkPrompt({ client: base, topic: 'Cómo arrancar', knownPhrases: ['Mirá esto'] });
+test('buildAutoTalkPrompt incluye tema, arranque y frases grabadas con contenido (no conectores sueltos)', () => {
+  const p = buildAutoTalkPrompt({ client: base, topic: 'Cómo arrancar', knownPhrases: ['Mirá esto', 'No hace falta ser experto.'], opener: 'Escuchá esto.' });
   assert.match(p, /Cómo arrancar/);
-  assert.match(p, /"Mirá esto"/);
+  assert.match(p, /"No hace falta ser experto\."/);
+  assert.doesNotMatch(p, /"Mirá esto"/);
+  assert.match(p, /ya arranca con la frase «Escuchá esto\.»/);
+  assert.match(p, /monólogo/);
+});
+
+test('buildAutoTalkReviewPrompt pasa las frases en orden y pide no tocar las que están bien', () => {
+  const p = buildAutoTalkReviewPrompt({ topic: 'Trading', opener: 'Fijate esto.', phrases: ['Uno dos tres cuatro.', 'Cinco seis siete ocho.'] });
+  assert.match(p, /\["Uno dos tres cuatro\.","Cinco seis siete ocho\."\]/);
+  assert.match(p, /Fijate esto\./);
+  assert.match(p, /EXACTAMENTE igual/);
 });
 
 test('charla diaria de la agencia: usa el banco de charlas listas, en orden y sin repetir', () => {
@@ -144,4 +154,11 @@ test('frases de MI clon: banco grande, propias primero y las quitadas no vuelven
   assert.equal(act[0], 'Mi frase propia');
   assert.ok(!act.includes(CLONE_DEFAULT_PHRASES[1]));
   assert.equal(act.length, CLONE_DEFAULT_PHRASES.length); // +1 propia -1 quitada, sin duplicar la del banco
+});
+
+test('una charla automática «para revisar» no se graba sola: espera la confirmación', () => {
+  const c = { cloneTalks: [{ id: 'r', auto: true, status: 'review' }, { id: 'm', status: 'draft' }] };
+  assert.equal(pendingAutoTalk(c), null);
+  assert.equal(reviewAutoTalk(c)?.id, 'r');
+  assert.equal(reviewAutoTalk({ cloneTalks: [{ id: 'x', auto: true, status: 'error' }] }), null);
 });
