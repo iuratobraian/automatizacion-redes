@@ -2568,6 +2568,8 @@
         if (ids.length < 2) return;
         const groupName = prompt('Nombre para esta publicación agrupada (carrusel):', `Carrusel ${ids.length} fotos`);
         if (!groupName) return;
+        const goStories = confirm('¿Querés guardar este carrusel en Historias?\n\n• Aceptar = Historias\n• Cancelar = Feed (Carruseles)');
+        const targetFormat = goStories ? 'story' : 'feed';
         try {
           const res = await fetch('/api/agency/client/uploads/group', {
             method: 'POST',
@@ -2575,8 +2577,16 @@
             body: JSON.stringify({ uploadIds: ids, groupName })
           }).then(r => r.json());
           if (!res.success) throw new Error(res.error || 'Error agrupando');
+          const mvResults = await Promise.all(ids.map(id => fetch(`/api/agency/client/uploads/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({ targetFormat })
+          }).then(r => r.ok).catch(() => false)));
+          const failedMv = mvResults.filter(ok => !ok).length;
           selectedGroupUploadIds.clear();
-          showToast('🧩 Imágenes unificadas en 1 publicación lista para aprobar');
+          showToast(failedMv
+            ? `🧩 Carrusel creado, pero ${failedMv} foto(s) no pudieron moverse a ${goStories ? 'Historias' : 'Feed'}`
+            : `🧩 Carrusel guardado en ${goStories ? 'Historias' : 'Feed → Carruseles'}`);
           loadMe();
         } catch (err) { showToast(err.message); }
       };

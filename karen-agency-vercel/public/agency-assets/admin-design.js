@@ -59,6 +59,7 @@
     search: '', matFilter: 'available', matFolder: '', avatarLook: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false,
+    pendingSel: new Set(),
     dossierGroup: 'base', dossierShowAll: false, dossierEditing: {}
   };
   let techOpen = false;
@@ -2105,12 +2106,16 @@
       visibleGalleryTitle = 'Carpeta Feed';
       const carCards = [...carousels.entries()].map(([gid, items], idx) => carouselFolderCard(gid, items, stateOf(items[0]), idx)).join('');
       const feedCards = looseFeed.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      const autoCfg = c.autoContentConfig || {};
+      const autoCarOn = Boolean(autoCfg.autoCarouselsFromFeed);
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-text);font-size:15px">⊞ Carpeta Feed</strong>
           <span style="color:var(--ks-text-muted);font-size:13px">(${carousels.size} carrusel${carousels.size === 1 ? '' : 'es'} · ${looseFeed.length} suelta${looseFeed.length === 1 ? '' : 's'})</span>
-          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button type="button" data-a="toggleAutoContent" data-key="autoCarouselsFromFeed" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCarOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCarOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoCarOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCarOn ? '🟢 Auto-Carruseles: ON' : '⏸ Auto-Carruseles: OFF'}</button>
+            <button type="button" data-a="autoGenerateCarousels" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar carruseles ahora</button>
             <button type="button" data-a="photos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🧩 + Nuevo carrusel</button>
             <button type="button" data-a="uploadToFolder" data-cat="feed" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Feed</button>
           </div>
@@ -2147,12 +2152,14 @@
       visibleGalleryItems = reelAll;
       visibleGalleryTitle = 'Carpeta Reels';
       const rlCards = reelAll.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      const autoReelOn = (c.autoContentConfig?.useClientReelsFolder !== false);
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-text);font-size:15px">▶ Carpeta Reels</strong>
           <span style="color:var(--ks-text-muted);font-size:13px">(${reelAll.length} archivo${reelAll.length === 1 ? '' : 's'})</span>
-          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button type="button" data-a="toggleAutoContent" data-key="useClientReelsFolder" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoReelOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoReelOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoReelOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoReelOn ? '🟢 Auto-Reels: ON' : '⏸ Auto-Reels: OFF'}</button>
             <button type="button" data-a="uploadToFolder" data-cat="reel" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Reels</button>
           </div>
         </div>
@@ -2170,6 +2177,7 @@
           <strong style="color:var(--ks-gold-text);font-size:15px">🧩 ${esc(fName)}</strong>
           <span style="color:var(--ks-text-muted);font-size:13px">(${folderItems.length} fotos)</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" data-a="autoGenerateCarousels" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar con IA</button>
             <button type="button" data-a="carRename" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✏️ Cambiar nombre</button>
             <button type="button" data-a="carAdd" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">+ Agregar fotos</button>
             <button type="button" data-a="carPublish" data-gid="${esc(S.matFolder)}" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">${fInfo.state === 'available' ? '🚀 Publicar / Programar' : '🚀 Volver a usar'}</button>
@@ -2345,6 +2353,10 @@
     const sd = new Date(sel + 'T12:00:00');
     const dayTitle = sd.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' }).replace(/^./, m => m.toUpperCase());
     const noDate = (c.posts || []).filter(p => ['pending_approval', 'pending_publish'].includes(p.status) && !p.scheduledAt);
+    S.lastNoDateIds = noDate.map(p => String(p.id));
+    for (const id of [...S.pendingSel]) {
+      if (!S.lastNoDateIds.includes(id)) S.pendingSel.delete(id);
+    }
     const legend = (col, l) => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${col}"></span> ${l}</span>`;
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
       <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
@@ -2373,20 +2385,33 @@
             }).join('') : `<div style="${T.muted}">No hay publicaciones este día.</div>`}
             <button type="button" data-a="schedule" data-d="${sel}" style="${T.btnGrad}">+ Programar en este día</button>
           </div>
-          <div style="${T.card};padding:18px;gap:8px;max-height:540px;overflow-y:auto">
-            <h2 style="${T.h2}">Pendientes sin fecha${noDate.length ? ` (${noDate.length})` : ''}</h2>
-            ${noDate.length ? noDate.map(p => `<div draggable="true" data-post-id="${esc(p.id)}" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId" style="display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--ks-navy);cursor:grab" title="Arrastrá a un día del calendario para programar">
-              <div data-a="preview" data-id="${esc(p.id)}" style="width:46px;height:46px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden;cursor:pointer" title="Ver video o imagen">${postThumb(p)}</div>
+          <div style="${T.card};padding:18px;gap:8px;max-height:580px;overflow-y:auto">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <h2 style="${T.h2}">Pendientes sin fecha${noDate.length ? ` (${noDate.length})` : ''}</h2>
+              ${noDate.length ? `<button type="button" data-a="${S.pendingSel.size >= noDate.length ? 'pendClear' : 'pendSelectAll'}" style="${T.btnGhost};min-height:28px;padding:0 10px;font-size:11px">${S.pendingSel.size >= noDate.length ? 'Ninguno' : '☑ Todos'}</button>` : ''}
+            </div>
+            ${S.pendingSel.size > 0 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.3);align-items:center">
+              <span style="font-size:12px;font-weight:700;color:var(--ks-gold-text)">${S.pendingSel.size} elegido${S.pendingSel.size === 1 ? '' : 's'}</span>
+              <button type="button" data-a="pendApproveSel" style="height:28px;padding:0 10px;border-radius:8px;border:0;background:#f5b942;color:#040712;font-size:11.5px;font-weight:700;cursor:pointer">✓ Aprobar</button>
+              <button type="button" data-a="pendDeleteSel" style="height:28px;padding:0 10px;border-radius:8px;border:1px solid rgba(251,113,133,0.45);background:rgba(251,113,133,0.14);color:var(--ks-rose-text);font-size:11.5px;font-weight:700;cursor:pointer">🗑 Borrar</button>
+              <button type="button" data-a="pendClear" style="margin-left:auto;height:28px;padding:0 8px;border-radius:8px;border:0;background:transparent;color:var(--ks-text-muted);font-size:11.5px;cursor:pointer">✕</button>
+            </div>` : ''}
+            ${noDate.length ? noDate.map(p => {
+              const pOn = S.pendingSel.has(String(p.id));
+              return `<div draggable="true" data-post-id="${esc(p.id)}" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId" style="display:flex;gap:8px;align-items:center;padding:8px;border-radius:12px;background:var(--ks-navy);border:1px solid ${pOn ? 'rgba(245,185,66,0.65)' : 'transparent'};cursor:grab" title="Arrastrá a un día del calendario para programar">
+              <button type="button" data-a="pendToggle" data-id="${esc(p.id)}" aria-label="Seleccionar" style="width:22px;height:22px;border-radius:6px;border:1px solid ${pOn ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.24)'};background:${pOn ? '#f5b942' : 'transparent'};color:#040712;font-size:12px;font-weight:900;flex:0 0 auto;cursor:pointer;display:grid;place-items:center">${pOn ? '✓' : ''}</button>
+              <div data-a="preview" data-id="${esc(p.id)}" style="width:44px;height:44px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden;cursor:pointer" title="Ver video o imagen">${postThumb(p)}</div>
               <div data-a="preview" data-id="${esc(p.id)}" style="flex:1;min-width:0;font-size:12.5px;cursor:pointer">
                 <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ks-text)">${esc(p.title || 'Publicación')}</strong>
                 <span style="color:var(--ks-text-muted)">${typeLabel(p)} · ${p.status === 'pending_approval' ? 'Espera aprobación' : 'Sin fecha'}</span>
               </div>
               <div style="display:flex;gap:4px;flex:0 0 auto">
-                <button type="button" data-a="preview" data-id="${esc(p.id)}" title="Ver video / editar" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);cursor:pointer;font-size:13px">👁</button>
-                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" title="Aprobar y programar" style="width:30px;height:30px;border-radius:8px;border:0;background:#f5b942;color:#040712;cursor:pointer;font-size:13px;font-weight:700">✓</button>` : ''}
-                <button type="button" data-a="deletePost" data-id="${esc(p.id)}" title="Borrar publicación" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(251,113,133,0.4);background:rgba(251,113,133,0.1);color:var(--ks-rose-text);cursor:pointer;font-size:13px">🗑</button>
+                <button type="button" data-a="preview" data-id="${esc(p.id)}" title="Ver video / editar" style="width:28px;height:28px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);cursor:pointer;font-size:12px">👁</button>
+                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" title="Aprobar y programar" style="width:28px;height:28px;border-radius:8px;border:0;background:#f5b942;color:#040712;cursor:pointer;font-size:12px;font-weight:700">✓</button>` : ''}
+                <button type="button" data-a="deletePost" data-id="${esc(p.id)}" title="Borrar publicación" style="width:28px;height:28px;border-radius:8px;border:1px solid rgba(251,113,133,0.4);background:rgba(251,113,133,0.1);color:var(--ks-rose-text);cursor:pointer;font-size:12px">🗑</button>
               </div>
-            </div>`).join('') : `<div style="${T.muted}">No hay nada pendiente sin fecha.</div>`}
+            </div>`;
+            }).join('') : `<div style="${T.muted}">No hay nada pendiente sin fecha.</div>`}
           </div>
         </aside>
       </div></main>`;
@@ -2939,6 +2964,20 @@
     });
   }
   window.ksInAppQuestion = inAppQuestion;
+  window.ksAskCarouselTarget = function () {
+    return new Promise(resolve => {
+      const d = document.createElement('dialog');
+      d.className = 'premium-dialog';
+      d.style.cssText = 'max-width:440px;width:92vw;padding:20px;background:var(--ks-card);color:var(--ks-text);border:1px solid rgba(245,185,66,.35);border-radius:16px;';
+      d.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px"><h3 style="margin:0;font-family:'Playfair Display',serif;color:var(--ks-gold-text)">¿Dónde querés guardar el carrusel?</h3><p style="margin:0;color:var(--ks-text-soft);font-size:13.5px;line-height:1.45">Elegí la carpeta de destino para que quede todo ordenado y listo para automatizar.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" data-pick="feed" style="${T.btnGrad};flex:1;height:42px">⊞ Feed (Carruseles)</button><button type="button" data-pick="story" style="${T.btnGhost};flex:1;height:42px">◎ Historias</button></div><button type="button" data-pick="" style="align-self:flex-end;background:transparent;border:0;color:var(--ks-text-muted);font-size:12.5px;cursor:pointer">Cancelar</button></div>`;
+      document.body.appendChild(d);
+      d.querySelectorAll('[data-pick]').forEach(btn => {
+        btn.onclick = () => { const v = btn.dataset.pick || ''; d.close(v || 'cancel'); };
+      });
+      d.addEventListener('close', () => { const rv = d.returnValue; d.remove(); resolve(rv === 'feed' || rv === 'story' ? rv : null); }, { once: true });
+      d.showModal();
+    });
+  };
   window.ksdRenderScreen = renderScreen;
   const ACTIONS = {
     photos: () => openPhotoStudio(),
@@ -3845,6 +3884,84 @@
     },
     preview: (el) => window.openPendingPreviewModal?.(el.dataset.id),
     deletePost: (el) => { if (el?.dataset?.id) window.deleteClientPost?.(el.dataset.id); },
+    pendToggle: (el) => {
+      const id = String(el?.dataset?.id || '');
+      if (!id) return;
+      if (S.pendingSel.has(id)) S.pendingSel.delete(id); else S.pendingSel.add(id);
+      renderScreen();
+    },
+    pendSelectAll: () => {
+      const ids = Array.isArray(S.lastNoDateIds) ? S.lastNoDateIds : [];
+      ids.forEach(id => S.pendingSel.add(String(id)));
+      renderScreen();
+    },
+    pendClear: () => { S.pendingSel.clear(); renderScreen(); },
+    pendApproveSel: async () => {
+      const c = clientById(S.clientId);
+      const ids = [...S.pendingSel];
+      if (!c || !ids.length) return;
+      let ok = 0;
+      for (const id of ids) {
+        try {
+          const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/posts/${id}/approve`, { method: 'POST' });
+          if (r?.success) ok++;
+        } catch {}
+      }
+      S.pendingSel.clear();
+      toast(`✅ ${ok} publicación(es) aprobada(s) y programada(s)`);
+      await g('loadOverview')?.(true);
+    },
+    pendDeleteSel: async () => {
+      const c = clientById(S.clientId);
+      const ids = [...S.pendingSel];
+      if (!c || !ids.length) return;
+      const okConfirm = await inAppQuestion({ title: 'Borrar seleccionadas', message: `¿Seguro que querés borrar ${ids.length} publicación(es) sin fecha?`, confirmText: `Borrar ${ids.length}` });
+      if (okConfirm === null || okConfirm === false) return;
+      let ok = 0;
+      for (const id of ids) {
+        try {
+          const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/posts/${id}`, { method: 'DELETE' });
+          if (r?.success) ok++;
+        } catch {}
+      }
+      S.pendingSel.clear();
+      toast(`🗑️ ${ok} publicación(es) borrada(s)`);
+      await g('loadOverview')?.(true);
+    },
+    toggleAutoContent: async (el) => {
+      const c = clientById(S.clientId);
+      const key = el?.dataset?.key;
+      if (!c || !key) return;
+      const curCfg = c.autoContentConfig || {};
+      const curVal = key === 'useClientReelsFolder' ? (curCfg.useClientReelsFolder !== false) : Boolean(curCfg[key]);
+      const nextVal = !curVal;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/auto-content-config`, {
+          method: 'PUT',
+          body: JSON.stringify({ [key]: nextVal })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo guardar el ajuste');
+        c.autoContentConfig = res.autoContentConfig;
+        const label = key === 'useClientReelsFolder' ? 'Auto-Reels con carpeta Reels' : 'Auto-Carruseles desde Feed';
+        toast(`${nextVal ? '🟢 Activado' : '⏸ Pausado'}: ${label}`);
+        renderScreen();
+      } catch (err) { toast(String(err.message || err)); }
+    },
+    autoGenerateCarousels: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const gid = el?.dataset?.gid || '';
+      if (el) { el.disabled = true; el.textContent = '⏳ Armando…'; }
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/carousels/auto-generate`, {
+          method: 'POST',
+          body: JSON.stringify(gid ? { groupId: gid, maxPerRun: 1 } : { maxPerRun: 3 })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron armar los carruseles');
+        toast(res.createdCount > 0 ? `🧩 ${res.createdCount} carrusel(es) creado(s) en Pendiente de aprobación` : (res.message || 'No hay subcarpetas nuevas pendientes.'));
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+      finally { renderScreen(); }
+    },
     uploadToFolder: (el) => {
       const cat = el?.dataset?.cat || 'feed';
       $id('adminUploadMediaBtn')?.click();
@@ -4178,32 +4295,46 @@
       e.dataTransfer?.setData('text/plain', id);
       window._adminDraggingUploadId = id;
     });
+    const FIXED_DEST_MAP = { folder_feed: 'feed', folder_story: 'story', folder_reel: 'reel' };
     root.addEventListener('dragover', (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
+      const fixed = e.target.closest('[data-a="openFolder"][data-gid="folder_feed"], [data-a="openFolder"][data-gid="folder_story"], [data-a="openFolder"][data-gid="folder_reel"]');
       const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"]):not([data-gid="folder_feed"]):not([data-gid="folder_story"]):not([data-gid="folder_reel"])');
-      if (!chip && !folder) return;
+      if (!chip && !folder && !fixed) return;
       e.preventDefault();
       if (chip) chip.style.outline = '2px solid #fb7185';
+      if (fixed) fixed.style.outline = '2px solid #10b981';
       if (folder) folder.style.outline = '2px solid #f5b942';
     });
     root.addEventListener('dragleave', (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
+      const fixed = e.target.closest('[data-a="openFolder"][data-gid="folder_feed"], [data-a="openFolder"][data-gid="folder_story"], [data-a="openFolder"][data-gid="folder_reel"]');
       const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"]):not([data-gid="folder_feed"]):not([data-gid="folder_story"]):not([data-gid="folder_reel"])');
       if (chip) chip.style.outline = '';
+      if (fixed) fixed.style.outline = '';
       if (folder) folder.style.outline = '';
     });
     root.addEventListener('drop', async (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
+      const fixed = e.target.closest('[data-a="openFolder"][data-gid="folder_feed"], [data-a="openFolder"][data-gid="folder_story"], [data-a="openFolder"][data-gid="folder_reel"]');
       const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"]):not([data-gid="folder_feed"]):not([data-gid="folder_story"]):not([data-gid="folder_reel"])');
-      if (!chip && !folder) return;
+      if (!chip && !folder && !fixed) return;
       e.preventDefault();
       if (chip) chip.style.outline = '';
+      if (fixed) fixed.style.outline = '';
       if (folder) folder.style.outline = '';
       const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
       window._adminDraggingUploadId = '';
       const sel = g('selectedUploadIds');
       const ids = dragId && sel?.has?.(dragId) ? [...sel] : (dragId ? [dragId] : []);
       if (!ids.length) return;
+      if (fixed) {
+        const dest = FIXED_DEST_MAP[fixed.dataset.gid];
+        if (dest && typeof window.moveAdminUploadsTo === 'function') {
+          await window.moveAdminUploadsTo(ids, dest);
+        }
+        return;
+      }
       if (folder) {
         const c = clientById(S.clientId), gid = folder.dataset.gid;
         if (!c || !gid) return;

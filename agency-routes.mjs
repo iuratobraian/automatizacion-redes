@@ -131,6 +131,7 @@ import { callFreeLlmApi } from './llm-router.mjs';
 import { recordEvolutionEvent, getEvolutionState, buildDailyExecutiveSummary } from './evolution-memory.mjs';
 import { curateStockMedia } from './stock-curator.mjs';
 import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problems.mjs';
+import { findPendingCarouselFolders, generateAutoCarouselsForClient } from './carousel-director.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
   listAvailableBrowserProfiles,
@@ -8946,6 +8947,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = (db.clients || []).find(c => c.id === clientId);
     const up = (client?.uploads || []).find(u => u.id === uploadId);
     if (isSeparateWorkMaterial(up)) return;
+    // Interruptor por cliente: si apagó "usar carpeta Reels automáticamente", no se encola solo
+    if (client?.autoContentConfig?.useClientReelsFolder === false && (up?.targetFormat === 'reel' || !up?.targetFormat)) return;
     // Interruptor general: apagado = el video queda en Material sin usar, no se crea nada solo
     if (!cfg.enabled) return;
     const runnerOk = fs.existsSync(path.join(__dirname, 'fabrica-auto-render.mjs'));
@@ -8970,6 +8973,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const since = new Date(db.settings.contentQueue.enabledSince).getTime();
     let added = 0;
     for (const client of db.clients || []) {
+      if (client?.autoContentConfig?.useClientReelsFolder === false) continue;
       // No encolar en masa un banco de fotos (ej. álbumes de Google Fotos) ni más de lo que permite el ritmo.
       const pendingForClient = contentQueue.list().filter(i => i.clientId === client.id && (i.status === 'pending' || i.status === 'running')).length;
       const maxAutoQueue = Math.max(1, Math.min(4, Number(client.plan?.reelsPerMonth) || 2));
@@ -12421,6 +12425,34 @@ export function mountAgencyRoutes(app, orchestrator) {
     // Resumen diario automático al arrancar (una vez) y cada 24 h
     setTimeout(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 2 * 60_000).unref();
     setInterval(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 24 * 60 * 60_000).unref();
+
+    // Carruseles automáticos desde Feed / Carruseles (cada 6 h para clientes con el interruptor activo)
+    const runDailyAutoCarouselsTick = async () => {
+      try {
+        const db = readAgencyDB();
+        const active = (db.clients || []).filter(c => c.autoContentConfig?.autoCarouselsFromFeed === true);
+        for (const c of active) {
+          if (autoCarouselBusy.has(c.id)) continue;
+          const pending = findPendingCarouselFolders(c);
+          if (!pending.length) continue;
+          autoCarouselBusy.add(c.id);
+          try {
+            const created = await generateAutoCarouselsForClient(c, { maxPerRun: 2, approvalStatus: approvalStatus(c, 'pending_approval') });
+            const added = insertNewCarouselsAtomic(c.id, created);
+            if (added.length) {
+              recordEvolutionEvent('carousel', { clientId: c.id, count: added.length });
+              console.log(`🧩 [Auto-Carruseles] ${c.businessName}: ${added.length} carrusel(es) creado(s).`);
+            }
+          } finally {
+            autoCarouselBusy.delete(c.id);
+          }
+        }
+      } catch (e) {
+        console.warn('[AUTO-CARRUSELES]', e.message);
+      }
+    };
+    setTimeout(() => runDailyAutoCarouselsTick().catch(() => {}), 4 * 60_000).unref();
+    setInterval(() => runDailyAutoCarouselsTick().catch(() => {}), 6 * 60 * 60_000).unref();
   }
 
   // 11. Asistente IA local + Mentor del Director + Memoria Evolutiva (usa pool FreeLLMAPI)
@@ -12561,4 +12593,75 @@ Devolvé SOLO JSON válido:
   };
   app.get('/api/llm-pool/v1/models', (req, res) => forwardToFreeLlmPool(req, res, '/v1/models', { method: 'GET', timeoutMs: 10_000 }));
   app.post('/api/llm-pool/v1/chat/completions', (req, res) => forwardToFreeLlmPool(req, res, '/v1/chat/completions', { method: 'POST', timeoutMs: 60_000 }));
+
+  const autoCarouselBusy = new Set();
+  const insertNewCarouselsAtomic = (clientId, created) => {
+    if (!Array.isArray(created) || !created.length) return [];
+    const fresh = readAgencyDB();
+    const target = (fresh.clients || []).find(x => x.id === clientId);
+    if (!target) return [];
+    target.posts = Array.isArray(target.posts) ? target.posts : [];
+    const existingGids = new Set(target.posts.filter(p => p && p.status !== 'archived' && p.groupId).map(p => String(p.groupId)));
+    const toAdd = created.filter(p => !p.groupId || !existingGids.has(String(p.groupId)));
+    if (!toAdd.length) return [];
+    target.posts.unshift(...toAdd);
+    saveAgencyDB(fresh);
+    return toAdd;
+  };
+
+  // Interruptores por cliente: usar carpeta Reels automáticamente + carruseles automáticos desde Feed
+  app.put('/api/agency/admin/clients/:id/auto-content-config', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const prev = client.autoContentConfig && typeof client.autoContentConfig === 'object' ? client.autoContentConfig : {};
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    client.autoContentConfig = {
+      useClientReelsFolder: body.useClientReelsFolder !== undefined ? Boolean(body.useClientReelsFolder) : (prev.useClientReelsFolder !== false),
+      autoCarouselsFromFeed: body.autoCarouselsFromFeed !== undefined ? Boolean(body.autoCarouselsFromFeed) : Boolean(prev.autoCarouselsFromFeed),
+      updatedAt: new Date().toISOString()
+    };
+    saveAgencyDB(db);
+    return res.json({ success: true, autoContentConfig: client.autoContentConfig });
+  });
+
+  app.post('/api/agency/admin/clients/:id/carousels/auto-generate', async (req, res) => {
+    const clientId = req.params.id;
+    if (autoCarouselBusy.has(clientId)) {
+      return res.status(409).json({ success: false, error: 'Ya se están armando carruseles para este cliente. Esperá unos segundos.' });
+    }
+    autoCarouselBusy.add(clientId);
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === clientId);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const groupId = String(req.body?.groupId || '').trim();
+      const maxPerRun = Number(req.body?.maxPerRun) || 3;
+      const created = await generateAutoCarouselsForClient(client, {
+        groupId,
+        maxPerRun,
+        approvalStatus: approvalStatus(client, 'pending_approval')
+      });
+      if (!created.length) {
+        return res.json({ success: true, createdCount: 0, posts: [], message: 'No hay subcarpetas pendientes en Feed con al menos 2 fotos.' });
+      }
+      const added = groupId
+        ? (() => {
+            const fresh = readAgencyDB();
+            const target = (fresh.clients || []).find(x => x.id === clientId);
+            if (!target) return [];
+            target.posts = Array.isArray(target.posts) ? target.posts : [];
+            target.posts.unshift(...created);
+            saveAgencyDB(fresh);
+            return created;
+          })()
+        : insertNewCarouselsAtomic(clientId, created);
+      if (added.length) recordEvolutionEvent('carousel', { clientId: client.id, count: added.length });
+      return res.json({ success: true, createdCount: added.length, posts: added });
+    } catch (err) {
+      return res.status(502).json({ success: false, error: err.message });
+    } finally {
+      autoCarouselBusy.delete(clientId);
+    }
+  });
 }

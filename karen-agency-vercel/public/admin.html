@@ -8390,9 +8390,11 @@
       }
       const defaultName = `Carrusel ${cleanIds.length} fotos`;
       const groupName = await (window.ksInAppQuestion
-        ? window.ksInAppQuestion({ title: 'Crear carrusel', message: 'Elegí un nombre para este carrusel.', input: true, value: defaultName, confirmText: 'Crear carrusel' })
+        ? window.ksInAppQuestion({ title: 'Crear carrusel', message: 'Elegí un nombre para este carrusel.', input: true, value: defaultName, confirmText: 'Siguiente' })
         : defaultName);
       if (groupName === null) return { success: false, cancelled: true };
+      const chosenTarget = opts.targetFormat || await (window.ksAskCarouselTarget ? window.ksAskCarouselTarget() : 'feed');
+      if (!chosenTarget) return { success: false, cancelled: true };
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/group`, {
           method: 'POST',
@@ -8403,8 +8405,14 @@
           })
         });
         if (!res.success) throw new Error(res.error || 'No se pudo crear el carrusel.');
+        let moveWarn = '';
+        if (typeof window.moveAdminUploadsTo === 'function' && (chosenTarget === 'feed' || chosenTarget === 'story')) {
+          try { await window.moveAdminUploadsTo(cleanIds, chosenTarget); }
+          catch (mvErr) { moveWarn = ` (revisá moverlo a ${chosenTarget === 'story' ? 'Historias' : 'Feed'}: ${mvErr.message || 'error'})`; }
+        }
         cleanIds.forEach(id => selectedUploadIds.delete(id));
-        showToast(`🧩 Carrusel "${res.groupName}" creado (${res.count} fotos). Abrilo cuando quieras enviarlo a publicar.`);
+        const destLabel = chosenTarget === 'story' ? 'Historias' : 'Feed → Carruseles';
+        showToast(moveWarn ? `🧩 Carrusel "${res.groupName}" creado${moveWarn}` : `🧩 Carrusel "${res.groupName}" creado (${res.count} fotos) en ${destLabel}.`);
         await loadOverview(true);
         return res;
       } catch (err) {
