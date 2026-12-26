@@ -9,8 +9,97 @@
   const PQ = () => window.ProductionQueue;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const open = new Set();
+  const COLLAPSE_KEY = 'ks-factory-board-open';
+  let expanded = false;
+  try { expanded = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (_) {}
+  let tickerPaused = false;
   let busy = false;
   let retrying = false;
+
+  function setExpanded(next) {
+    expanded = Boolean(next);
+    try { localStorage.setItem(COLLAPSE_KEY, expanded ? '1' : '0'); } catch (_) {}
+  }
+
+  function ensureShell(box) {
+    if (box.querySelector('.fb-compact-bar')) return;
+    box.innerHTML = `<div class="fb-compact-bar">
+        <button type="button" class="fb-toggle-head" data-fb-toggle aria-expanded="${expanded}" title="Expandir o comprimir el panel del Director y la fábrica">
+          <span class="fb-toggle-icon" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+          <span class="fb-compact-title"></span>
+        </button>
+        <div class="fb-ticker" tabindex="0" aria-label="Mensajes del Director y la fábrica">
+          <div class="fb-ticker-track"></div>
+        </div>
+        <button type="button" class="fb-ticker-ctrl" data-fb-ticker-pause aria-label="Pausar mensajes" title="Pausar o reanudar desplazamiento">⏸</button>
+        <div class="fb-compact-actions">
+          <span class="fb-quick-btns"></span>
+          <button type="button" class="mini-btn fb-expand-btn" data-fb-toggle aria-expanded="${expanded}">${expanded ? 'Ocultar ▴' : 'Ver ▾'}</button>
+        </div>
+      </div>
+      <div class="fb-body"${expanded ? '' : ' hidden'}></div>`;
+  }
+
+  function buildTickerItems(rows, sum, busy) {
+    const F = window.__reelsFactory;
+    const lib = window.ReelsIdeaLibrary;
+    const topic = F?.clientTopicId?.() || '';
+    const topicLabel = lib?.themes?.find(x => x.id === topic)?.label || topic || 'sin rubro';
+    const client = studio()?.state?.clientContext?.name || '';
+    const on = $('directorModeToggle')?.checked;
+    const armed = on && window.__reelsDirectorArmed === true;
+    let voice = '';
+    try { voice = localStorage.getItem('ks-director-voice') || ''; } catch (_) {}
+    const style = $('directorStyleSelect')?.value || 'auto';
+    const len = $('directorLengthSelect')?.value === 'largo' ? 'largo' : 'corto';
+    const state = !on ? 'apagado' : armed ? 'trabajando' : 'en pausa';
+    const items = [];
+    const now = window.__reelsFactoryNow;
+    if (busy && now && Date.now() - now.at < 120000) {
+      items.push({ kind: 'now', text: `Ahora: reel #${now.index + 1} · ${now.msg}` });
+    }
+    const off = F?.offTopicRows?.() || [];
+    if (off.length) {
+      const offTopics = [...new Set(off.map(i => lib?.themes?.find(x => x.id === rows[i]?.topicId)?.label || rows[i]?.topicId))].join(', ');
+      items.push({ kind: 'warn', text: `⚠️ ${off.length} guion(es) son de ${offTopics}, no de ${topicLabel}` });
+    }
+    rows.forEach((r, i) => {
+      if (r.production?.error) items.push({ kind: 'warn', text: `⚠️ #${i + 1}: ${r.production.error}` });
+    });
+    (window.__directorLessons || []).slice(0, 2).forEach(msg => {
+      if (msg) items.push({ kind: 'info', text: String(msg) });
+    });
+    items.push({
+      kind: 'meta',
+      text: `${client ? `${client} · ` : ''}rubro ${topicLabel} · ${state}${on ? ` · estilo ${STYLE_LABEL[style] || style} · ${len}${voice ? ` · ${VOICE_LABEL[voice] || voice}` : ''}` : ''}`
+    });
+    items.push({
+      kind: 'meta',
+      text: `Lote: ${sum.done}/${sum.total} listos${sum.failed ? ` · ${sum.failed} para revisar` : ''}`
+    });
+    const B = window.DirectorBrain?.unifiedSummary?.() || window.DirectorBrain?.summary?.();
+    if (B?.counts) {
+      items.push({
+        kind: 'meta',
+        text: `Red del Director · confianza ${Math.round((B.trust || 0) * 100)}% · videos: ${B.counts.real || 0} · correcciones: ${B.counts.edits || 0}`
+      });
+    }
+    return { items, offCount: off.length, on, armed };
+  }
+
+  function renderTicker(box, items) {
+    const ticker = box.querySelector('.fb-ticker');
+    const track = box.querySelector('.fb-ticker-track');
+    if (!ticker || !track) return;
+    const sig = items.map(x => `${x.kind}:${x.text}`).join('|');
+    if (ticker.dataset.sig === sig) return;
+    ticker.dataset.sig = sig;
+    const totalChars = items.reduce((acc, x) => acc + x.text.length + 3, 0);
+    const dur = Math.max(18, Math.min(60, Math.round(totalChars * 0.17)));
+    track.style.setProperty('--fb-ticker-dur', `${dur}s`);
+    const seq = items.map(x => `<span class="fb-ticker-msg fb-t-${x.kind}">${esc(x.text)}</span>`).join('<span class="fb-ticker-sep" aria-hidden="true"> · </span>');
+    track.innerHTML = `<span class="fb-ticker-seq">${seq}<span class="fb-ticker-sep" aria-hidden="true"> · </span></span><span class="fb-ticker-seq" aria-hidden="true">${seq}<span class="fb-ticker-sep" aria-hidden="true"> · </span></span>`;
+  }
 
   function stagePill(stage) {
     const st = PQ()?.STAGES[stage] || PQ()?.STAGES.pendiente;
@@ -75,11 +164,53 @@
     const rows = s.rows || [];
     box.hidden = !rows.length;
     if (!rows.length) return;
+    ensureShell(box);
     const sum = PQ().summary(rows);
     busy = retrying || sum.active > 0 || Boolean(s.exporting);
+    const failed = rows.map((r, i) => i).filter(i => ['error', 'intervencion'].includes(rows[i].production?.stage));
+    const { items: tickerItems, offCount, on, armed } = buildTickerItems(rows, sum, busy);
+    const hasWarn = offCount > 0 || failed.length > 0 || rows.some(r => r.production?.error);
+
+    box.classList.toggle('is-collapsed', !expanded);
+    box.classList.toggle('is-ticker-paused', tickerPaused);
+    box.classList.toggle('has-warning', hasWarn);
+
+    const icon = !on ? '⏸' : armed ? '🟢' : '⏸';
+    const titleEl = box.querySelector('.fb-compact-title');
+    if (titleEl) {
+      titleEl.textContent = `${icon} Director · ${sum.done}/${sum.total}${sum.failed ? ` · ⚠️${sum.failed}` : ''}`;
+    }
+    box.querySelectorAll('[data-fb-toggle]').forEach(btn => {
+      btn.setAttribute('aria-expanded', String(expanded));
+      if (btn.classList.contains('fb-expand-btn')) btn.textContent = expanded ? 'Ocultar ▴' : 'Ver ▾';
+    });
+    const toggleIcon = box.querySelector('.fb-toggle-icon');
+    if (toggleIcon) toggleIcon.textContent = expanded ? '▾' : '▸';
+    const pauseBtn = box.querySelector('[data-fb-ticker-pause]');
+    if (pauseBtn) {
+      pauseBtn.textContent = tickerPaused ? '▶' : '⏸';
+      pauseBtn.setAttribute('aria-label', tickerPaused ? 'Reanudar mensajes' : 'Pausar mensajes');
+    }
+    renderTicker(box, tickerItems);
+
+    const quickBtns = box.querySelector('.fb-quick-btns');
+    if (quickBtns) {
+      if (!expanded) {
+        const startBtn = !armed && !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar</button>' : '';
+        const retryBtn = failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 ${failed.length}</button>` : '';
+        quickBtns.innerHTML = `${startBtn}${retryBtn}`;
+      } else {
+        quickBtns.innerHTML = '';
+      }
+    }
+
+    const bodyEl = box.querySelector('.fb-body');
+    if (!bodyEl) return;
+    bodyEl.hidden = !expanded;
+    if (!expanded) return;
+
     const chips = Object.entries(sum.counts).filter(([, n]) => n > 0)
       .map(([k, n]) => `<span class="fb-chip fb-${k}">${PQ().STAGES[k].icon} ${esc(PQ().STAGES[k].label)}: <b>${n}</b></span>`).join('');
-    const failed = rows.map((r, i) => i).filter(i => ['error', 'intervencion'].includes(rows[i].production?.stage));
     const list = rows.map((r, i) => {
       const p = r.production || { stage: 'pendiente' };
       const score = Math.round(Number(p.qc?.score) || 0);
@@ -95,7 +226,7 @@
         ${open.has(i) ? `<div class="fb-story">${storyboard(r)}</div>` : ''}
       </li>`;
     }).join('');
-    box.innerHTML = `${directorPanel(rows, busy)}<div class="fb-head"><strong>🏭 AI Video Factory · producción del lote</strong>
+    bodyEl.innerHTML = `${directorPanel(rows, busy)}<div class="fb-head"><strong>🏭 AI Video Factory · producción del lote</strong>
         <span class="fb-progress">${sum.done}/${sum.total} listos${sum.failed ? ` · ${sum.failed} para revisar` : ''}</span>
         ${failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 Reintentar ${failed.length} fallido(s)</button>` : ''}</div>
       <div class="fb-chips">${chips}</div>
@@ -162,7 +293,9 @@
     box.addEventListener('click', e => {
       const t = e.target.closest('button');
       if (!t) return;
-      if (t.dataset.fbBoard != null) { const i = Number(t.dataset.fbBoard); open.has(i) ? open.delete(i) : open.add(i); render(); }
+      if (t.dataset.fbToggle != null) { setExpanded(!expanded); render(); }
+      else if (t.dataset.fbTickerPause != null) { tickerPaused = !tickerPaused; render(); }
+      else if (t.dataset.fbBoard != null) { const i = Number(t.dataset.fbBoard); open.has(i) ? open.delete(i) : open.add(i); render(); }
       else if (t.dataset.fbMentor != null) {
         const i = Number(t.dataset.fbMentor);
         const r = studio()?.state?.rows?.[i];
@@ -175,7 +308,7 @@
         }
       }
       else if (t.dataset.fbRetry != null) retry([Number(t.dataset.fbRetry)]);
-      else if (t.dataset.fbStart != null) window.ReelDirector?.start?.().then(render);
+      else if (t.dataset.fbStart != null) Promise.resolve(window.ReelDirector?.start?.()).then(render);
       else if (t.dataset.fbTopic != null) {
         const n = window.__reelsFactory?.replaceScriptsForClient?.();
         if (n) studio()?.toast?.(`🔄 ${n} guion(es) nuevos del rubro del cliente`);

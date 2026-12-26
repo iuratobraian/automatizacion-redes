@@ -3164,8 +3164,8 @@ dialog.ks-drawer::backdrop {
     background: rgba(245, 158, 11, 0.1);
   }
   /* Modals */
-  dialog:not(.ks-drawer):not(.admin-gallery-dialog),
-  dialog.premium-dialog:not(.ks-drawer):not(.admin-gallery-dialog) {
+  dialog:not(.ks-drawer):not(.admin-gallery-dialog):not(.daily-task-corner-popup),
+  dialog.premium-dialog:not(.ks-drawer):not(.admin-gallery-dialog):not(.daily-task-corner-popup) {
     width: calc(100dvw - 16px) !important;
     max-width: calc(100dvw - 16px) !important;
     max-height: 90dvh !important;

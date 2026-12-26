@@ -14,6 +14,7 @@
   if (!FX?.registerWidget || !FX.helpers || !K) return;
   const { clamp, easeOutCubic, TEXT_FONT } = FX.helpers;
   const { layout, textSetup, legible, noShadow, scaleOf, noise, inkOf, meas, RES } = K;
+  const resolveFont = K.resolveFont || ((_, w = 900) => ({ stack: TEXT_FONT, weight: w, sizeBoost: 1 }));
   const isDark = pal => pal.ink === '#f8fafc';
   const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -37,7 +38,7 @@
 
   /* ================= Fuzzy ================= */
   function renderFuzzy(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'SIN SEÑAL')), A = ctx.globalAlpha, dark = isDark(pal);
+    const lay = layout(String(fx.title || 'SIN SEÑAL'), { font: fx.font }), A = ctx.globalAlpha, dark = isDark(pal);
     const mode = String(fx.badge || 'suave').toLowerCase();
     const base = /fuerte/.test(mode) ? 0.45 : 0.18, range = 30;
     // Entrada: arranca muy borroso (2×) y se calma; el modo glitch mete golpes cada 2 s
@@ -72,13 +73,15 @@
 
   /* ================= True Focus ================= */
   const focusCache = new Map();
-  function focusLayout(text) {
-    if (focusCache.has(text)) return focusCache.get(text);
+  function focusLayout(text, font = '') {
+    const key = `${text}|${font || ''}`;
+    if (focusCache.has(key)) return focusCache.get(key);
     const words = String(text || '').split(/[\s|]+/).filter(Boolean).slice(0, 8);
     if (!words.length) words.push('Foco');
-    let size = 92, lines;
+    const { stack, weight: effW, sizeBoost } = resolveFont(font, 900);
+    let size = Math.min(110, Math.round(92 * sizeBoost)), lines;
     for (;;) {
-      meas.font = `900 ${size}px ${TEXT_FONT}`;
+      meas.font = `${effW} ${size}px ${stack}`;
       const gap = size * 0.32, maxW = 460;
       lines = []; let cur = [], curW = 0;
       for (const t of words) {
@@ -96,13 +99,13 @@
       const y = (li - (lines.length - 1) / 2) * lineH;
       l.items.forEach(it => { out.push({ t: it.t, x, y, w: it.w }); x += it.w + gap; });
     });
-    const res = { font: `900 ${size}px ${TEXT_FONT}`, size, words: out, w: Math.max(...lines.map(l => l.w)), h: lines.length * lineH };
+    const res = { font: `${effW} ${size}px ${stack}`, size, words: out, w: Math.max(...lines.map(l => l.w)), h: lines.length * lineH };
     if (focusCache.size > 40) focusCache.delete(focusCache.keys().next().value);
-    focusCache.set(text, res);
+    focusCache.set(key, res);
     return res;
   }
   function renderTrueFocus(ctx, fx, lp, dur, pal) {
-    const lay = focusLayout(String(fx.title || 'Enfocate en lo importante')), A = ctx.globalAlpha;
+    const lay = focusLayout(String(fx.title || 'Enfocate en lo importante'), fx.font), A = ctx.globalAlpha;
     const ink = inkOf(fx, pal), sc = scaleOf(ctx), canFilter = typeof ctx.filter === 'string';
     const n = lay.words.length, per = clamp((dur - 0.3) / Math.max(1, n), 0.9, 1.6), anim = Math.min(0.5, per * 0.4);
     const slot = Math.floor(lp / per), idx = slot % n, prev = (idx - 1 + n) % n, local = lp - slot * per;
@@ -181,7 +184,7 @@
     return out;
   }
   function renderShatter(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'ROMPÉ LAS REGLAS')), A = ctx.globalAlpha;
+    const lay = layout(String(fx.title || 'ROMPÉ LAS REGLAS'), { font: fx.font }), A = ctx.globalAlpha;
     const tex = textTex(lay, inkOf(fx, pal), isDark(pal)), shards = shardsFor(lay, tex);
     const mode = String(fx.badge || 'completo').toLowerCase();
     const assemble = !/romper/.test(mode);

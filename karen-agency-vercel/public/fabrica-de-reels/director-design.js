@@ -138,7 +138,6 @@
     if (/\bmito|te dijeron|no es verdad|falso que|nadie te dice/.test(t)) add(0, 'ms-myth-fact', { title: src, subtitle: 'Te cuento lo que sí funciona 👇', badge: 'REALIDAD' }, true);
     if (/(no hagas|error|errores|evitá|evita|dejá de|nunca|peligro|cuidado|riesgo|perd[eé]s|p[eé]rdida|quem)/.test(t)) {
       add(0, 'ms-error-dialog', { title: firstWords(src, 7), subtitle: '', badge: /riesgo|perd|p[eé]rdida|quem/.test(t) ? 'Riesgo' : 'Error común', value: 'Corregirlo' });
-      add(1, 'ms-stamp', { title: /riesgo|perd|quem/.test(t) ? 'RIESGO' : 'ERROR', subtitle: firstWords(src, 6) });
     }
     if (pct && Number(pct[1]) <= 100) {
       add(0, 'ms-progress-ring', { title: firstWords(src.replace(pct[0], ''), 3) || 'Resultado', value: pct[1], subtitle: '' });
@@ -163,14 +162,16 @@
     }
     if (/(secreto|clave|lo importante|la diferencia|lo que nadie)/.test(t) && kw) {
       add(0, 'ms-highlighter', { title: src, value: kw }, true);
-      add(1, 'ms-stamp', { title: kw.toUpperCase(), subtitle: firstWords(src, 6) });
     }
     if (/(espera|esper[aá]|paciencia|tiempo|tarda|cargando|proceso)/.test(t)) add(1, 'ms-loading-bar', { title: firstWords(src, 7), value: 'Listo ✓', subtitle: '' });
-    // Siempre hay opciones genéricas (más abajo en el orden): la frase como cita, resaltada o en un post
-    add(3, 'ms-quote', { title: src, badge: 'EL DETALLE CLAVE' }, true);
+    // Opciones generales variadas para que cada bloque de apoyo tenga su propia escena 3D sin repetirse ni quedar vacío
+    add(3, 'ms-quote', { title: src, badge: 'CLAVE' }, true);
     if (kw) add(3, 'ms-highlighter', { title: src, value: kw }, true);
-    if (kw) add(3, 'ms-stamp', { title: kw.toUpperCase(), subtitle: firstWords(src, 6) });
-    add(4, 'ms-post-card', { title: src, subtitle: '', value: '', badge: '' }, true);
+    add(3, 'ms-tip-bulb', { title: firstWords(src, 8), value: '1', badge: 'IDEA CLAVE' }, true);
+    add(3, 'ms-qa-card', { title: firstWords(src, 7), subtitle: firstWords(src, 10), badge: 'ANÁLISIS' });
+    if (kw) add(4, 'ms-slot-word', { title: firstWords(src, 6), value: kw.toUpperCase(), badge: 'FOCO' });
+    add(4, 'ms-loading-bar', { title: firstWords(src, 7), value: '100%', subtitle: '' });
+    add(4, 'ms-search-bar', { title: firstWords(src, 6).toLowerCase(), subtitle: '' });
     return out;
   }
   /** Elige escena para la frase: la que mejor encaja y menos se usó antes; nunca una ya usada en este reel. */
@@ -215,12 +216,16 @@
     const brain = { niche: brainNiche(row), style: 'avatar', reel: window.DirectorBrain?.reelKey?.(row, index) };
     let side = r() < 0.5 ? 0 : 1;
     const id = (p, k) => `dir-av-${p}-${index}-${k}`;
+    const seenBlockScene = new Set();
     beats.forEach((b, k) => {
       if (b.kind === 'broll' && b.text && b.dur >= 1.2 && DX?.createEffect) {
+        const blockKey = b.block !== undefined ? `b:${b.block}` : `k:${k}`;
+        if (seenBlockScene.has(blockKey)) return;
+        seenBlockScene.add(blockKey);
         const scene = pickScene(b.text, usedScenes, r, Object.assign(brain, { position: b.start / total }));
         if (scene) {
-          fx.push(DX.createEffect(scene.id, { start: b.start + 0.1, duration: Math.max(0.9, b.dur - 0.15), x: 0.5, y: 0.34, scale: scene.full ? 1.0 : 0.98,
-            theme: pick(['dark', 'cream'], r), auto: true, autoDirector: true, ...scene.props }));
+          fx.push(DX.createEffect(scene.id, { start: b.start + 0.1, duration: Math.max(1.2, Math.min(3.4, b.dur - 0.1)), x: 0.5, y: 0.34, scale: scene.full ? 1.0 : 0.96,
+            theme: 'dark', auto: true, autoDirector: true, ...scene.props }));
           sfx.push({ id: id('sfx', k), preset: pick(['pop', 'ui-click', 'ding-bright', 'whoosh-fast'], r), time: b.start + 0.1, auto: true, autoDirector: true });
         } else {
           const live = pick(LIVE_FALLBACK, r);
@@ -228,9 +233,9 @@
           if (ms) { side = 1 - side; stickers.push({ id: id('live', k), motionPreset: live, emoji: ms.emoji, anim: ms.anim, x: side ? 0.84 : 0.16, y: 0.42, scale: 0.62, start: b.start + 0.3, duration: Math.max(0.8, b.dur - 0.5), transition: pick(['pop', 'bounce', 'zoom'], r), autoDirector: true }); }
         }
       } else if (b.kind === 'cta') {
-        stickers.push({ id: id('tap', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.74, scale: 0.72, start: b.start + 0.7, duration: Math.max(0.8, b.dur - 0.8), transition: 'pop', autoDirector: true });
+        stickers.push({ id: id('tap', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.68, scale: 0.7, start: b.start + 0.6, duration: Math.max(0.8, b.dur - 0.7), transition: 'pop', autoDirector: true });
         if (DX?.createEffect && DX.byId?.['save-this']) fx.push(DX.createEffect(keyword && DX.byId['ms-keyword-cta'] ? 'ms-keyword-cta' : 'save-this',
-          { start: b.start + 0.4, duration: Math.max(0.8, b.dur - 0.4), x: 0.5, y: keyword ? 0.22 : 0.2, scale: 0.9, theme: 'dark', auto: true, autoDirector: true,
+          { start: b.start + 0.35, duration: Math.max(0.8, b.dur - 0.35), x: 0.5, y: 0.22, scale: 0.9, theme: 'dark', auto: true, autoDirector: true,
             ...(keyword ? { title: 'Comentá', value: String(keyword).toUpperCase().slice(0, 14), subtitle: 'y te lo mando por mensaje' } : {}) }));
         sfx.push({ id: id('sfx', k), preset: pick(['pop-triple', 'sparkle-rise', 'ding-bright'], r), time: b.start + 0.05, auto: true, autoDirector: true });
       } else if (b.kind === 'template') {

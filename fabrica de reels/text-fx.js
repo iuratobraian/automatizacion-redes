@@ -38,15 +38,25 @@
     }
     return out.slice(0, 3);
   }
-  function layout(text, { weight = 900, size = 96, maxW = 470 } = {}) {
-    const key = `${text}|${weight}|${size}|${maxW}`;
+  function resolveFont(fontId, baseWeight = 900) {
+    const meta = fontId && window.ReelPresets?.fontById?.[fontId];
+    return {
+      stack: meta?.stack || TEXT_FONT,
+      weight: meta?.weight || baseWeight,
+      sizeBoost: Number(meta?.sizeBoost) || 1
+    };
+  }
+  function layout(text, { weight = 900, size = 96, maxW = 470, font = '' } = {}) {
+    const key = `${text}|${weight}|${size}|${maxW}|${font || ''}`;
     if (layouts.has(key)) return layouts.get(key);
     const lines = splitLines(text);
     if (!lines.length) lines.push(' ');
-    meas.font = `${weight} ${size}px ${TEXT_FONT}`;
+    const { stack, weight: effW, sizeBoost } = resolveFont(font, weight);
+    const reqSize = Math.min(130, size * sizeBoost);
+    meas.font = `${effW} ${reqSize}px ${stack}`;
     const widest = Math.max(1, ...lines.map(l => meas.measureText(l).width));
-    const fs = Math.min(size, size * maxW / widest, 260 / lines.length);
-    meas.font = `${weight} ${fs}px ${TEXT_FONT}`;
+    const fs = Math.min(reqSize, reqSize * maxW / widest, 260 / lines.length);
+    meas.font = `${effW} ${fs}px ${stack}`;
     meas.textBaseline = 'middle';
     const lineH = fs * 1.08, n = lines.length;
     const glyphs = [];
@@ -60,7 +70,7 @@
       }
       return { text: line, y, w: lw };
     });
-    const res = { font: `${weight} ${fs}px ${TEXT_FONT}`, size: fs, lines: L, glyphs, w: Math.max(...L.map(l => l.w)), h: n * lineH };
+    const res = { font: `${effW} ${fs}px ${stack}`, size: fs, lines: L, glyphs, w: Math.max(...L.map(l => l.w)), h: n * lineH };
     if (layouts.size > 60) layouts.delete(layouts.keys().next().value);
     layouts.set(key, res);
     return res;
@@ -160,7 +170,7 @@
     ctx.restore();
   }
   function renderTechText(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'TU MARCA'), { weight: 700, size: 104 });
+    const lay = layout(String(fx.title || 'TU MARCA'), { weight: 700, size: 104, font: fx.font });
     const ink = inkOf(fx, pal), accent = pal.accent, G = lay.glyphs, n = G.length;
     const kind = /medid|metric/i.test(fx.badge) ? 'metrics' : /tipe|type/i.test(fx.badge) ? 'type' : 'assemble';
     const introDur = Math.min(1.6, dur * 0.4), prog = clamp((lp - 0.12) / introDur, 0, 1), intro = prog < 1;
@@ -240,7 +250,7 @@
 
   /* ================= Efectos clásicos por letra ================= */
   function renderSplit(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'SPLIT TEXT')), ink = inkOf(fx, pal), A = ctx.globalAlpha;
+    const lay = layout(String(fx.title || 'SPLIT TEXT'), { font: fx.font }), ink = inkOf(fx, pal), A = ctx.globalAlpha;
     textSetup(ctx, lay); legible(ctx, pal); ctx.fillStyle = ink;
     lay.glyphs.forEach((g, i) => {
       const d = clamp((lp - 0.05 - i * 0.045) / 0.55, 0, 1);
@@ -253,7 +263,7 @@
   }
 
   function renderBlur(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'BLUR TEXT')), ink = inkOf(fx, pal), A = ctx.globalAlpha, sc = scaleOf(ctx);
+    const lay = layout(String(fx.title || 'BLUR TEXT'), { font: fx.font }), ink = inkOf(fx, pal), A = ctx.globalAlpha, sc = scaleOf(ctx);
     const canFilter = typeof ctx.filter === 'string';
     textSetup(ctx, lay); ctx.fillStyle = ink;
     // Por palabra: entra desenfocada desde arriba y se aclara
@@ -272,7 +282,7 @@
   }
 
   function renderShiny(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'SHINY TEXT')), A = ctx.globalAlpha;
+    const lay = layout(String(fx.title || 'SHINY TEXT'), { font: fx.font }), A = ctx.globalAlpha;
     const base = hexOk(fx.value) ? String(fx.value).trim() : (pal.ink === '#f8fafc' ? '#a3a3a3' : '#57534e');
     const band = -lay.w * 0.9 + ((lp * 0.55) % 1) * lay.w * 1.8;
     const gr = ctx.createLinearGradient(band - 90, 0, band + 90, 0);
@@ -286,7 +296,7 @@
 
   const SCRAMBLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&$@!?*<>/';
   function renderDecrypt(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'DECRYPTED')), ink = inkOf(fx, pal), A = ctx.globalAlpha;
+    const lay = layout(String(fx.title || 'DECRYPTED'), { font: fx.font }), ink = inkOf(fx, pal), A = ctx.globalAlpha;
     const n = lay.glyphs.length, revealDur = Math.min(1.6, dur * 0.45), tick = Math.floor(lp * 18);
     textSetup(ctx, lay); legible(ctx, pal);
     lay.glyphs.forEach((g, i) => {
@@ -302,7 +312,7 @@
   }
 
   function renderGlitch(ctx, fx, lp, dur, pal) {
-    const lay = layout(String(fx.title || 'GLITCH')), ink = inkOf(fx, pal), A = ctx.globalAlpha;
+    const lay = layout(String(fx.title || 'GLITCH'), { font: fx.font }), ink = inkOf(fx, pal), A = ctx.globalAlpha;
     const slot = Math.floor(lp * 9), hot = lp < 0.45 || noise(slot, 3) > 0.62, amp = hot ? 4 + noise(slot, 4) * 8 : 0;
     const draw = (color, dx, dy = 0) => { ctx.fillStyle = color; lay.glyphs.forEach(g => ctx.fillText(g.ch, g.x + dx, g.y + dy)); };
     textSetup(ctx, lay);
@@ -322,9 +332,9 @@
 
   function renderRotating(ctx, fx, lp, dur, pal) {
     const words = String(fx.subtitle || 'crece|vende|enamora').split('|').map(s => s.trim()).filter(Boolean);
-    const head = layout(String(fx.title || 'Tu marca'), { weight: 800, size: 64 });
+    const head = layout(String(fx.title || 'Tu marca'), { weight: 800, size: 64, font: fx.font });
     const per = Math.max(0.8, (dur - 0.3) / words.length), idx = Math.min(words.length - 1, Math.floor(lp / per)), local = lp - idx * per;
-    const lays = words.map(w => layout(w, { weight: 900, size: 76, maxW: 420 }));
+    const lays = words.map(w => layout(w, { weight: 900, size: 76, maxW: 420, font: fx.font }));
     const cur = lays[idx], prev = lays[Math.max(0, idx - 1)], A = ctx.globalAlpha;
     const pillW = (idx ? prev.w + (cur.w - prev.w) * easeOutCubic(clamp(local / 0.35, 0, 1)) : cur.w) + 44, pillH = cur.size * 1.25;
     const hy = -pillH / 2 - head.h / 2 - 8, py = head.h / 2 - 2;
@@ -377,7 +387,7 @@
     { id: 'tx-rotating', icon: '🔁', label: 'Palabras que rotan', desc: 'Frase fija (título) + palabras que cambian en una píldora (subtítulo con |). Etiqueta: subir | girar | enfocar | escala | caer', render: renderRotating, defaultDur: 4.2, defaults: { title: 'Tu marca', subtitle: 'crece|vende|enamora' } }
   ];
   // Herramientas compartidas con text-fx2.js (Fuzzy, True Focus, Shatter)
-  window.FabricaTextKit = { layout, splitLines, textSetup, legible, noShadow, scaleOf, noise, sstep, hexOk, inkOf, meas, RES };
+  window.FabricaTextKit = { layout, splitLines, textSetup, legible, noShadow, scaleOf, noise, sstep, hexOk, inkOf, meas, RES, resolveFont };
   W.forEach(w => FX.registerWidget({ ...w, category: 'Textos animados', defaultX: 0.5, defaultY: 0.4, defaultScale: 1, autoHeadline: w.id !== 'tx-rotating',
     defaults: { subtitle: '', value: '', badge: '', theme: 'dark', ...w.defaults } }));
 })();

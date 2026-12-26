@@ -4738,6 +4738,14 @@
       bodyWrap.append(rowEl);
     });
 
+    // Helper para posicionar marcadores SFX sin desbordar los bordes ni salirse del final del timeline
+    const positionSfxPill = (pill, timeSec) => {
+      const pct = clamp(((Number(timeSec) || 0) / totalDur) * 100, 0, 100);
+      pill.style.left = `${pct}%`;
+      pill.classList.toggle('is-edge-start', pct <= 8);
+      pill.classList.toggle('is-edge-end', pct >= 88);
+    };
+
     // 4. Pista interactiva de SFX (cortes, textos y SFX libres del creador)
     const textSfxId = value(state.current, 'textSfx') || 'none';
     const globalClipSfxId = value(state.current, 'clipSfx') || 'auto';
@@ -4766,7 +4774,7 @@
           const pill = document.createElement('button');
           pill.type = 'button';
           pill.className = 'sfx-marker-pill is-text-sfx';
-          pill.style.left = `${clamp((mk.t / totalDur) * 100, 3, 97)}%`;
+          positionSfxPill(pill, mk.t);
           pill.textContent = `${mk.lbl} ${textSfxId}`;
           pill.title = `SFX de texto (${textSfxId}) en ${mk.t.toFixed(1)}s — Arrastra para mover, clic para editar, ✕ para quitar`;
           const sfxDel = document.createElement('span');
@@ -4806,7 +4814,7 @@
               const dx = mv.clientX - startX;
               if (Math.abs(dx) > 3) moved = true;
               currentT = clamp(Math.round((mk.t + (dx / rect.width) * totalDur) * 10) / 10, 0, totalDur - 0.1);
-              pill.style.left = `${clamp((currentT / totalDur) * 100, 2, 98)}%`;
+              positionSfxPill(pill, currentT);
             };
             const onUp = () => {
               window.removeEventListener('pointermove', onMove);
@@ -4839,7 +4847,7 @@
         const pill = document.createElement('button');
         pill.type = 'button';
         pill.className = 'sfx-marker-pill';
-        pill.style.left = `${clamp((cut.t / totalDur) * 100, 4, 96)}%`;
+        positionSfxPill(pill, cut.t);
         pill.textContent = `⚡${cut.idx} ${sfxId === 'none' ? 'silencio' : sfxId}`;
         pill.title = `Corte #${cut.idx} (${cut.t.toFixed(1)}s) · ${txId} / ${sfxId} — Clic para editar y probar`;
         if (sfxId !== 'none') {
@@ -4870,7 +4878,7 @@
         pill.type = 'button';
         const sfxKey = `sfx:${sfxItem.id}`;
         pill.className = `sfx-marker-pill is-custom-sfx${state.selectedTimelineLayer === sfxKey ? ' active' : ''}`;
-        pill.style.left = `${clamp(((Number(sfxItem.time) || 0) / totalDur) * 100, 2, 98)}%`;
+        positionSfxPill(pill, Number(sfxItem.time) || 0);
         pill.textContent = `🔊 ${sfxItem.preset || 'whoosh'}`;
         pill.title = `SFX libre (${sfxItem.preset}) en ${(Number(sfxItem.time) || 0).toFixed(1)}s — Arrastra para mover, clic para editar`;
         const sfxDel = document.createElement('span');
@@ -4896,7 +4904,7 @@
             if (Math.abs(dx) > 3) moved = true;
             const nt = clamp(Math.round((origT + (dx / rect.width) * totalDur) * 10) / 10, 0, totalDur - 0.1);
             sfxItem.time = nt;
-            pill.style.left = `${clamp((nt / totalDur) * 100, 2, 98)}%`;
+            positionSfxPill(pill, nt);
             if (state.selectedTimelineLayer === sfxKey && $('tlLayerStart')) {
               $('tlLayerStart').value = String(nt);
               if ($('tlLayerStartVal')) $('tlLayerStartVal').textContent = `${nt.toFixed(1)}s`;
@@ -4944,7 +4952,12 @@
 
     stage.append(bodyWrap);
     container.append(stage);
-    if (prevScrollLeft > 0) container.scrollLeft = prevScrollLeft;
+    if (zoom <= 1) {
+      container.scrollLeft = 0;
+    } else if (prevScrollLeft > 0) {
+      container.scrollLeft = prevScrollLeft;
+    }
+    container.classList.toggle('is-pannable', zoom > 1 || container.scrollWidth > container.clientWidth + 2);
     updateTimelinePlayhead(state.scrubT, totalDur);
     renderLayerInspector();
   }
@@ -7683,6 +7696,51 @@
           box.scrollLeft = Math.max(0, anchorRatio * newLaneW - cursorX);
         }
       }, { passive: false });
+
+      // Pan con click derecho (y cursor de manito) cuando la línea de tiempo tiene zoom o scroll
+      {
+        const tlBox = $('layersTimeline');
+        let tlJustPanned = false;
+        tlBox.addEventListener('pointerdown', e => {
+          if (e.button !== 2) return;
+          const canPan = (Number(state.tlZoom) || 1) > 1
+            || tlBox.scrollWidth > tlBox.clientWidth + 2
+            || tlBox.scrollHeight > tlBox.clientHeight + 2;
+          if (!canPan) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const startSL = tlBox.scrollLeft;
+          const startST = tlBox.scrollTop;
+          tlJustPanned = false;
+          tlBox.classList.add('is-panning');
+          try { tlBox.setPointerCapture(e.pointerId); } catch (_) {}
+          const onMove = mv => {
+            const dx = mv.clientX - startX;
+            const dy = mv.clientY - startY;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) tlJustPanned = true;
+            tlBox.scrollLeft = startSL - dx;
+            tlBox.scrollTop = startST - dy;
+          };
+          const endPan = () => {
+            tlBox.classList.remove('is-panning');
+            try { tlBox.releasePointerCapture(e.pointerId); } catch (_) {}
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', endPan);
+            window.removeEventListener('pointercancel', endPan);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', endPan);
+          window.addEventListener('pointercancel', endPan);
+        });
+        tlBox.addEventListener('contextmenu', e => {
+          if (tlJustPanned || (Number(state.tlZoom) || 1) > 1) {
+            e.preventDefault();
+            tlJustPanned = false;
+          }
+        });
+      }
     }
     if ($('tlResetTimingsBtn')) {
       $('tlResetTimingsBtn').onclick = () => {

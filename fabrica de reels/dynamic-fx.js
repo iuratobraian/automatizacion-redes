@@ -381,6 +381,7 @@
       subtitle: overrides.subtitle !== undefined ? overrides.subtitle : (d.subtitle || ''),
       value: withClientHandle(overrides.value !== undefined ? overrides.value : (d.value || '')),
       badge: overrides.badge !== undefined ? overrides.badge : (d.badge || ''),
+      font: String(overrides.font || ''),
       auto: Boolean(overrides.auto)
     };
   }

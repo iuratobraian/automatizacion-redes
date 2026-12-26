@@ -9,6 +9,108 @@
   const toast = m => (window.__reelsToast ? window.__reelsToast(m) : console.log(m));
   const LOCAL_BRIDGE = 'http://127.0.0.1:5680';
   const LAST_KEY = 'fabrica_gphotos_last_album';
+  const PHRASES_KEY = 'fabrica_gphotos_phrases_v1';
+  const COLOR_SWATCHES = ['#ffffff', '#ffd84d', '#ff5ca8', '#00f0ff', '#11131a'];
+  const AUTO_PACKS = {
+    inspiracion: {
+      label: '✨ Inspiración / Lifestyle',
+      phrases: [
+        'Hay momentos que se sienten para siempre',
+        'Donde el tiempo baja el ritmo',
+        'La magia está en los pequeños detalles',
+        'Hoy elegimos disfrutar el camino',
+        'Una pausa que lo cambia todo',
+        'Cuando el lugar habla por sí solo',
+        'Capturando instantes reales',
+        'Lo simple hecho inolvidable',
+        'Respirá, mirá y sentí el momento'
+      ]
+    },
+    comercial: {
+      label: '🔥 Comercial / Marca / Ventas',
+      phrases: [
+        'Lo que estabas buscando ya está acá',
+        'Calidad que se nota desde el primer segundo',
+        'Pensado para destacar sin esfuerzo',
+        'Deslizá para ver cada detalle',
+        'Cupos y stock limitados',
+        'Resultados reales, sin vueltas',
+        'Hacé tu consulta por mensaje',
+        'Elegido por quienes buscan lo mejor',
+        'Llevá tu experiencia al siguiente nivel'
+      ]
+    },
+    lujo: {
+      label: '💎 Lujo / Editorial / Estética',
+      phrases: [
+        'Elegancia en estado puro',
+        'Detalles que definen una identidad',
+        'Menos ruido, más presencia',
+        'Diseño atemporal en cada toma',
+        'La excelencia no pide permiso',
+        'Cada textura cuenta una historia',
+        'Sofisticación sin exagerar',
+        'Creado para perdurar',
+        'Una mirada distinta a lo clásico'
+      ]
+    },
+    recuerdos: {
+      label: '📸 Recuerdos / Eventos / Viajes',
+      phrases: [
+        'Un día que vamos a recordar siempre',
+        'Risas, encuentros y buena energía',
+        'Lugares que dejan huella',
+        'De esos planes que superan todo',
+        'Gracias por ser parte de esto',
+        'Coleccionando historias, no cosas',
+        'Volveríamos a vivirlo mil veces',
+        'La mejor parte fue compartirlo',
+        'Otro capítulo para guardar'
+      ]
+    },
+    motivacion: {
+      label: '🚀 Motivación / Crecimiento',
+      phrases: [
+        'Todo gran cambio empieza con un paso',
+        'La constancia supera al talento',
+        'Enfocate en lo que suma',
+        'Hoy es mejor que mañana',
+        'Creá hábitos que te representen',
+        'El progreso silencioso también cuenta',
+        'Animate a probar algo distinto',
+        'Tu próxima versión te lo va a agradecer',
+        'Seguí avanzando a tu ritmo'
+      ]
+    }
+  };
+  const FALLBACK_FONTS = [
+    { id: 'plus-jakarta', label: 'Plus Jakarta Sans (UI Premium)' },
+    { id: 'playfair', label: 'Playfair Display (Editorial Serif)' },
+    { id: 'bebas', label: 'Bebas Neue (Póster Impacto)' },
+    { id: 'anton', label: 'Anton (Brutalista Bold)' },
+    { id: 'montserrat', label: 'Montserrat (Creadores Pro)' },
+    { id: 'outfit', label: 'Outfit (Geométrica Limpia)' },
+    { id: 'cormorant', label: 'Cormorant Garamond (Alta Costura)' },
+    { id: 'dancing-script', label: 'Dancing Script (Firma Fluida)' },
+    { id: 'great-vibes', label: 'Great Vibes (Cursiva Lujo)' },
+    { id: 'jetbrains-mono', label: 'JetBrains Mono (Código Pro)' }
+  ];
+  const VALID_MOTIONS = new Set([
+    'fx:auto', 'fx:tx-split', 'fx:tx-blur', 'fx:tx-shiny', 'fx:tx-decrypt',
+    'fx:tx-glitch', 'fx:tx-tech-text', 'fx:tx-fuzzy', 'fx:tx-true-focus', 'fx:tx-shatter',
+    'txt:clean-fade', 'txt:glass-pill', 'txt:pill-bg', 'txt:gold-foil',
+    'txt:neon-glow', 'txt:hard-shadow', 'txt:outline'
+  ]);
+  const VALID_POS = new Set(['top', 'upper', 'center', 'lower', 'bottom', 'alternate']);
+  const normalizePhraseOpts = () => {
+    const fonts = Array.isArray(window.ReelPresets?.fonts) && window.ReelPresets.fonts.length
+      ? window.ReelPresets.fonts
+      : FALLBACK_FONTS;
+    if (!fonts.some(f => f.id === st.phraseFont)) st.phraseFont = fonts[0].id;
+    if (!VALID_MOTIONS.has(st.phraseMotion)) st.phraseMotion = 'fx:tx-split';
+    if (!VALID_POS.has(st.phrasePos)) st.phrasePos = 'center';
+    if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(st.phraseColor || ''))) st.phraseColor = '#ffffff';
+  };
   const isLocalOrigin = () => window.location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
   const tokenFor = (local) => {
     try {
@@ -50,8 +152,53 @@
   // de a PAGE miniaturas para no colgar la Fábrica ni la PC.
   const MAX_PICK = 300;
   const PAGE = 60;
-  const st = { items: [], selected: new Map(), used: new Set(), shown: PAGE, url: '', busy: false };
+  const st = {
+    items: [], selected: new Map(), used: new Set(), shown: PAGE, url: '', busy: false,
+    phrasesOn: false,
+    phrases: [],
+    phraseFont: 'plus-jakarta',
+    phraseMotion: 'fx:tx-split',
+    phrasePos: 'center',
+    phraseColor: '#ffffff',
+    autoPack: 'inspiracion',
+    packCursor: 0
+  };
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function loadPhrasePrefs() {
+    try {
+      const raw = localStorage.getItem(PHRASES_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+      if (typeof saved.phrasesOn === 'boolean') st.phrasesOn = saved.phrasesOn;
+      if (Array.isArray(saved.phrases)) {
+        st.phrases = saved.phrases.map(x => String(x || '').trim()).filter(Boolean).slice(0, 30);
+      }
+      if (typeof saved.phraseFont === 'string' && saved.phraseFont) st.phraseFont = saved.phraseFont;
+      if (typeof saved.phraseMotion === 'string' && saved.phraseMotion) st.phraseMotion = saved.phraseMotion;
+      if (typeof saved.phrasePos === 'string' && saved.phrasePos) st.phrasePos = saved.phrasePos;
+      if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(saved.phraseColor || ''))) st.phraseColor = saved.phraseColor;
+      if (typeof saved.autoPack === 'string' && saved.autoPack) st.autoPack = saved.autoPack;
+      normalizePhraseOpts();
+    } catch {}
+  }
+
+  function savePhrasePrefs() {
+    try {
+      localStorage.setItem(PHRASES_KEY, JSON.stringify({
+        phrasesOn: st.phrasesOn,
+        phrases: st.phrases,
+        phraseFont: st.phraseFont,
+        phraseMotion: st.phraseMotion,
+        phrasePos: st.phrasePos,
+        phraseColor: st.phraseColor,
+        autoPack: st.autoPack
+      }));
+    } catch {}
+  }
+
+  loadPhrasePrefs();
 
   const css = `
   #gphotosDlg{width:min(1100px,calc(100% - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:16px}
@@ -70,6 +217,38 @@
   #gphotosDlg .gp-opts select{background:var(--surface,#11131a);color:var(--ink,#fff);border:1px solid var(--line-strong,rgba(255,255,255,.2));border-radius:7px;padding:4px 8px;font:inherit;font-size:12px}
   #gphotosDlg .gp-opts-sub{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   #gphotosDlg .gp-opts-sub[hidden]{display:none}
+  #gphotosDlg .gp-phrases{margin:6px 0 8px;padding:10px 12px;border-radius:10px;background:var(--surface-2,rgba(255,255,255,.04));border:1px solid var(--line-strong,rgba(255,255,255,.12));font-size:12px}
+  #gphotosDlg .gp-phrases-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  #gphotosDlg .gp-phrases-head label{display:flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;margin:0}
+  #gphotosDlg .gp-phrases-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--muted,#aaa)}
+  #gphotosDlg .gp-phrases-body{margin-top:10px;display:flex;flex-direction:column;gap:9px}
+  #gphotosDlg .gp-phrases-body[hidden]{display:none}
+  #gphotosDlg .gp-style-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;align-items:end}
+  #gphotosDlg .gp-field{display:flex;flex-direction:column;gap:3px}
+  #gphotosDlg .gp-field > span{font-size:10.5px;font-weight:600;color:var(--muted,#aaa);letter-spacing:.02em;text-transform:uppercase}
+  #gphotosDlg .gp-field select,#gphotosDlg .gp-auto-row select{background:var(--surface,#11131a);color:var(--ink,#fff);border:1px solid var(--line-strong,rgba(255,255,255,.2));border-radius:7px;padding:5px 8px;font:inherit;font-size:12px;width:100%}
+  #gphotosDlg .gp-color-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  #gphotosDlg .gp-color-row input[type=color]{width:30px;height:28px;padding:0;border:1px solid var(--line-strong,rgba(255,255,255,.25));border-radius:6px;background:transparent;cursor:pointer}
+  #gphotosDlg .gp-swatch{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;padding:0}
+  #gphotosDlg .gp-swatch.active{border-color:var(--pink,#e91e63);transform:scale(1.1)}
+  #gphotosDlg .gp-auto-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  #gphotosDlg .gp-auto-row select{flex:1;min-width:190px}
+  #gphotosDlg .gp-chips{display:flex;gap:5px;flex-wrap:wrap}
+  #gphotosDlg .gp-chip{border:1px solid var(--line-strong,rgba(255,255,255,.18));background:rgba(255,255,255,.04);color:var(--ink,#fff);border-radius:999px;padding:4px 9px;font:inherit;font-size:11px;cursor:pointer;text-align:left;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #gphotosDlg .gp-chip:hover{border-color:var(--pink,#e91e63);background:rgba(233,30,99,.12)}
+  #gphotosDlg .gp-add-row{display:flex;gap:6px;flex-wrap:wrap}
+  #gphotosDlg .gp-add-row input[type=text]{flex:1;min-width:200px;background:var(--surface,#11131a);color:var(--ink,#fff);border:1px solid var(--line-strong,rgba(255,255,255,.2));border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px}
+  #gphotosDlg .gp-plist{display:flex;flex-direction:column;gap:5px;max-height:210px;overflow:auto}
+  #gphotosDlg .gp-prow{display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.09);border-radius:8px;padding:4px 6px}
+  #gphotosDlg .gp-pnum{font-size:11px;font-weight:700;color:var(--pink,#e91e63);min-width:22px;text-align:center}
+  #gphotosDlg .gp-prow input[type=text]{flex:1;min-width:120px;background:transparent;color:var(--ink,#fff);border:1px solid transparent;border-radius:6px;padding:4px 6px;font:inherit;font-size:12px}
+  #gphotosDlg .gp-prow input[type=text]:focus{outline:none;border-color:var(--line-strong,rgba(255,255,255,.3));background:var(--surface,#11131a)}
+  #gphotosDlg .gp-pbtn{width:24px;height:24px;border-radius:6px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:var(--ink,#fff);cursor:pointer;font-size:11px;display:grid;place-items:center;padding:0}
+  #gphotosDlg .gp-pbtn:disabled{opacity:.35;cursor:default}
+  #gphotosDlg .gp-pbtn:hover:not(:disabled){border-color:var(--pink,#e91e63)}
+  #gphotosDlg .gp-plist-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted,#aaa)}
+  #gphotosDlg .gp-sm-btn{padding:5px 9px;border-radius:7px;border:1px solid var(--line-strong,rgba(255,255,255,.2));background:var(--surface,#11131a);color:var(--ink,#fff);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+  #gphotosDlg .gp-sm-btn:hover{border-color:var(--pink,#e91e63)}
   #gphotosDlg .gp-note{font-size:11.5px;color:var(--muted);line-height:1.5}
   #gphotosDlg .gp-ask{margin:6px 0 10px;padding:10px 12px;border-radius:10px;background:var(--pink-soft);border:1px solid var(--pink);font-size:13px;font-weight:700}
   #gphotosDlg .gp-item.used img{opacity:.45}
@@ -114,6 +293,79 @@
           </select>
         </div>
       </div>
+      <div id="gpPhrasesBox" class="gp-phrases" hidden>
+        <div class="gp-phrases-head">
+          <label><input id="gpPhrasesOn" type="checkbox"> 💬 Colocar frases en distintos momentos del video</label>
+          <span id="gpPhrasesBadge" class="gp-phrases-badge">0 frases</span>
+        </div>
+        <div id="gpPhrasesBody" class="gp-phrases-body" hidden>
+          <div class="gp-style-row">
+            <label class="gp-field">
+              <span>Estilo de letra</span>
+              <select id="gpPhraseFont" title="Tipografía para las frases"></select>
+            </label>
+            <label class="gp-field">
+              <span>Modelo de motion / estilo</span>
+              <select id="gpPhraseMotion" title="Animación o estilo visual de las frases">
+                <optgroup label="✨ Modelos de Motion animado">
+                  <option value="fx:auto">Auto (variar modelos de motion)</option>
+                  <option value="fx:tx-split">Split · Letras que suben</option>
+                  <option value="fx:tx-blur">Blur · Palabras que se enfocan</option>
+                  <option value="fx:tx-shiny">Shiny · Destello metálico</option>
+                  <option value="fx:tx-decrypt">Decrypt · Texto descifrado</option>
+                  <option value="fx:tx-glitch">Glitch · Cortes digitales</option>
+                  <option value="fx:tx-tech-text">Tech Text · Armado en píxeles</option>
+                  <option value="fx:tx-fuzzy">Fuzzy · Interferencia TV</option>
+                  <option value="fx:tx-true-focus">True Focus · Marco por palabra</option>
+                  <option value="fx:tx-shatter">Shatter · Se arma y se rompe</option>
+                </optgroup>
+                <optgroup label="🎬 Texto editorial / estilo visual">
+                  <option value="txt:clean-fade">Limpio · Sombra suave + fade</option>
+                  <option value="txt:glass-pill">Cápsula cristal fina</option>
+                  <option value="txt:pill-bg">Cinta oscura por renglón</option>
+                  <option value="txt:gold-foil">Oro champagne editorial</option>
+                  <option value="txt:neon-glow">Halo luminoso neón</option>
+                  <option value="txt:hard-shadow">Relieve 3D nítido</option>
+                  <option value="txt:outline">Contorno contrastado</option>
+                </optgroup>
+              </select>
+            </label>
+            <label class="gp-field">
+              <span>Dónde aparecen</span>
+              <select id="gpPhrasePos" title="Posición vertical en pantalla">
+                <option value="top">⬆️ Arriba</option>
+                <option value="upper">↗️ Tercio superior</option>
+                <option value="center" selected>⏺️ Centro</option>
+                <option value="lower">↘️ Tercio inferior</option>
+                <option value="bottom">⬇️ Abajo</option>
+                <option value="alternate">🔀 Alternar posiciones</option>
+              </select>
+            </label>
+            <div class="gp-field">
+              <span>Color</span>
+              <div class="gp-color-row">
+                <input id="gpPhraseColor" type="color" value="#ffffff" title="Color del texto">
+                ${COLOR_SWATCHES.map(c => `<button type="button" class="gp-swatch" data-color="${c}" style="background:${c}" title="${c}" aria-label="Color ${c}"></button>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="gp-auto-row">
+            <select id="gpAutoPack" title="Pack de frases automáticas"></select>
+            <button id="gpAutoFill" type="button" class="gp-sm-btn">🎲 Auto-llenar</button>
+            <button id="gpAutoSwap" type="button" class="gp-sm-btn">🔄 Cambiar por otras</button>
+          </div>
+          <div id="gpAutoChips" class="gp-chips"></div>
+          <div class="gp-add-row">
+            <input id="gpPhraseInput" type="text" placeholder="Escribí una frase y presioná Enter (también podés pegar varias líneas)…" maxlength="160">
+            <button id="gpPhraseAdd" type="button" class="gp-sm-btn">➕ Agregar</button>
+          </div>
+          <div id="gpPhraseList" class="gp-plist"></div>
+          <div class="gp-plist-foot">
+            <span id="gpPhraseSummary">Agregá frases manualmente o elegí un pack automático.</span>
+            <button id="gpPhraseClear" type="button" class="gp-sm-btn" hidden>🗑️ Vaciar</button>
+          </div>
+        </div>
+      </div>
       <div id="gpGrid" class="gp-grid"></div>
       <div style="text-align:center;margin-top:8px"><button id="gpMore" type="button" class="secondary-btn" hidden>Mostrar más fotos</button></div>
       <div class="gp-foot">
@@ -141,6 +393,102 @@
     $('gpCleanMode').onchange = () => {
       $('gpOptsSub').hidden = !$('gpCleanMode').checked;
     };
+    $('gpPhrasesOn').checked = st.phrasesOn;
+    $('gpPhrasesOn').onchange = () => {
+      st.phrasesOn = $('gpPhrasesOn').checked;
+      savePhrasePrefs();
+      syncPhrasesUI();
+    };
+    $('gpPhraseFont').onchange = () => { st.phraseFont = $('gpPhraseFont').value || 'plus-jakarta'; savePhrasePrefs(); };
+    $('gpPhraseMotion').value = st.phraseMotion;
+    $('gpPhraseMotion').onchange = () => { st.phraseMotion = $('gpPhraseMotion').value || 'fx:tx-split'; savePhrasePrefs(); };
+    $('gpPhrasePos').value = st.phrasePos;
+    $('gpPhrasePos').onchange = () => { st.phrasePos = $('gpPhrasePos').value || 'center'; savePhrasePrefs(); };
+    $('gpPhraseColor').value = st.phraseColor;
+    $('gpPhraseColor').oninput = () => {
+      st.phraseColor = $('gpPhraseColor').value || '#ffffff';
+      syncColorSwatches();
+      savePhrasePrefs();
+    };
+    dlg.querySelectorAll('.gp-swatch').forEach(btn => {
+      btn.onclick = () => {
+        st.phraseColor = btn.dataset.color || '#ffffff';
+        $('gpPhraseColor').value = st.phraseColor;
+        syncColorSwatches();
+        savePhrasePrefs();
+      };
+    });
+    $('gpAutoPack').onchange = () => {
+      st.autoPack = $('gpAutoPack').value || 'inspiracion';
+      st.packCursor = 0;
+      savePhrasePrefs();
+      renderAutoChips();
+    };
+    $('gpAutoFill').onclick = () => fillFromPack(false);
+    $('gpAutoSwap').onclick = () => fillFromPack(true);
+    $('gpAutoChips').addEventListener('click', e => {
+      const chip = e.target.closest('[data-phrase]');
+      if (!chip) return;
+      addPhrases([chip.dataset.phrase]);
+    });
+    $('gpPhraseAdd').onclick = addFromInput;
+    $('gpPhraseInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); addFromInput(); }
+    });
+    $('gpPhraseInput').addEventListener('paste', e => {
+      const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+      if (!/\r?\n/.test(text)) return;
+      e.preventDefault();
+      const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      addPhrases(lines);
+      $('gpPhraseInput').value = '';
+    });
+    $('gpPhraseClear').onclick = () => {
+      st.phrases = [];
+      savePhrasePrefs();
+      renderPhraseList();
+      syncPhrasesUI();
+    };
+    $('gpPhraseList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.idx);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= st.phrases.length) return;
+      const act = btn.dataset.act;
+      let focusIdx = idx;
+      if (act === 'del') {
+        st.phrases.splice(idx, 1);
+        focusIdx = Math.min(idx, st.phrases.length - 1);
+      } else if (act === 'up' && idx > 0) {
+        [st.phrases[idx - 1], st.phrases[idx]] = [st.phrases[idx], st.phrases[idx - 1]];
+        focusIdx = idx - 1;
+      } else if (act === 'down' && idx < st.phrases.length - 1) {
+        [st.phrases[idx + 1], st.phrases[idx]] = [st.phrases[idx], st.phrases[idx + 1]];
+        focusIdx = idx + 1;
+      } else {
+        return;
+      }
+      savePhrasePrefs();
+      renderPhraseList();
+      syncPhrasesUI();
+      if (focusIdx >= 0) {
+        const nextBtn = $('gpPhraseList')?.querySelector(`button[data-act="${act}"][data-idx="${focusIdx}"]:not(:disabled)`);
+        const nextInp = $('gpPhraseList')?.querySelector(`input[data-idx="${focusIdx}"]`);
+        (nextBtn || nextInp)?.focus();
+      }
+    });
+    $('gpPhraseList').addEventListener('input', e => {
+      const inp = e.target.closest('input[data-idx]');
+      if (!inp) return;
+      const idx = Number(inp.dataset.idx);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= st.phrases.length) return;
+      st.phrases[idx] = inp.value;
+      savePhrasePrefs();
+    });
+    populateFontAndPackSelects();
+    syncColorSwatches();
+    renderAutoChips();
+    renderPhraseList();
     $('gpMore').onclick = () => { st.shown += PAGE; render(); };
     $('gpForget').onclick = forgetAlbum;
     $('gpAdd').onclick = addSelected;
@@ -172,7 +520,173 @@
     $('gpAsk').hidden = !st.items.length;
     $('gpOpts').hidden = !st.items.length;
     $('gpOptsSub').hidden = !$('gpCleanMode')?.checked;
+    $('gpPhrasesBox').hidden = !st.items.length;
+    syncPhrasesUI();
     syncChip();
+  }
+
+  function populateFontAndPackSelects() {
+    const fontSel = $('gpPhraseFont');
+    if (fontSel) {
+      const fonts = Array.isArray(window.ReelPresets?.fonts) && window.ReelPresets.fonts.length
+        ? window.ReelPresets.fonts
+        : FALLBACK_FONTS;
+      fontSel.innerHTML = fonts.map(f => `<option value="${esc(f.id)}">${esc(f.label || f.id)}</option>`).join('');
+      if (!fonts.some(f => f.id === st.phraseFont)) st.phraseFont = fonts[0].id;
+      fontSel.value = st.phraseFont;
+    }
+    const packSel = $('gpAutoPack');
+    if (packSel) {
+      const builtIn = Object.entries(AUTO_PACKS)
+        .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`)
+        .join('');
+      let html = `<optgroup label="✨ Packs rápidos">${builtIn}</optgroup>`;
+      const themes = Array.isArray(window.ReelsIdeaLibrary?.themes) ? window.ReelsIdeaLibrary.themes : [];
+      if (themes.length) {
+        const libOpts = themes
+          .slice(0, 40)
+          .map(t => `<option value="lib:${esc(t.id)}">${esc(t.label || t.id)}</option>`)
+          .join('');
+        html += `<optgroup label="📚 Biblioteca de la Fábrica">${libOpts}</optgroup>`;
+      }
+      packSel.innerHTML = html;
+      const valid = [...packSel.options].some(o => o.value === st.autoPack);
+      if (!valid) st.autoPack = 'inspiracion';
+      packSel.value = st.autoPack;
+    }
+  }
+
+  function getPackPhrases(packId, count = 8) {
+    if (String(packId || '').startsWith('lib:') && typeof window.ReelsIdeaLibrary?.pick === 'function') {
+      const themeId = String(packId).slice(4);
+      try {
+        const picked = window.ReelsIdeaLibrary.pick(themeId, Math.max(count, 10)) || [];
+        const hooks = [...new Set(picked.map(x => String(x?.hook || '').trim()).filter(Boolean))];
+        if (hooks.length) return hooks;
+      } catch {}
+    }
+    return AUTO_PACKS[packId]?.phrases || AUTO_PACKS.inspiracion.phrases;
+  }
+
+  function renderAutoChips() {
+    const box = $('gpAutoChips');
+    if (!box) return;
+    const pool = getPackPhrases(st.autoPack, 10);
+    const start = st.packCursor % Math.max(1, pool.length);
+    const suggestions = [];
+    for (let i = 0; i < Math.min(5, pool.length); i++) {
+      suggestions.push(pool[(start + i) % pool.length]);
+    }
+    box.innerHTML = suggestions.map(p => `<button type="button" class="gp-chip" data-phrase="${esc(p)}" title="Agregar: ${esc(p)}">＋ ${esc(p)}</button>`).join('');
+  }
+
+  function fillFromPack(replaceAll) {
+    const pool = getPackPhrases(st.autoPack, 12);
+    if (!pool.length) return;
+    const selN = st.selected.size;
+    const target = Math.max(4, Math.min(6, selN >= 6 ? 6 : selN >= 4 ? selN : 4));
+    if (replaceAll) st.packCursor = (st.packCursor + target) % pool.length;
+    const existing = new Set(st.phrases.map(s => String(s || '').trim().toLowerCase()));
+    const picked = [];
+    for (let i = 0; i < pool.length && picked.length < target; i++) {
+      const cand = pool[(st.packCursor + i) % pool.length];
+      if (!replaceAll && existing.has(String(cand || '').trim().toLowerCase())) continue;
+      picked.push(cand);
+    }
+    if (!replaceAll) st.packCursor = (st.packCursor + target) % pool.length;
+    if (replaceAll) {
+      st.phrases = picked;
+    } else {
+      if (!picked.length) {
+        toast('Ya agregaste todas las frases de este pack.');
+        renderAutoChips();
+        return;
+      }
+      addPhrases(picked);
+      renderAutoChips();
+      return;
+    }
+    st.phrasesOn = true;
+    if ($('gpPhrasesOn')) $('gpPhrasesOn').checked = true;
+    savePhrasePrefs();
+    renderAutoChips();
+    renderPhraseList();
+    syncPhrasesUI();
+  }
+
+  function addPhrases(list) {
+    let added = 0;
+    for (const raw of list) {
+      const clean = String(raw || '').trim();
+      if (!clean) continue;
+      if (st.phrases.length >= 30) {
+        toast('Máximo 30 frases por reel.');
+        break;
+      }
+      st.phrases.push(clean.slice(0, 160));
+      added++;
+    }
+    if (!added) return;
+    if (!st.phrasesOn) {
+      st.phrasesOn = true;
+      if ($('gpPhrasesOn')) $('gpPhrasesOn').checked = true;
+    }
+    savePhrasePrefs();
+    renderPhraseList();
+    syncPhrasesUI();
+  }
+
+  function addFromInput() {
+    const inp = $('gpPhraseInput');
+    if (!inp) return;
+    const val = (inp.value || '').trim();
+    if (!val) return;
+    addPhrases([val]);
+    inp.value = '';
+    inp.focus();
+  }
+
+  function renderPhraseList() {
+    const listEl = $('gpPhraseList');
+    if (!listEl) return;
+    if (!st.phrases.length) {
+      listEl.innerHTML = '';
+      return;
+    }
+    listEl.innerHTML = st.phrases.map((txt, idx) => `
+      <div class="gp-prow">
+        <span class="gp-pnum">#${idx + 1}</span>
+        <input type="text" data-idx="${idx}" value="${esc(txt)}" maxlength="160" aria-label="Frase ${idx + 1}">
+        <button type="button" class="gp-pbtn" data-act="up" data-idx="${idx}" title="Subir"${idx === 0 ? ' disabled' : ''}>↑</button>
+        <button type="button" class="gp-pbtn" data-act="down" data-idx="${idx}" title="Bajar"${idx === st.phrases.length - 1 ? ' disabled' : ''}>↓</button>
+        <button type="button" class="gp-pbtn" data-act="del" data-idx="${idx}" title="Quitar">✕</button>
+      </div>`).join('');
+  }
+
+  function syncColorSwatches() {
+    if (!dlgRef) return;
+    const cur = String(st.phraseColor || '').toLowerCase();
+    dlgRef.querySelectorAll('.gp-swatch').forEach(btn => {
+      btn.classList.toggle('active', String(btn.dataset.color || '').toLowerCase() === cur);
+    });
+  }
+
+  function syncPhrasesUI() {
+    const body = $('gpPhrasesBody');
+    const chk = $('gpPhrasesOn');
+    const badge = $('gpPhrasesBadge');
+    const summary = $('gpPhraseSummary');
+    const clearBtn = $('gpPhraseClear');
+    const cleanCount = st.phrases.filter(s => String(s || '').trim()).length;
+    if (chk) chk.checked = st.phrasesOn;
+    if (body) body.hidden = !st.phrasesOn;
+    if (badge) badge.textContent = st.phrasesOn ? `${cleanCount} frase${cleanCount === 1 ? '' : 's'}` : 'Desactivado';
+    if (summary) {
+      summary.textContent = cleanCount
+        ? `${cleanCount} frase${cleanCount === 1 ? '' : 's'} · se repartirán automáticamente en el video`
+        : 'Agregá frases manualmente o elegí un pack automático.';
+    }
+    if (clearBtn) clearBtn.hidden = !st.phrases.length;
   }
 
   function render() {
@@ -220,6 +734,9 @@
   let dlgRef = null;
   function openDialog() {
     dlgRef = dlgRef || build();
+    populateFontAndPackSelects();
+    renderAutoChips();
+    renderPhraseList();
     if (!dlgRef.open) dlgRef.showModal();
     if (st.items.length) $('gpStatus').textContent = 'El álbum sigue abierto: elegí las fotos para el próximo reel.';
     syncSel();
@@ -312,10 +829,18 @@
       return;
     }
     const cleanMode = Boolean($('gpCleanMode')?.checked);
+    normalizePhraseOpts();
+    const activePhrases = st.phrases.map(s => String(s || '').trim()).filter(Boolean);
     const opts = {
       txStyle: $('gpTxStyle')?.value || 'varied',
       fxStyle: $('gpFxStyle')?.value || 'vivid-kb',
-      photoDur: Number($('gpPhotoDur')?.value) || 1.8
+      photoDur: Number($('gpPhotoDur')?.value) || 1.8,
+      phrasesEnabled: Boolean(st.phrasesOn && activePhrases.length),
+      phrases: activePhrases,
+      phraseFont: st.phraseFont,
+      phraseMotion: st.phraseMotion,
+      phrasePosition: st.phrasePos,
+      phraseColor: st.phraseColor
     };
     if (cleanMode && typeof window.__reelsCreateCleanAlbumReel === 'function') {
       const rowIdx = await window.__reelsCreateCleanAlbumReel(files, opts);
@@ -324,10 +849,20 @@
         syncSel();
         return;
       }
-      toast(`✨ ${files.length} medio(s) en un reel limpio con transiciones y efectos automáticos (sin guion, textos ni botones).`);
+      const pMsg = opts.phrasesEnabled ? ' + frases distribuidas' : '';
+      toast(`✨ ${files.length} medio(s) en un reel limpio con transiciones y efectos automáticos${pMsg}.`);
     } else {
-      injectFiles(files);
-      toast(`📷 ${files.length} medio(s) agregados al reel. El álbum sigue abierto: tocá «📷 Álbum abierto» para elegir más.`);
+      let appliedCount = 0;
+      if (typeof window.__reelsImportAlbumMedia === 'function') {
+        appliedCount = await window.__reelsImportAlbumMedia(files, opts);
+      } else {
+        injectFiles(files);
+        if (opts.phrasesEnabled && typeof window.__reelsApplyAlbumPhrases === 'function') {
+          appliedCount = window.__reelsApplyAlbumPhrases(opts) || 0;
+        }
+      }
+      const pMsg = opts.phrasesEnabled && appliedCount ? ` + ${appliedCount} frase(s)` : '';
+      toast(`📷 ${files.length} medio(s) agregados al reel${pMsg}. El álbum sigue abierto: tocá «📷 Álbum abierto» para elegir más.`);
     }
     render();
     if (failed.length) {

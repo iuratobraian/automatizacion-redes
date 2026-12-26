@@ -3216,28 +3216,76 @@
           const bAlpha = t > bEnd - 0.15 ? clamp((bEnd - t) / 0.15, 0, 1) : 1;
           if (bAlpha <= 0.01) return;
           const isHookKind = blk.kind === 'hook';
-          const bFont = blk.font || (isHookKind ? 'plus-jakarta' : 'plus-jakarta');
+          const bFont = blk.font || 'plus-jakarta';
           const bScale = clamp(Number(blk.scale) || 1, 0.45, 2.4);
           const bSize = (isHookKind ? 30 : 20) * bScale;
           const bLineH = bSize * (isHookKind ? 1.22 : 1.35);
           const bLines = wrapLines(ctx, String(blk.text), W - 88, bFont, bSize, isHookKind ? 800 : 500, false);
           const bColor = blk.color || '#ffffff';
-          const bY = (isHookKind ? H * 0.24 : H * 0.68) + (Number(blk.dy) || 0);
-          const bX = Number(blk.dx) || 0;
           const bH = bLines.length * bLineH;
+          const hasYRatio = blk.yRatio !== undefined && blk.yRatio !== null && blk.yRatio !== '' && Number.isFinite(Number(blk.yRatio));
+          const bY = hasYRatio
+            ? clamp(H * clamp(Number(blk.yRatio), 0.12, 0.88) - bH / 2 + (Number(blk.dy) || 0), 48, Math.max(48, H - 80 - bH))
+            : (isHookKind ? H * 0.24 : H * 0.68) + (Number(blk.dy) || 0);
+          const bX = Number(blk.dx) || 0;
           if (blk.id) {
             ksHitBoxes[`extra:${blk.id}`] = { x: 44 + bX, y: bY - 10, w: W - 88, h: Math.max(32, bH + 20) };
           }
-          ctx.save();
-          ctx.globalAlpha = bAlpha;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = bColor;
-          ctx.shadowColor = 'rgba(0,0,0,0.65)';
-          ctx.shadowBlur = 12;
-          setFont(ctx, bSize, isHookKind ? 800 : 500, bFont);
-          bLines.forEach((line, li) => ctx.fillText(line, W / 2 + bX, bY + li * bLineH));
-          ctx.restore();
+          const bTextEffect = blk.textEffect || 'clean';
+          const hasTransition = Boolean(blk.transition);
+          const useStyled = hasTransition || (bTextEffect && bTextEffect !== 'clean');
+          if (!useStyled) {
+            ctx.save();
+            ctx.globalAlpha = bAlpha;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = bColor;
+            ctx.shadowColor = 'rgba(0,0,0,0.65)';
+            ctx.shadowBlur = 12;
+            setFont(ctx, bSize, isHookKind ? 800 : 500, bFont);
+            bLines.forEach((line, li) => ctx.fillText(line, W / 2 + bX, bY + li * bLineH));
+            ctx.restore();
+            return;
+          }
+          const isPill = bTextEffect === 'glass-pill' || bTextEffect === 'pill-bg';
+          const bWeight = isHookKind ? 800 : 500;
+          bLines.forEach((line, li) => {
+            const prog = hasTransition ? clamp((t - bStart - li * 0.08) / 0.38, 0, 1) : 1;
+            if (prog <= 0) return;
+            const tf = hasTransition ? transitionFrame(blk.transition, prog, li) : { alpha: 1, dx: 0, dy: 0, scale: 1, scaleY: 1, angle: 0, blur: 0, glow: 0, skewX: 0 };
+            ctx.save();
+            ctx.globalAlpha = bAlpha * tf.alpha;
+            if (tf.blur && typeof ctx.filter === 'string') ctx.filter = `blur(${tf.blur}px)`;
+            setFont(ctx, bSize, bWeight, bFont);
+            const lineW = ctx.measureText(line).width;
+            const cx = W / 2 + bX + tf.dx;
+            const cy = bY + li * bLineH + bLineH / 2 + tf.dy;
+            ctx.translate(cx, cy);
+            if (tf.angle) ctx.rotate(tf.angle);
+            if (tf.skewX) ctx.transform(1, 0, tf.skewX, 1, 0, 0);
+            ctx.scale(tf.scale, tf.scaleY);
+            if (isPill) {
+              const padX = bTextEffect === 'glass-pill' ? 18 : 14;
+              const padY = bTextEffect === 'glass-pill' ? 7 : 5;
+              ctx.fillStyle = bTextEffect === 'glass-pill' ? 'rgba(255,255,255,0.16)' : rgba('#090b10', 0.72);
+              ctx.beginPath();
+              ctx.roundRect(-lineW / 2 - padX, -bSize / 2 - padY, lineW + padX * 2, bSize + padY * 2, bTextEffect === 'glass-pill' ? 999 : 8);
+              ctx.fill();
+              if (bTextEffect === 'glass-pill') {
+                ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+              }
+            }
+            if (tf.glow > 0) {
+              ctx.shadowColor = colors.accent;
+              ctx.shadowBlur = tf.glow;
+            }
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            applyTextEffectAndDraw(ctx, line, 0, 0, bSize, bColor, isPill ? 'clean' : bTextEffect, colors.accent, isHookKind, false);
+            ctx.restore();
+          });
         });
       }
       if (o.dynamicBeats === true && window.ReelDynamics) {
@@ -3983,7 +4031,10 @@
         // composición) en vez de quedar abajo con un hueco vacío arriba, y en tarjetas se lee oscura.
         const bColor = blk.color || (isHookKind || soloStage ? hookColor : revealColor);
         // La etapa solo usa SU propio desplazamiento: si se arrastró el gancho, las etapas no se van con él.
-        const bBase = isHookKind ? (topY + hookOv.dy) : soloStage ? topY : (revealStartY + revealOv.dy);
+        const hasYRatio = blk.yRatio !== undefined && blk.yRatio !== null && blk.yRatio !== '' && Number.isFinite(Number(blk.yRatio));
+        const bBase = hasYRatio
+          ? H * clamp(Number(blk.yRatio), 0.12, 0.88) - (bLines.length * bLineH) / 2
+          : (isHookKind ? (topY + hookOv.dy) : soloStage ? topY : (revealStartY + revealOv.dy));
         const bY = bBase + clamp(Number(blk.dy) || 0, 60 - bBase, Math.max(60 - bBase, H - 120 - bBase - bLines.length * bLineH));
         const bX = (isHookKind ? hookOv.dx : (revIndent + revealOv.dx)) + (Number(blk.dx) || 0);
         const box = blk.id && measureBlockHitBox(bLines, bY, bSize, bLineH, isHookKind ? 800 : 500, bFont, isHookKind ? hookItalic : revealItalic, bX, 0);

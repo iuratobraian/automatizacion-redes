@@ -109,6 +109,10 @@
         'candlestick chart monitor',
         'wall street exchange',
         'financial analysis desk',
+        'trading terminal graphs',
+        'stock exchange ticker',
+        'forex trading screen',
+        'financial data analytics',
         'bitcoin crypto screen'
       ],
       lifestyle: [
@@ -127,7 +131,7 @@
       pain: [
         'stressed trader screen',
         'red stock chart',
-        'tired man laptop'
+        'financial loss graph'
       ],
       chips: [
         { label: 'Autos de alta gama', q: 'luxury sports car' },
@@ -1380,16 +1384,23 @@
     return unique(list).slice(0, 6);
   }
 
+  const STRICT_CORE_NICHES = new Set(['trading', 'finanzas', 'dinero', 'legal-contable', 'salud', 'educacion']);
+
   function queriesForReel(nicheRaw, row = {}, count = 6) {
     const niche = resolveNiche(nicheRaw || row.topicId || row.topic || '');
     const seed = seedOf(`${row.id || ''}|${row.hook || ''}|${niche.id}`);
-    const life = rotate(niche.lifestyle, seed);
     const core = rotate(niche.core, seed >>> 3);
+    const pain = rotate(niche.pain || [], seed >>> 1);
+    const life = rotate(niche.lifestyle, seed);
     const mixed = [];
-    const maxLen = Math.max(life.length, core.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (life[i]) mixed.push(life[i]);
-      if (core[i]) mixed.push(core[i]);
+    if (STRICT_CORE_NICHES.has(niche.id)) {
+      mixed.push(...core, ...pain);
+    } else {
+      const maxLen = Math.max(core.length, life.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (core[i]) mixed.push(core[i]);
+        if (life[i]) mixed.push(life[i]);
+      }
     }
     return unique(mixed).slice(0, Math.max(1, Number(count) || 6));
   }
@@ -1398,7 +1409,9 @@
     const niche = resolveNiche(nicheRaw);
     const concept = conceptFromText(phraseText, niche.id);
     if (concept) return clampWords(concept, 4);
-    const pool = unique([...niche.lifestyle, ...niche.core]);
+    const pool = STRICT_CORE_NICHES.has(niche.id)
+      ? unique([...niche.core, ...(niche.pain || [])])
+      : unique([...niche.core, ...niche.lifestyle]);
     const idx = Math.abs((Number(seed) || 0) + seedOf(phraseText)) % pool.length;
     return pool[idx] || niche.core[0] || 'modern office workspace';
   }

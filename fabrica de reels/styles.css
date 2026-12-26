@@ -2596,6 +2596,14 @@ dialog.modal code {
   min-height: 110px;
   max-height: 70vh;
 }
+.layers-timeline.is-pannable {
+  cursor: grab;
+}
+.layers-timeline.is-panning,
+.layers-timeline.is-panning * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
 
 .tl-zoom-stage {
   position: relative;
@@ -3209,7 +3217,7 @@ dialog.modal code {
   background: rgba(255, 255, 255, 0.025);
   border: 1px dashed rgba(245, 185, 66, 0.2);
   border-radius: 7px;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .sfx-marker-pill {
@@ -3218,6 +3226,9 @@ dialog.modal code {
   bottom: 3px;
   transform: translateX(-50%);
   padding: 0 7px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 999px;
   border: 1px solid rgba(245, 185, 66, 0.5);
   background: rgba(245, 185, 66, 0.18);
@@ -3228,11 +3239,23 @@ dialog.modal code {
   z-index: 2;
   transition: transform 0.1s, background 0.12s;
 }
+.sfx-marker-pill.is-edge-start {
+  transform: translateX(0);
+}
+.sfx-marker-pill.is-edge-end {
+  transform: translateX(-100%);
+}
 
 .sfx-marker-pill:hover {
   transform: translateX(-50%) scale(1.06);
   background: rgba(245, 185, 66, 0.34);
   z-index: 4;
+}
+.sfx-marker-pill.is-edge-start:hover {
+  transform: scale(1.05);
+}
+.sfx-marker-pill.is-edge-end:hover {
+  transform: translateX(-100%) scale(1.05);
 }
 
 .sfx-marker-pill.is-text-sfx {
