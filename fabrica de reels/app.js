@@ -11958,9 +11958,151 @@
     refresh() { refreshAll(); renderLayersTimeline(); drawCurrent(state.scrubT || 0); changed(); }
   });
 
+  /** Calcula y distribuye frases (manuales o automáticas) a lo largo del video del álbum,
+   *  usando modelos de motion animado (DynamicFX) o texto editorial (extraTexts). */
+  const ALBUM_FX_AUTO_POOL = ['tx-split', 'tx-blur', 'tx-shiny', 'tx-true-focus', 'tx-tech-text', 'tx-decrypt'];
+  const ALBUM_TXT_STYLE_MAP = {
+    'txt:clean-fade': { textEffect: 'clean', transition: 'fade-up' },
+    'txt:glass-pill': { textEffect: 'glass-pill', transition: 'pop' },
+    'txt:pill-bg': { textEffect: 'pill-bg', transition: 'slide-up' },
+    'txt:gold-foil': { textEffect: 'gold-foil', transition: 'blur-in' },
+    'txt:neon-glow': { textEffect: 'neon-glow', transition: 'zoom-in' },
+    'txt:hard-shadow': { textEffect: 'hard-shadow', transition: 'pop' },
+    'txt:outline': { textEffect: 'outline', transition: 'fade-up' }
+  };
+  const ALBUM_POS_Y = {
+    top: 0.22,
+    upper: 0.34,
+    center: 0.50,
+    lower: 0.68,
+    bottom: 0.78
+  };
+  function albumClipsDuration(clips = [], fallbackPhotoDur = 1.8) {
+    if (!Array.isArray(clips) || !clips.length) return 6;
+    return clips.reduce((sum, c) => {
+      if (!c) return sum;
+      if (c.type === 'video') {
+        const d = (Number(c.trimEnd) || 4) - (Number(c.trimStart) || 0);
+        return sum + Math.max(0.5, d);
+      }
+      return sum + Math.max(0.3, Number(c.duration) || fallbackPhotoDur);
+    }, 0);
+  }
+  function buildAlbumPhraseOverlays(totalDur, opts = {}) {
+    const rawPhrases = (Array.isArray(opts.phrases) ? opts.phrases : [])
+      .map(s => String(s || '').trim())
+      .filter(Boolean);
+    if (!opts.phrasesEnabled || !rawPhrases.length) return { extraTexts: [], dynamicFx: [], dropped: 0 };
+    const dur = Math.max(3, Number(totalDur) || 6);
+    const usableStart = Math.min(0.4, dur * 0.05);
+    const usableEnd = Math.max(usableStart + 1.2, dur - Math.min(0.4, dur * 0.05));
+    const availSpan = usableEnd - usableStart;
+    const maxFit = Math.max(1, Math.floor(availSpan / 0.6));
+    const phrases = rawPhrases.length > maxFit ? rawPhrases.slice(0, maxFit) : rawPhrases;
+    const dropped = rawPhrases.length - phrases.length;
+    const slotLen = availSpan / phrases.length;
+    const posKey = Object.prototype.hasOwnProperty.call(ALBUM_POS_Y, opts.phrasePosition) || opts.phrasePosition === 'alternate'
+      ? String(opts.phrasePosition)
+      : 'center';
+    const rawFont = String(opts.phraseFont || 'plus-jakarta');
+    const phraseFont = (!window.ReelPresets?.fontById || window.ReelPresets.fontById[rawFont]) ? rawFont : 'plus-jakarta';
+    const rawColor = String(opts.phraseColor || '').trim();
+    const phraseColor = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawColor) ? rawColor : '#ffffff';
+    const motion = String(opts.phraseMotion || 'fx:tx-split');
+    const useFx = motion.startsWith('fx:') && typeof window.DynamicFX?.createEffect === 'function';
+    const stamp = Date.now().toString(36);
+    const extraTexts = [];
+    const dynamicFx = [];
+
+    phrases.forEach((text, idx) => {
+      const gap = Math.min(0.35, slotLen * 0.14);
+      const start = Number((usableStart + idx * slotLen + (idx === 0 ? 0 : gap * 0.5)).toFixed(2));
+      const rawDur = clamp(slotLen - gap, 0.5, Math.min(4.5, slotLen));
+      const maxAvail = Math.max(0.45, dur - 0.1 - start);
+      const itemDur = Number(Math.min(rawDur, maxAvail).toFixed(2));
+      if (itemDur < 0.45) return;
+      const yRatio = posKey === 'alternate'
+        ? [0.30, 0.50, 0.70][idx % 3]
+        : (ALBUM_POS_Y[posKey] ?? 0.50);
+
+      if (useFx) {
+        const presetId = motion === 'fx:auto'
+          ? ALBUM_FX_AUTO_POOL[idx % ALBUM_FX_AUTO_POOL.length]
+          : motion.slice(3);
+        const fx = window.DynamicFX.createEffect(presetId, {
+          id: `gp_fx_${stamp}_${idx}`,
+          title: text,
+          start,
+          duration: itemDur,
+          x: 0.5,
+          y: yRatio,
+          scale: 0.92,
+          font: phraseFont,
+          value: phraseColor,
+          theme: 'dark',
+          auto: false
+        });
+        dynamicFx.push(fx);
+      } else {
+        const stCfg = ALBUM_TXT_STYLE_MAP[motion] || ALBUM_TXT_STYLE_MAP['txt:clean-fade'];
+        extraTexts.push({
+          id: `gp_txt_${stamp}_${idx}`,
+          kind: 'hook',
+          text,
+          start,
+          duration: itemDur,
+          font: phraseFont,
+          color: phraseColor,
+          scale: 1.05,
+          yRatio,
+          dx: 0,
+          dy: 0,
+          textEffect: stCfg.textEffect,
+          transition: stCfg.transition,
+          locked: true
+        });
+      }
+    });
+    return { extraTexts, dynamicFx, dropped: dropped + Math.max(0, phrases.length - (extraTexts.length + dynamicFx.length)) };
+  }
+
+  /** Aplica las frases configuradas desde el álbum de Google Fotos sobre la fila actual (modo normal). */
+  window.__reelsApplyAlbumPhrases = function applyAlbumPhrases(opts = {}) {
+    const row = state.rows[state.current];
+    if (!row) return 0;
+    row.cfg ??= {};
+    const effDur = typeof effectiveReelDuration === 'function' ? effectiveReelDuration(state.current) : 0;
+    const totalDur = effDur > 0 ? effDur : albumClipsDuration(row.clips, Number(opts.photoDur) || 1.8);
+    const overlays = buildAlbumPhraseOverlays(totalDur, opts);
+    const count = overlays.extraTexts.length + overlays.dynamicFx.length;
+    if (!count) {
+      if (opts.phrasesEnabled) toast('No se pudieron ubicar frases: el video es demasiado corto.');
+      return 0;
+    }
+    const prevExtra = Array.isArray(row.cfg.extraTexts) ? row.cfg.extraTexts : [];
+    const prevFx = Array.isArray(row.cfg.dynamicFx) ? row.cfg.dynamicFx : [];
+    // Reemplaza únicamente frases previas agregadas desde Google Fotos
+    row.cfg.extraTexts = [...prevExtra.filter(x => !String(x?.id || '').startsWith('gp_txt_')), ...overlays.extraTexts];
+    row.cfg.dynamicFx = [...prevFx.filter(x => !String(x?.id || '').startsWith('gp_fx_')), ...overlays.dynamicFx];
+    if (overlays.dropped > 0) {
+      toast(`ℹ️ Entraron ${count} frase(s); se omitieron ${overlays.dropped} por la duración del video.`);
+    }
+    refreshAll();
+    drawCurrent(0);
+    changed();
+    return count;
+  };
+
+  /** Importa archivos del álbum de Google Fotos esperando la carga real antes de aplicar frases (sin setTimeout). */
+  window.__reelsImportAlbumMedia = async function importAlbumMedia(fileList, opts = {}) {
+    await handleMediaFiles(fileList);
+    if (!opts.phrasesEnabled) return 0;
+    return window.__reelsApplyAlbumPhrases(opts);
+  };
+
   /** Crea un reel puramente visual desde fotos/videos (por ej. álbum de Google Fotos):
    *  sin guion, sin subtítulos, sin botones, sin música automática ni auto-disparo de Fábrica/Director.
-   *  Aplica transiciones y efectos visuales automáticos en todas las fotos. */
+   *  Aplica transiciones y efectos visuales automáticos en todas las fotos, y opcionalmente frases en lista. */
   const CLEAN_TX_SOFT = ['crossfade', 'zoom-in', 'zoom-out', 'circle-reveal', 'light-leak'];
   const CLEAN_TX_DYNAMIC = ['whip-up', 'whip-pan', 'scroll-down', 'flash-white', 'spin-zoom', 'wipe-diagonal', 'slide-left', 'zoom-in'];
   window.__reelsCreateCleanAlbumReel = async function createCleanAlbumReel(fileList, opts = {}) {
@@ -12022,6 +12164,10 @@
       varyCuts(clips, seedKey);
     }
 
+    const totalDur = albumClipsDuration(clips, photoDur);
+    const overlays = buildAlbumPhraseOverlays(totalDur, opts);
+    const phraseCount = overlays.extraTexts.length + overlays.dynamicFx.length;
+
     const row = {
       id: `album-${Date.now().toString(36)}`,
       badge: '',
@@ -12043,9 +12189,9 @@
         shade: 0,
         beatsOn: false,
         beats: [],
-        extraTexts: [],
+        extraTexts: overlays.extraTexts,
         stickers: [],
-        dynamicFx: [],
+        dynamicFx: overlays.dynamicFx,
         customSfx: [],
         dynamicBeats: false,
         autoMotionKit: false,
@@ -12068,7 +12214,10 @@
       drawCurrent(0);
     }
     changed();
-    status(`✨ Reel limpio creado con ${clips.length} medio(s) (${addedImages} foto(s), ${addedVideos} video(s)) · sin guion, subtítulos ni botones.`);
+    if (overlays.dropped > 0) {
+      toast(`ℹ️ Entraron ${phraseCount} frase(s); se omitieron ${overlays.dropped} por la duración del video.`);
+    }
+    status(`✨ Reel limpio creado con ${clips.length} medio(s) (${addedImages} foto(s), ${addedVideos} video(s))${phraseCount ? ` · ${phraseCount} frase(s) ubicadas` : ' · sin guion, subtítulos ni botones'}.`);
     return state.rows.length - 1;
   };
 })();

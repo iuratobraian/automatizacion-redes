@@ -830,6 +830,8 @@
     }
     const cleanMode = Boolean($('gpCleanMode')?.checked);
     normalizePhraseOpts();
+    // Si escribió una frase y olvidó apretar Enter / Agregar, la sumamos igual
+    if (($('gpPhraseInput')?.value || '').trim()) addFromInput();
     const activePhrases = st.phrases.map(s => String(s || '').trim()).filter(Boolean);
     const opts = {
       txStyle: $('gpTxStyle')?.value || 'varied',
