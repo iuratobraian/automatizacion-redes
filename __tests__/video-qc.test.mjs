@@ -153,3 +153,170 @@ test('reel de 8 s con un guion para contar: rechazado por no desarrollar la idea
     reveal: 'Esta noche probá dejar el celular lejos de la cama. Mañana me contás si funcionó.', clips: [{ trimStart: 0, trimEnd: 11 }] }, { total: 11 });
   assert.ok(!cotidiana.critical.some(x => x.code === 'guion-sin-desarrollar'));
 });
+
+test('avatar y charla con voiceRequired no emiten voz-faltante si hay clip de video válido', () => {
+  const avatarRow = {
+    directorPlan: { style: 'avatar', total: 10, beats: [{ kind: 'avatar', mediaIndex: 0, src: 0, start: 0, dur: 4.5 }] },
+    clips: [clip(0, 0, 10, { avatar: true })]
+  };
+  assert.ok(!QC.evaluate(avatarRow, { total: 10, voiceRequired: true }).critical.some(x => x.code === 'voz-faltante'));
+
+  const charlaRow = {
+    directorPlan: { style: 'charla', total: 8, beats: [] },
+    clips: [{ type: 'video', mediaIndex: 0 }] // duración desconocida, pero hay clip de video
+  };
+  assert.ok(!QC.evaluate(charlaRow, { total: 8, voiceRequired: true }).critical.some(x => x.code === 'voz-faltante'));
+
+  const avatarFlagRow = {
+    avatarMode: true,
+    clips: [clip(0, 0, 6, { avatar: true })]
+  };
+  assert.ok(!QC.evaluate(avatarFlagRow, { total: 6, voiceRequired: true }).critical.some(x => x.code === 'voz-faltante'));
+
+  // Sin clips de video (solo vacío o imagen) sí emite voz-faltante
+  const noVideo = {
+    directorPlan: { style: 'avatar', total: 10, beats: [] },
+    clips: [{ type: 'image', mediaIndex: 0, duration: 10 }]
+  };
+  assert.ok(QC.evaluate(noVideo, { total: 10, voiceRequired: true }).critical.some(x => x.code === 'voz-faltante'));
+});
+
+test('directorPlan.subs detecta subtítulos inválidos, ilegibles y fuera de tiempo', () => {
+  const row = {
+    directorPlan: {
+      style: 'avatar',
+      total: 10,
+      beats: [
+        { kind: 'avatar', mediaIndex: 0, src: 0, start: 0, dur: 4 },
+        { kind: 'avatar', mediaIndex: 1, src: 2, start: 4, dur: 3 }
+      ],
+      subs: {
+        0: [
+          { start: 2, end: 2, text: 'Invertido' },
+          { start: 0.5, end: 1.0, text: 'Este subtítulo tiene muchísimo texto para leerse en solo medio segundo en pantalla' },
+          { start: 3.5, end: 5.0, text: 'Excede el plano' }
+        ],
+        1: [
+          { start: 2.0, end: 5.3, text: 'Dentro del margen' } // src 2 + dur 3 + 0.4 = 5.4
+        ]
+      }
+    },
+    clips: [clip(0, 0, 4, { avatar: true }), clip(1, 2, 5, { avatar: true })]
+  };
+  const r = QC.evaluate(row, { total: 7 });
+  const codes = r.issues.map(x => x.code);
+  assert.ok(codes.includes('avatar-subtitulo-invalido'), JSON.stringify(r.issues));
+  assert.ok(codes.includes('avatar-subtitulo-ilegible'), JSON.stringify(r.issues));
+  assert.ok(codes.includes('avatar-subtitulo-fuera-de-tiempo'), JSON.stringify(r.issues));
+});
+
+test('avatar-cara-tapada detecta superposición y repair mueve solo automáticos no bloqueados a y=0.72', () => {
+  const row = {
+    directorPlan: {
+      style: 'avatar',
+      total: 10,
+      beats: [{ kind: 'avatar', mediaIndex: 0, src: 0, start: 0, dur: 5 }]
+    },
+    clips: [clip(0, 0, 5, { avatar: true }), clip(1, 0, 5)],
+    cfg: {
+      dynamicFx: [
+        { id: 'fx-auto', start: 1, duration: 2, y: 0.3, auto: true },
+        { id: 'fx-manual', start: 1, duration: 2, y: 0.25 },
+        { id: 'fx-hidden', start: 1, duration: 2, y: 0.2, auto: true, hidden: true }
+      ],
+      stickers: [{ id: 'st-locked', start: 2, duration: 2, y: 0.35, auto: true, locked: true }],
+      extraTexts: [{ id: 'ex-auto', start: 0.5, dur: 1.5, y: 0.4, autoDirector: true }],
+      ksElements: [
+        { id: 'ks-auto', start: 3, dur: 1.5, y: 0.45, motionAuto: true },
+        { id: 'ks-later', start: 6, dur: 2, y: 0.2, motionAuto: true } // fuera del tramo avatar
+      ]
+    }
+  };
+  const before = QC.evaluate(row, { total: 10 });
+  const faceIssue = before.issues.find(x => x.code === 'avatar-cara-tapada');
+  assert.ok(faceIssue, JSON.stringify(before.issues));
+  assert.equal(faceIssue.category, 'visual');
+  assert.match(faceIssue.message, /5 elemento/); // fx-auto, fx-manual, st-locked, ex-auto, ks-auto
+
+  const { report, repairs } = QC.repair(row, { total: 10 });
+  assert.ok(repairs.some(r => /avatar/i.test(r)), JSON.stringify(repairs));
+  assert.equal(row.cfg.dynamicFx[0].y, 0.72);
+  assert.equal(row.cfg.extraTexts[0].y, 0.72);
+  assert.equal(row.cfg.ksElements[0].y, 0.72);
+  // Intactos: manual, bloqueado, oculto y fuera de tiempo
+  assert.equal(row.cfg.dynamicFx[1].y, 0.25);
+  assert.equal(row.cfg.dynamicFx[2].y, 0.2);
+  assert.equal(row.cfg.stickers[0].y, 0.35);
+  assert.equal(row.cfg.ksElements[1].y, 0.2);
+  // Quedan solo los 2 que no se pueden tocar (fx-manual y st-locked)
+  const afterFace = report.issues.find(x => x.code === 'avatar-cara-tapada');
+  assert.ok(afterFace);
+  assert.match(afterFace.message, /2 elemento/);
+});
+
+test('avatar-tramo-largo avisa cuando un beat avatar supera 5.5 s', () => {
+  const longRow = {
+    directorPlan: {
+      style: 'avatar',
+      total: 8,
+      beats: [{ kind: 'avatar', mediaIndex: 0, src: 0, start: 0, dur: 6.2 }]
+    },
+    clips: [clip(0, 0, 8, { avatar: true })]
+  };
+  const r1 = QC.evaluate(longRow, { total: 8 });
+  assert.ok(r1.issues.some(x => x.code === 'avatar-tramo-largo' && x.category === 'movimiento'));
+
+  longRow.directorPlan.beats[0].dur = 5.5;
+  const r2 = QC.evaluate(longRow, { total: 8 });
+  assert.ok(!r2.issues.some(x => x.code === 'avatar-tramo-largo'));
+});
+
+test('evaluateScript detecta saludo, hook largo, guion repetitivo, CTA sin interacción y aprueba un guion limpio', () => {
+  const greeting = QC.evaluateScript({ hook: 'Hola amigos, hoy te voy a hablar de ventas' });
+  assert.equal(greeting.ok, false);
+  assert.ok(greeting.issues.some(x => x.code === 'hook-saludo' && x.category === 'narrativa'));
+
+  const longHook = QC.evaluateScript({
+    hook: 'Esta frase tiene claramente más de quince palabras seguidas para probar que el control editorial lo detecta rápido'
+  });
+  assert.ok(longHook.issues.some(x => x.code === 'hook-largo'));
+
+  const repetitive = QC.evaluateScript({
+    hook: 'Perdés clientes sin darte cuenta',
+    problem: 'Tu negocio pierde consultas todos los días por responder tarde los mensajes de Instagram',
+    development: 'Todos los días tu negocio pierde consultas por responder tarde los mensajes en Instagram'
+  });
+  assert.ok(repetitive.issues.some(x => x.code === 'guion-repetitivo'));
+
+  const repetitiveReveal = QC.evaluateScript({
+    hook: 'Revisá tu embudo hoy',
+    problem: 'Responder tarde te hace perder ventas calientes todos los días',
+    reveal: 'Responder tarde te hace perder ventas calientes cada día'
+  });
+  assert.ok(repetitiveReveal.issues.some(x => x.code === 'guion-repetitivo'));
+
+  const badCta = QC.evaluateScript({
+    hook: 'Dejá de regalar clientes',
+    interaction: 'comentario',
+    cta: 'Seguinos para más contenido',
+    cfg: { beats: [{ kind: 'close', text: 'Gracias por mirar' }] }
+  });
+  assert.ok(badCta.issues.some(x => x.code === 'cta-sin-interaccion'));
+
+  // evaluate() también incluye las advertencias de evaluateScript
+  const ev = QC.evaluate({ hook: 'Buen día, este es un video', clips: [clip(0, 0, 10)] }, { total: 10 });
+  assert.ok(ev.issues.some(x => x.code === 'hook-saludo'));
+
+  const clean = QC.evaluateScript({
+    hook: 'Perdés 3 de cada 10 ventas por esto',
+    problem: 'Cuando tardás horas en contestar, el cliente ya compró en otro lado.',
+    development: 'Con un flujo automático respondés en segundos y filtrás al comprador real.',
+    delivery: 'Así tu equipo solo habla con gente lista para cerrar.',
+    interactionType: 'keyword',
+    commentKeyword: 'AGENDA',
+    cta: 'Comentá AGENDA y te paso la plantilla.'
+  });
+  assert.equal(clean.ok, true, JSON.stringify(clean.issues));
+  assert.equal(clean.issues.length, 0);
+  assert.equal(clean.score, 100);
+});

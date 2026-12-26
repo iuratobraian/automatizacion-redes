@@ -193,7 +193,8 @@ const isCloneClip = (u) => Boolean((u.category === 'mi_clon' || u.groupId === 'f
 const isUsableClip = (u, look = 'clon', kind = 'frases') => Boolean(
   u && u.status !== 'trashed' && u.cloneType !== 'complete'
   && (normalizeTalkLook(look) === 'avatar'
-    ? isAvatarTalkClip(u)
+    // Charlas del Avatar: solo remera blanca (un clip con otro look ya clasificado cortaría la ropa).
+    ? isAvatarTalkClip(u) && (!u.avatarLookId || u.avatarLookId === 'look_remera_blanca')
     : isCloneClip(u) && (kind === 'palabras' ? u.cloneUnit === 'palabra' : u.cloneUnit !== 'palabra'))
 );
 

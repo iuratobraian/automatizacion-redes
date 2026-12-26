@@ -1,6 +1,9 @@
 /* Director narrativo: analiza el guion y decide CÓMO se edita cada tramo, antes de montar.
  *
  *  - classifyVideoType(row)          → 'educativo' | 'comercial' | 'storytelling' | 'testimonial' | 'entretenimiento' | 'opinion'
+ *  - stageOrderFor(videoType, hook)  → orden dinámico de las 6 etapas según tipo de video / apertura
+ *  - resolveInteraction(row, handle) → normaliza uno de los 10 mecanismos de interacción sin aplastar preguntas ni palabras clave
+ *  - buildNarrativePlan(row, opts)   → contrato único NarrativePlan para Premium, Avatar, Asistente y Charla
  *  - durationProfile(seconds)        → perfil de ritmo según la duración (ultracorto, corto, medio, largo)
  *  - detectHookType(text, ctx)       → uno de los 10 tipos de apertura (HOOK_TYPES)
  *  - hookVariants(row, n)            → aperturas alternativas tomadas del PROPIO guion (no inventa datos)
@@ -35,6 +38,241 @@
     const text = norm([row.hook, row.body, row.development, row.problem, row.reveal, row.cta, ...(row.screens || []), ...(row.messages || [])].join(' '));
     for (const [type, re] of TYPE_RULES) if (re.test(text)) return type;
     return CODE_TYPES[code] || 'educativo';
+  }
+
+  /* ---------- Orden dinámico de etapas ---------- */
+
+  const STAGE_ORDERS = Object.freeze({
+    default: Object.freeze(['HOOK', 'PUENTE', 'PROBLEMA', 'DESARROLLO', 'ENTREGA', 'CTA']),
+    educativo: Object.freeze(['HOOK', 'PUENTE', 'PROBLEMA', 'DESARROLLO', 'ENTREGA', 'CTA']),
+    resultado: Object.freeze(['HOOK', 'ENTREGA', 'PROBLEMA', 'DESARROLLO', 'PUENTE', 'CTA']),
+    comercial: Object.freeze(['HOOK', 'ENTREGA', 'PROBLEMA', 'DESARROLLO', 'PUENTE', 'CTA']),
+    storytelling: Object.freeze(['HOOK', 'DESARROLLO', 'PROBLEMA', 'PUENTE', 'ENTREGA', 'CTA']),
+    testimonial: Object.freeze(['HOOK', 'DESARROLLO', 'PROBLEMA', 'PUENTE', 'ENTREGA', 'CTA']),
+    opinion: Object.freeze(['HOOK', 'PROBLEMA', 'PUENTE', 'DESARROLLO', 'ENTREGA', 'CTA']),
+    entretenimiento: Object.freeze(['HOOK', 'PUENTE', 'PROBLEMA', 'DESARROLLO', 'ENTREGA', 'CTA'])
+  });
+
+  function stageOrderFor(videoType = 'educativo', hookType = '') {
+    const vt = norm(videoType);
+    const ht = norm(hookType);
+    if (ht === 'resultado' || vt === 'comercial') return [...STAGE_ORDERS.comercial];
+    if (vt === 'storytelling' || vt === 'testimonial') return [...STAGE_ORDERS.storytelling];
+    if (vt === 'opinion') return [...STAGE_ORDERS.opinion];
+    return [...(STAGE_ORDERS[vt] || STAGE_ORDERS.default)];
+  }
+
+  /* ---------- Interacciones (10 mecanismos reales) ---------- */
+
+  const INTERACTION_TYPES = Object.freeze([
+    'palabra-clave',
+    'encuesta',
+    'guardar',
+    'etiquetar',
+    'opinion',
+    'completar',
+    'experiencia',
+    'reto',
+    'dm',
+    'adivinar'
+  ]);
+
+  const INTERACTION_ALIASES = [
+    ['palabra-clave', /\b(palabra[\s_-]*clave|keyword|comentario[\s_-]*clave|regalo|comentar)\b/],
+    ['encuesta', /\b(encuesta|poll|vot(ar|acion)|opcion(es)?|a\s*o\s*b)\b/],
+    ['guardar', /\b(guardar|guardado|save|bookmark)\b/],
+    ['etiquetar', /\b(etiquetar|etiqueta|tag|taguear|mencionar|compartir)\b/],
+    ['completar', /\b(completar|completa|rellenar|frase)\b/],
+    ['experiencia', /\b(experiencia|tu\s*caso|historia|contar|contame)\b/],
+    ['reto', /\b(reto|challenge|desafio|prueba)\b/],
+    ['adivinar', /\b(adivinar|adivina|quiz|trivia)\b/],
+    ['dm', /\b(dm|mensaje|privado|directo|inbox|escribir)\b/],
+    ['opinion', /\b(opinion|debate|debatir|pregunta)\b/]
+  ];
+
+  const INTERACTION_META = Object.freeze({
+    'palabra-clave': { variant: 'comentar', badge: 'COMENTÁ', fallbackText: 'Comentá la palabra clave', fallbackSub: 'Te enviamos los detalles' },
+    encuesta: { variant: 'pregunta', badge: 'ENCUESTA', fallbackText: '¿Cuál elegís: A o B?', fallbackSub: 'Votá en los comentarios' },
+    guardar: { variant: 'guardar', badge: 'GUARDALO', fallbackText: 'Guardá este reel para aplicarlo', fallbackSub: 'Guardalo para tenerlo a mano' },
+    etiquetar: { variant: 'etiquetar', badge: 'ETIQUETÁ', fallbackText: 'Etiquetá a quien necesita ver esto', fallbackSub: 'Compartilo en comentarios' },
+    opinion: { variant: 'pregunta', badge: 'OPINIÓN', fallbackText: '¿Vos qué opinás?', fallbackSub: 'Te leemos en comentarios' },
+    completar: { variant: 'pregunta', badge: 'COMPLETÁ', fallbackText: 'Completá la frase en comentarios', fallbackSub: 'Dejá tu final abajo' },
+    experiencia: { variant: 'pregunta', badge: 'TU CASO', fallbackText: 'Contanos cómo te resultó a vos', fallbackSub: 'Tu experiencia suma' },
+    reto: { variant: 'reto', badge: 'RETO', fallbackText: 'Aceptá el reto y contanos', fallbackSub: 'Probalo hoy mismo' },
+    dm: { variant: 'dm', badge: 'MENSAJE', fallbackText: 'Escribinos por mensaje privado', fallbackSub: 'Escribinos por DM' },
+    adivinar: { variant: 'pregunta', badge: 'ADIVINÁ', fallbackText: '¿Adivinás cuál es la correcta?', fallbackSub: 'Dejá tu apuesta abajo' }
+  });
+
+  const cleanText = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+  function extractKeyword(row = {}) {
+    if (row.commentKeyword) {
+      return String(row.commentKeyword).toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9]/g, '').slice(0, 14);
+    }
+    const cta = String(row.cta || '');
+    const m = cta.match(/["“«']([A-ZÁÉÍÓÚÑ0-9]{2,14})["”»']/i)
+      || cta.match(/\bcoment[aá]\s+([A-ZÁÉÍÓÚÑ0-9]{3,14})\b/i);
+    if (!m) return '';
+    const candidate = m[1].toUpperCase();
+    if (/^(ESTA|ESTE|ESTOS|ESTAS|ESO|ESA|AQUI|AQUÍ|ACA|ACÁ|ABAJO|TODO|CON|PARA|QUE|QUÉ|LOS|LAS|UNA|UNO|TUS|MIS|SUS|COMO|CÓMO|CUAL|CUÁL|DONDE|DÓNDE|POR|SI)$/.test(candidate)) {
+      return '';
+    }
+    return candidate;
+  }
+
+  function normalizeInteractionType(raw) {
+    const t = norm(raw).trim();
+    if (!t) return '';
+    if (INTERACTION_TYPES.includes(t)) return t;
+    for (const [type, re] of INTERACTION_ALIASES) {
+      if (re.test(t)) return type;
+    }
+    return '';
+  }
+
+  function resolveInteraction(row = {}, handle = '') {
+    const kw = extractKeyword(row);
+    const gift = cleanText(row.gift);
+    const question = cleanText(row.question);
+    const ctaText = cleanText(row.cta);
+    const code = String(row.contentTypeCode || row.contentType || '').trim().charAt(0).toUpperCase();
+    const explicitType = normalizeInteractionType(row.interaction || row.interactionType);
+    const combined = norm(`${question} ${ctaText}`);
+    const cleanHandle = cleanText(handle || row.handle);
+
+    let type = explicitType;
+    if (!type) {
+      if (kw) type = 'palabra-clave';
+      else if (/\b(encuesta|vota\w*|elegi\w*|opcion\s*[a1]|team\s+\w+|a\s+o\s+b|1\s+o\s+2|cual\s+(prefer\w*|eleg\w*|us\w*))\b/.test(combined)) type = 'encuesta';
+      else if (/\b(adivina\w*|acerta\w*|mito\s+o\s+realidad|verdadero\s+o\s+falso|cual\s+(crees|pensas))\b/.test(combined)) type = 'adivinar';
+      else if (/\b(completa\w*|termina\w*\s+la\s+frase|llena\w*\s+el\s+espacio)\b/.test(combined) || /_{2,}/.test(`${question} ${ctaText}`)) type = 'completar';
+      else if (/\b(contame|contanos|tu\s+experiencia|te\s+paso|alguna\s+vez|como\s+lo\s+(haces|resolv\w*)|que\s+te\s+funcion\w*)\b/.test(combined)) type = 'experiencia';
+      else if (/\b(reto|desafio|challenge|animas|probalo|intentalo|7\s+dias|24\s*h)\b/.test(combined)) type = 'reto';
+      else if (/\b(etiqueta\w*|menciona\w*|taguea\w*|mandaselo|pasaselo|comparti(lo|selo)?\s+(a|con))\b/.test(combined)) type = 'etiquetar';
+      else if (/\b(escrib\w*|dm|mensaje|privado|inbox|consult\w*|asesor\w*|mandame)\b/.test(combined)) type = 'dm';
+      else if (/\b(guarda\w*|volve\s+a\s+ver|antes\s+de\s+perder)\b/.test(combined)) type = 'guardar';
+      else if (question || code === 'C' || code === 'D' || /\b(opina\w*|pensas|de\s+acuerdo|que\s+decis|tu\s+postura)\b/.test(combined)) type = 'opinion';
+      else if (code === 'F') type = 'dm';
+      else if (code === 'E') type = 'etiquetar';
+      else if (code === 'G') type = 'experiencia';
+      else if (code === 'H') type = 'opinion';
+      else type = 'guardar';
+    }
+
+    const meta = INTERACTION_META[type] || INTERACTION_META.guardar;
+    let variant = meta.variant;
+    let badge = meta.badge;
+    let text = '';
+    let sub = meta.fallbackSub;
+
+    if (type === 'palabra-clave') {
+      variant = gift ? 'regalo' : 'comentar';
+      badge = gift ? 'REGALO' : 'COMENTÁ';
+      text = kw ? `Comentá «${kw}»` : (ctaText || question || meta.fallbackText);
+      sub = gift || ctaText || meta.fallbackSub;
+    } else if (type === 'dm') {
+      text = ctaText || question || meta.fallbackText;
+      sub = cleanHandle ? `Escribinos a ${cleanHandle}` : meta.fallbackSub;
+    } else if (type === 'guardar') {
+      text = ctaText || question || meta.fallbackText;
+      sub = cleanHandle ? `Guardalo · ${cleanHandle}` : meta.fallbackSub;
+    } else if (type === 'etiquetar') {
+      text = ctaText || question || meta.fallbackText;
+      sub = meta.fallbackSub;
+    } else {
+      text = question || ctaText || meta.fallbackText;
+      sub = meta.fallbackSub;
+    }
+
+    return { type, variant, text, sub, keyword: kw, badge };
+  }
+
+  /* ---------- Contrato único NarrativePlan ---------- */
+
+  function buildNarrativePlan(row = {}, opts = {}) {
+    const {
+      style = '',
+      beats = null,
+      total = 0,
+      wordTimings = null,
+      hasOwnVideo = false,
+      handle = '',
+      stageDirection = null,
+      stages = null
+    } = opts || {};
+
+    const ownVideo = Boolean(hasOwnVideo || style === 'charla');
+    const videoType = classifyVideoType(row);
+    const hookText = (Array.isArray(stages) && stages[0]?.narration)
+      || (Array.isArray(beats) && beats[0]?.text)
+      || row.hook
+      || '';
+    const hookType = detectHookType(hookText, { hasOwnVideo: ownVideo, videoType });
+
+    let resolvedTotal = Number(total) || 0;
+    if (!(resolvedTotal > 0) && Array.isArray(stages) && stages.length) {
+      const last = stages[stages.length - 1];
+      resolvedTotal = Number(last.end) || stages.reduce((acc, s) => acc + (Number(s.dur) || 0), 0);
+    }
+    if (!(resolvedTotal > 0) && Array.isArray(beats) && beats.length) {
+      const last = beats[beats.length - 1];
+      const byLast = (Number(last.start) || 0) + (Number(last.dur) || 0);
+      const bySum = beats.reduce((acc, b) => acc + (Number(b.dur) || 0), 0);
+      resolvedTotal = Math.max(byLast, bySum);
+    }
+
+    const profile = durationProfile(resolvedTotal).id;
+    const interaction = resolveInteraction(row, handle || row.handle || '');
+    const stageOrder = stageOrderFor(videoType, hookType);
+
+    let resolvedStageDirection = [];
+    if (Array.isArray(stageDirection) && stageDirection.length) {
+      resolvedStageDirection = stageDirection.map(d => ({ ...d }));
+    } else if (Array.isArray(stages) && stages.length) {
+      const nav = { stages: stages.map(s => ({ ...s })), total: resolvedTotal };
+      annotateStages(nav, row, { hasOwnVideo: ownVideo });
+      resolvedStageDirection = nav.stages.map(s => ({
+        stage: s.stage,
+        start: Number(s.start) || 0,
+        dur: Number(s.dur) || 0,
+        ...(s.direction || {})
+      }));
+    } else if (Array.isArray(beats) && beats.length) {
+      let cursor = 0;
+      const derived = beats.map(b => {
+        const dur = Math.max(0, Number(b.dur) || 0);
+        const start = Number.isFinite(Number(b.start)) ? Number(b.start) : cursor;
+        cursor = Math.max(cursor, start + dur);
+        const stage = b.stage || (b.kind === 'hook' ? 'HOOK' : (b.kind === 'close' || b.kind === 'gift' || b.kind === 'desc') ? 'CTA' : 'DESARROLLO');
+        return { stage, start: round2(start), end: round2(start + dur), dur: round2(dur), narration: b.text || '' };
+      });
+      const nav = { stages: derived, total: resolvedTotal || cursor };
+      annotateStages(nav, row, { hasOwnVideo: ownVideo });
+      resolvedStageDirection = nav.stages.map(s => ({
+        stage: s.stage,
+        start: s.start,
+        dur: s.dur,
+        ...(s.direction || {})
+      }));
+    } else {
+      resolvedStageDirection = stageOrder.map(stage => ({
+        stage,
+        start: 0,
+        dur: 0,
+        ...(STAGE_DIRECTION[stage] || STAGE_DIRECTION.DESARROLLO)
+      }));
+    }
+
+    return {
+      videoType,
+      hookType,
+      durationProfile: profile,
+      interaction,
+      stageOrder,
+      stageDirection: resolvedStageDirection,
+      hookVariants: hookVariants(row, 3),
+      voiceSyncedCuts: Boolean(Array.isArray(wordTimings) && wordTimings.length >= 4)
+    };
   }
 
   /* ---------- Duración ---------- */
@@ -336,7 +574,9 @@
   }
 
   const api = Object.freeze({
-    HOOK_TYPES, DURATION_PROFILES, classifyVideoType, durationProfile, detectHookType, hookVariants,
+    HOOK_TYPES, DURATION_PROFILES, STAGE_ORDERS, INTERACTION_TYPES,
+    classifyVideoType, stageOrderFor, resolveInteraction, buildNarrativePlan,
+    durationProfile, detectHookType, hookVariants,
     annotateStages, shotsFromWords, fitStagesToVoice, snapToGap, transitionFor, isStrongTransition, assignSources
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

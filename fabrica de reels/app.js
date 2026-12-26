@@ -1402,7 +1402,7 @@
       ? `✅ <strong>${ev.okCount}/10 Listo</strong> · Cumple la Biblia Studio KS`
       : ev.status === 'yellow'
         ? `⚠️ <strong>${ev.okCount}/10 Revisar</strong> · Mejorar: ${ev.warnings.slice(0, 3).join(', ')}`
-        : `🛑 <strong>${ev.okCount}/10 ${ev.claims && !ev.claims.ok ? 'Dato inventado o sin comprobar' : ev.hasFiller ? 'Contenido vacío detectado' : 'Reescribir'}</strong> · ${ev.warnings.slice(0, 3).join(', ')}`;
+        : `🛑 <strong>${ev.okCount}/10 ${ev.claims && !ev.claims.ok ? 'Dato inventado o sin comprobar' : ev.hasFiller ? 'Contenido vacío detectado' : 'Reescribir'}</strong> · ${ev.warnings.slice(0, 3).join(', ')} · <em>aviso, podés exportar igual</em>`;
     const bg = ev.status === 'green' ? 'rgba(16,185,129,0.12)' : ev.status === 'yellow' ? 'rgba(245,185,66,0.12)' : 'rgba(244,63,94,0.15)';
     const col = ev.status === 'green' ? '#6ee7b7' : ev.status === 'yellow' ? '#fde68a' : '#fda4af';
     for (const id of ['ksBibleSemaforo', 'ksExportSemaforo']) {
@@ -2247,7 +2247,13 @@
   /** Libera los reproductores de video que el reel `i` no usa. Al grabar varios reels seguidos se
    * acumulaban decenas de <video> en HD y el navegador dejaba de decodificar: escenas en negro. */
   function releaseClipVideosExcept(i) {
-    const keep = new Set(getClipsForRow(i).filter(c => c.type === 'video').map(c => c.mediaIndex));
+    const keep = new Set();
+    getClipsForRow(i).forEach(c => {
+      if (c.type === 'video') keep.add(c.mediaIndex);
+      if (c.overlayMedia?.type === 'video' && Number.isInteger(Number(c.overlayMedia.mediaIndex))) {
+        keep.add(Number(c.overlayMedia.mediaIndex));
+      }
+    });
     state.videos.forEach((v, ix) => {
       if (!v?.el || keep.has(ix) || v.el === video) return;
       try { v.el.pause(); v.el.removeAttribute('src'); v.el.load(); } catch (_) {}
@@ -2257,12 +2263,59 @@
     });
   }
 
-  function pauseAllClipVideos(exceptEl = null) {
+  function pauseAllClipVideos(exceptEl = null, exceptEl2 = null) {
     for (const vEntry of state.videos) {
-      if (vEntry?.el && vEntry.el !== exceptEl && !vEntry.el.paused) {
+      if (vEntry?.el && vEntry.el !== exceptEl && vEntry.el !== exceptEl2 && !vEntry.el.paused) {
         try { vEntry.el.pause(); } catch (_) {}
       }
     }
+  }
+
+  function resolveOverlayMedia(clip, clipLocalT, speed, opts = {}) {
+    const ov = clip?.overlayMedia;
+    if (!ov || typeof ov !== 'object') return null;
+    const mode = ov.mode === 'split' || ov.mode === 'pip' || ov.mode === 'broll' ? ov.mode : null;
+    if (!mode) return null;
+    const idx = Number(ov.mediaIndex);
+    if (!Number.isInteger(idx) || idx < 0) return null;
+    if (ov.type === 'image') {
+      const img = state.images[idx]?.img || null;
+      return img ? { type: 'image', mode, src: img } : null;
+    }
+    if (ov.type === 'video') {
+      const vEntry = state.videos[idx];
+      if (!vEntry) return null;
+      const ovVid = getClipVideoElement(vEntry);
+      if (!ovVid) return null;
+      ovVid.muted = true; // apoyo visual: el audio lo mantiene el clip base
+      const ovDur = vEntry.duration > 0.2 ? vEntry.duration : 10;
+      const targetT = clamp((clipLocalT * speed) % ovDur, 0, Math.max(0, ovDur - 0.05));
+      const redrawOv = () => {
+        if (!state.playing && !state.exporting) drawCurrent(state.scrubT);
+      };
+      if (ovVid.readyState >= 2) {
+        const drift = Math.abs((ovVid.currentTime || 0) - targetT);
+        if (state.playing || opts.exporting) {
+          if (!ovVid.seeking && drift > 0.45) {
+            try { ovVid.currentTime = targetT; } catch (_) {}
+          }
+          if (ovVid.paused) ovVid.play().catch(() => {});
+        } else if (!ovVid.seeking && drift > 0.08) {
+          ovVid.addEventListener('seeked', redrawOv, { once: true });
+          try { ovVid.currentTime = targetT; } catch (_) {}
+        }
+      } else if (!ovVid._waitingReady) {
+        ovVid._waitingReady = true;
+        ovVid.addEventListener('canplay', () => {
+          ovVid._waitingReady = false;
+          if (state.playing || opts.exporting) ovVid.play().catch(() => {});
+          else redrawOv();
+        }, { once: true });
+        if (ovVid.networkState === 0) ovVid.load();
+      }
+      return { type: 'video', mode, src: ovVid, el: ovVid };
+    }
+    return null;
   }
 
   function preloadClipVideo(vEntry, speed = 1, startTime = 0) {
@@ -2310,6 +2363,7 @@
     }
     const jobs = [];
     for (const [mIdx, startT] of seen.entries()) {
+      if (jobs.length >= 4) break; // precarga hasta 4 decodificadores; el resto se pre-posiciona 1.2 s antes del corte
       jobs.push(preloadClipVideo(state.videos[mIdx], speed, startT));
     }
     await Promise.all(jobs);
@@ -2424,16 +2478,23 @@
       }
     }
 
+    const overlay = resolveOverlayMedia(clip, clipLocalT, speed, opts);
     let currentSource = null;
     if (clip.type === 'image') {
       currentSource = state.images[clip.mediaIndex]?.img || null;
       if (!video.paused) video.pause();
-      pauseAllClipVideos();
+      pauseAllClipVideos(overlay?.el || null);
     } else if (clip.type === 'video') {
       const vEntry = state.videos[clip.mediaIndex];
       if (vEntry) {
         const clipVid = getClipVideoElement(vEntry);
-        pauseAllClipVideos(clipVid);
+        if (clip.keepAudio === true) {
+          if (clip.muted) clip.muted = false;
+          clipVid.muted = false;
+        } else if (!clip.muted && audioGraph) {
+          clipVid.muted = false;
+        }
+        pauseAllClipVideos(clipVid, overlay?.el || null);
         const trimStart = Number(clip.trimStart) || 0;
         const fullDur = vEntry.duration > 0.2 ? vEntry.duration : 10;
         const trimEnd = Number(clip.trimEnd) > trimStart + 0.2 ? Math.min(Number(clip.trimEnd), fullDur) : fullDur;
@@ -2467,19 +2528,46 @@
           }
           clipVid._readyTarget = targetTime; // la posición que corresponde AHORA, no la del primer cuadro
         } else if (state.playing || opts.exporting) {
-          // No re-asignar currentTime mientras seeking === true (evita seek-thrashing y pantallas grises)
-          const drift = Math.abs((clipVid.currentTime || 0) - targetTime);
-          if (!clipVid.seeking && ((clipChanged && drift > 0.08) || drift > 0.45)) {
+          // No re-asignar currentTime mientras seeking === true ni demasiado seguido (evita seek-thrashing y congelamientos)
+          const nowMs = performance.now();
+          const drift = clipVid.currentTime - targetTime;
+          const absDrift = Math.abs(drift);
+          const canSeek = !clipVid.seeking && (nowMs - (clipVid._lastSeekAt || 0) >= 650 || clipChanged);
+          if (canSeek && ((clipChanged && absDrift > 0.08) || absDrift > 0.95)) {
+            clipVid._lastSeekAt = nowMs;
             try { clipVid.currentTime = targetTime; } catch (_) {}
+          } else if (!clipChanged && absDrift > 0.15 && absDrift <= 0.95) {
+            // Micro-ajuste suave de velocidad (±6%) en lugar de salto brusco
+            clipVid.playbackRate = clamp(clipSpeed * (drift > 0 ? 0.94 : 1.06), 0.0625, 16);
           }
           if (clipVid.paused) clipVid.play().catch(() => {});
+          // Pre-calentamiento del próximo clip de video (<= 1.2 s antes del corte) para evitar cuadros congelados
+          if (clipDur - clipLocalT <= 1.2) {
+            const rowClips = getClipsForRow(i);
+            const nextClip = rowClips[clipIndex + 1];
+            if (nextClip && nextClip.type === 'video') {
+              const nextEntry = state.videos[nextClip.mediaIndex];
+              const nextVid = nextEntry ? getClipVideoElement(nextEntry) : null;
+              if (nextVid && nextVid !== clipVid && !nextVid.seeking) {
+                const nextTrimStart = Number(nextClip.trimStart) || 0;
+                if (nextVid.readyState >= 1 && Math.abs((nextVid.currentTime || 0) - nextTrimStart) > 0.12) {
+                  nextVid.muted = true;
+                  try { nextVid.pause(); nextVid.currentTime = nextTrimStart; } catch (_) {}
+                } else if (nextVid.networkState === 0) {
+                  try { nextVid.load(); } catch (_) {}
+                }
+              }
+            }
+          }
         } else if (!clipVid.seeking && Math.abs((clipVid.currentTime || 0) - targetTime) > 0.06) {
           clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
           try { clipVid.currentTime = targetTime; } catch (_) {}
         }
-        // Durante la transición NO se recaptura: el cuadro guardado es el del clip que sale (si no, la transición
-        // mezclaba el clip entrante consigo mismo y no se notaba)
-        if (transitionProgress >= 0.999 && clipVid.readyState >= 2 && clipVid.videoWidth > 0 && !clipVid.seeking) {
+        // Durante la transición NO se recaptura; fuera de ella solo al inicio o en los últimos 0.25 s
+        // antes de un próximo clip con transición (evita copiar un canvas 1080×1920 en cada cuadro).
+        const nextForTx = getClipsForRow(i)[clipIndex + 1];
+        const nearTx = Boolean(nextForTx && nextForTx.transition && nextForTx.transition !== 'none' && (clipDur - clipLocalT <= 0.25));
+        if (transitionProgress >= 0.999 && (clipChanged || nearTx) && clipVid.readyState >= 2 && clipVid.videoWidth > 0 && !clipVid.seeking) {
           capturePrevFrameFromSource(clipVid);
         }
         currentSource = clipVid;
@@ -2510,7 +2598,8 @@
       clipZoomBias: avatarNow ? 1 : (Number(clip.zoomBias) || 1),
       clipPanBiasX: avatarNow ? 0 : (Number(clip.panBiasX) || 0),
       clipPanBiasY: avatarNow ? 0 : (Number(clip.panBiasY) || 0),
-      isAvatar: avatarNow
+      isAvatar: avatarNow,
+      overlayMedia: overlay ? { type: overlay.type, mode: overlay.mode, src: overlay.src } : null
     };
   }
 
@@ -3687,9 +3776,10 @@
       const durEl = document.createElement('span');
       durEl.className = 'clip-dur';
       const effDur = clipEffectiveDuration(clip, speed);
+      const isMuted = Boolean(clip.muted && clip.keepAudio !== true);
       durEl.textContent = (clip.type === 'video'
         ? `${effDur.toFixed(1)}s · ✂`
-        : `${effDur.toFixed(1)}s · 🖼`) + (clip.muted ? ' · 🔇' : '');
+        : `${effDur.toFixed(1)}s · 🖼`) + (isMuted ? ' · 🔇' : '');
       meta.append(nameEl, durEl);
       top.append(thumbEl, meta);
 
@@ -3710,8 +3800,8 @@
         mkBtn('←', 'Mover a la izquierda', '', () => moveClip(idx, -1)),
         mkBtn('→', 'Mover a la derecha', '', () => moveClip(idx, 1)),
         mkBtn('⇄', 'Cambiar por otro video o foto subidos', '', () => window.StudioLibrary.openReplace(idx)),
-        ...(clip.type === 'video' ? [mkBtn(clip.muted ? '🔇' : '🔊', clip.muted ? 'Activar sonido de este clip' : 'Silenciar este clip', 'clip-mute-btn' + (clip.muted ? ' is-muted' : ''), () => {
-          if (clip.muted) delete clip.muted; else clip.muted = true;
+        ...(clip.type === 'video' ? [mkBtn(isMuted ? '🔇' : '🔊', isMuted ? 'Activar sonido de este clip' : 'Silenciar este clip', 'clip-mute-btn' + (isMuted ? ' is-muted' : ''), () => {
+          if (isMuted) delete clip.muted; else { clip.muted = true; if (clip.keepAudio === true) delete clip.keepAudio; }
           renderClipTimeline();
           drawCurrent(state.scrubT);
           changed();
@@ -5098,8 +5188,9 @@
     $('clipVolume').value = String(vol);
     $('clipVolumeVal').textContent = `${Math.round(vol * 100)}%`;
     if ($('clipMuteBtn')) {
-      $('clipMuteBtn').textContent = clip.muted ? '🔊 Activar sonido' : '🔇 Silenciar este clip';
-      $('clipMuteBtn').classList.toggle('is-on', Boolean(clip.muted));
+      const isMuted = Boolean(clip.muted && clip.keepAudio !== true);
+      $('clipMuteBtn').textContent = isMuted ? '🔊 Activar sonido' : '🔇 Silenciar este clip';
+      $('clipMuteBtn').classList.toggle('is-on', isMuted);
     }
     const csp = clipSpeedOf(clip);
     if ($('clipSpeed')) {
@@ -5419,7 +5510,16 @@
     const avoidBoxes = Object.entries(hitBoxes)
       .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
       .map(([, b]) => b);
-    const subCue = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
+    let subCue = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
+    if (!subCue && row?.avatarMode && row?.directorPlan?.subs && window.StudioAudio?.subtitlesOn?.() !== false) {
+      const activeInfo = state.rows.length ? resolveTimelineAt(state.current, t) : null;
+      if (activeInfo?.clip && isAvatarClip(activeInfo.clip)) {
+        const clipSubs = row.directorPlan.subs[activeInfo.clip.mediaIndex];
+        const srcT = (Number(activeInfo.clip.trimStart) || 0) + (activeInfo.clipLocalT || 0);
+        const hitSub = Array.isArray(clipSubs) && clipSubs.find(x => srcT >= x.start && srcT < x.end + 0.12);
+        if (hitSub?.text) subCue = { text: hitSub.text, enterP: 1, exitP: 1 };
+      }
+    }
     const subBox = row && window.ReelSubtitles.draw(ctx, subCue, {
       W: R.W, H: R.H, dx: Number(subOv.dx) || 0, dy: Number(subOv.dy) || 0,
       scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff',
@@ -6186,8 +6286,8 @@
           'video/mp4;codecs=h264,aac',
           'video/mp4',
           'video/webm;codecs=h264,opus',
-          'video/webm;codecs=vp9,opus',
           'video/webm;codecs=vp8,opus',
+          'video/webm;codecs=vp9,opus',
           'video/webm'
         ]
       : [
@@ -6197,6 +6297,7 @@
           'video/mp4;codecs=h264',
           'video/mp4',
           'video/webm;codecs=h264',
+          'video/webm;codecs=vp8',
           'video/webm;codecs=vp9',
           'video/webm'
         ];
@@ -6216,7 +6317,48 @@
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
     state.lastTextSfxPhase = '';
-    if (!state.rows[i]?.clips?.length && video.src) {
+    const firstClip = state.rows[i]?.clips?.[0];
+    if (firstClip && firstClip.type === 'video' && state.videos[firstClip.mediaIndex]) {
+      const firstVid = getClipVideoElement(state.videos[firstClip.mediaIndex]);
+      const firstStart = Number(firstClip.trimStart) || 0;
+      await new Promise(resolve => {
+        let doneWarm = false;
+        let onSeeked = null;
+        let onCanPlay = null;
+        let timer = 0;
+        const cleanupWarmup = () => {
+          if (doneWarm) return;
+          doneWarm = true;
+          clearTimeout(timer);
+          if (onSeeked) firstVid.removeEventListener('seeked', onSeeked);
+          if (onCanPlay) firstVid.removeEventListener('canplay', onCanPlay);
+          resolve();
+        };
+        timer = setTimeout(cleanupWarmup, 1500);
+        if (firstVid.readyState >= 2 && Math.abs((firstVid.currentTime || 0) - firstStart) <= 0.1) {
+          cleanupWarmup();
+          return;
+        }
+        onSeeked = () => cleanupWarmup();
+        if (firstVid.readyState >= 1) {
+          firstVid.addEventListener('seeked', onSeeked, { once: true });
+          try { firstVid.currentTime = firstStart; } catch (_) { cleanupWarmup(); }
+        } else {
+          onCanPlay = () => {
+            if (Math.abs((firstVid.currentTime || 0) - firstStart) > 0.1 && !firstVid.seeking) {
+              firstVid.addEventListener('seeked', onSeeked, { once: true });
+              try { firstVid.currentTime = firstStart; } catch (_) { cleanupWarmup(); }
+            } else {
+              cleanupWarmup();
+            }
+          };
+          firstVid.addEventListener('canplay', onCanPlay, { once: true });
+          if (firstVid.networkState === 0) {
+            try { firstVid.load(); } catch (_) { cleanupWarmup(); }
+          }
+        }
+      });
+    } else if (!state.rows[i]?.clips?.length && video.src) {
       try { video.currentTime = 0; } catch (_) {}
       video.play().catch(() => {});
     }
@@ -7401,7 +7543,7 @@
     if ($('clipMuteBtn')) $('clipMuteBtn').onclick = () => {
       const clip = ensureRowClips(state.current)[state.selectedClipIdx];
       if (!clip || clip.type !== 'video') return;
-      if (clip.muted) delete clip.muted; else clip.muted = true;
+      if (clip.muted && clip.keepAudio !== true) delete clip.muted; else { clip.muted = true; if (clip.keepAudio === true) delete clip.keepAudio; }
       renderClipTrimmer();
       renderClipTimeline();
       drawCurrent(state.scrubT);
@@ -9140,17 +9282,18 @@
      * (el mismo generador de «Ideas e IA») un guion del MISMO gancho y se toman sus explicaciones (assistantBlocks).
      * Si la IA no responde, sigue con lo que hay. Nunca lanza.
      */
-    const enrichScriptForDirector = async (i, say) => {
+    const enrichScriptForDirector = async (i, say, { force = false, editorialIssues = [] } = {}) => {
       const row = state.rows[i];
       const AD = window.AssistantDirector;
       if (!row || !AD) return false;
       const need = AD.LENGTHS[AD.lengthOf(row)]?.blocks || 4;
-      if ((row.assistantBlocks || []).filter(b => b?.voice).length >= need - 1) return false;
-      if (AD.narrationBlocks(row, need).length >= need) return false;
-      say?.('🧠 El guion es corto: la IA está escribiendo las explicaciones…');
+      if (!force && (row.assistantBlocks || []).filter(b => b?.voice).length >= need - 1) return false;
+      if (!force && AD.narrationBlocks(row, need).length >= need) return false;
+      say?.(force ? '🧠 Ajustando guion e interacción con IA…' : '🧠 El guion es corto: la IA está escribiendo las explicaciones…');
       try {
         const existing = [row.problem, row.development, row.value, row.delivery, row.application, row.reveal]
           .map(x => String(x || '').trim()).filter((x, k, a) => x && a.indexOf(x) === k).join(' ');
+        const fixNote = editorialIssues.length ? ` Corregí: ${editorialIssues.map(x => x.code).join(', ')}.` : '';
         const { res } = await localApiFetch('/api/generate-ideas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -9160,7 +9303,8 @@
             clientId: state.clientContext?.id || '',
             saveToDb: false,
             targetDuration: AD.lengthOf(row) === 'largo' ? 'largo' : 'medio',
-            brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing}`.slice(0, 900),
+            brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing}${fixNote}`.slice(0, 900),
+            useAvatar: Boolean(state.directorMode && ['auto', 'avatar', 'asistente'].includes(row.cfg?.directorStyle || 'auto')),
             learnedHints: window.ReelBrain?.promptHints?.() || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
           })
@@ -9176,6 +9320,13 @@
           const dup = mine && ['problem', 'development', 'value', 'delivery', 'application', 'reveal'].some(o => o !== k && String(row[o] || '').trim() === mine);
           if ((!mine || dup) && idea[k]) row[k] = idea[k];
         }
+        if (idea.interaction && !row.interaction) row.interaction = idea.interaction;
+        if (idea.question && !row.question) row.question = idea.question;
+        if (idea.commentKeyword && !row.commentKeyword) row.commentKeyword = idea.commentKeyword;
+        if (force && idea.hook && editorialIssues.some(x => x.code === 'hook-saludo') && !/^(hola|buen\s+d[ií]a|buenas\s+tardes|buenas\s+noches|bienvenidos?|en\s+este\s+video|hoy\s+te\s+voy\s+a\s+hablar)/i.test(String(idea.hook).trim())) {
+          row.hook = String(idea.hook).trim();
+        }
+        if (force && idea.cta && editorialIssues.some(x => x.code === 'cta-sin-interaccion')) row.cta = idea.cta;
         say?.(`🧠 Guion ampliado: ${AD.narrationBlocks(row, need).length} explicaciones`);
         return true;
       } catch (_) {
@@ -9193,7 +9344,10 @@
       const viaDirector = state.directorMode === true && window.ReelDirector;
       if (viaDirector) {
         onProgress?.(0.03, 'Revisando que el guion alcance para desarrollar la idea…');
-        await enrichScriptForDirector(i, m => { status(`🧠 Reel ${i + 1}: ${m}`); onProgress?.(0.06, m); });
+        const scriptCheck = window.ReelQC?.evaluateScript?.(row);
+        const editorialIssues = (scriptCheck?.issues || []).filter(x => ['guion-repetitivo', 'cta-sin-interaccion', 'hook-saludo'].includes(x.code));
+        if (editorialIssues.length) onProgress?.(0.04, 'Mejorando guion e interacción antes de armar…');
+        await enrichScriptForDirector(i, m => { status(`🧠 Reel ${i + 1}: ${m}`); onProgress?.(0.06, m); }, { force: editorialIssues.length > 0, editorialIssues });
       }
       let dirFrac = 0.08;
       const res = viaDirector ? await window.ReelDirector.prepare(i, {
@@ -9233,13 +9387,39 @@
         if (brainKey) window.DirectorBrain.reward(brainKey, 0.15);
       } else {
         PQ()?.mark(row, 'control');
+        const isClipSpoken = ['avatar', 'charla'].includes(row.directorPlan?.style);
         if (window.ReelQC) {
-          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice), maxDuration: 90, clipDuration: qcClipDuration(i) }); // se pidió voz: si no se generó, el reel no se aprueba
+          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice) && !isClipSpoken, maxDuration: 90, clipDuration: qcClipDuration(i) }); // se pidió voz: si no se generó, el reel no se aprueba (salvo estilos con audio en el clip)
           row.qcReport = report;
           PQ()?.afterQc(row, report);
+          if (report.status !== 'rechazado' && row.production) row.production.renderReady = true;
           // La red del Director aprende del control de calidad (queda abierta: exportar o borrar suma otro premio)
-          if (brainKey) window.DirectorBrain.reward(brainKey, (Number(row.production?.qc?.score) || 0) / 100, { keep: true });
-        } else PQ()?.mark(row, 'listo');
+          const qcScore = Number(row.production?.qc?.score) || 0;
+          if (brainKey) window.DirectorBrain.reward(brainKey, qcScore / 100, { keep: true });
+          // Unificación: alimentar también ReelBrain cuando produce ReelDirector
+          if (viaDirector && window.ReelBrain?.learnFromEvaluation) {
+            try {
+              window.ReelBrain.learnFromEvaluation({
+                id: row.id || brainKey || `dir-${i}`,
+                hook: row.hook,
+                archetype: row.directorPlan?.archetype || row.cfg?.archetype || '',
+                hookLayout: row.directorPlan?.hookLayout || row.cfg?.hookLayout || '',
+                palette: row.cfg?.palette || '',
+                subtitleStyle: row.cfg?.subtitleStyle || '',
+                musicTrackId: row.cfg?.musicTrackId || '',
+                template: row.cfg?.style || row.suggestedTemplate || '',
+                pillar: row.pillar || '',
+                contentTypeCode: String(row.contentTypeCode || '').charAt(0).toUpperCase(),
+                interactionType: row.directorPlan?.interaction?.type || row.interaction || '',
+                directorStyle: row.directorPlan?.style || row.cfg?.directorStyle || 'auto',
+                hookFormula: row.directorPlan?.hookType || ''
+              }, Math.max(0.1, qcScore / 10));
+            } catch (_) {}
+          }
+        } else {
+          PQ()?.mark(row, 'listo');
+          if (row.production) row.production.renderReady = true;
+        }
         // Pensamiento del Director: revisa su propio plan (aprende de eso) y saca una foto para aprender de tus cambios
         if (brainKey && window.DirectorMind) {
           try {
@@ -9274,15 +9454,31 @@
      * fábrica (material → edición → control de calidad), uno por vez y con su estado en el tablero.
      * Los que ya están armados o grabados no se tocan.
      */
-    const produceRows = async ({ force = false } = {}) => {
+    const produceRows = async ({ force = false, autoScripts = false, autoExport = false } = {}) => {
       if (state._batchRunning || state.exporting) { toast('Ya hay un lote o una exportación en marcha'); return { ok: false, busy: true }; }
-      const todo = state.rows.map((r, i) => i).filter(i => {
+      const getTodo = () => state.rows.map((r, i) => i).filter(i => {
         const r = state.rows[i];
         if (!r || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion no hay nada que armar
         // Lo ya armado no se rehace (solo con «Armar todos»); tampoco lo que está grabado
         if (r.production?.stage === 'entregado' && !force) return false;
         return force || !r.directorPlan?.beats?.length;
       });
+      let todo = getTodo();
+      if (!todo.length && autoScripts && window.ReelsIdeaLibrary) {
+        const topic = clientTopicId() || $('ideaTopic')?.value || 'all';
+        const count = Math.max(1, state.rows.length || Number($('ideaCount')?.value) || 6);
+        let ideas = window.ReelsIdeaLibrary.pick(topic, count);
+        let usedTopic = topic;
+        if (!ideas.length && topic !== 'all') {
+          ideas = window.ReelsIdeaLibrary.pick('all', count);
+          usedTopic = 'all';
+        }
+        if (ideas.length) {
+          const label = window.ReelsIdeaLibrary.themes?.find(x => x.id === usedTopic)?.label || usedTopic;
+          setIdeasBatchInProject(ideas, usedTopic === 'all' ? 'la base de datos local' : `guiones de ${label}`, ideas.length);
+          todo = getTodo();
+        }
+      }
       if (!todo.length) return { ok: true, count: 0 };
       const runId = ++activeBatchRunId;
       const prefs = state.lastBatchPrefs || readBatchPrefs();
@@ -9312,6 +9508,21 @@
       }
       if (runId !== activeBatchRunId) return { ok: false, cancelled: true };
       batchProgress.finish({ okCount: ok, failCount: fail });
+      if (autoExport && state.autoExport && ok > 0 && typeof state._exportRange === 'function' && !state.exporting && state.rows.length) {
+        const ready = state.rows.filter(r => ['listo', 'entregado'].includes(r.production?.stage)).length;
+        if (ready) {
+          status(`🎥 Director: grabando ${ready} reel(s) aprobados…`);
+          state._exportOnlyReady = true;
+          try {
+            await state._exportRange({ from: 0, to: state.rows.length - 1, autoDownload: true });
+          } finally {
+            state._exportOnlyReady = false;
+          }
+          return { ok: true, count: todo.length, done: ok, exported: ready };
+        }
+        status(`⚠️ AI Video Factory: ${ok}/${todo.length} reel(s) armados, pero ninguno quedó aprobado para grabar. Revisalos en el tablero.`);
+        return { ok: true, count: todo.length, done: ok, exported: 0 };
+      }
       status(`🏭 AI Video Factory: ${ok}/${todo.length} reel(s) armados. Revisalos en el tablero y tocá Exportar.`);
       return { ok: true, count: todo.length, done: ok };
     };
@@ -10007,7 +10218,7 @@
 
     /* `onItem(item)`: si viene, cada pieza se entrega apenas se graba y NO se guarda el video en memoria
      * (un lote de 30 reels eran más de 2 GB vivos en la página). Lo devuelto trae solo los datos de cada pieza. */
-    async function exportRange({ from, to, autoDownload = true, onItem = null } = {}) {
+    async function exportRange({ from, to, autoDownload = true, onItem = null, asIs = false, manual = false } = {}) {
       if (!state.rows.length) {
         throw new Error('Sube videos o importa frases antes de exportar.');
       }
@@ -10019,8 +10230,10 @@
       if (endIdx < startIdx) {
         throw new Error('El reel final debe ser igual o mayor al inicial.');
       }
-      // Que ningún reel salga con capas encimadas aunque no se haya abierto en la vista previa
-      for (let k = startIdx; k <= endIdx; k++) organizeRowLayout(k, { quiet: true });
+      // Exportación manual (asIs): NO reorganizar capas ni modificar nada; exportar tal cual se creó
+      if (!asIs) {
+        for (let k = startIdx; k <= endIdx; k++) organizeRowLayout(k, { quiet: true });
+      }
 
       state.exporting = true;
       state.stop = false;
@@ -10038,60 +10251,72 @@
         for (let i = startIdx; i <= endIdx && !state.stop; i++) {
          for (const kind of kinds) {
           if (state.stop) break;
-          state._storyPass = kind === 'story';
-          state.current = i;
-          // Producción Audiovisual Premium / Director automático antes de grabar
-          const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
-          const armed = Boolean(state.rows[i]?.directorPlan?.beats?.length);
-          if (state.directorMode === true && !armed && window.__reelsFactory?.produceOneReel) {
-            // Director activado y reel sin armar: lo arma la AI Video Factory (mismo camino que la vista previa)
-            status(`🏭 AI Video Factory: armando el reel ${i + 1} antes de grabar…`);
-            const prep = await window.__reelsFactory.produceOneReel(i, { ...(state.lastBatchPrefs || {}) }).catch(err => ({ ok: false, reason: err.message }));
-            if (!prep?.ok) status(`⚠️ Reel ${i + 1}: ${prep?.reason || prep?.error || 'no se pudo armar'}`);
-          } else if (usePremium) {
-            status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
-            const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, {
-              usePixabay: state.directorMode === true,
-              log: m => status(`✨ Reel ${i + 1}: ${m}`)
-            }).catch(err => ({ ok: false, reason: err.message }));
-            if (!prep.ok && prep.reason) status(`⚠️ Reel ${i + 1}: ${prep.reason}`);
-          } else if (state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(state.rows[i])) {
-            status(`🎬 Director: armando el reel ${i + 1} (material y textos)…`);
-            const prep = await window.ReelDirector.prepare(i, { log: m => status(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
-            if (!prep.ok) status(`⚠️ Reel ${i + 1}: ${prep.reason} · se graba con la plantilla.`);
-          }
-          if (state._exportOnlyReady && !['listo', 'entregado'].includes(state.rows[i]?.production?.stage)) {
+          if (!asIs && !manual && state._exportOnlyReady && !['listo', 'entregado'].includes(state.rows[i]?.production?.stage)) {
             status(`⏭ Reel ${i + 1} no se graba: está «${window.ProductionQueue?.STAGES[state.rows[i]?.production?.stage]?.label || 'sin armar'}».`);
             state._storyPass = false;
             break;
           }
-          // VQC: chequeos medibles + reparación segura (no toca lo manual ni lo bloqueado). Queda en row.qcReport
-          // y viaja con los metadatos del reel. En modo fábrica un error crítico frena ESE reel, no el lote.
-          // Se evalúa una vez por reel (en la primera pasada) y contra el reel completo, no el corte de 15 s de historia
-          if (window.ReelQC && state.rows[i] && kind === kinds[0]) {
-            const wasStory = state._storyPass;
-            state._storyPass = false;
-            const fullTotal = effectiveReelDuration(i);
-            state._storyPass = wasStory;
-            const { report } = window.ReelQC.repair(state.rows[i], {
-              total: fullTotal,
-              voiceRequired: Boolean(state.rows[i].directorPlan?.premium && (state.rows[i].voice || state.lastBatchPrefs?.useVoice)),
-              maxDuration: 90,
-              clipDuration: qcClipDuration(i)
-            });
-            state.rows[i].qcReport = report;
-            window.ProductionQueue?.afterQc(state.rows[i], report);
-            emit('reels:production', { index: i });
-            if (report.repairs.length) status(`🛠 Reel ${i + 1}: ${report.repairs.join(' · ')}`);
-            if (report.status === 'rechazado') {
-              const why = report.critical.map(x => x.message).join(' ');
-              if (state.factoryMode) {
-                status(`⛔ Reel ${i + 1} no se grabó (control de calidad): ${why} Corregilo y volvé a exportar solo ese reel.`);
-                toast(`⛔ Reel ${i + 1} necesita revisión: ${why}`);
-                state._storyPass = false;
-                break; // ni reel ni historia de este reel; el lote sigue con el próximo
+          state._storyPass = kind === 'story';
+          state.current = i;
+          // Exportación manual (asIs): nunca re-armar, nunca agregar voz en off ni aplicar reparaciones automáticas
+          if (!asIs) {
+            // Producción Audiovisual Premium / Director automático antes de grabar
+            const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
+            const armed = Boolean(state.rows[i]?.directorPlan?.beats?.length);
+            const alreadyReady = state.rows[i]?.production?.renderReady === true || state.rows[i]?.directorPlan?.renderReady === true;
+            if (alreadyReady && armed) {
+              // Ya aprobado y listo para render: no se re-arma en silencio antes de exportar
+            } else if (state.directorMode === true && !armed && window.__reelsFactory?.produceOneReel) {
+              // Director activado y reel sin armar: lo arma la AI Video Factory (sin agregar voz en off si no se pidió)
+              status(`🏭 AI Video Factory: armando el reel ${i + 1} antes de grabar…`);
+              const prep = await window.__reelsFactory.produceOneReel(i, { ...(state.lastBatchPrefs || {}), useVoice: Boolean(state.lastBatchPrefs?.useVoice) }).catch(err => ({ ok: false, reason: err.message }));
+              if (!prep?.ok) status(`⚠️ Reel ${i + 1}: ${prep?.reason || prep?.error || 'no se pudo armar'}`);
+            } else if (usePremium) {
+              status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
+              const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, {
+                usePixabay: state.directorMode === true,
+                log: m => status(`✨ Reel ${i + 1}: ${m}`)
+              }).catch(err => ({ ok: false, reason: err.message }));
+              if (!prep.ok && prep.reason) status(`⚠️ Reel ${i + 1}: ${prep.reason}`);
+            } else if (state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(state.rows[i])) {
+              status(`🎬 Director: armando el reel ${i + 1} (material y textos)…`);
+              const prep = await window.ReelDirector.prepare(i, { log: m => status(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
+              if (!prep.ok) status(`⚠️ Reel ${i + 1}: ${prep.reason} · se graba con la plantilla.`);
+            }
+            if (!manual && state._exportOnlyReady && !['listo', 'entregado'].includes(state.rows[i]?.production?.stage)) {
+              status(`⏭ Reel ${i + 1} no se graba: está «${window.ProductionQueue?.STAGES[state.rows[i]?.production?.stage]?.label || 'sin armar'}».`);
+              state._storyPass = false;
+              break;
+            }
+            // VQC: chequeos medibles + reparación segura (no toca lo manual ni lo bloqueado). Queda en row.qcReport
+            // y viaja con los metadatos del reel. En modo fábrica un error crítico frena ESE reel, no el lote.
+            // Se evalúa una vez por reel (en la primera pasada) y contra el reel completo, no el corte de 15 s de historia
+            if (window.ReelQC && state.rows[i] && kind === kinds[0]) {
+              const wasStory = state._storyPass;
+              state._storyPass = false;
+              const fullTotal = effectiveReelDuration(i);
+              state._storyPass = wasStory;
+              const { report } = window.ReelQC.repair(state.rows[i], {
+                total: fullTotal,
+                voiceRequired: Boolean(state.rows[i].directorPlan?.premium && (state.rows[i].voice || state.lastBatchPrefs?.useVoice)),
+                maxDuration: 90,
+                clipDuration: qcClipDuration(i)
+              });
+              state.rows[i].qcReport = report;
+              window.ProductionQueue?.afterQc(state.rows[i], report);
+              emit('reels:production', { index: i });
+              if (report.repairs.length) status(`🛠 Reel ${i + 1}: ${report.repairs.join(' · ')}`);
+              if (report.status === 'rechazado') {
+                const why = report.critical.map(x => x.message).join(' ');
+                if (!manual && state.factoryMode && state._exportOnlyReady) {
+                  status(`⛔ Reel ${i + 1} no se grabó (control de calidad): ${why} Corregilo y volvé a exportar solo ese reel.`);
+                  toast(`⛔ Reel ${i + 1} necesita revisión: ${why}`);
+                  state._storyPass = false;
+                  break; // ni reel ni historia de este reel; el lote sigue con el próximo
+                }
+                status(`⚠️ Reel ${i + 1}: aviso de calidad (${why}) — se exporta y guarda igual porque lo pediste vos.`);
+                toast(`⚠️ Reel ${i + 1}: aviso de calidad (${why}). Se exporta igual.`);
               }
-              toast(`⚠️ Reel ${i + 1} tiene errores graves (${why}). Se graba igual porque lo exportaste a mano.`);
             }
           }
           releaseClipVideosExcept(i);
@@ -10231,7 +10456,7 @@
       try {
         const from = clamp(Number($('from').value) || 1, 1, Math.max(1, state.rows.length)) - 1;
         const to = clamp(Number($('to').value) || state.rows.length, 1, Math.max(1, state.rows.length)) - 1;
-        const blobs = await exportRange({ from, to, autoDownload: true });
+        const blobs = await exportRange({ from, to, autoDownload: true, asIs: true, manual: true });
         toast(`¡${blobs.length} pieza(s) exportadas!`);
       } catch (err) {
         status('Error al exportar: ' + err.message);
@@ -10486,7 +10711,7 @@
       }
     }
 
-    async function exportHyperframesRange({ from, to, autoDownload = true } = {}) {
+    async function exportHyperframesRange({ from, to, autoDownload = true, asIs = false } = {}) {
       if (!state.rows.length) {
         throw new Error('Primero carga al menos un guion o reel para renderizar.');
       }
@@ -10498,7 +10723,9 @@
       const startIdx = Math.min(from, to);
       const endIdx = Math.max(from, to);
       const total = endIdx - startIdx + 1;
-      for (let k = startIdx; k <= endIdx; k++) organizeRowLayout(k, { quiet: true });
+      if (!asIs) {
+        for (let k = startIdx; k <= endIdx; k++) organizeRowLayout(k, { quiet: true });
+      }
 
       state.exporting = true;
       state.stop = false;
@@ -10610,7 +10837,7 @@
         try {
           const from = clamp(Number($('from').value) || 1, 1, Math.max(1, state.rows.length)) - 1;
           const to = clamp(Number($('to').value) || state.rows.length, 1, Math.max(1, state.rows.length)) - 1;
-          const files = await exportHyperframesRange({ from, to, autoDownload: true });
+          const files = await exportHyperframesRange({ from, to, autoDownload: true, asIs: true });
           toast(`¡${files.length} MP4 renderizado(s) con HyperFrames!`);
         } catch (err) {
           status('Error HyperFrames: ' + err.message);
@@ -11107,6 +11334,29 @@
 
   window.__reelsClientTopic = state.clientContext?.topic || '';
   Object.defineProperty(window, '__reelsClientId', { configurable: true, get: () => state.clientContext?.id || '' });
+  const SAFE_META_KEYS = ['isAvatar', 'isClone', 'singlePhrase', 'phraseText', 'avatarPhrase', 'clonePhrase', 'avatarFn', 'avatarUniversal', 'avatarRole', 'avatarCloser', 'look', 'sharedWardrobe', 'uploadId', 'sourceUrl', 'spokenRole'];
+  const pickSafeMeta = meta => {
+    if (!meta || typeof meta !== 'object') return null;
+    const out = {};
+    for (const k of SAFE_META_KEYS) {
+      if (meta[k] !== undefined && meta[k] !== null && meta[k] !== '') out[k] = meta[k];
+    }
+    return Object.keys(out).length ? out : null;
+  };
+  const buildAvatarSubChunks = (text, duration = 0) => {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const rawDur = Number(duration) || 0;
+    const dur = rawDur > 0 ? rawDur : Math.max(3, words.length * 0.4);
+    const groups = [];
+    for (let k = 0; k < words.length; k += 3) groups.push(words.slice(k, k + 3).join(' '));
+    return groups.map((g, k) => ({
+      start: +(k * dur / groups.length).toFixed(2),
+      end: +((k + 1) * dur / groups.length).toFixed(2),
+      text: g
+    }));
+  };
+
   window.ReelsFactory = Object.freeze({
     loadRows,
     /* Suma reels nuevos al final sin tocar los existentes (guiones publicitarios) */
@@ -11166,7 +11416,7 @@
       drawCurrent(state.scrubT);
       changed();
     },
-    async loadVideosFromUrls(items = [], { replace = false } = {}) {
+    async loadVideosFromUrls(items = [], { replace = false, autoAddToCurrent = false } = {}) {
       const list = Array.isArray(items) ? items.filter(x => x && x.url) : [];
       if (!list.length) return 0;
       if (replace) {
@@ -11175,15 +11425,6 @@
         state.rows = [];
       }
       const files = [];
-      const SAFE_META_KEYS = ['isAvatar', 'isClone', 'singlePhrase', 'avatarPhrase', 'clonePhrase', 'avatarFn', 'avatarUniversal', 'avatarRole', 'avatarCloser', 'look', 'uploadId', 'sourceUrl', 'spokenRole'];
-      const pickSafeMeta = (meta) => {
-        if (!meta || typeof meta !== 'object') return null;
-        const out = {};
-        for (const k of SAFE_META_KEYS) {
-          if (meta[k] !== undefined && meta[k] !== null && meta[k] !== '') out[k] = meta[k];
-        }
-        return Object.keys(out).length ? out : null;
-      };
       for (let i = 0; i < list.length; i++) {
         const item = list[i];
         const res = await fetch(item.url);
@@ -11197,32 +11438,231 @@
         files.push(file);
       }
       const startIdx = state.videos.length;
-      await handleVideoFiles(files);
+      await handleVideoFiles(files, { autoAddToCurrent });
       for (let i = 0; i < list.length; i++) {
         const safeMeta = pickSafeMeta(list[i]?.meta);
-        if (safeMeta && state.videos[startIdx + i]) {
-          Object.assign(state.videos[startIdx + i], safeMeta);
+        if (state.videos[startIdx + i]) {
+          if (safeMeta) Object.assign(state.videos[startIdx + i], safeMeta);
+          if (!state.videos[startIdx + i].sourceUrl && list[i]?.url) {
+            state.videos[startIdx + i].sourceUrl = list[i].url;
+          }
         }
       }
       const activateItem = list.find(it => it && it.activateAvatarMode);
       if (activateItem) {
-        const row = state.rows[state.current];
+        const row = state.rows.find(r => Array.isArray(r.clips) && r.clips.some(c => c.type === 'video' && c.mediaIndex >= startIdx && c.mediaIndex < startIdx + files.length)) || state.rows[state.current];
         if (row) {
           row.avatarMode = true;
-          if (activateItem.subtitlesText && !row.voiceover) {
-            row.voiceover = String(activateItem.subtitlesText).trim();
-          }
-          if (Array.isArray(row.clips)) {
-            for (let i = 0; i < list.length; i++) {
-              if (list[i]?.activateAvatarMode) {
-                const vIdx = startIdx + i;
-                row.clips.forEach(c => { if (c.type === 'video' && c.mediaIndex === vIdx) c.avatar = true; });
+          const nextSubs = { ...(row.directorPlan?.subs || {}) };
+          let hasNewSubs = false;
+          for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it?.activateAvatarMode) continue;
+            const vIdx = startIdx + i;
+            if (Array.isArray(row.clips)) {
+              row.clips.forEach(c => {
+                if (c.type === 'video' && c.mediaIndex === vIdx) {
+                  c.avatar = true;
+                  if (c.keepAudio === true) c.muted = false;
+                }
+              });
+            }
+            const subText = it.subtitlesText || (i === list.indexOf(activateItem) ? activateItem.subtitlesText : '');
+            if (subText) {
+              const chunks = buildAvatarSubChunks(subText, state.videos[vIdx]?.duration);
+              if (chunks.length) {
+                nextSubs[vIdx] = chunks;
+                hasNewSubs = true;
               }
             }
+          }
+          if (hasNewSubs) {
+            row.directorPlan = {
+              ...(row.directorPlan || {}),
+              style: row.directorPlan?.style || 'avatar',
+              editable: true,
+              subs: nextSubs
+            };
           }
         }
       }
       return files.length;
+    },
+    async applyCharacterBlocks(blocks = []) {
+      const list = Array.isArray(blocks) ? blocks.filter(b => b && typeof b === 'object') : [];
+      const videoIndexByUrl = new Map();
+      state.videos.forEach((v, idx) => {
+        if (v?.sourceUrl) videoIndexByUrl.set(v.sourceUrl, idx);
+        if (v?.url) videoIndexByUrl.set(v.url, idx);
+      });
+      let addedAny = false;
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        const srcUrl = typeof b.videoUrl === 'string' ? b.videoUrl.trim() : '';
+        if (!srcUrl || videoIndexByUrl.has(srcUrl)) continue;
+        const res = await fetch(srcUrl);
+        if (!res.ok) throw new Error(`No se pudo descargar el video ${b.videoName || i + 1}`);
+        const blob = await res.blob();
+        const filename = b.videoName || `block-${i + 1}.mp4`;
+        const mime = blob.type && blob.type.startsWith('video/') ? blob.type : 'video/mp4';
+        const file = new File([blob], filename, { type: mime });
+        const safeMeta = pickSafeMeta(b.meta);
+        if (safeMeta) file.__ksMeta = safeMeta;
+        const objUrl = URL.createObjectURL(file);
+        const meta = await inspectVideoMetadata(objUrl);
+        const entry = { name: file.name, url: objUrl, sourceUrl: srcUrl, ...meta };
+        if (safeMeta) Object.assign(entry, safeMeta);
+        const newIdx = state.videos.length;
+        state.videos.push(entry);
+        videoIndexByUrl.set(srcUrl, newIdx);
+        addedAny = true;
+      }
+      if (addedAny) updateVideoLibraryUI();
+
+      if (!state.rows.length) {
+        state.rows.push({
+          id: `reel-${Date.now().toString(36)}`,
+          hook: String(list.find(b => b.text)?.text || 'Reel con personaje').slice(0, 120),
+          cfg: {}
+        });
+        state.current = 0;
+        if ($('to')) $('to').value = '1';
+      }
+      const row = state.rows[state.current];
+      const normalizeOverlay = ov => {
+        if (!ov || typeof ov !== 'object') return null;
+        if (ov.type !== 'image' && ov.type !== 'video') return null;
+        if (ov.mode !== 'split' && ov.mode !== 'pip' && ov.mode !== 'broll') return null;
+        const idx = Number(ov.mediaIndex);
+        if (!Number.isInteger(idx) || idx < 0) return null;
+        if (ov.type === 'image' && !state.images[idx]) return null;
+        if (ov.type === 'video' && !state.videos[idx]) return null;
+        return { type: ov.type, mediaIndex: idx, mode: ov.mode };
+      };
+      const resolveVideoIdx = b => {
+        if (b.videoUrl && videoIndexByUrl.has(String(b.videoUrl).trim())) {
+          return videoIndexByUrl.get(String(b.videoUrl).trim());
+        }
+        const idx = Number(b.mediaIndex);
+        if (Number.isInteger(idx) && idx >= 0 && state.videos[idx]) return idx;
+        return -1;
+      };
+
+      const clips = [];
+      const beats = [];
+      const subs = {};
+      const skippedBlocks = [];
+      let t = 0;
+      for (let bi = 0; bi < list.length; bi++) {
+        const b = list[bi];
+        const kind = b.kind || 'media';
+        const ov = normalizeOverlay(b.overlayMedia);
+        const text = String(b.text || '');
+        const sub = String(b.sub || '');
+        if (kind === 'avatar' || kind === 'silent') {
+          const mediaIndex = resolveVideoIdx(b);
+          if (mediaIndex < 0) { skippedBlocks.push({ index: bi, kind, reason: 'video no encontrado' }); continue; }
+          const vDur = Number(state.videos[mediaIndex]?.duration) || 0;
+          const dur = Math.max(0.5, Number(b.duration) || (vDur > 0.2 ? vDur : 3));
+          const clip = {
+            type: 'video',
+            mediaIndex,
+            trimStart: 0,
+            trimEnd: Number(dur.toFixed(2)),
+            avatar: true,
+            ...(kind === 'silent' ? { muted: true } : {}),
+            ...(ov ? { overlayMedia: ov } : {})
+          };
+          clips.push(clip);
+          beats.push({
+            kind: kind === 'silent' ? 'silent' : 'avatar',
+            start: Number(t.toFixed(2)),
+            dur: Number(dur.toFixed(2)),
+            src: 0,
+            mediaIndex,
+            text,
+            sub
+          });
+          if (kind === 'avatar' && text) {
+            const chunks = buildAvatarSubChunks(text, dur);
+            if (chunks.length) subs[mediaIndex] = chunks;
+          }
+          t += dur;
+        } else if (kind === 'media') {
+          const isImg = b.mediaType === 'image';
+          if (isImg) {
+            const idx = Number(b.mediaIndex);
+            if (!Number.isInteger(idx) || idx < 0 || !state.images[idx]) continue;
+            const dur = Math.max(0.5, Number(b.duration) || 3);
+            clips.push({
+              type: 'image',
+              mediaIndex: idx,
+              duration: Number(dur.toFixed(2)),
+              ...(ov ? { overlayMedia: ov } : {})
+            });
+            beats.push({ kind: 'broll', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, mediaIndex: idx, text, sub });
+            t += dur;
+          } else {
+            const mediaIndex = resolveVideoIdx(b);
+            if (mediaIndex < 0) { skippedBlocks.push({ index: bi, kind, reason: 'video no encontrado' }); continue; }
+            const vDur = Number(state.videos[mediaIndex]?.duration) || 0;
+            const dur = Math.max(0.5, Number(b.duration) || (vDur > 0.2 ? Math.min(vDur, 4) : 3));
+            const keepAudio = Boolean(b.keepAudio);
+            clips.push({
+              type: 'video',
+              mediaIndex,
+              trimStart: 0,
+              trimEnd: Number(dur.toFixed(2)),
+              keepAudio,
+              muted: !keepAudio,
+              ...(ov ? { overlayMedia: ov } : {})
+            });
+            beats.push({ kind: 'broll', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, mediaIndex, text, sub });
+            t += dur;
+          }
+        } else if (kind === 'text') {
+          const dur = Math.max(0.5, Number(b.duration) || 3);
+          const idxNum = Number(b.mediaIndex);
+          const explicitImg = b.mediaType === 'image' && Number.isInteger(idxNum) && state.images[idxNum] ? idxNum : -1;
+          const explicitVid = (b.videoUrl || b.mediaType === 'video') ? resolveVideoIdx(b) : -1;
+          if (explicitImg >= 0) {
+            clips.push({ type: 'image', mediaIndex: explicitImg, duration: Number(dur.toFixed(2)), ...(ov ? { overlayMedia: ov } : {}) });
+            beats.push({ kind: 'text', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, mediaIndex: explicitImg, text, sub });
+          } else if (explicitVid >= 0) {
+            const keepAudio = Boolean(b.keepAudio);
+            clips.push({ type: 'video', mediaIndex: explicitVid, trimStart: 0, trimEnd: Number(dur.toFixed(2)), keepAudio, muted: !keepAudio, ...(ov ? { overlayMedia: ov } : {}) });
+            beats.push({ kind: 'text', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, mediaIndex: explicitVid, text, sub });
+          } else if (state.images.length) {
+            clips.push({ type: 'image', mediaIndex: 0, duration: Number(dur.toFixed(2)), ...(ov ? { overlayMedia: ov } : {}) });
+            beats.push({ kind: 'text', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, mediaIndex: 0, text, sub });
+          } else if (state.videos.length) {
+            clips.push({ type: 'video', mediaIndex: 0, trimStart: 0, trimEnd: Number(dur.toFixed(2)), muted: true, ...(ov ? { overlayMedia: ov } : {}) });
+            beats.push({ kind: 'text', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, mediaIndex: 0, text, sub });
+          } else {
+            beats.push({ kind: 'text', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: 0, text, sub });
+          }
+          t += dur;
+        }
+      }
+
+      if (!clips.length && !beats.length) {
+        throw new Error('Ninguno de los bloques tiene material válido para aplicar al reel.');
+      }
+      row.clips = clips;
+      row.avatarMode = true;
+      row.directorPlan = {
+        style: 'avatar',
+        editable: true,
+        beats,
+        subs,
+        total: Number(t.toFixed(2))
+      };
+      row.cfg = { ...(row.cfg || {}), director: true, beatsOn: false, beats: [] };
+      refreshAll();
+      renderLayersTimeline();
+      drawCurrent(0);
+      changed();
+      return { ok: true, clipCount: row.clips.length, skippedBlocks };
     },
     async exportBatch({ autoDownload = false, maxCount = 0, onItem = null } = {}) {
       if (!state.rows.length) throw new Error('No hay reels en la lista para exportar.');

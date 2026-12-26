@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { avatarKitPhrases, avatarPhraseFunction } from './avatar-phrase-kit.mjs';
-import { findAvatarAngle, angleInstruction, closersInstruction, findAvatarLocation, findAvatarMood, locationInstruction, moodInstruction } from './avatar-scenes.mjs';
+import { avatarKitForNiche, avatarKitPhrases, avatarPhraseFunction } from './avatar-phrase-kit.mjs';
+import { findAvatarAngle, angleInstruction, closersInstruction, findAvatarLocation, findAvatarMood, findCloserByPhrase, locationInstruction, moodInstruction } from './avatar-scenes.mjs';
 
 export const AVATAR_HOOKS_BY_NICHE = {
   trading: [
@@ -298,6 +298,41 @@ function interleaveTakes(universal = [], topical = [], connectors = []) {
   return out;
 }
 
+export function getConnectorsBank() {
+  return [...hooksBankFor('_conectores')];
+}
+
+let connectorHookKeys = null;
+/** ¿La frase pertenece al banco universal de conectores (_conectores.json)? */
+export function isConnectorAvatarPhrase(text = '') {
+  if (!connectorHookKeys) {
+    connectorHookKeys = new Set(hooksBankFor('_conectores').map(avatarHookKey).filter(Boolean));
+  }
+  const k = avatarHookKey(text);
+  return Boolean(k) && connectorHookKeys.has(k);
+}
+
+/**
+ * Solo ganchos (sin conectores ni cierres): primero aperturas del kit (abre_*), después
+ * retención universal y ganchos del nicho intercalados.
+ */
+export function getPureHooksForNiche(niche = '') {
+  const key = normalizeAvatarNiche(niche);
+  const seen = new Set();
+  const kitOpeners = avatarKitForNiche(key).filter(x => /^abre_/.test(x.fn)).map(x => x.phrase);
+  const topical = [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(`${key}-guiones`), ...hooksBankFor(key)];
+  return [...kitOpeners, ...interleaveTakes(hooksBankFor('_retencion'), topical, [])]
+    .filter(h => {
+      const k = avatarHookKey(h);
+      if (!k || seen.has(k)) return false;
+      if (isConnectorAvatarPhrase(h) || findCloserByPhrase(h)) return false;
+      const fn = avatarPhraseFunction(h, key);
+      if (fn && !/^abre_/.test(fn)) return false;
+      seen.add(k);
+      return true;
+    });
+}
+
 let universalHookKeys = null;
 /**
  * ¿La frase viene del banco universal (_retencion / _conectores / _cierres)? Esas sirven para abrir o cerrar cualquier video,
@@ -409,7 +444,10 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
  */
 export const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas, sin textos ni dibujos, limpia y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
 
-export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [] } = {}) {
+/** Para sumar videos a un look viejo (otra ropa): se mantiene la ropa de la foto en vez de la remera blanca. */
+export const AVATAR_KEEP_OUTFIT_LINE = 'Vestimenta (obligatoria, igual en TODO el video): exactamente la misma ropa de la foto de referencia: mismas prendas, mismos colores y mismos accesorios (gorra, campera, buzo o lo que tenga). No la cambies, no le agregues ni le saques nada. La cara, el pelo y los rasgos quedan idénticos a la foto. Así estos clips se pueden unir con los otros clips de esa misma ropa.';
+
+export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [], roles = null, keepOutfit = false } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
     .map(h => String(h || '').trim()).filter(Boolean);
   const n = phrases.length;
@@ -421,18 +459,19 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
   const place = typeof location === 'string' ? findAvatarLocation(location, nicheLabel) : location;
   const md = typeof mood === 'string' ? findAvatarMood(mood) : mood;
   const closing = closersInstruction(Array.isArray(closers) ? closers : []);
+  const hasMixedRoles = Array.isArray(roles) && roles.length > 0 && roles.some(r => r && r !== 'hook');
   const total = n > 1 ? `de aproximadamente ${Math.max(6, n * 3 + 1)} segundos` : 'de aproximadamente 3 segundos';
   const brand = `${businessName ? ` para la marca ${businessName}` : ''}${nicheLabel !== 'general' ? ` (nicho ${nicheLabel})` : ''}`;
   const script = n > 1
     ? [
-      `El video tiene que servir para sacar ${n} clips separados de unos 3 segundos cada uno: la persona dice ${n} frases gancho distintas${brand}, una por vez, en este orden:`,
+      `El video tiene que servir para sacar ${n} clips separados de unos 3 segundos cada uno: la persona dice ${n} frases ${hasMixedRoles ? '' : 'gancho '}distintas${brand}, una por vez, en este orden:`,
       phrases.map((p, i) => `${i + 1}) "${p}"`).join(' '),
       `Al terminar cada frase, la persona se queda callada, quieta y mirando a cámara con la boca cerrada durante una pausa breve (alrededor de medio segundo a un segundo) y recién después empieza la siguiente, para poder cortar los clips justo en esas pausas. Cada frase dura unos 3 segundos y se entiende sola. No agregues otras palabras, saludos ni frases entre medio.`
     ].join(' ')
-    : `Es un gancho de entrada para armar reels largos con texto después: la persona dice la frase "${phrases[0]}"${brand}.`;
+    : `Es ${hasMixedRoles ? 'una frase corta' : 'un gancho de entrada'} para armar reels largos con texto después: la persona dice la frase "${phrases[0]}"${brand}.`;
   return [
     'Usá la foto de perfil adjunta como referencia exacta de la persona real (mismo rostro, rasgos y expresión natural).',
-    AVATAR_WARDROBE_LINE,
+    keepOutfit ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
     cam
       ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Aunque la foto de referencia muestre solo la cara, las manos entran en cuadro cuando gesticula.`
       : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
@@ -445,7 +484,7 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
     closing,
     `La persona mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con labios bien sincronizados y audio limpio, sin música de fondo.`,
     voiceLine,
-    `Sin marcas de agua, sin texto superpuesto, calidad fotorrealista.${extraStyle}`
+    `Sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraStyle}`
   ].filter(Boolean).join(' ');
 }
 

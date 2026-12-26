@@ -28,20 +28,38 @@
     const mind = (plan.thoughts || []).length || whyList
       ? `<div class="fb-mind"><p class="fb-meta"><b>🧠 Lo que pensó el Director</b></p><ul class="fb-variants">${(plan.thoughts || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${whyList ? `<details><summary class="fb-meta">Por qué eligió cada cosa</summary><ul class="fb-variants">${whyList}</ul></details>` : ''}</div>`
       : '';
-    if (!dirs.length) return mind || '<p class="fb-empty">Todavía no hay storyboard: se arma al producir el reel.</p>';
+    const beats = Array.isArray(plan.beats) ? plan.beats : [];
+    const interRaw = plan.interaction;
+    const interText = interRaw
+      ? (typeof interRaw === 'string' ? interRaw : (interRaw.label || interRaw.type || interRaw.keyword || interRaw.prompt || ''))
+      : '';
+    const interHtml = interText ? `<p class="fb-meta">💬 Interacción / CTA: <b>${esc(interText)}</b></p>` : '';
+    const qc = row.qcReport;
+    const qcHtml = qc ? `<p class="fb-meta">Control de calidad: <b>${esc(qc.status)}</b> · ${Math.round(Number(qc.score) || 0)}/100${(qc.issues || []).length ? ` · ${qc.issues.map(x => esc(x.message)).slice(0, 4).join(' · ')}` : ''}${(qc.repairs || []).length ? `<br>Reparado: ${qc.repairs.map(esc).join(' · ')}` : ''}</p>` : '';
+    const ai = plan.aiReport ? `<p class="fb-meta">La IA respetó: ${(plan.aiReport.respected || []).map(esc).join(', ') || 'nada bloqueado'} · cambió: ${(plan.aiReport.changes || []).map(esc).join(' · ') || '—'}</p>` : '';
     const ND = window.NarrativeDirector;
+    const variants = (plan.hookVariants || []).length
+      ? `<p class="fb-meta">Aperturas alternativas (del propio guion):</p><ul class="fb-variants">${plan.hookVariants.map(v => `<li><b>${esc(ND?.HOOK_TYPES?.[v.type] || v.type)}:</b> ${esc(v.text)}</li>`).join('')}</ul>`
+      : '';
+    if (!dirs.length) {
+      if (!beats.length) return mind || '<p class="fb-empty">Todavía no hay storyboard: se arma al producir el reel.</p>';
+      const head = `<p class="fb-meta">Video <b>${esc(plan.videoType || plan.style || '—')}</b>${plan.total ? ` · ${Number(plan.total).toFixed(1)} s` : ''}${plan.hookType ? ` · apertura <b>${esc(ND?.HOOK_TYPES?.[plan.hookType] || plan.hookType)}</b>` : ''}</p>`;
+      const bRows = beats.map(b => {
+        const start = Number(b.start || 0);
+        const end = start + Number(b.dur || 0);
+        const role = b.stage || b.role || b.kind || '—';
+        const note = b.sub || b.templateText || '';
+        const text = b.text || '';
+        return `<tr><td>${esc(role)}</td><td>${start.toFixed(1)}–${end.toFixed(1)} s</td><td>${esc(note)}</td><td>${esc(text)}</td></tr>`;
+      }).join('');
+      return `${mind}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa / rol</th><th>Tiempo</th><th>Emoción / nota</th><th>Contenido</th></tr></thead><tbody>${bRows}</tbody></table>${variants}${qcHtml}${ai}`;
+    }
     const head = `<p class="fb-meta">Video <b>${esc(plan.videoType || '—')}</b> · apertura <b>${esc(ND?.HOOK_TYPES?.[plan.hookType] || plan.hookType || '—')}</b>`
       + ` · perfil ${esc(plan.durationProfile || '—')} · ${plan.voiceSyncedCuts ? 'cortes sincronizados con la voz' : 'cortes por etapa'}</p>`;
     const rows = dirs.map(d => `<tr><td>${esc(d.stage)}</td><td>${Number(d.start || 0).toFixed(1)}–${(Number(d.start || 0) + Number(d.dur || 0)).toFixed(1)} s</td>`
       + `<td>${esc(d.emotion || '')}</td><td><span class="fb-bar"><i style="width:${Math.round((Number(d.intensity) || 0) * 100)}%"></i></span></td>`
       + `<td>${esc(d.shot || '')}</td><td>${d.editorial ? '✍️ texto' : ''}${d.graphic ? ` · ${esc(d.graphic)}` : ''}</td></tr>`).join('');
-    const variants = (plan.hookVariants || []).length
-      ? `<p class="fb-meta">Aperturas alternativas (del propio guion):</p><ul class="fb-variants">${plan.hookVariants.map(v => `<li><b>${esc(ND?.HOOK_TYPES?.[v.type] || v.type)}:</b> ${esc(v.text)}</li>`).join('')}</ul>`
-      : '';
-    const qc = row.qcReport;
-    const qcHtml = qc ? `<p class="fb-meta">Control de calidad: <b>${esc(qc.status)}</b> · ${Math.round(Number(qc.score) || 0)}/100${(qc.issues || []).length ? ` · ${qc.issues.map(x => esc(x.message)).slice(0, 4).join(' · ')}` : ''}${(qc.repairs || []).length ? `<br>Reparado: ${qc.repairs.map(esc).join(' · ')}` : ''}</p>` : '';
-    const ai = plan.aiReport ? `<p class="fb-meta">La IA respetó: ${(plan.aiReport.respected || []).map(esc).join(', ') || 'nada bloqueado'} · cambió: ${(plan.aiReport.changes || []).map(esc).join(' · ') || '—'}</p>` : '';
-    return `${mind}${head}<table class="fb-table"><thead><tr><th>Etapa</th><th>Tiempo</th><th>Emoción</th><th>Intensidad</th><th>Plano</th><th>En pantalla</th></tr></thead><tbody>${rows}</tbody></table>${variants}${qcHtml}${ai}`;
+    return `${mind}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa</th><th>Tiempo</th><th>Emoción</th><th>Intensidad</th><th>Plano</th><th>En pantalla</th></tr></thead><tbody>${rows}</tbody></table>${variants}${qcHtml}${ai}`;
   }
 
   function render() {
@@ -101,12 +119,21 @@
     const off = F?.offTopicRows?.() || [];
     const offTopics = [...new Set(off.map(i => lib?.themes?.find(x => x.id === rows[i]?.topicId)?.label || rows[i]?.topicId))].join(', ');
     const offLine = off.length ? `<p class="fb-err">⚠️ ${off.length} guion(es) son de ${esc(offTopics)}, no de ${esc(topicLabel)}. ${busy ? '' : '<button type="button" class="mini-btn" data-fb-topic>🔄 Cambiar por guiones del rubro</button>'}</p>` : '';
-    const B = window.DirectorBrain?.summary?.();
+    const B = window.DirectorBrain?.unifiedSummary?.() || window.DirectorBrain?.summary?.();
     const fmt = r => { const [t, id] = r.key.split(':'); return `${BRAIN_TYPE[t] || t} ${esc(id)} (${Math.round(r.avg * 100)}%)`; };
     const c = B?.counts || {};
+    const rb = B?.reelBrain;
+    const rbParts = [];
+    if (rb?.productions) rbParts.push(`${rb.productions} producción(es)`);
+    rbParts.push(`${c.real || 0} señal(es) reales`);
+    if (rb?.best?.interactionType?.length) rbParts.push(`interacciones top: ${rb.best.interactionType.slice(0, 2).map(x => `${esc(x.value)} (${x.score}/10)`).join(', ')}`);
+    if (rb?.best?.directorStyle?.length) rbParts.push(`estilos top: ${rb.best.directorStyle.slice(0, 2).map(x => `${esc(x.value)} (${x.score}/10)`).join(', ')}`);
+    const rbLine = (rb?.productions || rb?.best?.interactionType?.length || rb?.best?.directorStyle?.length)
+      ? `<p class="fb-meta">📊 Memoria editorial: ${rbParts.join(' · ')}</p>` : '';
     const lessons = (window.__directorLessons || []).slice(0, 2);
     const brain = B ? `<p class="fb-meta">🧠 Red del Director · conocimiento base: ${c.base ? `${c.base} ejemplos estudiados` : 'cargando…'} · autocrítica: ${c.self || 0} · de tus videos: ${c.real || 0} · de tus correcciones: ${c.edits || 0} · confianza en lo aprendido ${Math.round((B.trust || 0) * 100)}%</p>`
       + `${B.best.length ? `<p class="fb-meta">Le funciona: ${B.best.map(fmt).join(', ')}${B.worst.length ? ` · evita: ${B.worst.map(fmt).join(', ')}` : ''}</p>` : ''}`
+      + `${rbLine}`
       + `${lessons.length ? `<p class="fb-meta">${lessons.map(esc).join(' ')}</p>` : ''}` : '';
     const startBtn = !armed && !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar con el Director</button>' : '';
     return `<div class="fb-director"><div class="fb-head"><strong>🎬 Director${client ? ` · ${esc(client)}` : ''} · rubro ${esc(topicLabel)}</strong><span class="fb-progress">${state}</span>${startBtn}</div>

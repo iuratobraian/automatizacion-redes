@@ -137,21 +137,50 @@
     return found?.kind === 'voice' ? found.clip : null;
   };
 
-  /** Un corte por bloque de voz del Director: arranca donde estaba y dura menos (o más) según la velocidad. */
-  function spansAtRate(spans, rate, mediaDur) {
+  /** Ventanas [inicio, fin] donde habla el avatar en el reel (para que la voz nunca se le encime). */
+  function avatarWindowsOf(r) {
+    const out = [];
+    const baseSpeed = Number(r?.cfg?.speed) || 1;
+    if (Array.isArray(r?.clips) && r.clips.length) {
+      let cur = 0;
+      for (const c of r.clips) {
+        const clipSpeed = Math.max(0.0625, baseSpeed * (Number(c.speed) || 1));
+        const d = c.type === 'image'
+          ? (Number(c.duration) || 3)
+          : Math.max(0, (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0)) / clipSpeed || (Number(c.duration) || 0);
+        if (c.avatar === true && d > 0) out.push([round(cur), round(cur + d)]);
+        cur += Math.max(0, d);
+      }
+    }
+    if (!out.length && Array.isArray(r?.directorPlan?.beats)) {
+      for (const b of r.directorPlan.beats) {
+        if (b?.kind === 'avatar' && Number(b.dur) > 0) {
+          out.push([round(Number(b.start) || 0), round((Number(b.start) || 0) + Number(b.dur))]);
+        }
+      }
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+
+  /** Un corte por bloque de voz del Director: arranca donde estaba y dura menos (o más) según la velocidad, sin pisar nunca al avatar. */
+  function spansAtRate(spans, rate, mediaDur, avatarWins = []) {
     const k = Math.max(TL.RATE_MIN, Math.min(TL.RATE_MAX, Number(rate) || 1));
-    const round = n => Math.round(n * 100) / 100;
     const list = spans.filter(sp => Number(sp.dur) > 0 && Number(sp.at) >= 0 && (!(mediaDur > 0) || sp.at < mediaDur))
-      .sort((a, b) => a.at - b.at);
+      .sort((a, b) => a.at - b.at)
+      .filter(sp => !avatarWins.some(([as, ae]) => sp.at >= as - 0.02 && sp.at < ae - 0.02));
     return list
       .map((sp, n) => {
         const span = mediaDur > 0 ? Math.min(Number(sp.dur), mediaDur - sp.at) : Number(sp.dur);
-        // Más lenta: el bloque no puede pasarse del lugar donde arranca el siguiente
-        const room = list[n + 1] ? list[n + 1].at - sp.at - 0.05 : Infinity;
+        const nextSpanRoom = list[n + 1] ? list[n + 1].at - sp.at - 0.05 : Infinity;
+        const nextAvatar = avatarWins.find(([as]) => as >= sp.at - 0.02);
+        const avatarRoom = nextAvatar ? nextAvatar[0] - sp.at - 0.06 : Infinity;
+        const room = Math.min(nextSpanRoom, avatarRoom);
+        if (room <= 0.02) return null;
         const c = TL.newClip({ start: round(sp.at), srcIn: round(sp.at), dur: round(Math.min(span / k, room)) });
         if (Math.abs(k - 1) >= 0.001) c.rate = k;
         return c;
-      });
+      })
+      .filter(Boolean);
   }
 
   function setRate(rate, { all = false } = {}) {
@@ -160,10 +189,30 @@
     const clip = all ? null : selectedVoiceClip();
     const before = TL.endOf(r.voiceClips, r.voice.duration);
     const spans = r.directorPlan?.voiceSpans;
-    // Voz del Director: cada bloque se acelera en su lugar (no se corre), así nunca se encima con el avatar
-    const next = all && Array.isArray(spans) && spans.length
-      ? spansAtRate(spans, rate, r.voice.duration)
-      : TL.setRate(r.voiceClips || [], clip ? clip.id : null, rate, r.voice.duration);
+    const hasDirectorSpans = Array.isArray(spans) && spans.length > 0;
+    const singleMasterClip = !Array.isArray(r.voiceClips) || r.voiceClips.length <= 1;
+    const avatarWins = avatarWindowsOf(r);
+    // Voz del Director: siempre se acelera cada bloque en su lugar (no se corre), sin pisar jamás los tramos del avatar
+    let next;
+    if (hasDirectorSpans && (all || singleMasterClip)) {
+      next = spansAtRate(spans, rate, r.voice.duration, avatarWins);
+    } else if (hasDirectorSpans && clip) {
+      // Un solo tramo en reel con avatar: cambiar velocidad sin correr los tramos siguientes encima del avatar
+      const k = Math.max(TL.RATE_MIN, Math.min(TL.RATE_MAX, Number(rate) || 1));
+      const curSpan = TL.clipDuration(clip, 0, r.voice.duration, false) * TL.rateOf(clip);
+      const nextClipStart = (r.voiceClips || []).filter(c => c.id !== clip.id && c.start > clip.start + 0.001).reduce((m, c) => Math.min(m, c.start), Infinity);
+      const nextAvatar = avatarWins.find(([as]) => as >= clip.start - 0.02);
+      const room = Math.min(nextClipStart - clip.start - 0.05, nextAvatar ? nextAvatar[0] - clip.start - 0.06 : Infinity);
+      next = (r.voiceClips || []).map(c => {
+        if (c.id !== clip.id) return c;
+        if (room <= 0.02) return null;
+        const upd = { ...c, dur: round(Math.min(curSpan / k, room)) };
+        if (Math.abs(k - 1) < 0.001) delete upd.rate; else upd.rate = k;
+        return upd;
+      }).filter(Boolean);
+    } else {
+      next = TL.setRate(r.voiceClips || [], clip ? clip.id : null, rate, r.voice.duration);
+    }
     commit(r, next);
     const after = TL.endOf(r.voiceClips, r.voice.duration);
     return { before, after };
@@ -197,6 +246,9 @@
     const s = studio();
     const r = row();
     if (!r?.voice) return s.toast('Cargá una voz en off primero');
+    if (Array.isArray(r.directorPlan?.voiceSpans) && r.directorPlan.voiceSpans.length && avatarWindowsOf(r).length) {
+      return s.toast('⚠️ Este reel tiene avatar: no se quitan silencios automáticos para no encimar la voz con el avatar. Usá la velocidad de la voz.');
+    }
     const btn = $('voiceRemoveSilences');
     if (btn) btn.disabled = true;
     try {
@@ -283,6 +335,6 @@
   }
 
   bind();
-  window.VoiceEdit = Object.freeze({ remap, reset, ensureSnapshot, setRate, rippleDelete, removeSilences, restore, refreshPanel, refreshInspector });
+  window.VoiceEdit = Object.freeze({ remap, reset, ensureSnapshot, setRate, rippleDelete, removeSilences, restore, refreshPanel, refreshInspector, avatarWindowsOf, spansAtRate });
   refreshPanel();
 })();

@@ -290,3 +290,112 @@ test('assembleMontageClips: respeta duración real en videos cortos y cubre todo
   const totalCovered = clips.reduce((s, c) => s + (c.trimEnd - c.trimStart), 0);
   assert.ok(totalCovered >= nav.total - 0.25, `totalCovered (${totalCovered}) menor que nav.total (${nav.total})`);
 });
+
+test('parseNarrativeArchitecture: orden dinámico de etapas y tiempos recalculados', () => {
+  const ND = require('../fabrica de reels/narrative-director.js');
+  const prevND = globalThis.NarrativeDirector;
+  globalThis.NarrativeDirector = ND;
+  try {
+    const base = {
+      bridge: 'Muchos piensan que hay que subir más videos.',
+      problem: 'Respondés tarde y el cliente se va a otro lado.',
+      development: 'Primero armás una guía breve. Segundo automatizás el saludo.',
+      delivery: 'Contestá en menos de 5 minutos con respuestas guardadas.',
+      cta: 'Guardá este reel para aplicarlo hoy.'
+    };
+
+    const comNav = Premium.parseNarrativeArchitecture(
+      { ...base, id: 'ord-com', hook: 'Reservá tu turno con 20% de descuento este mes' },
+      null,
+      Premium.ARCHETYPES.comercial
+    );
+    assert.equal(comNav.videoType, 'comercial');
+    const comNames = comNav.stages.map(s => s.stage);
+    assert.equal(comNames[0], 'HOOK');
+    assert.equal(comNames[1], 'ENTREGA');
+    assert.equal(comNames[comNames.length - 1], 'CTA');
+    assert.equal(comNav.deliveryStart, comNav.hookEnd);
+    assert.equal(comNav.total, comNav.stages[comNav.stages.length - 1].end);
+
+    const storyNav = Premium.parseNarrativeArchitecture(
+      { ...base, id: 'ord-story', hook: 'Hace 3 años empecé con el local vacío' },
+      null,
+      Premium.ARCHETYPES.storytelling
+    );
+    assert.equal(storyNav.videoType, 'storytelling');
+    const storyNames = storyNav.stages.map(s => s.stage);
+    assert.ok(storyNames.indexOf('DESARROLLO') < storyNames.indexOf('PROBLEMA'));
+    assert.ok(storyNames.indexOf('PROBLEMA') < storyNames.indexOf('ENTREGA'));
+
+    const opNav = Premium.parseNarrativeArchitecture(
+      { ...base, id: 'ord-op', hook: 'El mito de publicar todos los días' },
+      null,
+      Premium.ARCHETYPES.editorial
+    );
+    assert.equal(opNav.videoType, 'opinion');
+    const opNames = opNav.stages.map(s => s.stage);
+    assert.ok(opNames.indexOf('PROBLEMA') < opNames.indexOf('PUENTE'));
+
+    // Verificar contigüidad temporal tras reordenar
+    for (const nav of [comNav, storyNav, opNav]) {
+      assert.equal(nav.stages[0].start, 0);
+      for (let k = 1; k < nav.stages.length; k++) {
+        assert.ok(Math.abs(nav.stages[k].start - nav.stages[k - 1].end) < 0.02);
+      }
+      assert.equal(nav.ctaStart, nav.stages[nav.stages.length - 1].start);
+    }
+  } finally {
+    if (prevND === undefined) delete globalThis.NarrativeDirector;
+    else globalThis.NarrativeDirector = prevND;
+  }
+});
+
+test('resolveCtaAction: delega en NarrativeDirector y preserva pregunta, palabra clave e interactionType', () => {
+  const ND = require('../fabrica de reels/narrative-director.js');
+  const prevND = globalThis.NarrativeDirector;
+  globalThis.NarrativeDirector = ND;
+  try {
+    const kw = Premium.resolveCtaAction({ commentKeyword: 'PLAN', gift: 'Plantilla semanal', cta: 'Seguinos para más' }, '@marca');
+    assert.equal(kw.interactionType, 'palabra-clave');
+    assert.equal(kw.variant, 'regalo');
+    assert.equal(kw.keyword, 'PLAN');
+    assert.match(kw.text, /PLAN/);
+
+    const poll = Premium.resolveCtaAction({ interaction: 'encuesta', question: '¿Reels cortos o largos?' }, '@marca');
+    assert.equal(poll.interactionType, 'encuesta');
+    assert.equal(poll.variant, 'pregunta');
+    assert.equal(poll.text, '¿Reels cortos o largos?');
+    assert.doesNotMatch(poll.text, /seguinos para más/i);
+
+    const dm = Premium.resolveCtaAction({ interaction: 'dm', cta: 'Escribinos para tu auditoría' }, '@marca');
+    assert.equal(dm.interactionType, 'dm');
+    assert.equal(dm.variant, 'dm');
+    assert.match(dm.sub, /@marca/);
+  } finally {
+    if (prevND === undefined) delete globalThis.NarrativeDirector;
+    else globalThis.NarrativeDirector = prevND;
+  }
+});
+
+test('ensureQualityBeforeExport: respeta renderReady sin re-armar el reel', async () => {
+  let refreshed = false;
+  const prodRow = { id: 'rr-1', hook: 'No me toques', production: { renderReady: true }, clips: [{ mediaIndex: 0, trimStart: 0, trimEnd: 3 }] };
+  const dirRow = { id: 'rr-2', hook: 'Tampoco me toques', directorPlan: { renderReady: true, premium: true }, clips: [{ mediaIndex: 0, trimStart: 0, trimEnd: 4 }] };
+  const prevBridge = globalThis.__reelsDirectorBridge;
+  globalThis.__reelsDirectorBridge = {
+    row: i => (i === 0 ? prodRow : i === 1 ? dirRow : null),
+    refresh: () => { refreshed = true; }
+  };
+  try {
+    const r1 = await Premium.ensureQualityBeforeExport(0);
+    const r2 = await Premium.ensureQualityBeforeExport(1);
+    assert.deepEqual(r1, { ok: true, kept: true });
+    assert.deepEqual(r2, { ok: true, kept: true });
+    assert.equal(refreshed, false);
+    assert.equal(prodRow.clips.length, 1);
+    assert.equal(dirRow.clips.length, 1);
+  } finally {
+    if (prevBridge === undefined) delete globalThis.__reelsDirectorBridge;
+    else globalThis.__reelsDirectorBridge = prevBridge;
+  }
+});

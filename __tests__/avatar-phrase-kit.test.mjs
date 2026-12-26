@@ -8,6 +8,7 @@ import {
 } from '../avatar-phrase-kit.mjs';
 import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, isUniversalAvatarHook, avatarHookKey } from '../avatar-hooks.mjs';
 import { AVATAR_SCENE_CLOSERS } from '../avatar-scenes.mjs';
+import { buildReelScriptPrompt } from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 
 const require = createRequire(import.meta.url);
 globalThis.window = globalThis;
@@ -82,4 +83,17 @@ test('piloto: con el kit, la apertura va primero y el cierre al final', () => {
   const picked = AA.pickAvatarPhraseClips(items, { count: 3, rnd: () => 0, uses: { u3: 9, u2: 5 } });
   assert.equal(picked[0].avatarFn, 'abre_error');
   assert.equal(picked.at(-1).avatarFn, 'cierra_debate');
+});
+
+test('buildReelScriptPrompt incluye avatarSlotsBlock cuando se pasa y lo omite cuando está vacío', () => {
+  const rec = avatarKitPhrases('fitness').slice(0, 4);
+  const slots = planAvatarSlots('fitness', rec, 0);
+  const slotsBlock = avatarSlotsPromptBlock(slots);
+  const withSlots = buildReelScriptPrompt({ count: 2, topicLabel: 'Fitness', avatarSlotsBlock: slotsBlock, seed: 42 });
+  assert.ok(withSlots.includes('FRASES YA GRABADAS DEL AVATAR'));
+  for (const p of rec) assert.ok(withSlots.includes(p), `falta frase «${p}»`);
+  const withoutSlots = buildReelScriptPrompt({ count: 2, topicLabel: 'Fitness', avatarSlotsBlock: '', seed: 42 });
+  assert.ok(!withoutSlots.includes('FRASES YA GRABADAS DEL AVATAR'));
+  const omittedSlots = buildReelScriptPrompt({ count: 2, topicLabel: 'Fitness', seed: 42 });
+  assert.ok(!omittedSlots.includes('FRASES YA GRABADAS DEL AVATAR'));
 });

@@ -20,11 +20,13 @@ import {
   buildCloneVideoPrompt,
   splitCloneVideoToClips,
   joinCloneClipFiles,
-  normalizeCloneJoinMode
+  normalizeCloneJoinMode,
+  clonePhraseKey
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas, pickTalkOpener, normalizeTalkLook, isAvatarTalkClip, clipPhraseText, CLONE_SPEECH_MAX_UNITS, migrateLegacyCloneUploads } from './clone-talks.mjs';
 import { CLONE_WORDS_PER_TAKE, CLONE_WORD_GROUPS, cloneActiveWords, planCloneSpeech, recordedCloneUnits, isCloneWordUnit, speechTokens } from './clone-words.mjs';
-import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS } from './avatar-scenes.mjs';
+import { normalizeLooks, findLook, ensureWhiteLook, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo } from './avatar-looks.mjs';
+import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS, buildSilentPresencePrompt } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, reviewAutoTalk, buildAutoTalkPrompt, buildAutoTalkReviewPrompt, bankAutoTalk, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR, usesAgencyTalkBank } from './clone-auto-talks.mjs';
 import {
   PRICING_CONFIG,
@@ -112,8 +114,9 @@ import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs'
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
-import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, isUniversalAvatarHook, normalizeAvatarNiche,buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode, AVATAR_FOCUS, getHooksForFocus } from './avatar-hooks.mjs';
-import { avatarPhraseFunction, avatarKitCoverage, planAvatarSlots, AVATAR_PHRASE_FUNCTIONS } from './avatar-phrase-kit.mjs';
+import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, getPureHooksForNiche, getConnectorsBank, isConnectorAvatarPhrase, isUniversalAvatarHook, normalizeAvatarNiche,buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode, AVATAR_FOCUS, getHooksForFocus } from './avatar-hooks.mjs';
+import { avatarPhraseFunction, avatarKitCoverage, planAvatarSlots, avatarSlotsPromptBlock, AVATAR_PHRASE_FUNCTIONS } from './avatar-phrase-kit.mjs';
+import { computeAvatarInventory, pickBalancedBatch, classifyAvatarPhraseRole, roleEsToAvatarRole, formatTakeSummary } from './avatar-balance.mjs';
 import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey, rescheduleMissedPost } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -4179,13 +4182,19 @@ export function mountAgencyRoutes(app, orchestrator) {
       const isCloneOnly = (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || (u.isCloneVideo && !u.avatarTalkClip));
       const isAvatarSide = (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook || u.avatarTalkClip);
       const look = isCloneOnly ? 'clon' : (isAvatarSide ? 'avatar' : '');
-      const singlePhrase = Boolean(phraseText && !phraseText.includes(' | ') && u.cloneType !== 'complete');
-      const avatarCloser = Boolean(u.avatarCloser || u.avatarRole === 'closer');
-      const avatarRole = u.avatarRole || (avatarCloser ? 'closer' : '');
-      const spokenRole = u.cloneType === 'complete' ? 'charla'
+      const isSilent = u.avatarRole === 'silent';
+      const isUnsplit = !isSilent && (u.avatarRole === 'unsplit' || Boolean(u.avatarUnsplit));
+      const singlePhrase = (isSilent || isUnsplit) ? false : Boolean(phraseText && !phraseText.includes(' | ') && u.cloneType !== 'complete');
+      const isCloser = !isSilent && !isUnsplit && Boolean(u.avatarCloser || u.avatarRole === 'closer' || (!isCloneOnly && phraseText && findCloserByPhrase(phraseText)) || /^cierra_/.test(avatarFn));
+      const isConnector = !isSilent && !isUnsplit && !isCloser && Boolean(u.avatarRole === 'connector' || (!isCloneOnly && phraseText && isConnectorAvatarPhrase(phraseText)) || /^giro_/.test(avatarFn));
+      const avatarCloser = isCloser;
+      const avatarRole = u.avatarRole || (isCloser ? 'closer' : isConnector ? 'connector' : (u.isAvatarHook && !isCloneOnly && !isUnsplit ? 'hook' : ''));
+      const spokenRole = isSilent ? 'silencio'
+        : isUnsplit ? ''
+        : u.cloneType === 'complete' ? 'charla'
         : u.cloneUnit === 'palabra' ? 'palabra'
-        : (avatarCloser || /^cierra_/.test(avatarFn)) ? 'cierre'
-        : (avatarRole === 'connector' || /^giro_/.test(avatarFn)) ? 'giro'
+        : isCloser ? 'cierre'
+        : isConnector ? 'giro'
         : (/^abre_/.test(avatarFn) || u.isAvatarHook) ? 'apertura'
         : '';
       return {
@@ -4198,15 +4207,17 @@ export function mountAgencyRoutes(app, orchestrator) {
         avatarUniversal: Boolean(u.avatarUniversal) || (u.avatarPhrase ? isUniversalAvatarHook(u.avatarPhrase) : false),
         // Función de la frase en el relato (kit del nicho): la Fábrica arma el guion alrededor de las frases grabadas
         avatarFn,
-        avatarRole, avatarCloser,
+        avatarRole, avatarCloser, avatarUnsplit: isUnsplit,
         isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
         clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
         cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
         avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo), cloneUnit: u.cloneUnit || '', cloneLegacy: Boolean(u.cloneLegacy),
+        avatarLookId: u.avatarLookId || '',
         // Contrato unificado de clip hablado para Fábrica (Avatar + MI clon)
         phraseText, look, singlePhrase, spokenRole,
         // Para que el director de la Fábrica no repita material ya usado
-        usageCount: Number(u.usageCount) || 0, reusable: Boolean(u.reusable), maxUses: Number(u.maxUses) || null
+        usageCount: Number(u.usageCount) || 0, reusable: Boolean(u.reusable || isSilent), maxUses: Number(u.maxUses) || null,
+        sharedWardrobe: Boolean(u.sharedWardrobe || isSilent)
       };
     });
     const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
@@ -4285,22 +4296,30 @@ export function mountAgencyRoutes(app, orchestrator) {
     const clonePhraseClips = items.filter(it => it.look === 'clon' && it.cloneType !== 'complete' && it.cloneUnit !== 'palabra').length;
     const cloneWordClips = items.filter(it => it.look === 'clon' && it.cloneUnit === 'palabra').length;
     const talks = Array.isArray(client.cloneTalks) ? client.cloneTalks : [];
-    const talksReady = talks.filter(t => t && (t.uploadId ? (client.uploads || []).some(u => u && u.id === t.uploadId && u.status !== 'trashed') : Boolean(t.videoUrl || (t.video && t.video.url)))).length;
+    const talksReady = talks.filter(t => {
+      if (!t) return false;
+      const validUpload = t.uploadId && (client.uploads || []).some(u => u && u.id === t.uploadId && u.status !== 'trashed');
+      return Boolean(validUpload || t.videoUrl || (t.video && t.video.url));
+    }).length;
     const recordedAvatarPhrases = items
       .filter(it => it.singlePhrase && it.look === 'avatar' && it.phraseText)
       .map(it => it.phraseText);
     const kit = avatarKitCoverage(niche, recordedAvatarPhrases);
     const plan = planAvatarSlots(niche, recordedAvatarPhrases);
+    const silentClip = items.find(it => it.avatarRole === 'silent' || it.spokenRole === 'silencio') || null;
     res.json({
       success: true,
       ready: {
         hasPhoto: Boolean(client.avatarConfig?.photoUrl || client.profilePicUrl),
         hasIgHandle: Boolean(String(client.igHandle || '').replace(/^@/, '').trim()),
         browserBusy: activeBrowsers.has(client.id),
-        niche
+        niche,
+        hasSilentClip: Boolean(silentClip)
       },
+      silentClip: silentClip ? { id: silentClip.id, url: silentClip.url, durationSec: silentClip.durationSec || 10 } : null,
       kit,
       plan,
+      inventory: computeAvatarInventory(client),
       counts: {
         avatarClips,
         clonePhraseClips,
@@ -4309,6 +4328,15 @@ export function mountAgencyRoutes(app, orchestrator) {
         talksTotal: talks.length
       }
     });
+  });
+
+  // Controlador de inventario y balanceo (ganchos, conectores y cierres) global y por look
+  app.get('/api/agency/admin/clients/:id/avatar/inventory', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const lookId = String(req.query?.lookId || '').trim();
+    res.json({ success: true, ...computeAvatarInventory(client, { lookId }) });
   });
 
   // Incrementar uso real de uploads en el servidor (una sola verdad entre PCs y la Fábrica)
@@ -4341,6 +4369,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client0) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const orig = (client0.uploads || []).find(u => u && u.id === req.params.uploadId);
     if (!orig) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+    if (orig.status === 'trashed') return res.status(400).json({ success: false, error: 'El archivo está en la papelera.' });
+    if (orig.cloneType === 'complete') return res.status(400).json({ success: false, error: 'Una charla completa no se puede volver a recortar en clips.' });
+    const origUrl = String(orig.url || '').trim();
+    const isVideoOrig = orig.type === 'video' || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(origUrl);
+    if (!isVideoOrig) return res.status(400).json({ success: false, error: 'Solo se pueden recortar videos.' });
+    const existingPieces = (client0.uploads || []).filter(u => u && u.status !== 'trashed' && u.avatarSourceId === orig.id);
+    if (existingPieces.length >= 2) {
+      return res.status(409).json({ success: false, error: 'Esta toma ya fue recortada en clips individuales.' });
+    }
     const rawPhrases = Array.isArray(req.body?.phrases) && req.body.phrases.length
       ? req.body.phrases
       : String(orig.avatarPhrase || orig.clonePhrase || orig.avatarHook || '').split(/\s*\|\s*/);
@@ -4348,90 +4385,257 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (phrases.length < 2) {
       return res.status(400).json({ success: false, error: 'Este video no tiene al menos 2 frases separadas por " | " para recortar.' });
     }
-    const tmpDir = path.join(DATA_DIR, 'resplit-tmp', `${client0.id}-${Date.now().toString(36)}`);
+    const tmpDir = path.join(DATA_DIR, 'resplit-tmp', `${client0.id}-${crypto.randomUUID()}`);
     fs.mkdirSync(tmpDir, { recursive: true });
     try {
       let localFile = '';
-      const rawUrl = String(orig.url || '').trim();
-      if (rawUrl.startsWith('/uploads/')) {
+      if (origUrl.startsWith('/uploads/')) {
         const root = path.resolve(CLIENT_UPLOADS_DIR);
-        const resolved = path.resolve(CLIENT_UPLOADS_DIR, rawUrl.slice('/uploads/'.length));
+        const resolved = path.resolve(CLIENT_UPLOADS_DIR, origUrl.slice('/uploads/'.length));
         if (resolved.startsWith(root + path.sep) && fs.existsSync(resolved)) localFile = resolved;
       }
       if (!localFile) {
-        if (!/^https?:\/\//i.test(rawUrl)) {
+        if (!/^https?:\/\//i.test(origUrl)) {
           return res.status(400).json({ success: false, error: 'No se encontró el archivo local ni una URL descargable para recortar.' });
         }
-        const dl = await fetch(rawUrl, { signal: AbortSignal.timeout(45_000) });
+        let parsedUrl;
+        try { parsedUrl = new URL(origUrl); } catch { return res.status(400).json({ success: false, error: 'URL de video inválida.' }); }
+        if (!MEDIA_PROXY_HOSTS.test(parsedUrl.hostname)) {
+          return res.status(400).json({ success: false, error: `Host no permitido para descarga (${parsedUrl.hostname}).` });
+        }
+        const dl = await fetch(parsedUrl.toString(), { signal: AbortSignal.timeout(45_000) });
         if (!dl.ok) return res.status(400).json({ success: false, error: `No se pudo descargar el video (${dl.status}).` });
+        const ctype = String(dl.headers.get('content-type') || '').toLowerCase();
+        if (ctype && !ctype.startsWith('video/') && !ctype.startsWith('application/octet-stream')) {
+          return res.status(400).json({ success: false, error: `El archivo remoto no es un video válido (${ctype}).` });
+        }
+        const MAX_RESPLIT_BYTES = 80 * 1024 * 1024;
+        const cl = Number(dl.headers.get('content-length') || 0);
+        if (cl > MAX_RESPLIT_BYTES) {
+          return res.status(400).json({ success: false, error: 'El video excede el límite máximo de 80 MB.' });
+        }
+        const buf = Buffer.from(await dl.arrayBuffer());
+        if (buf.length > MAX_RESPLIT_BYTES) {
+          return res.status(400).json({ success: false, error: 'El video excede el límite máximo de 80 MB.' });
+        }
         localFile = path.join(tmpDir, 'source.mp4');
-        fs.writeFileSync(localFile, Buffer.from(await dl.arrayBuffer()));
+        fs.writeFileSync(localFile, buf);
       }
       const minSeg = orig.cloneUnit === 'palabra' ? 0.3 : 0.8;
       const parts = await splitCloneVideoToClips({ file: localFile, phrases, outDir: tmpDir, minSeg });
       if (parts.length < 2) {
         return res.status(400).json({ success: false, error: 'No se detectaron pausas suficientes para separar las frases.' });
       }
-      const created = [];
+      // 1) Preparar todos los archivos (Cloudinary + copia local) antes de tocar la DB
+      const staged = [];
       for (const piece of parts) {
         const buffer = fs.readFileSync(piece.file);
-        let finalUrl = '';
+        const baseName = path.basename(piece.file);
+        let cloudUrl = '';
         let provider = orig.provider || 'resplit';
         try {
-          const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), path.basename(piece.file), 'video');
-          if (cld?.url) { finalUrl = cld.url; provider = 'cloudinary'; }
+          const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), baseName, 'video');
+          if (cld?.url) { cloudUrl = cld.url; provider = 'cloudinary'; }
         } catch {}
-        const fresh = readAgencyDB();
-        const baseFresh = structuredClone(fresh);
-        const fc = (fresh.clients || []).find(c => c.id === client0.id);
-        if (!fc) break;
-        const savedFile = saveRawClientUploadFile(fc.id, path.basename(piece.file), buffer);
-        if (!finalUrl) finalUrl = savedFile.url;
+        const savedFile = saveRawClientUploadFile(client0.id, baseName, buffer);
         const phraseLabel = String(piece.phrase || phrases[piece.index] || '').trim().slice(0, 200);
+        staged.push({
+          piece,
+          phraseLabel,
+          finalUrl: cloudUrl || savedFile.url,
+          filename: savedFile.filename,
+          sizeBytes: savedFile.sizeBytes,
+          provider
+        });
+      }
+      // 2) Commit atómico único en DB
+      const fresh = readAgencyDB();
+      const baseFresh = structuredClone(fresh);
+      const fc = (fresh.clients || []).find(c => c.id === client0.id);
+      if (!fc) return res.status(404).json({ success: false, error: 'Cliente no encontrado al guardar los recortes.' });
+      const origIsClone = orig.category === 'mi_clon' || orig.groupId === 'folder_mi_clon' || (orig.isCloneVideo && !orig.avatarTalkClip);
+      const targetCategory = origIsClone ? 'mi_clon' : 'avatar';
+      const targetGroupId = origIsClone ? 'folder_mi_clon' : 'folder_avatar';
+      const targetGroupName = origIsClone ? 'MI clon' : 'Avatar';
+      const created = [];
+      for (const s of staged) {
         const reg = registerAdminClientUpload({
           db: fresh,
           client: fc,
-          finalUrl,
-          filename: savedFile.filename,
+          finalUrl: s.finalUrl,
+          filename: s.filename,
           isVideo: true,
-          notes: `Recorte ${piece.index + 1}/${parts.length}: ${phraseLabel}`.slice(0, 480),
+          notes: `Recorte ${s.piece.index + 1}/${parts.length}: ${s.phraseLabel}`.slice(0, 480),
           processingMode: 'edit',
           targetFormat: 'reel',
-          groupId: orig.groupId || (orig.category === 'mi_clon' ? 'folder_mi_clon' : 'folder_avatar'),
-          groupName: orig.groupName || (orig.category === 'mi_clon' ? 'MI clon' : 'Avatar'),
-          sizeBytes: savedFile.sizeBytes,
-          provider,
+          groupId: targetGroupId,
+          groupName: targetGroupName,
+          sizeBytes: s.sizeBytes,
+          provider: s.provider,
           autoCreateReel: false
         });
         const up = (fc.uploads || []).find(u => u.id === reg.upload.id);
         if (up) {
-          up.category = orig.category || (orig.isAvatarHook ? 'avatar' : 'mi_clon');
+          up.category = targetCategory;
           up.isAvatarHook = Boolean(orig.isAvatarHook);
           up.isCloneVideo = Boolean(orig.isCloneVideo);
           up.avatarTalkClip = Boolean(orig.avatarTalkClip);
+          up.avatarUniversal = Boolean(orig.avatarUniversal);
+          if (orig.avatarRole) up.avatarRole = orig.avatarRole;
+          if (orig.avatarCloser) up.avatarCloser = true;
           up.avatarSourceId = orig.id;
           up.cloneSourceId = orig.id;
           up.cloneType = 'clip';
           up.cloneUnit = orig.cloneUnit || '';
-          // Pedazo de un clip viejo de MI clon (ropa propia): sigue en su grupo, no pasa a ser Avatar de remera blanca.
           if (orig.cloneLegacy) up.cloneLegacy = true;
-          up.durationSec = piece.durationSec;
+          up.durationSec = s.piece.durationSec;
           up.aiGenerated = Boolean(orig.aiGenerated);
-          if (orig.isAvatarHook || up.category === 'avatar') {
-            up.avatarPhrase = phraseLabel;
-            up.avatarPhraseIndex = piece.index;
+          if (orig.isAvatarHook || targetCategory === 'avatar') {
+            up.avatarPhrase = s.phraseLabel;
+            up.avatarPhraseIndex = s.piece.index;
             up.avatarPhraseCount = parts.length;
           }
-          if (orig.isCloneVideo || orig.clonePhrase || up.category === 'mi_clon') {
-            up.clonePhrase = phraseLabel;
-            up.clonePhraseIndex = piece.index;
+          if (orig.isCloneVideo || orig.clonePhrase || targetCategory === 'mi_clon') {
+            up.clonePhrase = s.phraseLabel;
+            up.clonePhraseIndex = s.piece.index;
             up.clonePhraseCount = parts.length;
           }
-          saveAgencyDbChanges(baseFresh, fresh);
-          created.push({ id: up.id, url: up.url, phrase: phraseLabel, durationSec: piece.durationSec, index: piece.index });
+          created.push({ id: up.id, url: up.url, phrase: s.phraseLabel, durationSec: s.piece.durationSec, index: s.piece.index });
         }
       }
+      saveAgencyDbChanges(baseFresh, fresh);
       res.json({ success: true, clips: created });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    }
+  });
+
+  // Unir en servidor 2 o más videos del cliente en un MP4 previo (ej. tomas para editar o usar en la Fábrica)
+  app.post('/api/agency/admin/clients/:id/media/prejoin', async (req, res) => {
+    const db0 = readAgencyDB();
+    const client0 = (db0.clients || []).find(c => c.id === req.params.id);
+    if (!client0) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const uploadIds = (Array.isArray(req.body?.uploadIds) ? req.body.uploadIds : [])
+      .map(id => String(id || '').trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (new Set(uploadIds).size < 2) {
+      return res.status(400).json({ success: false, error: 'Elegí al menos 2 videos distintos para unir.' });
+    }
+    const isVideoUpload = (u) => {
+      const url = String(u?.url || '').trim();
+      return u?.type === 'video' || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(url);
+    };
+    const selected = uploadIds
+      .map(id => (client0.uploads || []).find(u => u && u.id === id && u.status !== 'trashed' && isVideoUpload(u)))
+      .filter(Boolean);
+    if (new Set(selected.map(u => u.id)).size < 2) {
+      return res.status(400).json({ success: false, error: 'No se encontraron al menos 2 videos válidos del cliente para unir.' });
+    }
+    const joinMode = normalizeCloneJoinMode(req.body?.joinMode || 'directo');
+    const title = String(req.body?.title || '').trim().slice(0, 120);
+
+    const tmpDir = path.join(DATA_DIR, 'prejoin-tmp', `${client0.id}-${crypto.randomUUID()}`);
+    fs.mkdirSync(tmpDir, { recursive: true });
+    try {
+      const MAX_PREJOIN_BYTES = 80 * 1024 * 1024;
+      const uploadsRoot = path.resolve(CLIENT_UPLOADS_DIR);
+      const clientDir = path.resolve(CLIENT_UPLOADS_DIR, client0.id);
+      const clipFiles = [];
+      for (let i = 0; i < selected.length; i++) {
+        const u = selected[i];
+        const origUrl = String(u.url || '').trim();
+        let localFile = '';
+        if (origUrl.startsWith('/uploads/')) {
+          const resolved = path.resolve(CLIENT_UPLOADS_DIR, origUrl.slice('/uploads/'.length));
+          if (resolved.startsWith(uploadsRoot + path.sep) && fs.existsSync(resolved)) localFile = resolved;
+        }
+        if (!localFile && u.filename) {
+          const candidate = path.resolve(clientDir, path.basename(String(u.filename)));
+          if (candidate.startsWith(clientDir + path.sep) && fs.existsSync(candidate)) localFile = candidate;
+        }
+        if (!localFile) {
+          if (!/^https?:\/\//i.test(origUrl)) {
+            return res.status(400).json({ success: false, error: `No se encontró el archivo local ni una URL descargable (${u.id}).` });
+          }
+          let parsedUrl;
+          try { parsedUrl = new URL(origUrl); } catch { return res.status(400).json({ success: false, error: 'URL de video inválida.' }); }
+          if (!MEDIA_PROXY_HOSTS.test(parsedUrl.hostname)) {
+            return res.status(400).json({ success: false, error: `Host no permitido para descarga (${parsedUrl.hostname}).` });
+          }
+          const dl = await fetch(parsedUrl.toString(), { signal: AbortSignal.timeout(45_000) });
+          if (!dl.ok) return res.status(400).json({ success: false, error: `No se pudo descargar el video (${dl.status}).` });
+          const ctype = String(dl.headers.get('content-type') || '').toLowerCase();
+          if (ctype && !ctype.startsWith('video/') && !ctype.startsWith('application/octet-stream')) {
+            return res.status(400).json({ success: false, error: `El archivo remoto no es un video válido (${ctype}).` });
+          }
+          const cl = Number(dl.headers.get('content-length') || 0);
+          if (cl > MAX_PREJOIN_BYTES) {
+            return res.status(400).json({ success: false, error: 'Uno de los videos excede el límite máximo de 80 MB.' });
+          }
+          const buf = Buffer.from(await dl.arrayBuffer());
+          if (buf.length > MAX_PREJOIN_BYTES) {
+            return res.status(400).json({ success: false, error: 'Uno de los videos excede el límite máximo de 80 MB.' });
+          }
+          localFile = path.join(tmpDir, `source-${i}.mp4`);
+          fs.writeFileSync(localFile, buf);
+        }
+        clipFiles.push(localFile);
+      }
+
+      const outFile = path.join(tmpDir, `prejoin-${Date.now().toString(36)}.mp4`);
+      const joined = await joinCloneClipFiles({
+        clipFiles,
+        outFile,
+        joinMode,
+        workDir: path.join(tmpDir, 'work')
+      });
+
+      const buffer = fs.readFileSync(joined.outFile);
+      const baseName = path.basename(joined.outFile);
+      let cloudUrl = '';
+      let provider = 'prejoin';
+      try {
+        const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), baseName, 'video');
+        if (cld?.url) { cloudUrl = cld.url; provider = 'cloudinary'; }
+      } catch {}
+
+      const fresh = readAgencyDB();
+      const baseFresh = structuredClone(fresh);
+      const fc = (fresh.clients || []).find(c => c.id === client0.id);
+      if (!fc) return res.status(404).json({ success: false, error: 'Cliente no encontrado al guardar el video unido.' });
+      const savedFile = saveRawClientUploadFile(fc.id, baseName, buffer);
+      const finalUrl = cloudUrl || savedFile.url;
+      const reg = registerAdminClientUpload({
+        db: fresh,
+        client: fc,
+        finalUrl,
+        filename: savedFile.filename,
+        isVideo: true,
+        notes: `Pre-unión${title ? ` «${title}»` : ''} (${joined.clipCount} clips · ${joinMode})`.slice(0, 480),
+        processingMode: 'edit',
+        targetFormat: 'reel',
+        groupId: 'folder_edit',
+        groupName: 'Editados',
+        sizeBytes: savedFile.sizeBytes,
+        provider,
+        autoCreateReel: false
+      });
+      const up = (fc.uploads || []).find(u => u.id === reg.upload.id);
+      if (up) {
+        up.durationSec = joined.durationSec;
+        up.prejoinCount = joined.clipCount;
+        up.prejoinSourceIds = selected.map(u => u.id);
+      }
+      saveAgencyDbChanges(baseFresh, fresh);
+      res.json({
+        success: true,
+        upload: { id: reg.upload.id, url: finalUrl, durationSec: joined.durationSec },
+        clipCount: joined.clipCount
+      });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     } finally {
@@ -8201,7 +8405,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     return regimeNextSlots(client, 'story', count);
   }
 
-  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null, targetDuration = 'medio', preferredContentTypes = [] }) {
+  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null, targetDuration = 'medio', preferredContentTypes = [], useAvatar = true, learnedHints = '' }) {
     const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
     const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
     const isKs = Boolean(ksMode) || resolvedTopicId === 'ks-disenos';
@@ -8218,17 +8422,35 @@ export function mountAgencyRoutes(app, orchestrator) {
     const openAiKey = loadAuroraEnvKey('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '';
     const groqKey = loadAuroraEnvKey('GROQ_API_KEY') || process.env.GROQ_API_KEY || '';
     const dedupHooks = Array.isArray(existingHooks) ? existingHooks : extractExistingHooks(readAgencyDB().factoryLibrary, resolvedTopicId, 25);
+    const finalBrief = String(brief || '').trim().slice(0, 260);
+    let avatarSlots = null;
+    let avatarSlotsBlock = '';
+    if (client && useAvatar) {
+      const clientNiche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
+      const recordedAvatarPhrases = clientMediaPayload(client)
+        .filter(it => it.kind === 'video' && it.status !== 'trashed' && it.singlePhrase
+          && (it.look === 'avatar' || it.look === 'clon' || Boolean(it.avatarPhrase || it.clonePhrase))
+          && it.phraseText)
+        .map(it => it.phraseText);
+      const avatarPlan = planAvatarSlots(clientNiche, recordedAvatarPhrases, Date.now());
+      if (avatarPlan?.length) {
+        avatarSlots = avatarPlan;
+        avatarSlotsBlock = avatarSlotsPromptBlock(avatarPlan);
+      }
+    }
     const prompt = buildReelScriptPrompt({
       count: safeCount,
       topicLabel: topic,
-      brief: String(brief || '').trim().slice(0, 260),
+      brief: finalBrief,
       client,
       ksMode: isKs,
       greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
       existingHooks: dedupHooks,
       platform,
       targetDuration: String(targetDuration || 'medio'),
-      preferredContentTypes
+      preferredContentTypes,
+      learnedHints,
+      avatarSlotsBlock
     });
     // Segunda pasada: los guiones que el juez rechaza se reescriben con un modelo mejor (si mejora, se reemplaza)
     const polish = async ideas => polishReelScripts(ideas, {
@@ -8239,7 +8461,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error('ChatGPT no devolvió guiones completos.');
       const pol = await polish(ideas);
-      return { ok: true, model: out.model, provider: out.provider, ideas: pol.scripts, polished: pol.polished };
+      return { ok: true, model: out.model, provider: out.provider, ideas: pol.scripts, polished: pol.polished, ...(avatarSlots ? { avatarSlots } : {}) };
     };
     try {
       if (provider === 'chatgpt') return await tryChatGPT();
@@ -8255,10 +8477,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       const ideas = parseReelScripts(aiRes.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error(`${aiRes.provider} no devolvió guiones completos.`);
       const pol = await polish(ideas);
-      return { ok: true, model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas: pol.scripts, polished: pol.polished };
+      return { ok: true, model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas: pol.scripts, polished: pol.polished, ...(avatarSlots ? { avatarSlots } : {}) };
     } catch (err) {
       const fb = fallbackReelScripts(client || { niche: topic }, safeCount);
-      if (fb.length) return { ok: true, model: 'offline', provider: 'Banco Studio KS (respaldo)', fallbackUsed: true, ideas: fb };
+      if (fb.length) return { ok: true, model: 'offline', provider: 'Banco Studio KS (respaldo)', fallbackUsed: true, ideas: fb, ...(avatarSlots ? { avatarSlots } : {}) };
       return { ok: false, status: 502, error: err.message || 'Error generando ideas con IA.' };
     }
   }
@@ -8284,7 +8506,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       platform: req.body?.platform || 'instagram',
       targetDuration: req.body?.targetDuration || 'medio',
       preferredContentTypes: Array.isArray(req.body?.preferredContentTypes) ? req.body.preferredContentTypes : [],
-      existingHooks: extractExistingHooks(db.factoryLibrary, topicId, 25)
+      existingHooks: extractExistingHooks(db.factoryLibrary, topicId, 25),
+      useAvatar: req.body?.useAvatar !== false,
+      learnedHints: req.body?.learnedHints || ''
     });
     if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
 
@@ -8313,7 +8537,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     }
 
-    res.json({ success: true, model: out.model, provider: out.provider || 'Aurora / IA', ideas: out.ideas, dbSaved });
+    res.json({ success: true, model: out.model, provider: out.provider || 'Aurora / IA', ideas: out.ideas, dbSaved, ...(out.avatarSlots ? { avatarSlots: out.avatarSlots } : {}) });
   };
 
   // Pixabay: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
@@ -9495,6 +9719,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       usedHooks: Array.isArray(body.usedHooks)
         ? markAvatarHooksUsed([], body.usedHooks)
         : (Array.isArray(cur.usedHooks) ? cur.usedHooks : []),
+      // Looks (vestuarios): se conservan siempre al cambiar la config.
+      looks: normalizeLooks(cur.looks),
+      currentLookId: String(cur.currentLookId || ''),
       updatedAt: new Date().toISOString()
     };
     return client.avatarConfig;
@@ -9562,10 +9789,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
     const b = req.body || {};
-    const photoUrl = String(b.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
+    // «Agregar videos a este look»: usa la foto del look (la de siempre si no se pide uno).
+    const askedLook = b.lookId ? findLook(client, String(b.lookId)) : null;
+    if (b.lookId && !askedLook) return res.status(404).json({ success: false, error: 'Ese look ya no existe.' });
+    // Un look viejo (otra ropa) usa su propia foto y el prompt mantiene esa ropa; el resto sale con remera blanca.
+    const keepOutfit = Boolean(askedLook && askedLook.id !== WHITE_LOOK_ID);
+    if (keepOutfit && !askedLook.photoUrl) return res.status(400).json({ success: false, error: 'Ese look no tiene foto para generar. Tocá «Ordenar looks» para que tome una portada.' });
+    const photoUrl = String((keepOutfit ? askedLook.photoUrl : '') || b.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
     if (!photoUrl) {
       return res.status(400).json({ success: false, error: 'Falta la foto de perfil del cliente para generar el Avatar.' });
     }
+    const lookId = keepOutfit ? askedLook.id : ensureWhiteLook(client);
+    saveAgencyDB(db);
     // Gemini corre siempre en el perfil real de Chrome del propio cliente (KS-<usuario>), nunca en el navegador bot:
     // así su sesión de Google y su historial en Gemini quedan guardados y lo va conociendo.
     const igAccount = String(client.igHandle || '').replace(/^@/, '').trim();
@@ -9580,55 +9815,74 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     const niche = normalizeAvatarNiche(b.niche || client.avatarConfig?.niche || client.niche || '');
-    // kind = 'closers': clips de cierre (saludo, mano a la cámara, señalar el botón…) para que el director cierre videos.
-    const closersMode = b.kind === 'closers';
-    // De qué habla (libertad financiera, de tiempo…): su banco va primero y el del rubro queda de reserva
-    const focusHooks = closersMode ? [] : getHooksForFocus(String(b.focus || ''));
-    const requestedHooks = closersMode
-      ? AVATAR_SCENE_CLOSERS.map(c => c.phrase)
-      : Array.isArray(b.hooks) && b.hooks.length
-      ? b.hooks.map(h => String(h || '').trim()).filter(Boolean)
-      : focusHooks.length ? focusHooks
-      : (client.avatarConfig?.customHooks?.length ? client.avatarConfig.customHooks : getHooksForNiche(niche));
-    // Un video por pedido salvo que se pida más: antes generaba 4 seguidos y parecía que reintentaba sin parar.
-    // Cada video (~10 s) trae 3 frases gancho de ~3 s con pausas para cortarlas.
-    const maxVideos = Math.max(1, Math.min(5, Number(b.maxVideos) || 1));
-    // Nunca repetir un gancho ya usado: se salta y se completa con los de reserva (propios y del nicho)
+    // kind: 'silent' | 'balanced' | 'connectors' | 'closers' | 'hooks'
+    const silentMode = b.kind === 'silent';
+    const rawKind = String(b.kind || '').trim().toLowerCase();
+    const hasCustomHooksArg = Array.isArray(b.hooks) && b.hooks.length > 0;
+    const effectiveKind = ['balanced', 'connectors', 'closers', 'hooks'].includes(rawKind)
+      ? rawKind
+      : (hasCustomHooksArg ? 'hooks' : 'balanced');
+    // Un video por pedido salvo que se pida más: cada video (~10 s) trae 3 frases con pausas para cortarlas.
+    const maxVideos = silentMode ? 1 : Math.max(1, Math.min(5, Number(b.maxVideos) || 1));
     const usedHooks = Array.isArray(client.avatarConfig?.usedHooks) ? client.avatarConfig.usedHooks : [];
-    const { picked: freshHooks, recycled } = pickUnusedAvatarHooks(
-      requestedHooks, usedHooks,
-      closersMode ? [] : [...(client.avatarConfig?.customHooks || []), ...getHooksForNiche(niche)],
-      maxVideos * 3
-    );
-    if (!freshHooks.length) {
-      return res.status(409).json({ success: false, error: 'No quedan ganchos para el avatar: agregá ganchos nuevos en la carpeta Avatar.' });
+    const batch = silentMode
+      ? null
+      : pickBalancedBatch(client, {
+          lookId,
+          niche,
+          focus: String(b.focus || ''),
+          customHooks: hasCustomHooksArg ? b.hooks.map(h => String(h || '').trim()).filter(Boolean) : null,
+          maxVideos,
+          kind: effectiveKind
+        });
+    const freshHooks = silentMode ? [] : (batch?.pickedPhrases || []);
+    const recycled = Boolean(batch?.recycled);
+    if (!silentMode && !freshHooks.length) {
+      return res.status(409).json({ success: false, error: 'No quedan frases para el avatar: agregá ganchos nuevos en la carpeta Avatar.' });
     }
     // Cada video con otro encuadre, lugar y estilo (lo elegido en el panel o, en automático, rota según
     // cuántos videos ya se hicieron) para que el material no salga siempre igual.
     const videosDone = Math.floor(usedHooks.length / 3);
-    const hooks = groupAvatarHooks(freshHooks).slice(0, maxVideos).map((group, gi) => {
-      const scene = pickAvatarScene(videosDone + gi, { angle: b.angle, location: b.location, mood: b.mood, niche });
-      return {
-        hook: group.join(' | '),
-        phrases: group,
-        angle: scene.angle.id,
-        location: scene.location.id,
-        mood: scene.mood.id,
-        prompt: buildAvatarVideoPrompt({
-          angle: scene.angle,
-          location: scene.location,
-          mood: scene.mood,
-          closers: closersMode ? group.map(findCloserByPhrase).filter(Boolean) : [],
-          hooks: group,
-          businessName: client.businessName || client.name || '',
-          niche,
-          style: b.style || client.avatarConfig?.style || '',
-          voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
-          language: b.language || client.avatarConfig?.language,
-          voiceSeed: client.id
+    const hooks = silentMode
+      ? [{
+        hook: 'Presencia silenciosa 10 s',
+        phrases: [],
+        roles: [],
+        angle: b.angle || '',
+        location: '',
+        mood: '',
+        prompt: buildSilentPresencePrompt({
+          angle: b.angle || '',
+          language: b.language || client.avatarConfig?.language || 'es-AR',
+          look: 'avatar'
         })
-      };
-    });
+      }]
+      : (batch?.groups || []).slice(0, maxVideos).map((g, gi) => {
+        const scene = pickAvatarScene(videosDone + gi, { angle: b.angle, location: b.location, mood: b.mood, niche });
+        return {
+          hook: g.phrases.join(' | '),
+          phrases: g.phrases,
+          roles: g.roles,
+          angle: scene.angle.id,
+          location: scene.location.id,
+          mood: scene.mood.id,
+          prompt: buildAvatarVideoPrompt({
+            angle: scene.angle,
+            location: scene.location,
+            mood: scene.mood,
+            closers: g.closers,
+            roles: g.roles,
+            hooks: g.phrases,
+            businessName: client.businessName || client.name || '',
+            niche,
+            style: b.style || client.avatarConfig?.style || '',
+            voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
+            language: b.language || client.avatarConfig?.language,
+            voiceSeed: client.id,
+            keepOutfit
+          })
+        };
+      });
 
     const outDir = path.join(DATA_DIR, 'avatar-tmp', client.id);
     fs.mkdirSync(outDir, { recursive: true });
@@ -9650,8 +9904,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         const imgBuf = Buffer.from(await imgRes.arrayBuffer());
         if (imgBuf.length > 15 * 1024 * 1024) throw new Error('La foto excede 15 MB');
         fs.writeFileSync(photoPath, imgBuf);
-      } else if (photoUrl.startsWith('/uploads/')) {
-        const localSrc = path.resolve(CLIENT_UPLOADS_DIR, photoUrl.slice('/uploads/'.length));
+      } else if (photoUrl.startsWith('/uploads/') || photoUrl.startsWith('/agency-uploads/')) {
+        // /agency-uploads/<cliente>/<archivo>: la portada de un look (cuadro sacado de sus videos).
+        const localSrc = path.resolve(CLIENT_UPLOADS_DIR, decodeURIComponent(photoUrl.replace(/^\/(agency-)?uploads\//, '').split('?')[0]));
         // Sin esto, "/uploads/../../.env" copiaba cualquier archivo de la PC a la carpeta del avatar.
         if (!localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep)) {
           throw new Error('Ruta de foto inválida');
@@ -9686,11 +9941,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     activeProcesses.set(key, {
       status: 'running',
       startedAt: new Date().toISOString(),
-      logs: [
-        `🧑 Bot Gemini Avatar para ${client.businessName} (${hooks.length} video/s de 3 frases, perfil ${account.label})...`,
-        `🪝 Ganchos: ${hooks.map(h => h.hook).join(' / ')}`,
-        ...(recycled ? ['⚠️ No alcanzaban los ganchos sin usar: se reusa alguno viejo. Agregá ganchos nuevos en la carpeta Avatar.'] : [])
-      ]
+      logs: silentMode
+        ? [`🧑 Bot Gemini Avatar (presencia silenciosa 10 s) para ${client.businessName} (perfil ${account.label})...`]
+        : [
+          `🧑 Bot Gemini Avatar para ${client.businessName} (${hooks.length} video/s · ${formatTakeSummary(batch.plannedCounts)}, perfil ${account.label})...`,
+          `📝 Frases: ${hooks.map(h => h.hook).join(' / ')}`,
+          ...(recycled ? ['⚠️ No alcanzaban frases sin usar en algún rol: se reusa alguna vieja.'] : [])
+        ]
     });
 
     const args = [
@@ -9708,9 +9965,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (v) {
         try {
           const info = JSON.parse(v[1]);
-          // Un clip por frase (cortado en las pausas); si el avatar no hizo pausas, va el video entero
-          const phrases = String(info.hook || '').split(' | ').map(s => s.trim()).filter(Boolean);
-          const parts = await splitAvatarVideo(info.file, phrases).catch(() => []);
+          // Un clip por frase (cortado en las pausas); en silentMode o si no hizo pausas, va el video entero
+          const phrases = silentMode ? [] : String(info.hook || '').split(' | ').map(s => s.trim()).filter(Boolean);
+          const parts = silentMode ? [] : await splitAvatarVideo(info.file, phrases).catch(() => []);
           const sourceId = `avsrc_${Date.now().toString(36)}`;
           const pieces = parts.length
             ? parts.map(p => ({ file: p.file, phrase: p.phrase, index: p.index }))
@@ -9735,7 +9992,11 @@ export function mountAgencyRoutes(app, orchestrator) {
               finalUrl,
               filename: savedFile.filename,
               isVideo: true,
-              notes: (piece.phrase ? `Avatar frase ${piece.index + 1}/${pieces.length}: ${piece.phrase}` : `Avatar Hook: ${info.hook}`).slice(0, 480),
+              notes: silentMode
+                ? 'Presencia silenciosa 10 s (reutilizable)'
+                : (piece.index >= 0 && piece.phrase
+                    ? `Avatar frase ${piece.index + 1}/${pieces.length}: ${piece.phrase}`
+                    : `Avatar sin cortar: ${info.hook}`).slice(0, 480),
               processingMode: 'edit',
               targetFormat: 'reel',
               groupId: 'folder_avatar',
@@ -9749,41 +10010,67 @@ export function mountAgencyRoutes(app, orchestrator) {
             const up = (c2?.uploads || []).find(u => u.id === result.upload.id);
             if (up) {
               up.category = 'avatar';
-              up.isAvatarHook = true;
-              up.avatarHook = String(piece.phrase || info.hook || '').slice(0, 200);
+              up.avatarLookId = lookId;
               up.aiGenerated = true;
               up.avatarPrompt = String(info.prompt || '').slice(0, 600);
               const jobHook = hooks.find(h => h.hook === info.hook);
               if (jobHook?.angle) up.avatarAngle = jobHook.angle;
-              if (jobHook?.location) up.avatarLocation = jobHook.location;
-              if (jobHook?.mood) up.avatarMood = jobHook.mood;
-              const closer = findCloserByPhrase(piece.phrase);
-              if (closer) { up.avatarRole = 'closer'; up.avatarCloser = closer.id; up.avatarCloserGesture = closer.gesture; }
-              if (piece.phrase) {
-                // Clip de una sola frase: la Fábrica no lo vuelve a cortar y sabe qué dice
-                up.avatarPhrase = piece.phrase.slice(0, 200);
-                up.avatarPhraseIndex = piece.index;
-                up.avatarPhraseCount = pieces.length;
-                up.avatarSourceId = sourceId;
-                up.avatarUniversal = isUniversalAvatarHook(piece.phrase);
+              if (silentMode) {
+                up.avatarRole = 'silent';
+                up.reusable = true;
+                up.isAvatarHook = false;
+                up.sharedWardrobe = true;
+                up.durationSec = 10;
+              } else {
+                up.isAvatarHook = true;
+                up.avatarHook = String(piece.phrase || info.hook || '').slice(0, 200);
+                if (jobHook?.location) up.avatarLocation = jobHook.location;
+                if (jobHook?.mood) up.avatarMood = jobHook.mood;
+                if (piece.index < 0) {
+                  up.avatarRole = 'unsplit';
+                  up.avatarUnsplit = true;
+                  up.avatarSourceId = sourceId;
+                  up.avatarPhraseCount = phrases.length || null;
+                } else {
+                  const pieceRole = jobHook?.roles?.[piece.index]
+                    || roleEsToAvatarRole(classifyAvatarPhraseRole(piece.phrase, niche));
+                  up.avatarRole = pieceRole;
+                  if (pieceRole === 'closer') {
+                    const closer = findCloserByPhrase(piece.phrase);
+                    up.avatarCloser = closer?.id || avatarPhraseFunction(piece.phrase, niche) || 'closer';
+                    if (closer?.gesture) up.avatarCloserGesture = closer.gesture;
+                  }
+                  if (piece.phrase) {
+                    // Clip de una sola frase: la Fábrica no lo vuelve a cortar y sabe qué dice
+                    up.avatarPhrase = piece.phrase.slice(0, 200);
+                    up.avatarPhraseIndex = piece.index;
+                    up.avatarPhraseCount = pieces.length;
+                    up.avatarSourceId = sourceId;
+                    up.avatarUniversal = isUniversalAvatarHook(piece.phrase);
+                  }
+                }
               }
               saveAgencyDB(db2);
             }
             if (piece.file !== info.file) { try { fs.unlinkSync(piece.file); } catch {} }
           }
           try { fs.unlinkSync(info.file); } catch {}
-          // Ganchos de este video → usados (la próxima generación no los repite)
-          try {
-            const db3 = readAgencyDB();
-            const c3 = (db3.clients || []).find(c => c.id === client.id);
-            if (c3) {
-              c3.avatarConfig = c3.avatarConfig || {};
-              c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], phrases.length ? phrases : [info.hook]);
-              saveAgencyDB(db3);
-            }
-          } catch {}
+          // Ganchos de este video → usados solo cuando se cortó en clips reales; en modo silencioso o sin cortar no se marcan
+          if (!silentMode && parts.length > 0) {
+            try {
+              const db3 = readAgencyDB();
+              const c3 = (db3.clients || []).find(c => c.id === client.id);
+              if (c3) {
+                c3.avatarConfig = c3.avatarConfig || {};
+                c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], phrases.length ? phrases : [info.hook]);
+                saveAgencyDB(db3);
+              }
+            } catch {}
+          }
           got++;
-          appendLog(key, parts.length
+          appendLog(key, silentMode
+            ? `⬇️ Avatar presencia silenciosa guardado en carpeta Avatar (reutilizable).`
+            : parts.length
             ? `⬇️ Avatar ${got}/${hooks.length} cortado en ${parts.length} clips (uno por frase) en carpeta Avatar.`
             : `⬇️ Avatar ${got}/${hooks.length} guardado entero en carpeta Avatar (no encontré las pausas para cortarlo).`);
         } catch (e) {
@@ -9816,12 +10103,23 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
+    const startMessage = silentMode
+      ? `🤫 Bot de Gemini iniciado: grabando presencia silenciosa de 10 s para ${client.businessName}.`
+      : effectiveKind === 'balanced'
+      ? `⚖️ Tanda equilibrada en marcha: ${formatTakeSummary(batch.plannedCounts)} (look actual: ${batch.currentCounts.gancho} ganchos · ${batch.currentCounts.conector} conectores · ${batch.currentCounts.cierre} cierres)`
+      : effectiveKind === 'connectors'
+      ? `🔗 Bot de Gemini iniciado: generando ${formatTakeSummary(batch.plannedCounts)} para ${client.businessName}.`
+      : effectiveKind === 'closers'
+      ? `👋 Bot de Gemini iniciado: generando ${formatTakeSummary(batch.plannedCounts)} para ${client.businessName}.`
+      : `🪝 Bot de Gemini iniciado: generando ${formatTakeSummary(batch.plannedCounts)} para ${client.businessName}.`;
     res.json({
       success: true,
       started: true,
+      kind: silentMode ? 'silent' : effectiveKind,
       hooksCount: hooks.length,
+      ...(batch ? { plannedCounts: batch.plannedCounts, currentCounts: batch.currentCounts } : {}),
       account: account.label,
-      message: `🤖 Bot de Gemini iniciado: generando ${hooks.length} video(s) Avatar de 3s para ${client.businessName}.`
+      message: startMessage
     });
   }
 
@@ -10138,14 +10436,18 @@ export function mountAgencyRoutes(app, orchestrator) {
                 up.avatarPhraseIndex = piece.index;
                 up.avatarPhraseCount = parts.length;
                 up.avatarSourceId = sourceId;
+                up.avatarLookId = WHITE_LOOK_ID; // el prompt del Avatar siempre pone remera blanca
+                up.sharedWardrobe = true;
               } else if (unit === 'frase') {
-                // Frase de una charla vieja de MI clon: se suma a los clips viejos (carpeta Avatar, no se mezclan).
+                // Las frases nuevas de MI clon llevan remera blanca unificada (buildCloneVideoPrompt usa matchAvatarWardrobe=true).
                 up.category = 'avatar';
                 up.isCloneVideo = true;
-                up.cloneLegacy = true;
+                up.sharedWardrobe = true;
+                up.avatarLookId = WHITE_LOOK_ID;
               } else {
                 up.category = 'mi_clon';
                 up.isCloneVideo = true;
+                up.sharedWardrobe = true;
               }
               up.cloneType = 'clip';
               up.cloneUnit = unit;
@@ -10253,18 +10555,27 @@ export function mountAgencyRoutes(app, orchestrator) {
       return { status: 400, body: { success: false, error: 'Elegí al menos 2 clips distintos de MI clon para unir en un video completo.' } };
     }
     const joinMode = normalizeCloneJoinMode(b.joinMode || client.cloneConfig?.joinMode || 'dinamico');
+    const isAvatarClip = (u) => Boolean(isAvatarTalkClip(u) || ((u.isAvatarHook || u.category === 'avatar' || u.groupId === 'folder_avatar') && !u.cloneLegacy && u.cloneType !== 'complete'));
     const selected = uploadIds
-      .map(id => (client.uploads || []).find(u => u.id === id && u.status !== 'trashed' && u.cloneType !== 'complete' && (u.groupId === 'folder_mi_clon' || u.category === 'mi_clon' || u.isCloneVideo || isAvatarTalkClip(u))))
+      .map(id => (client.uploads || []).find(u => u.id === id && u.status !== 'trashed' && u.cloneType !== 'complete' && (u.groupId === 'folder_mi_clon' || u.category === 'mi_clon' || u.isCloneVideo || isAvatarClip(u))))
       .filter(Boolean);
     // El video unido va a la carpeta Avatar si es de una charla del Avatar o si todos sus clips son del Avatar.
-    // Cada video sale de un solo grupo: Avatar (remera blanca), clips viejos del clon o palabras sueltas.
-    const groupOf = (u) => (isAvatarTalkClip(u) ? 'avatar' : u.cloneLegacy ? 'legacy' : 'palabra');
+    // Cada video sale de un solo grupo: Avatar/compartidos (remera blanca), clips viejos del clon o palabras sueltas sin remera unificada.
+    const isSharedClip = (u) => Boolean(isAvatarClip(u) || (u.sharedWardrobe === true && !u.cloneLegacy));
+    const groupOf = (u) => (isSharedClip(u) ? 'shared' : u.cloneLegacy ? 'legacy' : 'palabra');
     if (new Set(selected.map(groupOf)).size > 1) {
-      return { status: 400, body: { success: false, error: 'No mezcles clips del Avatar, clips viejos del clon y palabras sueltas en un mismo video: elegí de un solo grupo.' } };
+      return { status: 400, body: { success: false, error: 'No mezcles clips del Avatar/remera blanca, clips viejos del clon y palabras sueltas viejas en un mismo video: elegí de un solo grupo.' } };
     }
-    const avatarLook = selected.every(isAvatarTalkClip);
+    // Y de un solo look (misma ropa). «Sin look» cuenta como grupo aparte: no se une con clips de un look.
+    // (Los clips de charla del Avatar sin look y los clips nuevos con sharedWardrobe salieron con remera blanca.)
+    const lookKeyOf = (u) => u.avatarLookId || ((isAvatarTalkClip(u) || (u.sharedWardrobe === true && !u.cloneLegacy)) ? WHITE_LOOK_ID : '');
+    if (new Set(selected.map(lookKeyOf)).size > 1) {
+      return { status: 400, body: { success: false, error: 'No mezcles looks: elegí clips con la misma ropa.' } };
+    }
+    const avatarLook = selected.every(isAvatarClip);
+    const sharedLook = !avatarLook && selected.every(isSharedClip);
     // Clips viejos de MI clon (frases, ya en la carpeta Avatar): el video unido también va a Avatar, marcado viejo.
-    const legacy = !avatarLook && selected.every(u => u.cloneLegacy);
+    const legacy = !avatarLook && !sharedLook && selected.every(u => u.cloneLegacy);
     const toAvatar = avatarLook || legacy;
     if (new Set(selected.map(u => u.id)).size < 2) {
       return { status: 400, body: { success: false, error: 'No encontré suficientes clips individuales válidos de MI clon para unir.' } };
@@ -10285,14 +10596,22 @@ export function mountAgencyRoutes(app, orchestrator) {
           }
         }
         if (!file && /^https?:\/\//i.test(u.url || '')) {
-          const r = await fetch(u.url, { signal: AbortSignal.timeout(60_000) });
+          let parsedUrl;
+          try { parsedUrl = new URL(u.url); } catch { throw new Error('URL de clip inválida.'); }
+          if (!MEDIA_PROXY_HOSTS.test(parsedUrl.hostname)) {
+            throw new Error(`Host no permitido para descargar clip (${parsedUrl.hostname}).`);
+          }
+          const r = await fetch(parsedUrl.toString(), { signal: AbortSignal.timeout(60_000) });
           if (!r.ok) throw new Error(`No pude descargar uno de los clips (HTTP ${r.status}).`);
           const ctype = String(r.headers.get('content-type') || '').toLowerCase();
           if (ctype && !ctype.startsWith('video/') && !ctype.startsWith('application/octet-stream')) {
             throw new Error(`Tipo de archivo inválido para clip (${ctype}).`);
           }
+          const MAX_COMPOSE_BYTES = 80 * 1024 * 1024;
+          const cl = Number(r.headers.get('content-length') || 0);
+          if (cl > MAX_COMPOSE_BYTES) throw new Error('Uno de los clips excede 80 MB.');
           const clipBuf = Buffer.from(await r.arrayBuffer());
-          if (clipBuf.length > 100 * 1024 * 1024) throw new Error('Uno de los clips excede 100 MB.');
+          if (clipBuf.length > MAX_COMPOSE_BYTES) throw new Error('Uno de los clips excede 80 MB.');
           const dl = path.join(tmpDir, `in-${i}.mp4`);
           fs.writeFileSync(dl, clipBuf);
           file = dl;
@@ -10348,11 +10667,13 @@ export function mountAgencyRoutes(app, orchestrator) {
           up.category = 'avatar';
           up.avatarTalkVideo = true;
           if (legacy) { up.cloneLegacy = true; up.isCloneVideo = true; }
+          else if (avatarLook) up.sharedWardrobe = true;
         } else {
           up.category = 'mi_clon';
           up.isCloneVideo = true;
-          // Video unido de palabras sueltas: es de MI clon (la migración de lo viejo no lo toca).
+          // Video unido de palabras sueltas (o compartido Avatar + MI clon): es de MI clon (la migración de lo viejo no lo toca).
           up.cloneUnit = 'palabra';
+          if (sharedLook) up.sharedWardrobe = true;
         }
         up.cloneType = 'complete';
         up.cloneScript = scriptJoined.slice(0, 1500);
@@ -10385,6 +10706,166 @@ export function mountAgencyRoutes(app, orchestrator) {
   } catch (err) {
     console.warn(`[CLON] No se pudieron pasar los videos viejos de MI clon a Avatar: ${err.message}`);
   }
+
+  // ── Looks (vestuarios) del Avatar: cada clip tiene un look y nada que una clips mezcla looks ──
+  const looksRuns = new Set(); // clientId clasificando
+  const uploadFileOf = (clientId) => {
+    const dir = path.resolve(CLIENT_UPLOADS_DIR, clientId);
+    return (u) => {
+      const name = path.basename(String(u?.filename || ''));
+      if (!name) return '';
+      const f = path.resolve(dir, name);
+      return f.startsWith(dir + path.sep) && fs.existsSync(f) ? f : '';
+    };
+  };
+  const looksView = (client) => {
+    const looks = normalizeLooks(client.avatarConfig?.looks);
+    const vids = (client.uploads || []).filter(isAvatarFolderVideo);
+    return {
+      looks: looks.map(l => ({ ...l, count: vids.filter(u => u.avatarLookId === l.id).length })),
+      unassigned: vids.filter(u => !u.avatarLookId).length,
+      classifying: looksRuns.has(client.id)
+    };
+  };
+
+  /**
+   * Portada de un look en Cloudinary (como los videos): una url local /agency-uploads/ pide login al puente y el
+   * panel la mostraba rota. Si Cloudinary falla queda la local (igual sirve para generar videos en la PC).
+   */
+  async function publicLookCover(clientId, buffer, name) {
+    const up = await uploadBase64ToCloudinary(buffer.toString('base64'), name).catch(() => null);
+    return up?.url || saveRawClientUploadFile(clientId, name, buffer)?.url || '';
+  }
+  /** Pasa a Cloudinary las portadas de looks que quedaron como archivo local. */
+  async function publishLocalLookCovers() {
+    const db = readAgencyDB();
+    const fixes = [];
+    for (const c of db.clients || []) {
+      for (const l of normalizeLooks(c.avatarConfig?.looks)) {
+        if (!l.photoUrl.startsWith('/agency-uploads/')) continue;
+        const f = path.resolve(CLIENT_UPLOADS_DIR, decodeURIComponent(l.photoUrl.slice('/agency-uploads/'.length)));
+        if (!f.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) || !fs.existsSync(f)) continue;
+        const up = await uploadBase64ToCloudinary(fs.readFileSync(f).toString('base64'), path.basename(f)).catch(() => null);
+        if (up?.url) fixes.push({ clientId: c.id, lookId: l.id, url: up.url });
+      }
+    }
+    if (!fixes.length) return 0;
+    const db2 = readAgencyDB();
+    for (const fx of fixes) {
+      const c = (db2.clients || []).find(x => x.id === fx.clientId);
+      const looks = normalizeLooks(c?.avatarConfig?.looks);
+      const l = looks.find(x => x.id === fx.lookId);
+      if (l) { l.photoUrl = fx.url; c.avatarConfig = { ...(c.avatarConfig || {}), looks }; }
+    }
+    saveAgencyDB(db2);
+    console.log(`[AVATAR] Looks: ${fixes.length} portada(s) subidas a Cloudinary.`);
+    return fixes.length;
+  }
+
+  /** Clasifica con Gemini los clips sin look (por tandas de 24 tomas). Guarda releyendo la base. */
+  async function runLooksClassification(clientId) {
+    if (looksRuns.has(clientId)) return { started: false };
+    const apiKey = geminiKey();
+    if (!apiKey) throw new Error('Falta la clave de Gemini para ordenar los looks.');
+    looksRuns.add(clientId);
+    let total = 0;
+    try {
+      for (let round = 0; round < 10; round++) {
+        const db = readAgencyDB();
+        const client = (db.clients || []).find(c => c.id === clientId);
+        if (!client) break;
+        const work = JSON.parse(JSON.stringify({ avatarConfig: client.avatarConfig || {}, uploads: client.uploads || [] }));
+        const { marked } = await classifyClientLooks(work, {
+          apiKey,
+          fileOf: uploadFileOf(clientId),
+          saveCover: (buffer, name) => publicLookCover(clientId, buffer, name),
+          tmpDir: path.join(DATA_DIR, 'avatar-tmp', clientId, 'looks')
+        });
+        if (!marked) break;
+        total += marked;
+        // Guardar sobre la base fresca: solo looks y avatarLookId (lo demás pudo cambiar mientras Gemini pensaba).
+        const db2 = readAgencyDB();
+        const c2 = (db2.clients || []).find(c => c.id === clientId);
+        if (!c2) break;
+        // Mezclar: se suman los looks nuevos sin pisar los de la base (un renombre hecho mientras tanto se respeta).
+        const freshLooks = normalizeLooks(c2.avatarConfig?.looks);
+        for (const l of work.avatarConfig.looks || []) if (!freshLooks.some(x => x.id === l.id)) freshLooks.push(l);
+        c2.avatarConfig = { ...(c2.avatarConfig || {}), looks: normalizeLooks(freshLooks) };
+        const lookOf = new Map(work.uploads.filter(u => u.avatarLookId).map(u => [u.id, u.avatarLookId]));
+        for (const u of c2.uploads || []) if (!u.avatarLookId && lookOf.has(u.id)) u.avatarLookId = lookOf.get(u.id);
+        saveAgencyDB(db2);
+      }
+    } finally {
+      looksRuns.delete(clientId);
+    }
+    if (total) console.log(`[AVATAR] Looks: ${total} clip(s) ordenados para ${clientId}.`);
+    return { started: true, marked: total };
+  }
+
+  app.get('/api/agency/admin/clients/:id/avatar/looks', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    res.json({ success: true, ...looksView(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/avatar/looks/classify', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (looksRuns.has(client.id)) return res.json({ success: true, running: true, ...looksView(client) });
+    if (!geminiKey()) return res.status(400).json({ success: false, error: 'Falta la clave de Gemini para ordenar los looks.' });
+    runLooksClassification(client.id).catch(err => console.warn(`[AVATAR] Looks: ${err.message}`));
+    res.json({ success: true, running: true, ...looksView(client), classifying: true });
+  });
+
+  app.put('/api/agency/admin/clients/:id/avatar/looks/:lookId', (req, res) => {
+    const name = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return res.status(400).json({ success: false, error: 'Poné un nombre para el look.' });
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const looks = normalizeLooks(client.avatarConfig?.looks);
+    const look = looks.find(l => l.id === req.params.lookId);
+    if (!look) return res.status(404).json({ success: false, error: 'Ese look no existe.' });
+    look.name = name;
+    client.avatarConfig = { ...(client.avatarConfig || {}), looks };
+    saveAgencyDB(db);
+    res.json({ success: true, ...looksView(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/avatar/looks/move', (req, res) => {
+    const ids = new Set((Array.isArray(req.body?.uploadIds) ? req.body.uploadIds : []).map(String).slice(0, 200));
+    if (!ids.size) return res.status(400).json({ success: false, error: 'Elegí al menos un clip.' });
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const lookId = String(req.body?.lookId || '');
+    if (lookId === WHITE_LOOK_ID) ensureWhiteLook(client);
+    if (!findLook(client, lookId)) return res.status(404).json({ success: false, error: 'Ese look no existe.' });
+    // Se mueve la toma entera: todos los clips de una toma tienen la misma ropa.
+    const vids = (client.uploads || []).filter(isAvatarFolderVideo);
+    const takeOf = (u) => String(u.avatarSourceId || u.cloneSourceId || u.id);
+    const takes = new Set(vids.filter(u => ids.has(u.id)).map(takeOf));
+    let moved = 0;
+    for (const u of vids) if (takes.has(takeOf(u))) { u.avatarLookId = lookId; moved++; }
+    saveAgencyDB(db);
+    res.json({ success: true, moved, ...looksView(client) });
+  });
+
+  // Al arrancar: ordenar en segundo plano los clips que todavía no tienen look.
+  setTimeout(() => {
+    publishLocalLookCovers().catch(err => console.warn(`[AVATAR] Portadas de looks: ${err.message}`));
+    if (!geminiKey()) return;
+    try {
+      const db = readAgencyDB();
+      for (const c of db.clients || []) {
+        if ((c.uploads || []).some(u => isAvatarFolderVideo(u) && !u.avatarLookId)) {
+          runLooksClassification(c.id).catch(err => console.warn(`[AVATAR] Looks (${c.id}): ${err.message}`));
+        }
+      }
+    } catch (err) { console.warn(`[AVATAR] Looks al arrancar: ${err.message}`); }
+  }, 20_000);
   // Un texto de MI clon (kind 'palabras') se graba de a 6 palabras por toma; las charlas de frases, de a 3.
   const talkPerTake = (talk) => (talk?.kind === 'palabras' ? CLONE_WORDS_PER_TAKE : 3);
 
@@ -10518,6 +10999,46 @@ export function mountAgencyRoutes(app, orchestrator) {
     saveAgencyDB(db);
     const r = runCloneTalk(client.id, talk.id, req.body || {});
     res.status(r.status).json({ ...r.body, talkId: talk.id });
+  });
+
+  /** Envía a papelera palabras viejas de MI clon sin sharedWardrobe y las libera en usedPhrases para regrabarlas con remera blanca. */
+  app.post('/api/agency/admin/clients/:id/clone/words/reset-wardrobe', (req, res) => {
+    const db = readAgencyDB();
+    const baseDb = structuredClone(db);
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const now = new Date().toISOString();
+    const freedKeys = new Set();
+    const freedWords = [];
+    let trashedCount = 0;
+
+    for (const u of (client.uploads || [])) {
+      if (u && u.status !== 'trashed' && u.cloneUnit === 'palabra' && !u.sharedWardrobe) {
+        u.status = 'trashed';
+        u.trashedAt = now;
+        trashedCount++;
+        const rawWords = String(u.clonePhrase || u.avatarPhrase || '')
+          .split(/\s*\|\s*/)
+          .map(w => w.trim())
+          .filter(Boolean);
+        for (const w of rawWords) {
+          const k = clonePhraseKey(w);
+          if (k && !freedKeys.has(k)) {
+            freedKeys.add(k);
+            freedWords.push(w);
+          }
+        }
+      }
+    }
+
+    if (freedKeys.size && Array.isArray(client.cloneConfig?.usedPhrases)) {
+      client.cloneConfig.usedPhrases = client.cloneConfig.usedPhrases.filter(p => !freedKeys.has(clonePhraseKey(p)));
+      client.cloneConfig.updatedAt = now;
+    }
+
+    if (trashedCount > 0) saveAgencyDbChanges(baseDb, db);
+    res.json({ success: true, trashedCount, freedWords });
   });
 
   /**

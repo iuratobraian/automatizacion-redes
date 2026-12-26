@@ -1,0 +1,235 @@
+/**
+ * avatar-looks.mjs — «Looks» (vestuarios) del Avatar.
+ *
+ * Cada vez que el cliente cambia la foto del Avatar, los videos nuevos salen con otra ropa. Si un reel o una charla
+ * une un clip con remera gris y otro con campera negra, el corte se nota. Por eso cada clip guarda `avatarLookId` y
+ * todo lo que une clips (charlas, Fábrica) usa un solo look.
+ *
+ * - Los clips nuevos del Avatar son «Remera blanca» (`ensureWhiteLook`): el prompt fuerza esa ropa.
+ * - «Agregar videos a un look» genera con la portada del look y el prompt mantiene esa ropa.
+ * - Los viejos se clasifican con Gemini: un cuadro por toma y Gemini los agrupa por vestimenta.
+ *
+ * Los looks viven en `client.avatarConfig.looks`: [{ id, name, photoUrl, coverUploadId, createdAt }].
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { callGemini } from './gemini-growth.mjs';
+
+const execFileAsync = promisify(execFile);
+const MAX_LOOKS = 30;
+const MAX_IMAGES_PER_CALL = 24;
+
+/** Video de la carpeta Avatar (incluye los clips viejos de MI clon, que viven ahí con `cloneLegacy`). */
+export const isAvatarFolderVideo = (u) => Boolean(u && u.status !== 'trashed' && u.type !== 'image'
+  && (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook || u.cloneLegacy));
+
+/** Toma de Gemini a la que pertenece el clip: todos los clips de una toma tienen la misma ropa. */
+export const takeKeyOf = (u) => String(u?.avatarSourceId || u?.cloneSourceId || u?.id || '');
+
+/** Look de los videos nuevos: el prompt del Avatar siempre pone remera blanca, sea cual sea la foto. */
+export const WHITE_LOOK_ID = 'look_remera_blanca';
+
+const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+const newLookId = () => `look_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function normalizeLooks(list) {
+  const seen = new Set();
+  const out = [];
+  for (const l of Array.isArray(list) ? list : []) {
+    const id = String(l?.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: cleanName(l.name) || 'Look',
+      photoUrl: String(l.photoUrl || '').slice(0, 600),
+      coverUploadId: String(l.coverUploadId || '').slice(0, 60),
+      createdAt: l.createdAt || new Date().toISOString()
+    });
+  }
+  return out.slice(0, MAX_LOOKS);
+}
+
+function looksOf(client) {
+  client.avatarConfig = client.avatarConfig || {};
+  client.avatarConfig.looks = normalizeLooks(client.avatarConfig.looks);
+  return client.avatarConfig.looks;
+}
+
+export function findLook(client, lookId) {
+  return normalizeLooks(client?.avatarConfig?.looks).find(l => l.id === lookId) || null;
+}
+
+/** Asegura el look «Remera blanca» (el de todo lo que se genera hoy) y devuelve su id. */
+export function ensureWhiteLook(client) {
+  const looks = looksOf(client);
+  if (!looks.some(l => l.id === WHITE_LOOK_ID)) {
+    looks.unshift({ id: WHITE_LOOK_ID, name: 'Remera blanca', photoUrl: '', coverUploadId: '', createdAt: new Date().toISOString() });
+    client.avatarConfig.looks = normalizeLooks(looks);
+  }
+  return WHITE_LOOK_ID;
+}
+
+/**
+ * Look de una foto del Avatar: si ya hay uno con esa foto lo devuelve; si no, crea uno nuevo («Look N»).
+ * Lo deja como look actual (`avatarConfig.currentLookId`). Devuelve el id.
+ */
+export function ensureLookForPhoto(client, photoUrl, { name = '' } = {}) {
+  const url = String(photoUrl || '').trim();
+  const looks = looksOf(client);
+  let look = url ? looks.find(l => l.photoUrl === url) : null;
+  if (!look) {
+    look = { id: newLookId(), name: cleanName(name) || `Look ${looks.length + 1}`, photoUrl: url, coverUploadId: '', createdAt: new Date().toISOString() };
+    looks.push(look);
+    client.avatarConfig.looks = normalizeLooks(looks);
+  }
+  client.avatarConfig.currentLookId = look.id;
+  return look.id;
+}
+
+/** Tomas de la carpeta Avatar que todavía no tienen look: [{ key, uploads }]. */
+export function unassignedTakes(uploads = []) {
+  const byTake = new Map();
+  for (const u of Array.isArray(uploads) ? uploads : []) {
+    if (!isAvatarFolderVideo(u) || u.avatarLookId) continue;
+    const k = takeKeyOf(u);
+    if (!byTake.has(k)) byTake.set(k, []);
+    byTake.get(k).push(u);
+  }
+  return [...byTake].map(([key, list]) => ({ key, uploads: list }));
+}
+
+/** Prompt para que Gemini agrupe las fotos por vestimenta. `refs`: looks que ya existen (cada uno con su foto). */
+export function buildLooksPrompt({ count, refs = [] }) {
+  return [
+    `Te paso ${count} fotos numeradas (Foto 1…Foto ${count}) de la MISMA persona, sacadas de videos distintos.`,
+    'Agrupalas por VESTIMENTA: tipo de prenda, color, campera/buzo, gorra u otros accesorios.',
+    'Ignorá el fondo, la luz, el encuadre, la expresión y los gestos: solo importa la ropa.',
+    refs.length
+      ? `Ya existen estos looks (algunos con foto «Referencia <id>», otros solo con el nombre): ${refs.map(r => `${r.id} = «${r.name}»`).join(', ')}. Si una foto tiene la misma ropa que uno de ellos, usá ese lookId.`
+      : 'Todavía no hay looks creados.',
+    'Para cada grupo nuevo poné un nombre corto en español rioplatense que describa la ropa (ej: «Remera blanca», «Campera negra con gorra»).',
+    'Respondé SOLO JSON: {"groups":[{"lookId":"<id existente o vacío>","name":"<nombre>","fotos":[1,2]}]}. Cada foto va en un solo grupo.'
+  ].join('\n');
+}
+
+/** Cuadro chico (JPG) de un video, para mandarle a Gemini o usar de portada. */
+export async function extractFrame(videoFile, outJpg, { at = 0.6, width = 320 } = {}) {
+  await execFileAsync('ffmpeg', ['-y', '-v', 'error', '-ss', String(at), '-i', videoFile, '-frames:v', '1',
+    '-vf', `scale=${width}:-2`, '-q:v', '4', outJpg], { timeout: 30_000 });
+  return outJpg;
+}
+
+/**
+ * Valida la respuesta de Gemini: [{ lookId, name, takes:[índices 0-based] }]. Las fotos que no aparecen quedan
+ * solas en un grupo propio (mejor un look de más que mezclar ropa).
+ */
+export function parseLookGroups(raw, count, knownIds = []) {
+  const known = new Set(knownIds);
+  const used = new Set();
+  const out = [];
+  for (const g of Array.isArray(raw?.groups) ? raw.groups : []) {
+    const takes = (Array.isArray(g?.fotos) ? g.fotos : Array.isArray(g?.images) ? g.images : [])
+      .map(n => Number(n) - 1).filter((i, k, all) => Number.isInteger(i) && i >= 0 && i < count && !used.has(i) && all.indexOf(i) === k);
+    if (!takes.length) continue;
+    takes.forEach(i => used.add(i));
+    const lookId = known.has(String(g.lookId || '')) ? String(g.lookId) : '';
+    out.push({ lookId, name: cleanName(g.name), takes });
+  }
+  for (let i = 0; i < count; i++) if (!used.has(i)) out.push({ lookId: '', name: '', takes: [i] });
+  return out;
+}
+
+/**
+ * Aplica los grupos a los clips: crea los looks nuevos y marca `avatarLookId` en cada clip de cada toma.
+ * `covers[i]`: url de la portada (cuadro) de la toma i, para la foto del look nuevo. Devuelve cuántos clips marcó.
+ */
+export function applyLookGroups(client, takes, groups, covers = []) {
+  const looks = looksOf(client);
+  let marked = 0;
+  for (const g of groups) {
+    let look = g.lookId ? looks.find(l => l.id === g.lookId) : null;
+    if (!look) {
+      const first = takes[g.takes[0]];
+      look = { id: newLookId(), name: g.name || `Look ${looks.length + 1}`, photoUrl: covers[g.takes[0]] || '',
+        coverUploadId: first?.uploads?.[0]?.id || '', createdAt: new Date().toISOString() };
+      looks.push(look);
+    }
+    for (const i of g.takes) {
+      for (const u of takes[i]?.uploads || []) { u.avatarLookId = look.id; marked++; }
+    }
+  }
+  client.avatarConfig.looks = normalizeLooks(looks);
+  return marked;
+}
+
+/**
+ * Clasifica con Gemini las tomas sin look de un cliente. `fileOf(upload)` devuelve el video local (o '');
+ * `saveCover(buffer, name)` guarda la portada y devuelve (o promete) su url pública. Muta `client` (no guarda la base).
+ * Devuelve { marked, looks }.
+ */
+export async function classifyClientLooks(client, { apiKey, fileOf, saveCover, tmpDir }) {
+  ensureWhiteLook(client);
+  // Solo tomas con video local (si no, las primeras sin archivo tapaban a las demás en cada tanda).
+  const pending = unassignedTakes(client.uploads || []).filter(t => t.uploads.some(u => fileOf(u))).slice(0, MAX_IMAGES_PER_CALL);
+  if (!pending.length) return { marked: 0, looks: looksOf(client).length };
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const takes = [];
+  const parts = [];
+  // Referencias: una foto por look que ya existe (su portada local, si está).
+  const refs = [];
+  for (const l of looksOf(client)) {
+    const cover = (client.uploads || []).find(u => u.id === l.coverUploadId) || (client.uploads || []).find(u => u.avatarLookId === l.id && isAvatarFolderVideo(u));
+    const file = cover ? fileOf(cover) : '';
+    refs.push(l); // aunque no tenga foto, Gemini puede reconocerlo por el nombre («Remera blanca»)
+    if (!file || refs.length > 8) continue;
+    try {
+      const jpg = await extractFrame(file, path.join(tmpDir, `ref-${l.id}.jpg`));
+      parts.push({ text: `Referencia ${l.id}:` }, { inline_data: { mime_type: 'image/jpeg', data: fs.readFileSync(jpg).toString('base64') } });
+    } catch { /* sin foto: queda solo el nombre */ }
+  }
+  const frames = [];
+  for (const t of pending) {
+    const u = t.uploads.find(x => fileOf(x));
+    if (!u) continue;
+    try {
+      const jpg = await extractFrame(fileOf(u), path.join(tmpDir, `toma-${takes.length}.jpg`));
+      takes.push(t);
+      frames.push(jpg);
+      parts.push({ text: `Foto ${takes.length}:` }, { inline_data: { mime_type: 'image/jpeg', data: fs.readFileSync(jpg).toString('base64') } });
+    } catch { /* video roto: queda sin look */ }
+  }
+  if (!takes.length) return { marked: 0, looks: looksOf(client).length };
+  parts.unshift({ text: buildLooksPrompt({ count: takes.length, refs }) });
+  const raw = await callGemini({ apiKey, parts, temperature: 0.1 });
+  const groups = parseLookGroups(raw, takes.length, refs.map(r => r.id));
+  // Portada solo para las tomas que abren un look nuevo.
+  const covers = [];
+  for (const g of groups) {
+    if (g.lookId) continue;
+    const i = g.takes[0];
+    try {
+      // Portada en buena resolución: también es la foto con la que se generan más videos de ese look.
+      const src = takes[i].uploads.map(fileOf).find(Boolean);
+      const big = await extractFrame(src, path.join(tmpDir, `portada-${i}.jpg`), { width: 720 });
+      covers[i] = await saveCover(fs.readFileSync(big), `look-${Date.now().toString(36)}-${i}.jpg`);
+      fs.unlinkSync(big);
+    } catch {}
+  }
+  const marked = applyLookGroups(client, takes, groups, covers);
+  for (const f of frames) { try { fs.unlinkSync(f); } catch {} }
+  return { marked, looks: looksOf(client).length };
+}
+
+/** Agrupa clips por look (sin look → '' ). Sirve para elegir un solo look por video. */
+export function groupByLook(items = []) {
+  const m = new Map();
+  for (const it of Array.isArray(items) ? items : []) {
+    const k = String(it?.avatarLookId || '');
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(it);
+  }
+  return m;
+}

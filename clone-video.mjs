@@ -17,6 +17,7 @@ import {
   buildLockedVoiceLine,
   AVATAR_WARDROBE_LINE
 } from './avatar-hooks.mjs';
+export { AVATAR_WARDROBE_LINE };
 import {
   splitAvatarVideo,
   parseSilences,
@@ -437,10 +438,12 @@ export function buildCloneVideoPrompt({
   toneNotes = '',
   voiceSeed = '',
   angle = '',
-  // 'avatar': charla del Avatar (remera blanca fija y fondo de la foto en todas las tomas). 'clon': ropa de la foto.
+  // 'avatar': charla del Avatar (remera blanca fija y fondo de la foto en todas las tomas). 'clon': palabras/frases de MI clon.
   look = 'clon',
   // 'palabra': tanda de palabras sueltas de MI clon (~10 s); 'frase': frases de ~3 s.
-  unit = 'frase'
+  unit = 'frase',
+  // true: unifica vestimenta con AVATAR_WARDROBE_LINE (remera blanca) y fondo interior limpio para unir con el Avatar.
+  matchAvatarWardrobe = true
 } = {}) {
   const list = (Array.isArray(phrases) ? phrases : [phrases])
     .map(p => String(p || '').trim())
@@ -453,24 +456,32 @@ export function buildCloneVideoPrompt({
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const approxSec = unit === 'palabra' && n > 3 ? '10 segundos' : n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
   const avatarLook = look === 'avatar';
+  const refLine = matchAvatarWardrobe
+    ? 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo y señas particulares).'
+    : 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa y señas particulares).';
+  const wardrobeLine = matchAvatarWardrobe ? AVATAR_WARDROBE_LINE : '';
 
   if (avatarLook) {
     // Las tomas de una charla se unen: mismo fondo y luz de la foto en todas (sin cambiar de lugar) y la remera del Avatar.
-    const bg = 'manteniendo el mismo fondo y la misma luz de la foto adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).';
+    const bg = matchAvatarWardrobe
+      ? 'manteniendo el mismo fondo y la misma luz de la foto adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).'
+      : 'manteniendo el mismo fondo, la misma luz y la misma ropa de la foto adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).';
     return [
-      'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo y señas particulares).',
+      refLine,
       cam
         ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bg} ${angleInstruction(cam)}`
         : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bg}`,
-      AVATAR_WARDROBE_LINE,
+      wardrobeLine,
       cloneScriptInstruction(list, lang),
       'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
       voiceLine,
-      'Labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.'
-    ].join(' ');
+      'Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.'
+    ].filter(Boolean).join(' ');
   }
 
-  const bgInstruction = cam && keepBackground
+  const bgInstruction = matchAvatarWardrobe
+    ? 'con un fondo interior moderno, limpio y suavemente difuminado, iluminación cálida y pareja, y encuadre fijo durante todo el video (NO copies el fondo ni la ropa de playa o exterior de la foto adjunta), para que todos los clips se unan con continuidad total con el Avatar.'
+    : cam && keepBackground
     ? 'manteniendo el mismo fondo, la misma luz y la misma ropa de la foto adjunta, y el mismo encuadre durante toda la toma (para unir clips con continuidad).'
     : keepBackground
     ? 'manteniendo exactamente el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la foto adjunta (NO cambies el fondo ni muevas la cámara ni el encuadre, para poder unir clips con continuidad total).'
@@ -483,17 +494,18 @@ export function buildCloneVideoPrompt({
     : '';
 
   return [
-    'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa y señas particulares).',
+    refLine,
     cam
       ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bgInstruction} ${angleInstruction(cam)}`
       : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bgInstruction}`,
+    wardrobeLine,
     scriptInstruction,
     unit === 'palabra'
       ? 'Mientras habla mueve apenas la cabeza (casi quieta, sin gestos de manos) para que los cortes entre palabras no se noten. No agregues otras palabras, saludos ni frases entre medio.'
       : 'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
     voiceLine,
-    `Labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
-  ].join(' ');
+    `Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
+  ].filter(Boolean).join(' ');
 }
 
 async function ffprobeJson(file) {

@@ -130,10 +130,18 @@ export function angleInstruction(angle) {
   return `Ángulo de cámara: ${a.prompt}. Mantené este mismo encuadre durante todo el video.`;
 }
 
-/** Instrucción de los gestos de cierre: uno por frase, en orden. */
+/** Instrucción de los gestos de cierre: soporta array denso (solo cierres) o disperso/indexado (toma mixta). */
 export function closersInstruction(closers = []) {
-  if (!closers.length) return '';
-  return `Son cierres de video del mismo canal que los ganchos: misma persona, misma ropa prolija y el mismo tono profesional y seguro (cercano pero no informal ni payasesco). Después de cada frase la persona hace su gesto final, breve y medido, y recién ahí queda quieta en la pausa. ${closers.map((c, i) => `Frase ${i + 1}: ${c.gesture}.`).join(' ')}`;
+  if (!Array.isArray(closers) || !closers.length) return '';
+  const entries = closers
+    .map((c, i) => (c && c.gesture ? { num: i + 1, gesture: c.gesture } : null))
+    .filter(Boolean);
+  if (!entries.length) return '';
+  const lines = entries.map(e => `Frase ${e.num}: ${e.gesture}.`).join(' ');
+  if (entries.length === closers.length) {
+    return `Son cierres de video del mismo canal que los ganchos: misma persona, misma ropa prolija y el mismo tono profesional y seguro (cercano pero no informal ni payasesco). Después de cada frase la persona hace su gesto final, breve y medido, y recién ahí queda quieta en la pausa. ${lines}`;
+  }
+  return `En las frases de cierre indicadas abajo, después de decir la frase la persona hace su gesto final, breve y medido, y recién ahí queda quieta en la pausa. ${lines}`;
 }
 
 /**
@@ -288,4 +296,29 @@ export function locationInstruction(loc, niche = '') {
 export function moodInstruction(md) {
   const m = typeof md === 'string' ? findAvatarMood(md) : md;
   return m ? `Cómo es el video: la persona ${m.prompt}. Sin cambiar la voz fija ni sobreactuar.` : '';
+}
+
+// Copia local exacta de AVATAR_WARDROBE_LINE (avatar-hooks.mjs importa avatar-scenes.mjs; evitar ciclo ESM).
+const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas, sin textos ni dibujos, limpia y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
+
+/**
+ * Prompt para clip reutilizable de presencia silenciosa (~10 s, boca cerrada):
+ * ideal como plano base mientras corre texto en pantalla o voz en off.
+ */
+export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar' } = {}) {
+  void language;
+  void look;
+  const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
+  return [
+    'Usá la foto adjunta solo como referencia facial exacta de la persona real (rostro, rasgos, corte de pelo y señas particulares).',
+    AVATAR_WARDROBE_LINE,
+    'Ignorá por completo la ropa, accesorios o el torso descubierto de la foto adjunta: la persona siempre aparece vestida con la remera blanca lisa obligatoria.',
+    cam
+      ? `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${angleInstruction(cam)}`
+      : 'Creá un video vertical 9:16 de aproximadamente 10 segundos en plano medio (pecho y hombros, con manos visibles cuando acompañan suavemente), encuadre fijo.',
+    'Fondo interior moderno, limpio y suavemente difuminado (bokeh suave) con luz suave y pareja durante todo el video. NO copies playa, exteriores ni el fondo de la foto adjunta.',
+    'SIN HABLAR: la persona mantiene la boca cerrada durante todo el video, sin diálogo, sin murmullos ni audio hablado.',
+    'Mira a cámara con expresión natural, serena y cercana; hace leves asentimientos, parpadeo real y gestos suaves y medidos con las manos, ideal para mostrar mientras se explica una idea con texto o voz en off.',
+    'Sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.'
+  ].filter(Boolean).join(' ');
 }

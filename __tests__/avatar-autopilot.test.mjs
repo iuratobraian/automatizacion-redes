@@ -196,3 +196,30 @@ test('retención medida: la apertura que más retiene sale primero; la floja que
   // Sin datos de retención, igual que antes
   assert.equal(AA.pickAvatarPhraseClips(items, { count: 1, rnd: () => 0.5 })[0].avatarPhrase, 'Nadie te explica esto');
 });
+
+test('buildDirectorPlan genera un plan compatible con el Director para clips de auto-avatar', () => {
+  const AA = loadAutopilot();
+  const clips = buildInterleavedClips({
+    avatarSegs: [
+      { mediaIndex: 0, start: 0, end: 2.5 },
+      { mediaIndex: 0, start: 3.0, end: 5.2 }
+    ],
+    fillers: [
+      { type: 'video', mediaIndex: 1, duration: 8 },
+      { type: 'image', mediaIndex: 0 }
+    ],
+    fillerSeconds: 2.4
+  });
+  const plan = AA.buildDirectorPlan(clips, { hookSource: 'El error que te frena' });
+  assert.equal(plan.style, 'avatar');
+  assert.equal(plan.editable, true);
+  assert.equal(plan.renderReady, true);
+  assert.equal(plan.hookSource, 'El error que te frena');
+  assert.equal(plan.beats.length, 4);
+  assert.deepEqual([...plan.beats.map(b => b.kind)], ['avatar', 'broll', 'avatar', 'broll']);
+  assert.deepEqual([...plan.beats.map(b => b.start)], [0, 2.5, 4.9, 7.1]);
+  assert.deepEqual([...plan.beats.map(b => b.dur)], [2.5, 2.4, 2.2, 2.4]);
+  assert.equal(plan.total, 9.5);
+  assert.equal(plan.beats[1].src, 0);
+  assert.equal(plan.beats[2].src, 3.0);
+});

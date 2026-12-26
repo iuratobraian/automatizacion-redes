@@ -69,17 +69,38 @@
     return out.length ? out : [shortLine(row.reveal || row.hook || '', 11)];
   }
 
-  /** @returns {{ beats: Array<{kind,text,sub?,dur}>, total: number }} sin tiempos absolutos */
+  /** @returns {{ beats: Array<{kind,text,sub?,dur,variant?,interactionType?,badge?}>, total: number, interaction?: object }} sin tiempos absolutos */
   function planFor(row = {}) {
     const hook = shortLine(row.hook || '¿Te pasa esto?', 16);
     const beats = [{ kind: 'hook', text: hook, dur: clamp(2.2 + words(hook).length * 0.12, 2.8, 3.8) }];
     screensFor(row).forEach(s => beats.push({ kind: 'screen', text: s, dur: clamp(1.2 + words(s).length * 0.3, 2.4, 3.8) }));
     const kw = keywordFor(row);
     const format = formatFor(row);
-    if (format === 'regalo') {
+    const ND = window.NarrativeDirector;
+    const hasExplicitInteraction = Boolean(
+      row.interaction || row.interactionType || row.commentKeyword || row.question || row.gift ||
+      (row.cta && /\?|coment|guard|compart|dm|escrib|mensaje|etiquet|complet|contam|contan|probal|reto|adivin|1 o 2|a o b/i.test(String(row.cta)))
+    );
+    const interaction = ND?.resolveInteraction && (hasExplicitInteraction || !row.cfg?.directorClose)
+      ? ND.resolveInteraction(row, bridge()?.handle?.() || '')
+      : null;
+    if (row.cfg?.directorClose === 'regalo' || (format === 'regalo' && !interaction?.type) || (interaction?.variant === 'regalo' && row.gift)) {
       const gift = shortLine(row.gift || 'la guía con los pasos', 10);
-      beats.push({ kind: 'gift', text: `🎁 Te regalo ${gift.replace(/^(un|una|el|la)\s+/i, m => m.toLowerCase())}`, sub: `Comentá «${kw}»`, dur: 3.4 });
+      const useKw = interaction?.keyword || kw;
+      beats.push({ kind: 'gift', text: `🎁 Te regalo ${gift.replace(/^(un|una|el|la)\s+/i, m => m.toLowerCase())}`, sub: `Comentá «${useKw}»`, dur: 3.4, interactionType: 'palabra-clave', badge: interaction?.badge || 'REGALO' });
       beats.push({ kind: 'desc', text: 'La solución completa está en la descripción', sub: '👇 Leela mientras se repite', dur: 3.2 });
+    } else if (row.cfg?.directorClose === 'descripcion') {
+      beats.push({ kind: 'desc', text: 'La solución completa está en la descripción', sub: '👇 Leela mientras se repite', dur: 3.6 });
+    } else if (interaction && ['palabra-clave', 'encuesta', 'guardar', 'etiquetar', 'opinion', 'completar', 'experiencia', 'reto', 'dm', 'adivinar'].includes(interaction.type)) {
+      beats.push({
+        kind: 'close',
+        variant: interaction.variant || (interaction.type === 'guardar' ? 'guardar' : 'pregunta'),
+        interactionType: interaction.type,
+        badge: interaction.badge || '',
+        text: shortLine(interaction.text, 14),
+        sub: shortLine(interaction.sub || '', 12),
+        dur: interaction.type === 'guardar' ? 3.4 : 3.8
+      });
     } else if (format === 'descripcion') {
       beats.push({ kind: 'desc', text: 'La solución completa está en la descripción', sub: '👇 Leela mientras se repite', dur: 3.6 });
     } else if (format === 'pregunta') {
@@ -89,7 +110,27 @@
     } else {
       beats.push({ kind: 'close', variant: 'seguir', text: 'Seguime para más', sub: '', dur: 3.4 });
     }
-    return { beats, total: beats.reduce((a, b) => a + b.dur, 0), keyword: kw, format, typeCode: typeCodeOf(row) };
+    return { beats, total: beats.reduce((a, b) => a + b.dur, 0), keyword: interaction?.keyword || kw, format, typeCode: typeCodeOf(row), interaction: interaction || null };
+  }
+
+  /** Enriquece row.directorPlan con el contrato único NarrativePlan y renderReady. */
+  function attachNarrativePlan(row, { style = '', beats = [], total = 0, wordTimings = [], hasOwnVideo = false } = {}) {
+    if (!row?.directorPlan) return;
+    const ND = window.NarrativeDirector;
+    if (ND?.buildNarrativePlan) {
+      try {
+        const np = ND.buildNarrativePlan(row, {
+          style: style || row.directorPlan.style || '',
+          beats,
+          total,
+          wordTimings,
+          hasOwnVideo,
+          handle: bridge()?.handle?.() || ''
+        });
+        Object.assign(row.directorPlan, np);
+      } catch (_) {}
+    }
+    row.directorPlan.renderReady = true;
   }
 
   /* Cierre según el tipo de contenido A–G de la Biblia (no todos los reels terminan con regalo):
@@ -212,12 +253,18 @@
   // Palabras que no sirven para saber si el video "es del tema" (aparecen en cualquier escena)
   const GENERIC = new Set(['person', 'people', 'man', 'woman', 'friends', 'hand', 'hands', 'night', 'day', 'home', 'kitchen', 'phone', 'smartphone', 'looking', 'worried', 'happy', 'sharing', 'party', 'in', 'on', 'at', 'the', 'a', 'of', 'with', 'and', 'for', 'de', 'la', 'el', 'en', 'con', 'y']);
 
+  // Tags fuera de tema (pacientes con barbijo, camas, hospital, etc.) salvo que el nicho sea salud/mascotas
+  const OFF_TOPIC_STOCK_RE = /\b(covid|coronavirus|mask|surgical|hospital|doctor|nurse|patient|sick|virus|vaccine|medicine|clinic|surgery|bed|sleeping|baby|toddler)\b/i;
+  const HEALTH_NICHE_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat)/i;
+  const isHealthQuery = (q, row) => HEALTH_NICHE_RE.test(`${q || ''} ${row?.topicId || ''} ${row?.topic || ''} ${typeof window !== 'undefined' ? window.__reelsClientTopic || '' : ''}`);
+
   /** Busca y se queda con videos cuyas etiquetas incluyan la palabra concreta (ej. «pizza»). */
-  async function pixabayVideos(query, need, seed = 0) {
+  async function pixabayVideos(query, need, seed = 0, row = null) {
     const w = words(query.toLowerCase());
     const anchors = w.filter(x => !GENERIC.has(x) && x.length > 2);
     const anchor = anchors[0] || w[0] || '';
-    // De más específica a más amplia, pero siempre con la palabra ancla
+    const allowHealth = isHealthQuery(query, row);
+    // De más específica a más amplia, pero siempre manteniendo la palabra ancla del rubro
     const tries = [query, [anchor, ...anchors.slice(1, 2)].join(' '), anchor, w.slice(0, 2).join(' ')]
       .filter((q, i, a) => q && a.indexOf(q) === i);
     const picked = [];
@@ -225,9 +272,14 @@
     const pages = [String(1 + (seed % 3)), '1'].filter((p, i, a) => a.indexOf(p) === i);
     for (const q of tries.flatMap(q => pages.map(page => ({ q, page })))) {
       const data = await apiJson(`/api/agency/admin/pixabay/search?${new URLSearchParams({ q: q.q, kind: 'video', page: q.page, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q.q) ? 'es' : 'en' })}`).catch(() => ({}));
-      const items = (data.items || []).filter(it => it.url && !used.pixabay.has(it.id) && !picked.some(p => p.id === it.id) && Number(it.duration) >= 3
-        && !/facebook|instagram|youtube|tiktok|logo|icon|emoji|animation|cartoon|3d|render|text|green screen|chroma/i.test(String(it.tags || ''))
-        && (!anchors.length || anchors.some(a => String(it.tags || '').toLowerCase().includes(a))));
+      const items = (data.items || []).filter(it => {
+        const tags = String(it.tags || '');
+        if (!it.url || used.pixabay.has(it.id) || picked.some(p => p.id === it.id) || Number(it.duration) < 3) return false;
+        if (/facebook|instagram|youtube|tiktok|logo|icon|emoji|animation|cartoon|3d|render|text|green screen|chroma/i.test(tags)) return false;
+        if (!allowHealth && OFF_TOPIC_STOCK_RE.test(tags)) return false;
+        if (anchors.length && !anchors.some(a => tags.toLowerCase().includes(a))) return false;
+        return true;
+      });
       items.sort((a, b) => (b.height > b.width) - (a.height > a.width));
       // Entre los 6 mejores se sortea el orden: misma calidad, distinta combinación en cada reel
       const top = items.slice(0, 6);
@@ -257,10 +309,14 @@
   ];
   const normTxt = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const nicheOf = row => NICHE_EN[row.topicId] || NICHE_EN[row.topic] || NICHE_EN[window.__reelsClientTopic] || '';
+  const EMOTIONAL_CONCEPTS = new Set(['loss stress', 'stress', 'warning risk', 'clock', 'frustrated']);
   function phraseQuery(text, row) {
     const s = normTxt(text);
+    const niche = nicheOf(row);
     const concept = CONCEPTS.find(([re]) => re.test(s))?.[1] || '';
-    return [nicheOf(row), concept].filter(Boolean).join(' ').trim() || queryFor(row);
+    // Nunca buscar una palabra emocional suelta (stress/loss/clock) sin anclarla al rubro
+    const safeConcept = (!niche && EMOTIONAL_CONCEPTS.has(concept)) ? '' : concept;
+    return [niche, safeConcept].filter(Boolean).join(' ').trim() || queryFor(row);
   }
   /** ¿El video del cliente tiene que ver con el reel? (nombre, carpeta o descripción comparten palabras con el guion/rubro) */
   function clientRelevance(x, row, phrases) {
@@ -299,7 +355,7 @@
       log?.(`🔎 Pixabay por frase: «${qs.join('», «')}»`);
       const found = [];
       for (let v = 0; v < qs.length; v++) {
-        const got = await pixabayVideos(qs[v], 1, seed + v).catch(() => []);
+        const got = await pixabayVideos(qs[v], 1, seed + v, row).catch(() => []);
         const it = got.find(g => !found.some(f => f.id === g.id));
         if (it) { found.push(it); used.pixabay.add(it.id); }
       }
@@ -386,6 +442,7 @@
       sfx: [{ id: `ch-sfx-${i}`, preset: 'pop', time: ctaStart, auto: true, autoDirector: true }]
     };
     row.directorPlan = { style: 'charla', editable: true, hookSource: row.hook || '', chunks, hook: shortLine(row.hook || '', 16), hookEnd, keyword: plan.keyword, total: Number(total.toFixed(2)), beats: [{ kind: 'charla', start: 0, dur: total }], design };
+    attachNarrativePlan(row, { style: 'charla', beats: row.directorPlan.beats, total: row.directorPlan.total, wordTimings: chunks, hasOwnVideo: true });
     row.cfg = {
       ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1,
       // El diseño manual (capas KS y widgets que no generó la máquina) se respeta
@@ -485,18 +542,33 @@
   const isCloneItem = it => Boolean(it && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && it.cloneType !== 'complete'
     // Las palabras sueltas de MI clon («vos», «que») no son apoyo: solo sirven unidas en un texto.
     && it.cloneUnit !== 'palabra');
+  /**
+   * Grupos de clips con la misma ropa: por look (`avatarLookId`); sin look todavía, Avatar y clon viejo van aparte.
+   * El primero sale al azar según cuántos clips tiene cada uno (así se usan todos), el resto por tamaño.
+   */
+  function lookGroups(items) {
+    const m = new Map();
+    for (const x of items) {
+      const k = x.avatarLookId || (x.cloneLegacy || !isAvatarItem(x) ? '_clon' : '_avatar');
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(x);
+    }
+    const groups = [...m.values()].sort((a, b) => b.length - a.length);
+    const total = groups.reduce((n, g) => n + g.length, 0);
+    let r = Math.random() * total;
+    const first = groups.findIndex(g => (r -= g.length) < 0);
+    if (first > 0) groups.unshift(...groups.splice(first, 1));
+    return groups;
+  }
   async function listCueMedia(id) {
     const videos = (await fetchClientMedia(id)).filter(x => x.kind === 'video');
-    // Un reel usa un solo grupo: Avatar (remera blanca) o los clips viejos del clon (ropa propia), nunca los dos,
-    // porque se notaría el cambio de ropa. Se elige al azar según cuántos hay de cada uno, así se usan ambos.
-    const avatar = videos.filter(isAvatarItem);
-    const legacy = videos.filter(x => isCloneItem(x) && !isAvatarItem(x));
-    cueMediaCache = !legacy.length ? avatar : !avatar.length ? legacy
-      : (Math.random() * (avatar.length + legacy.length) < avatar.length ? avatar : legacy);
+    // Un reel usa un solo look: si se mezclan clips con distinta ropa se nota el corte.
+    const pool = videos.filter(x => isAvatarItem(x) || isCloneItem(x));
+    cueMediaCache = lookGroups(pool)[0] || [];
     cueMediaCache.clientId = id;
     return cueMediaCache;
   }
-  const assistantCtx = () => ({ bridge: bridge(), listMedia: listCueMedia, blobFrom, gatherVideos, ownVideoIndexes });
+  const assistantCtx = () => ({ bridge: bridge(), listMedia: listCueMedia, listAllMedia: fetchClientMedia, blobFrom, gatherVideos, ownVideoIndexes });
 
   /** ¿El cliente tiene clon digital listo (3+ frases sueltas)? */
   async function hasAvatarClone() {
@@ -512,7 +584,10 @@
   async function avatarVideoIndexes(row, log) {
     const b = bridge();
     const AA = window.AvatarAutopilot;
-    const own = ownVideoIndexes(row).filter(ix => AA.isAvatarVideo(b.videos()[ix]));
+    const own = ownVideoIndexes(row).filter(ix => {
+      const v = b.videos()[ix];
+      return v && v.avatarRole !== 'silent' && v.spokenRole !== 'silencio' && AA.isAvatarVideo(v);
+    });
     if (own.length) return own.slice(0, 3);
     const id = b.clientId?.();
     if (!id) return [];
@@ -528,7 +603,24 @@
     }
     // Solo frases que encajan con ESTE guion: el avatar nunca abre prometiendo un tema que el reel no explica
     const guion = AA.guionContext ? AA.guionContext(row) : null;
-    let group = AA.pickAvatarPhraseClips(avatarMediaCache, { uses, sessionUsed: used.client, guion, retention: window.__ksAvatarRetention || null });
+    // Las frases de un reel salen todas del mismo look (misma ropa): se prueba un look y, si nada encaja, el siguiente.
+    let group = [];
+    for (const pool of lookGroups(avatarMediaCache)) {
+      group = AA.pickAvatarPhraseClips(pool, { uses, sessionUsed: used.client, guion, retention: window.__ksAvatarRetention || null });
+      if (!Array.isArray(group) || group.length) break;
+    }
+    if (Array.isArray(group) && !group.length && guion) {
+      // Respaldo: priorizar frases universales/genéricas menos usadas antes de dejar el reel sin avatar
+      const universalPool = avatarMediaCache.filter(x => x && x.avatarUniversal);
+      const fallbackPools = universalPool.length ? lookGroups(universalPool) : lookGroups(avatarMediaCache);
+      for (const pool of fallbackPools) {
+        group = AA.pickAvatarPhraseClips(pool, { uses, sessionUsed: used.client, guion: null, retention: window.__ksAvatarRetention || null });
+        if (Array.isArray(group) && group.length) {
+          log?.('🧑 Ninguna frase específica encajó; uso frase universal/genérica del avatar para no dejar el reel sin avatar');
+          break;
+        }
+      }
+    }
     if (Array.isArray(group) && !group.length && guion) {
       log?.('🧑 Ninguna frase del avatar encaja con este guion: no se usa el avatar en este reel');
       return [];
@@ -589,15 +681,63 @@
     for (const ix of avIdx) {
       (await AA.phraseSegmentsFor(b.videos()[ix])).forEach((sg, k) => avatarSegs.push({ mediaIndex: ix, start: sg.start, end: sg.end, phrase: k }));
     }
+    // Imágenes de apoyo de primera clase (no consumen el cupo de 4 reproductores de video)
+    const libImages = b.images?.() || [];
+    const seenImg = new Set();
+    const imageFillers = [];
+    const pushImgFiller = idx => {
+      const n = Number(idx);
+      if (!Number.isInteger(n) || n < 0 || seenImg.has(n) || !libImages[n]) return;
+      seenImg.add(n);
+      imageFillers.push({ type: 'image', mediaIndex: n, duration: 2.8 });
+    };
+    (Array.isArray(row.clips) ? row.clips : []).forEach(c => { if (c?.type === 'image') pushImgFiller(c.mediaIndex); });
+    libImages.forEach((_, idx) => pushImgFiller(idx));
+
     // Apoyo: máx. 4 reproductores de video en total al grabar (del 5.º en adelante salen en negro)
-    const maxFill = Math.max(1, 4 - avIdx.length);
+    const freeVideoSlots = Math.max(0, 4 - avIdx.length);
+    const maxFill = imageFillers.length ? freeVideoSlots : Math.max(1, freeVideoSlots);
     let fillIdx = ownVideoIndexes(row).filter(ix => !avIdx.includes(ix) && !AA.isAvatarVideo(b.videos()[ix]));
+    const silentFillIdx = new Set();
+    if (!fillIdx.length && freeVideoSlots > 0) {
+      const id = b.clientId?.();
+      if (id) {
+        const allClient = await fetchClientMedia(id).catch(() => []);
+        const silentPool = allClient.filter(x => x && x.kind === 'video'
+          && (x.avatarRole === 'silent' || x.spokenRole === 'silencio')
+          && !isTrashed(x) && !isSpent(x) && !isFactoryExport(x));
+        if (silentPool.length) {
+          const sUses = readClientUses(id);
+          silentPool.sort((a, b2) => ((Number(sUses[a.url]) || 0) + (Number(a.usageCount) || 0)) - ((Number(sUses[b2.url]) || 0) + (Number(b2.usageCount) || 0)));
+          const pick = silentPool[0];
+          try {
+            const blob = await blobFrom(pick.url, '/api/agency/admin/media-proxy');
+            const [sIx] = await b.addVideos([new File([blob], `apoyo-${String(pick.filename || 'silent.mp4').replace(/^avatar-/i, '')}`, { type: 'video/mp4' })]);
+            if (Number.isInteger(sIx) && b.videos()[sIx]) {
+              const sv = b.videos()[sIx];
+              sv.avatarRole = pick.avatarRole || 'silent';
+              sv.spokenRole = pick.spokenRole || 'silencio';
+              fillIdx.push(sIx);
+              silentFillIdx.add(sIx);
+              countClientUse(id, pick.url);
+              log?.(`🧑 Apoyo humano silencioso: ${pick.filename || 'clip silent'}`);
+            }
+          } catch (_) {}
+        }
+      }
+    }
     // Cada video de apoyo se busca con la frase que va a llevar encima (no una sola búsqueda genérica por reel)
     const screenTexts = plan.beats.filter(x => x.kind === 'screen').map(x => x.text);
-    if (!fillIdx.length) fillIdx = await gatherVideos(i, Math.min(maxFill, avatarSegs.length), log, { ignoreOwn: true, phrases: screenTexts }).catch(() => []);
+    if (!fillIdx.length && !imageFillers.length) fillIdx = await gatherVideos(i, Math.min(maxFill, avatarSegs.length), log, { ignoreOwn: true, phrases: screenTexts }).catch(() => []);
     delete row.__fromStock;
-    const fillers = fillIdx.filter(ix => !avIdx.includes(ix)).slice(0, maxFill)
-      .map(ix => ({ type: 'video', mediaIndex: ix, duration: (d => Math.max(Math.min(d, 0.8), d - 0.4))(Number(b.videos()[ix]?.duration) || 3) }));
+    const videoFillers = fillIdx.filter(ix => !avIdx.includes(ix)).slice(0, maxFill)
+      .map(ix => ({
+        type: 'video',
+        mediaIndex: ix,
+        duration: (d => Math.max(Math.min(d, 0.8), d - 0.4))(Number(b.videos()[ix]?.duration) || 3),
+        ...(silentFillIdx.has(ix) ? { muted: true } : {})
+      }));
+    const fillers = [...imageFillers, ...videoFillers];
     // avatar → apoyo → avatar → PLANTILLA → avatar → apoyo…: uno de cada dos huecos va con una plantilla (otro ritmo).
     // Sin apoyo, todos los huecos llevan plantilla. Los huecos con plantilla son pausas «between-N» de la línea de tiempo.
     const clips = [];
@@ -714,6 +854,7 @@
     row.clips = clips;
     row.avatarMode = true;
     row.directorPlan = { style: 'avatar', editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats, subs, total: Number(t.toFixed(2)) };
+    attachNarrativePlan(row, { style: 'avatar', beats, total: Number(t.toFixed(2)), wordTimings: Object.values(subs).flat(), hasOwnVideo: true });
     row.cfg = {
       // beatsOn: false → sin los chips automáticos (iban sobre la cara, encima de los subtítulos, cortados a 58
       // letras y con un segundo CTA): el Director ya pone sus textos, plantillas y pantalla de cierre
@@ -796,15 +937,18 @@
     const own = ownVideoIndexes(row);
     // Avatar: si el reel ya trae un video de avatar (o se eligió el estilo), sus 3 frases se intercalan con apoyo.
     const ownAvatar = row.avatarMode !== false && own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
-    // Clon digital: sin video propio, uno de cada dos reels sale con el avatar (frases distintas cada vez)
-    const cloneTurn = style === 'auto' && !own.length && row.avatarMode !== false && i % 2 === 0 && await hasAvatarClone();
+    // Clon digital: sin video propio, todos los reels llevan el avatar rotando frases distintas
+    const cloneTurn = style === 'auto' && !own.length && row.avatarMode !== false && await hasAvatarClone();
     // Avatar + asistente: el avatar/clon abre y cierra, la asistente (voz gratis) explica sobre el apoyo
     const useAssistant = window.AssistantDirector && (style === 'asistente' || (style === 'auto' && !row.cfg?.avatarOnlyVoice && (row.cfg?.assistantVoiceProvider || row.cfg?.lastDirectorStyle === 'asistente' || (!ownAvatar && (row.avatarMode || cloneTurn)))));
     if (useAssistant) {
       const r = await window.AssistantDirector.prepare(i, row, plan, log, assistantCtx()).catch(err => ({ ok: false, reason: err.message }));
       // Lote con voz: si la asistente no puede, sigue Producción Premium (también con voz que cuenta el guion);
       // nunca el avatar solo con frases sueltas, que no explica la idea
-      if (r.ok || (style === 'asistente' && !row.cfg?.directorFallback)) return r;
+      if (r.ok || (style === 'asistente' && !row.cfg?.directorFallback)) {
+        if (r.ok) attachNarrativePlan(row, { style: 'asistente', beats: row.directorPlan?.beats || [], total: r.total || row.directorPlan?.total || 0, wordTimings: (Array.isArray(r.wordTimings) && r.wordTimings.length ? r.wordTimings : row.voiceWordTimings) || [], hasOwnVideo: own.length > 0 });
+        return r;
+      }
       log?.(style === 'asistente' ? `${r.reason} → sigo con Producción Premium (voz + guion)` : `${r.reason} → sigo con Avatar + apoyo`);
     }
     if (style === 'avatar' || (style === 'auto' && (ownAvatar || row.avatarMode || cloneTurn))) {
@@ -888,6 +1032,7 @@
 
     row.clips = clips;
     row.directorPlan = { hookSource: row.hook || '', beats: plan.beats, keyword: plan.keyword, total: Number(t.toFixed(2)), design, editable: true, fromStock: Boolean(row.__fromStock) };
+    attachNarrativePlan(row, { style: 'tarjetas', beats: plan.beats, total: Number(t.toFixed(2)), hasOwnVideo: own.length > 0 });
     delete row.__fromStock;
     row.cfg = {
       ...(row.cfg || {}),
@@ -1306,15 +1451,18 @@
       const b = bridge();
       const st = document.getElementById('factoryStatus');
       const say = m => { if (st) st.textContent = m; };
+      btn.closest('details')?.removeAttribute('open');
       btn.disabled = true;
       // Con la AI Video Factory disponible, «armar todos» pasa por su cola (estados, control de calidad, reintentos)
       const F = window.__reelsFactory;
       if (F?.produceRows) {
         window.__reelsDirectorArmed = true;
         window.__reelsSetDirectorMode?.(true);
-        const r = await F.produceRows({ force: true }).catch(err => ({ ok: false, reason: err.message }));
+        const r = await F.produceRows({ force: true, autoScripts: true, autoExport: true }).catch(err => ({ ok: false, reason: err.message }));
         btn.disabled = false;
         if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
+        else if (r?.ok === false && r?.reason) say(`⚠️ ${r.reason}`);
+        else if (!r?.count) say('⚠️ No había guiones ni biblioteca disponible para armar el lote.');
         return;
       }
       // Que la vista previa no arme el mismo reel en paralelo (pedía la voz dos veces y una pisaba a la otra)

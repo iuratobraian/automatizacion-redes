@@ -288,12 +288,47 @@
     save();
   }
 
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /** Puntaje 0–10 desde métricas reales (misma fórmula que ReelBrain). */
+  function perfScore(metrics = {}, baseline = 0) {
+    const views = Number(metrics.views || metrics.plays || 0);
+    const inter = Number(metrics.likes || 0) + 3 * Number(metrics.comments || 0)
+      + 4 * Number(metrics.saves || 0) + 5 * Number(metrics.shares || 0);
+    const base = Number(baseline) > 0 ? Number(baseline) : Math.max(1, views);
+    const reach = clamp(5 + 2.5 * Math.log2(Math.max(0.05, views / base)), 0, 10);
+    const engage = views > 0 ? clamp((inter / views) * 100, 0, 10) : 5;
+    return Number((reach * 0.55 + engage * 0.45).toFixed(2));
+  }
+
+  /**
+   * Premia las decisiones de un reel con métricas reales (peso doble frente a una autocrítica).
+   * Delega en ReelBrain.learnFromPerformance cuando está disponible; si no, usa la misma fórmula.
+   */
+  function rewardFromPerformance(reel, { metrics = {}, baseline = 0, features = null } = {}) {
+    const rb = globalThis.ReelBrain;
+    const fromRb = typeof rb?.learnFromPerformance === 'function'
+      ? rb.learnFromPerformance({ id: reel, metrics, baseline, features })
+      : null;
+    const score = Number.isFinite(fromRb) ? fromRb : perfScore(metrics, baseline);
+    const target = clamp(score / 10, 0, 1);
+    const first = reward(reel, target, { source: 'real', keep: true });
+    const rewarded = first > 0 ? reward(reel, target, { source: 'real', keep: false }) : 0;
+    return { score, rewarded };
+  }
+
   /** Resumen para mostrar en la AI Video Factory: qué aprendió y qué le está funcionando. */
   function summary(limit = 3) {
     const m = load();
     const ranked = Object.entries(m.stats).filter(([, s]) => s.n >= 2)
       .map(([k, s]) => ({ key: k, avg: s.sum / s.n, n: s.n })).sort((a, b) => b.avg - a.avg);
     return { trained: m.trained, counts: { ...m.counts }, trust: Math.round(trustLevel(m) * 100) / 100, mood: Math.round(m.recent * 100) / 100, pending: pending.length, best: ranked.slice(0, limit), worst: ranked.slice(-limit).reverse().filter(r => r.avg < 0.5) };
+  }
+
+  /** Resumen unificado: DirectorBrain.summary() + ReelBrain.summary() (si está cargado). */
+  function unifiedSummary(limit = 3) {
+    const rb = globalThis.ReelBrain;
+    return { ...summary(limit), reelBrain: typeof rb?.summary === 'function' ? rb.summary() : null };
   }
 
   /** Clave estable de un reel para anotar sus decisiones y darle el premio después. */
@@ -309,5 +344,5 @@
     try { store.removeItem(KEY); } catch (_) {}
   }
 
-  return Object.freeze({ flush: () => save(), nicheOf, reelKey, teach, rewardChoice, decisionsFor, baseVersion, choose, reward, forget, predict, intents, featurize, summary, reset, _trainOne: trainOne });
+  return Object.freeze({ flush: () => save(), nicheOf, reelKey, teach, rewardChoice, decisionsFor, baseVersion, choose, reward, rewardFromPerformance, forget, predict, intents, featurize, summary, unifiedSummary, reset, _trainOne: trainOne });
 });

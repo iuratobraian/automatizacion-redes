@@ -72,3 +72,69 @@ test('aprende de tus correcciones: lo que cambiaste sube y lo suyo baja', () => 
   assert.equal(Mind.learnFromEdits(row, 'general').length, 0, 'no cuenta dos veces lo mismo');
   assert.ok(Brain.summary().counts.edits > 0);
 });
+
+test('critique penaliza problemas de qcReport y evaluateScript', () => {
+  Brain.reset();
+  const cleanRow = {
+    hook: 'Gancho directo',
+    cta: 'Comentá PLAN y te lo mando',
+    cfg: { reelLength: 'corto' },
+    clips: [{ transition: 'none', avatar: true }, { transition: 'whip-pan' }, { transition: 'zoom-in', avatar: true }],
+    directorPlan: { total: 24, beats: [{ kind: 'avatar', start: 0, dur: 3 }, { kind: 'broll', start: 3, dur: 3 }, { kind: 'cta', start: 6, dur: 3 }] }
+  };
+  const badRow = {
+    ...cleanRow,
+    qcReport: {
+      issues: [
+        { code: 'hook-saludo', message: 'Arranca con saludo: pierde retención.' },
+        { code: 'guion-repetitivo', message: 'El guion repite ideas.' },
+        { code: 'cta-sin-interaccion', message: 'El CTA no pide interacción.' },
+        { code: 'avatar-cara-tapada', message: 'Overlay tapa la cara del avatar.' }
+      ]
+    }
+  };
+  const clean = Mind.critique(cleanRow, 'c1', { sceneOptions });
+  const bad = Mind.critique(badRow, 'c2', { sceneOptions });
+  assert.ok(bad.score < clean.score, `bad=${bad.score} debe ser menor que clean=${clean.score}`);
+  const joined = bad.thoughts.join(' | ');
+  assert.match(joined, /saludo/i);
+  assert.match(joined, /repite/i);
+  assert.match(joined, /interacción/i);
+  assert.match(joined, /cara/i);
+
+  const extra = Mind.critique(cleanRow, 'c3', {
+    sceneOptions,
+    evaluateScript: () => [{ code: 'avatar-tramo-largo' }, { code: 'avatar-subtitulo-ilegible' }]
+  });
+  assert.ok(extra.score < clean.score);
+  assert.ok(extra.thoughts.some(t => /avatar/i.test(t)));
+});
+
+test('critique detecta falta de disparador de interacción en CTA o cierre', () => {
+  Brain.reset();
+  const rowNoTrigger = {
+    hook: 'Gancho corto',
+    cta: 'Gracias por mirar.',
+    cfg: { reelLength: 'corto' },
+    clips: [{ transition: 'none', avatar: true }, { transition: 'whip-pan' }],
+    directorPlan: { total: 24, beats: [{ kind: 'avatar', start: 0, dur: 3 }, { kind: 'close', start: 6, dur: 3 }] }
+  };
+  const res = Mind.critique(rowNoTrigger, 'it1', { sceneOptions });
+  assert.ok(res.thoughts.some(t => /disparador de interacción/i.test(t)), res.thoughts.join(' | '));
+});
+
+test('critique incorpora y menciona premiumEvaluation.average en puntaje y pensamientos', () => {
+  Brain.reset();
+  const base = {
+    hook: 'Gancho corto',
+    cta: 'Comentá GUIA',
+    cfg: { reelLength: 'corto' },
+    clips: [{ transition: 'none', avatar: true }, { transition: 'whip-pan' }],
+    directorPlan: { total: 24, beats: [{ kind: 'avatar', start: 0, dur: 3 }, { kind: 'broll', start: 3, dur: 3 }, { kind: 'cta', start: 6, dur: 3 }] }
+  };
+  const high = Mind.critique({ ...base, premiumEvaluation: { average: 9.4 } }, 'pe1', { sceneOptions });
+  const low = Mind.critique({ ...base, premiumEvaluation: { average: 3.0 } }, 'pe2', { sceneOptions });
+  assert.ok(high.score > low.score, `high=${high.score} debe superar low=${low.score}`);
+  assert.ok(high.thoughts.some(t => /9\.4\/10/.test(t)), high.thoughts.join(' | '));
+  assert.ok(low.thoughts.some(t => /3\.0\/10/.test(t)), low.thoughts.join(' | '));
+});

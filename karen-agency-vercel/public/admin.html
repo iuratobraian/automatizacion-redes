@@ -3011,9 +3011,10 @@
       let body = {};
       try { body = opts.body ? JSON.parse(opts.body) : {}; } catch {}
       if (operation.includes('/publish-bot')) body.postId = decodeURIComponent(match[3]);
+      const variantKey = body.postId || [body.kind || '', body.lookId || '', body.focus || '', body.maxVideos || ''].join('|');
       const queued = await fetchAdminEndpoint('', '/api/agency/admin/automation-requests', {
         method: 'POST',
-        body: JSON.stringify({ kind, clientId, path, body, idempotencyKey: `${kind}:${clientId}:${body.postId || new Date().toISOString().slice(0, 16)}` })
+        body: JSON.stringify({ kind, clientId, path, body, idempotencyKey: `${kind}:${clientId}:${path}:${variantKey}:${new Date().toISOString().slice(0, 16)}` })
       }, getAdminToken(false));
       if (!queued.resp.ok || !queued.data?.success) throw new Error(queued.data?.error || 'No se pudo encolar la solicitud.');
       showToast(`📬 Solicitud encolada · la ejecutará la PC de automatización cuando esté disponible (ID ${queued.data.jobId})`);

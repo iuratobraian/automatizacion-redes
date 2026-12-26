@@ -3946,7 +3946,7 @@ function clientMediaPayload(client) {
     isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
     clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
     cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
-    avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo), cloneUnit: u.cloneUnit || '', cloneLegacy: Boolean(u.cloneLegacy),
+    avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo), cloneUnit: u.cloneUnit || '', cloneLegacy: Boolean(u.cloneLegacy), avatarLookId: u.avatarLookId || '',
     // Para que el director de la Fábrica no repita material ya usado (mismo conteo en todas las PCs)
     usageCount: Number(u.usageCount) || 0
   }));

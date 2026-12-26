@@ -164,3 +164,43 @@ test('pickCues: el avatar abre con un gancho y vuelve con conectores entre los b
   assert.equal(r.closer.url, 'z');
   assert.equal(r.mids.map(x => x.url).sort().join(','), 'c1,c2,c3');
 });
+
+test('planTimeline y pauseCutsFromWords: cortes de B-roll en pausas reales de voz y fallback sin wordTimings', () => {
+  // Bloque de 6.0 s (+0.15 lead +0.35 pad = 6.50 s) con pausas marcadas en 2.10 s y 4.45 s (relativo a voz)
+  const wordTimings = [
+    { text: 'Cuando', start: 0.0, end: 0.4 },
+    { text: 'armás', start: 0.42, end: 0.85 },
+    { text: 'tu', start: 0.87, end: 1.05 },
+    { text: 'rutina,', start: 1.07, end: 1.85 },
+    // pausa de 0.50 s (1.85 → 2.35, centro = 2.10; en bloque = 2.25)
+    { text: 'evitá', start: 2.35, end: 2.85 },
+    { text: 'saltear', start: 2.88, end: 3.4 },
+    { text: 'el', start: 3.42, end: 3.6 },
+    { text: 'descanso.', start: 3.62, end: 4.2 },
+    // pausa de 0.50 s (4.20 → 4.70, centro = 4.45; en bloque = 4.60)
+    { text: 'Ahí', start: 4.7, end: 5.05 },
+    { text: 'es', start: 5.08, end: 5.25 },
+    { text: 'donde', start: 5.28, end: 5.6 },
+    { text: 'mejorás.', start: 5.62, end: 6.0 }
+  ];
+  const cuts = AD.pauseCutsFromWords(wordTimings, 6.0, { min: 1.4, max: 3.8 });
+  assert.deepEqual([...cuts], [2.1, 2.35, 1.55]);
+  assert.equal(AD.pauseCutsFromWords(wordTimings.slice(0, 3), 6.0), null);
+
+  const cues = { opener: { mediaIndex: 0, dur: 2.0 } };
+  const fillers = [{ mediaIndex: 1, duration: 20 }];
+  const withWords = AD.planTimeline({ cues, blocks: [{ title: 'Rutina', dur: 6.0, wordTimings }], fillers });
+  const brollW = withWords.beats.filter(x => x.kind === 'broll');
+  assert.equal(brollW.length, 3);
+  // Corte 1 en 2.0 + 0.15 + 2.10 = 4.25; corte 2 en 2.0 + 0.15 + 4.45 = 6.60
+  assert.ok(Math.abs((brollW[0].start + brollW[0].dur) - 4.25) < 0.02, `corte 1: ${brollW[0].start + brollW[0].dur}`);
+  assert.ok(Math.abs((brollW[1].start + brollW[1].dur) - 6.6) < 0.02, `corte 2: ${brollW[1].start + brollW[1].dur}`);
+  assert.ok(brollW.every(x => x.dur >= 1.4 && x.dur <= 3.8), `duraciones fuera de rango: ${brollW.map(x => x.dur)}`);
+
+  // Sin wordTimings: cae al corte fijo CUT_EVERY (3.4 s)
+  const noWords = AD.planTimeline({ cues, blocks: [{ title: 'Rutina', dur: 6.0 }], fillers });
+  const brollN = noWords.beats.filter(x => x.kind === 'broll');
+  assert.equal(brollN.length, 2);
+  assert.equal(brollN[0].dur, 3.4);
+  assert.ok(Math.abs(brollN[1].dur - 3.1) < 0.02);
+});

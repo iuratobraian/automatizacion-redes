@@ -452,35 +452,47 @@
   }
 
   function resolveCtaAction(row, handle = '') {
+    const nd = ND();
+    if (nd?.resolveInteraction) {
+      const inter = nd.resolveInteraction(row || {}, handle || row?.handle || '');
+      return {
+        variant: inter.variant,
+        text: inter.text,
+        sub: inter.sub,
+        keyword: inter.keyword,
+        interactionType: inter.type,
+        badge: inter.badge
+      };
+    }
     const kw = keywordFor(row);
     const code = String(row.contentTypeCode || row.contentType || '').trim().charAt(0).toUpperCase();
     const ctaText = cleanUsable(row.cta || '');
     if (row.gift && kw) {
-      return { variant: 'regalo', text: `Comentá «${kw}»`, sub: shortLine(row.gift, 8), keyword: kw };
+      return { variant: 'regalo', text: `Comentá «${kw}»`, sub: shortLine(row.gift, 8), keyword: kw, interactionType: 'palabra-clave' };
     }
     if (kw) {
-      return { variant: 'comentar', text: `Comentá «${kw}»`, sub: shortLine(ctaText || 'Te enviamos los detalles', 8), keyword: kw };
+      return { variant: 'comentar', text: `Comentá «${kw}»`, sub: shortLine(ctaText || 'Te enviamos los detalles', 8), keyword: kw, interactionType: 'palabra-clave' };
     }
     if (/escrib|dm|mensaje|privado|consult|asesor/i.test(ctaText)) {
-      return { variant: 'dm', text: shortLine(ctaText, 9), sub: handle ? `Escribinos a ${handle}` : 'Escribinos por DM', keyword: '' };
+      return { variant: 'dm', text: shortLine(ctaText, 9), sub: handle ? `Escribinos a ${handle}` : 'Escribinos por DM', keyword: '', interactionType: 'dm' };
     }
     if (code === 'C' || code === 'D' || /\?/.test(row.question || '')) {
-      return { variant: 'pregunta', text: shortLine(row.question || ctaText || '¿Vos qué opinás?', 10), sub: 'Te leemos en comentarios', keyword: '' };
+      return { variant: 'pregunta', text: shortLine(row.question || ctaText || '¿Vos qué opinás?', 10), sub: 'Te leemos en comentarios', keyword: '', interactionType: 'opinion' };
     }
     if (code === 'B' || /guard|compart/i.test(ctaText)) {
-      return { variant: 'guardar', text: shortLine(ctaText || 'Guardá este video para aplicarlo', 9), sub: 'Compartilo con quien lo necesite', keyword: '' };
+      return { variant: 'guardar', text: shortLine(ctaText || 'Guardá este video para aplicarlo', 9), sub: 'Compartilo con quien lo necesite', keyword: '', interactionType: 'guardar' };
     }
     return {
       variant: ctaText ? 'custom' : 'seguir',
       text: shortLine(ctaText || 'Seguinos para más contenido práctico', 9),
       sub: handle || '',
-      keyword: ''
+      keyword: '',
+      interactionType: 'guardar'
     };
   }
 
   /**
-   * Convierte un guion en 6 etapas funcionales de retención:
-   * HOOK → PUENTE → PROBLEMA → DESARROLLO → ENTREGA → CTA.
+   * Convierte un guion en 6 etapas funcionales de retención ordenadas según tipo de video / apertura.
    */
   function parseNarrativeArchitecture(row = {}, dossier = null, archetype = ARCHETYPES.autoridad) {
     const sec = row.scriptSections || {};
@@ -498,6 +510,14 @@
       || dp.offers[seed % Math.max(1, dp.offers.length)]
       || 'Ordená tu proceso en pasos claros y medibles antes de escalar';
     const ctaInfo = resolveCtaAction(row, row.handle || '');
+
+    const nd = ND();
+    const hasOwnVideo = Boolean(row.hasOwnVideo || (Array.isArray(row.clips) && row.clips.length));
+    const videoType = nd?.classifyVideoType ? nd.classifyVideoType(row) : 'educativo';
+    const hookType = nd?.detectHookType ? nd.detectHookType(rawHook, { hasOwnVideo, videoType }) : '';
+    const stageOrder = nd?.stageOrderFor
+      ? nd.stageOrderFor(videoType, hookType)
+      : ['HOOK', 'PUENTE', 'PROBLEMA', 'DESARROLLO', 'ENTREGA', 'CTA'];
 
     const stages = [];
     const seenTexts = new Set();
@@ -563,19 +583,36 @@
       visualIntent: 'brand_close'
     });
 
+    const rank = new Map(stageOrder.map((name, idx) => [name, idx]));
+    const hookStages = stages.filter(s => s.stage === 'HOOK');
+    const ctaStages = stages.filter(s => s.stage === 'CTA');
+    const middleStages = stages
+      .filter(s => s.stage !== 'HOOK' && s.stage !== 'CTA')
+      .map((s, idx) => ({ s, idx }))
+      .sort((a, b) => {
+        const ra = rank.has(a.s.stage) ? rank.get(a.s.stage) : 99;
+        const rb = rank.has(b.s.stage) ? rank.get(b.s.stage) : 99;
+        return ra !== rb ? ra - rb : a.idx - b.idx;
+      })
+      .map(x => x.s);
+    const orderedStages = [...hookStages, ...middleStages, ...ctaStages];
+
     let cursor = 0;
-    for (const st of stages) {
+    for (const st of orderedStages) {
       st.start = round2(cursor);
       cursor += st.dur;
       st.end = round2(cursor);
     }
 
-    const deliveryStage = stages.find(s => s.stage === 'ENTREGA');
-    const hookStage = stages[0];
-    const ctaStage = stages[stages.length - 1];
+    const deliveryStage = orderedStages.find(s => s.stage === 'ENTREGA');
+    const hookStage = orderedStages[0];
+    const ctaStage = orderedStages[orderedStages.length - 1];
 
     return {
-      stages,
+      stages: orderedStages,
+      stageOrder,
+      videoType,
+      hookType,
       total: round2(cursor),
       hookEnd: hookStage ? hookStage.end : 2.8,
       deliveryStart: deliveryStage ? deliveryStage.start : round2(cursor * 0.6),
@@ -625,6 +662,8 @@
   }
 
   const ARTIFICIAL_TAGS_RE = /\b(cartoon|3d|render|animation|anime|logo|icon|emoji|chroma|green screen|text|template|vector|mockup)\b/i;
+  const OFF_TOPIC_TAGS_RE = /\b(covid|coronavirus|mask|surgical|hospital|doctor|nurse|patient|sick|virus|vaccine|medicine|clinic|surgery|bed|sleeping|baby|toddler)\b/i;
+  const HEALTH_NICHE_TOKENS_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat)/i;
   const CINEMATIC_TAGS_RE = /\b(cinematic|close\s?up|portrait|natural light|shallow|depth|hands|real|studio|detail|bokeh|lifestyle|person|people)\b/i;
 
   function scoreVisualCandidate(candidate = {}, stage = {}, memory = defaultMemory, query = '') {
@@ -633,6 +672,10 @@
 
     const tags = String(candidate.tags || candidate.filename || '').toLowerCase();
     if (ARTIFICIAL_TAGS_RE.test(tags)) return { ok: false, score: 0, reason: 'artificial_o_logo', fingerprint: fp };
+    const isHealth = HEALTH_NICHE_TOKENS_RE.test(`${query || ''} ${stage?.niche || ''} ${stage?.topic || ''}`);
+    if (!isHealth && !candidate.isClientMedia && OFF_TOPIC_TAGS_RE.test(tags)) {
+      return { ok: false, score: 0, reason: 'fuera_de_tema', fingerprint: fp };
+    }
 
     const dur = Number(candidate.duration) || 0;
     if (dur > 0 && dur < 2.8) return { ok: false, score: 0, reason: 'muy_corto', fingerprint: fp };
@@ -649,7 +692,8 @@
 
     const qTokens = words(query.toLowerCase()).filter(t => t.length > 3);
     const hits = qTokens.filter(t => tags.includes(t)).length;
-    score += Math.min(15, hits * 5);
+    if (hits > 0) score += Math.min(15, hits * 5);
+    else if (!candidate.isClientMedia && qTokens.length > 0) score -= 25;
 
     if (dur >= 4 && dur <= 20) score += 5;
     return { ok: true, score: clamp(score, 0, 100), reason: 'ok', fingerprint: fp };
@@ -807,10 +851,20 @@
   }
 
   /* ---------- 5. Motion Graphics Explicativos (Regla 6) ---------- */
-  function buildPurposefulGraphics(row, narrative, arch, { DynamicFX = null, checkClaims = null } = {}) {
+  const STAGE_DIR_PREFIX_RE = /^(?:mostrando\s+c[oó]mo|explicando\s+c[oó]mo|mostrar|explicar|se\s+ve|aparece|en\s+pantalla\s*:?)\s+/i;
+  function cleanDisplayHeadline(text, maxWords = 8) {
+    const cleaned = String(text || '').trim().replace(STAGE_DIR_PREFIX_RE, '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return '';
+    const out = shortLine(cleaned, maxWords);
+    return out ? out.charAt(0).toUpperCase() + out.slice(1) : '';
+  }
+
+  function buildPurposefulGraphics(row, narrative, arch, { DynamicFX = null, checkClaims = null, DirectorDesign = null } = {}) {
     const fx = [];
     const dyn = [];
     const sfx = [];
+    const ks = [];
+    const usedScenes = new Set();
     const seed = hashStr(`${row.id || ''}|${row.hook || ''}`);
     const stages = narrative.stages || [];
     const handle = String(row.handle || '').trim();
@@ -818,10 +872,11 @@
     const allowMetricCard = safeClaims.ok;
 
     let addedWidgets = 0;
-    const MAX_WIDGETS = 2; // Máx. 2 widgets gráficos por reel para no saturar
+    const MAX_WIDGETS = 4; // Hasta 4 widgets/escenas 3D por reel para estilo dinámico
 
     stages.forEach((st, idx) => {
       const dur = Math.max(1.2, st.dur - 0.15);
+      const displayHeadline = cleanDisplayHeadline(st.headline, 7) || shortLine(st.headline, 7);
       if (st.stage === 'HOOK') {
         sfx.push({ id: `pm-sfx-hook-${idx}`, preset: arch.id === 'polemico' ? 'dramatic-hit' : 'whoosh-deep', time: 0.03, auto: true, autoDirector: true });
         return;
@@ -832,11 +887,34 @@
         if (/(mito|error|falso|mentira|pierd|ca[ií]da)/.test(text)) {
           fx.push(DynamicFX.createEffect('magnifier-alert', {
             start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: 1.0, theme: 'dark', auto: true,
-            title: 'SEÑAL DE ALERTA', subtitle: shortLine(st.headline, 5), value: '', badge: 'ATENCIÓN'
+            title: 'SEÑAL DE ALERTA', subtitle: displayHeadline, value: '', badge: 'ATENCIÓN'
           }));
+          usedScenes.add('magnifier-alert');
           addedWidgets++;
           sfx.push({ id: `pm-sfx-prob-${idx}`, preset: 'ui-click', time: st.start + 0.08, auto: true, autoDirector: true });
+        } else {
+          const scene = DirectorDesign?.pickScene?.(st.headline || st.narration, usedScenes);
+          if (scene) {
+            fx.push(DynamicFX.createEffect(scene.id, {
+              start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: scene.full ? 1.0 : 0.96,
+              theme: 'dark', auto: true, autoDirector: true, ...scene.props
+            }));
+            addedWidgets++;
+            sfx.push({ id: `pm-sfx-prob-${idx}`, preset: 'pop', time: st.start + 0.08, auto: true, autoDirector: true });
+          } else if (DynamicFX.byId?.['ms-highlighter']) {
+            fx.push(DynamicFX.createEffect('ms-highlighter', {
+              start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: 0.98, theme: 'dark', auto: true,
+              title: displayHeadline, value: shortLine(displayHeadline, 2)
+            }));
+            usedScenes.add('ms-highlighter');
+            addedWidgets++;
+          }
         }
+        ks.push({
+          id: `pm-ks-badge-${idx}`, kind: 'badge', style: 'sticker', text: 'OJO CON ESTO',
+          size: 32, x: 0.5, y: 0.14, start: round2(st.start + 0.06), dur: round2(Math.min(2.4, dur)),
+          anim: 'stamp', auto: true, autoDirector: true
+        });
       }
 
       if (st.stage === 'DESARROLLO' && addedWidgets < MAX_WIDGETS && DynamicFX?.createEffect) {
@@ -844,24 +922,47 @@
         if (/(paso|proceso|m[eé]todo|orden|sistema|flujo)/.test(text)) {
           fx.push(DynamicFX.createEffect('timeline-card', {
             start: st.start + 0.08, duration: Math.min(2.9, dur), x: 0.5, y: 0.34, scale: 0.98, theme: 'cream', auto: true,
-            title: 'Proceso claro', subtitle: shortLine(st.headline, 5), value: 'En orden', badge: 'PASO'
+            title: 'Proceso claro', subtitle: displayHeadline, value: 'En orden', badge: 'PASO'
           }));
+          usedScenes.add('timeline-card');
           addedWidgets++;
         } else if (allowMetricCard && /\b\d{1,3}\s*(?:%|d[ií]as|pasos)\b/i.test(st.narration)) {
           const m = st.narration.match(/\b(\d{1,3}\s*(?:%|d[ií]as|pasos))\b/i);
           fx.push(DynamicFX.createEffect('goal-card', {
             start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: 0.96, theme: 'cream', auto: true,
-            title: 'DATO CLAVE', subtitle: shortLine(st.headline, 4), value: m[1].toUpperCase(), badge: 'VERIFICADO'
+            title: 'DATO CLAVE', subtitle: shortLine(displayHeadline, 4), value: m[1].toUpperCase(), badge: 'VERIFICADO'
           }));
+          usedScenes.add('goal-card');
           addedWidgets++;
+        } else {
+          const scene = DirectorDesign?.pickScene?.(st.headline || st.narration, usedScenes);
+          if (scene) {
+            fx.push(DynamicFX.createEffect(scene.id, {
+              start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: scene.full ? 1.0 : 0.96,
+              theme: 'cream', auto: true, autoDirector: true, ...scene.props
+            }));
+            addedWidgets++;
+            sfx.push({ id: `pm-sfx-dev-${idx}`, preset: 'ui-click', time: st.start + 0.08, auto: true, autoDirector: true });
+          } else if (DynamicFX.byId?.['timeline-card']) {
+            fx.push(DynamicFX.createEffect('timeline-card', {
+              start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: 0.96, theme: 'cream', auto: true,
+              title: 'CLAVE', subtitle: displayHeadline, value: 'Paso a paso', badge: 'IDEA'
+            }));
+            usedScenes.add('timeline-card');
+            addedWidgets++;
+          }
         }
+        ks.push({
+          id: `pm-ks-line-${idx}`, kind: 'glowline', size: 36, x: 0.5, y: 0.72,
+          start: round2(st.start + 0.08), dur: round2(Math.min(2.6, dur)), anim: 'slide-right', auto: true, autoDirector: true
+        });
       }
 
       if (st.stage === 'ENTREGA') {
         const stepIdx = stages.slice(0, idx + 1).filter(x => x.stage === 'ENTREGA').length;
         dyn.push({
           id: `pm-deliv-${idx}`, kind: 'phrase', emoji: stepIdx === 1 ? '✅' : `${stepIdx}️⃣`,
-          text: shortLine(st.headline, 9), start: st.start + 0.06, dur: Math.max(1.2, st.dur - 0.14),
+          text: cleanDisplayHeadline(st.headline, 7) || shortLine(st.headline, 7), start: st.start + 0.06, dur: Math.max(1.2, st.dur - 0.14),
           inAnim: 'slide-left', outAnim: 'fade-slide', align: 'center', zone: 3, variant: stepIdx % 3,
           skin: stepIdx === 1 ? 'card-check' : 'card-step', tilt: 0, rain: false, stepNum: stepIdx, scale: 1.32, maxTextW: 250
         });
@@ -891,7 +992,7 @@
       }
     }
 
-    return { fx, dyn, sfx: spacedSfx };
+    return { fx, dyn, sfx: spacedSfx, ks };
   }
 
   /* ---------- 6. Subtítulos sincronizados desde las etapas ---------- */
@@ -1620,7 +1721,8 @@
     // 5. Motion graphics explicativos
     let design = buildPurposefulGraphics({ ...row, handle: bridge.handle?.() || '' }, narrative, arch, {
       DynamicFX: root.DynamicFX,
-      checkClaims: root.KSStrategy?.checkClaims
+      checkClaims: root.KSStrategy?.checkClaims,
+      DirectorDesign: root.DirectorDesign
     });
 
     // 6. Identidad sonora + música narrativa
@@ -1706,7 +1808,7 @@
       extraTexts: (row.cfg?.extraTexts || []).filter(x => x?.locked === true || !x?.autoRevealStage),
       stickers: (row.cfg?.stickers || []).filter(keepEl),
       customSfx: [...(row.cfg?.customSfx || []).filter(keepEl), ...design.sfx],
-      ksElements: manualKs,
+      ksElements: manualKs.length ? manualKs : [...manualKs, ...(design.ks || [])],
       speed: locked('clips') ? (row.cfg?.speed ?? 1) : 1,
       ...(lockedStyle || {})
     };
@@ -1828,13 +1930,17 @@
     const bridge = root.__reelsDirectorBridge;
     const row = bridge?.row(i);
     if (!row) return { ok: false };
+    // Contrato de fidelidad: si el reel ya está marcado como listo para renderizar, nunca se re-arma de forma oculta.
+    if (row.production?.renderReady === true || row.directorPlan?.renderReady === true) {
+      return { ok: true, kept: true };
+    }
     // Un reel que ya armó el Director (avatar, asistente, charla, tarjetas…) se graba TAL CUAL se ve en la vista
     // previa. Antes, al exportar, se rehacía entero con Producción Premium y salía otro video, distorsionado.
     if (row.directorPlan?.beats?.length && !row.directorPlan.premium) {
       return { ok: true, kept: true };
     }
     if (!row.directorPlan?.premium || !row.premiumEvaluation) {
-      return prepareReel(i, { log, usePixabay });
+      return prepareReel(i, { log, usePixabay, useVoice: Boolean(row.voice?.url) });
     }
     return { ok: true, evaluation: row.premiumEvaluation };
   }
@@ -1845,6 +1951,7 @@
     HOOK_LAYOUTS,
     createMemoryStore,
     inferArchetype,
+    resolveCtaAction,
     makeVisualHookHeadline,
     alignStagesToWordTimings,
     parseNarrativeArchitecture,

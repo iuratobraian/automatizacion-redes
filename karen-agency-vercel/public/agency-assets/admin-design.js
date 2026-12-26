@@ -7,6 +7,25 @@
   const $id = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+  if (typeof document !== 'undefined' && !$id('ksd-bento-css')) {
+    const st = document.createElement('style');
+    st.id = 'ksd-bento-css';
+    st.textContent = `
+      .ksd-bento-2col { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+      @media (max-width: 1024px) { .ksd-bento-2col { grid-template-columns: minmax(0, 1fr); } }
+      .ksd-bento-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+      .ksd-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      @media (max-width: 600px) { .ksd-grid-2 { grid-template-columns: minmax(0, 1fr); } }
+      .ksd-glass-card { border-radius: 20px; background: var(--ks-card); border: 1px solid rgba(var(--ks-ink-rgb), 0.12); padding: 16px; box-shadow: 0 12px 32px rgba(11, 28, 48, 0.08); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+      .ksd-soft-box { border-radius: 14px; background: var(--ks-raised); border: 1px solid rgba(var(--ks-ink-rgb), 0.09); padding: 10px 12px; min-width: 0; }
+      .ksd-pill-input { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(var(--ks-ink-rgb), 0.14); background: var(--ks-navy); color: var(--ks-text); font-size: 13px; outline: none; box-sizing: border-box; }
+      .ksd-pill-input:focus { border-color: #DC1786; }
+      .ksd-select-box { width: 100%; height: 38px; padding: 0 28px 0 12px; border-radius: 12px; border: 1px solid rgba(var(--ks-ink-rgb), 0.14); background: var(--ks-navy); color: var(--ks-text); font-size: 12px; font-weight: 600; box-sizing: border-box; }
+      .ksd-h-serif { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-weight: 700; color: var(--ks-text); line-height: 1.2; }
+    `;
+    document.head?.appendChild(st);
+  }
+
   // Datos y funciones del script principal del admin (son globales de ese script)
   const G = {
     overviewData: () => typeof overviewData !== 'undefined' ? overviewData : undefined,
@@ -37,7 +56,7 @@
   const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
-    search: '', matFilter: 'available', matFolder: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
+    search: '', matFilter: 'available', matFolder: '', avatarLook: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false,
     dossierGroup: 'base', dossierShowAll: false, dossierEditing: {}
@@ -1181,37 +1200,42 @@
   function avatarScenePicker(c) {
     const s = avatarScene(c.id);
     const sc = avatarScenariosOf(c);
-    const selStyle = 'height:32px;padding:0 26px 0 10px;width:auto;max-width:100%;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px';
     const opt = (k, v, l) => `<option value="${esc(v)}"${s[k] === v ? ' selected' : ''}>${esc(l)}</option>`;
     const nicheName = sc?.niche ? sc.niche[0].toUpperCase() + sc.niche.slice(1) : 'Rubro';
-    // Lugar: escenarios del rubro + estilo de vida (si el puente los mandó) y después los lugares generales
     const locationOpts = () => {
       const generic = Object.entries(AVATAR_SCENE_OPTS.location.opts).map(([v, l]) => opt('location', v, l)).join('');
-      if (!sc || (!sc.rubro?.length && !sc.vida?.length)) return `<option value="">🔀 Automático (cambia en cada video)</option>${generic}`;
-      return `<option value="">🔀 Automático: ${esc(nicheName)} + estilo de vida</option>
+      if (!sc || (!sc.rubro?.length && !sc.vida?.length)) return `<option value="">Automático (cambia en cada video)</option>${generic}`;
+      return `<option value="">Automático: ${esc(nicheName)} + estilo de vida</option>
         ${Object.entries(sc.autos || {}).map(([v, l]) => opt('location', v, `🔀 ${l}`)).join('')}
         ${sc.rubro?.length ? `<optgroup label="🎯 ${esc(nicheName)}">${sc.rubro.map(x => opt('location', x.id, x.label)).join('')}</optgroup>` : ''}
         ${sc.vida?.length ? `<optgroup label="🌴 Estilo de vida y libertad">${sc.vida.map(x => opt('location', x.id, x.label)).join('')}</optgroup>` : ''}
         <optgroup label="📍 Lugares generales">${generic}</optgroup>`;
     };
-    const sel = (k) => `<label style="display:inline-flex;align-items:center;gap:6px;max-width:100%">${AVATAR_SCENE_OPTS[k].label}
-      <select data-avatar-scene="${k}" style="${selStyle}">${k === 'location' ? locationOpts() : `<option value="">${esc(AVATAR_SCENE_OPTS[k].auto || '🔀 Automático (cambia en cada video)')}</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => opt(k, v, l)).join('')}`}</select></label>`;
-    const fixed = Object.keys(avatarSceneBody(c)).length; // lo que de verdad viaja en el pedido (incluye la indicación extra)
-    // Qué se le va a pedir a Gemini sobre el lugar: el prompt del escenario elegido o qué escenarios rotan
+    const sel = (k) => `<label style="display:flex;flex-direction:column;gap:5px;min-width:0"><span style="font-size:12px;font-weight:600;color:var(--ks-text-soft)">${AVATAR_SCENE_OPTS[k].label}</span>
+      <select data-avatar-scene="${k}" class="ksd-select-box">${k === 'location' ? locationOpts() : `<option value="">${esc(AVATAR_SCENE_OPTS[k].auto || 'Automático (cambia en cada video)')}</option>${Object.entries(AVATAR_SCENE_OPTS[k].opts).map(([v, l]) => opt(k, v, l)).join('')}`}</select></label>`;
+    const fixed = Object.keys(avatarSceneBody(c)).length;
     const picked = sc && [...(sc.rubro || []), ...(sc.vida || [])].find(x => x.id === s.location);
     const rotating = !sc ? [] : s.location === 'auto_vida' ? (sc.vida || []) : s.location === 'auto_rubro' ? (sc.rubro || []) : !s.location ? [...(sc.rubro || []), ...(sc.libertad || !sc.rubro?.length ? (sc.vida || []) : [])] : [];
     const preview = picked
-      ? `📝 <strong>Prompt del escenario:</strong> la persona está en ${esc(picked.prompt)}.`
-      : rotating.length ? `🔀 Cada video usa otro escenario: ${rotating.map(x => esc(x.label)).join(' · ')}.` : '';
-    return `<details style="font-size:12px;color:var(--ks-text-soft)"${fixed ? ' open' : ''}>
-      <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:34px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Escenario, estilo y tema de los videos: el prompt se arma solo con lo elegido">🎬 Escenario y estilo · ${fixed ? `${fixed} fijo${fixed > 1 ? 's' : ''}` : 'todo automático'}</summary>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
-        <span style="color:var(--ks-text-muted);width:100%">En automático cada video sale con otro escenario del rubro, ángulo y estilo. Fijá uno si querés una serie igual (ej: setup de streamer hablando de libertad de tiempo):</span>
-        ${['location', 'angle', 'mood', 'focus'].map(sel).join('')}
-        ${preview ? `<div style="width:100%;line-height:1.45;padding:8px 10px;border-radius:8px;background:var(--ks-raised);border:1px solid rgba(var(--ks-ink-rgb),0.12)">${preview}</div>` : ''}
-        <input data-avatar-scene="extra" type="text" maxlength="300" value="${esc(s.extra || '')}" placeholder="Indicación extra (ej: camisa azul, de noche, con una taza en la mano)" style="flex:1;min-width:240px;height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">
+      ? `La persona está en ${esc(picked.prompt)}.`
+      : rotating.length ? `Cada video usa otro escenario: ${rotating.map(x => esc(x.label)).join(' · ')}.` : 'En automático cada video combina un escenario del rubro, ángulo y estilo distintos.';
+    return `<section class="ksd-glass-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:16px">🎬</span>
+          <h3 class="ksd-h-serif" style="font-size:18px">Escenario y estilo</h3>
+        </div>
+        <span style="padding:3px 10px;border-radius:999px;background:rgba(245,185,66,0.18);color:var(--ks-gold-text);font-size:11px;font-weight:700">${fixed ? `${fixed} fijo${fixed > 1 ? 's' : ''}` : 'Automático'}</span>
       </div>
-    </details>`;
+      <div class="ksd-grid-2">
+        ${['location', 'angle', 'mood', 'focus'].map(sel).join('')}
+      </div>
+      <div class="ksd-soft-box">
+        <div style="font-size:12px;font-weight:700;color:var(--ks-magenta-text,#DC1786);margin-bottom:3px">Prompt del escenario</div>
+        <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.48">${preview}</div>
+      </div>
+      <input data-avatar-scene="extra" type="text" maxlength="300" value="${esc(s.extra || '')}" placeholder="Indicación extra (ej: camisa azul, de noche, con una taza en la mano)" class="ksd-pill-input" style="width:100%">
+    </section>`;
   }
   async function ensureAvatarHooks(c) {
     const niche = c?.avatarConfig?.niche || c?.niche || 'general';
@@ -1313,23 +1337,172 @@
 
   /** Cajita de cada clip de avatar con el texto que dice. */
   function avatarClipBox(u, i, sel) {
-    const phrase = u.avatarPhrase || String(u.avatarHook || u.notes || '').replace(/^Avatar (Hook|frase \d+\/\d+):\s*/i, '');
-    const label = u.avatarRole === 'closer' ? '👋 Cierre de escena' : Number.isInteger(u.avatarPhraseIndex)
-      ? `Frase ${u.avatarPhraseIndex + 1}/${u.avatarPhraseCount || 3}`
-      : (phrase.includes(' | ') ? 'Video entero (3 frases)' : 'Clip');
+    const phrase = u.avatarPhrase || String(u.avatarHook || u.notes || '').replace(/^Avatar (?:Hook|frase \d+\/\d+|video entero[^:]*|sin cortar):\s*/i, '');
+    const isSilent = u.avatarRole === 'silent' || u.spokenRole === 'silencio';
+    const isUnsplit = !isSilent && (u.avatarRole === 'unsplit' || Boolean(u.avatarUnsplit) || phrase.includes(' | '));
+    const isCloser = !isSilent && !isUnsplit && (u.avatarRole === 'closer' || Boolean(u.avatarCloser) || u.spokenRole === 'cierre');
+    const isConnector = !isSilent && !isUnsplit && !isCloser && (u.avatarRole === 'connector' || u.spokenRole === 'giro');
+    const rolePrefix = isSilent ? '🤫 Silencio 10 s'
+      : isUnsplit ? '✂️ Sin cortar'
+      : isCloser ? '👋 Cierre'
+      : isConnector ? '🔗 Conector'
+      : '🪝 Gancho';
+    const idxSuffix = (!isSilent && !isUnsplit && Number.isInteger(u.avatarPhraseIndex) && u.avatarPhraseIndex >= 0)
+      ? ` · Frase ${u.avatarPhraseIndex + 1}/${u.avatarPhraseCount || 3}`
+      : (isUnsplit ? ' · Video entero' : '');
+    const label = `${rolePrefix}${idxSuffix}`;
+    const roleColor = isCloser ? 'var(--ks-magenta-text,#DC1786)'
+      : isConnector ? 'var(--ks-green-text,#10b981)'
+      : (isSilent || isUnsplit) ? 'var(--ks-text-muted)'
+      : 'var(--ks-gold-text)';
     const text = phrase.split(' | ').map(p => `“${esc(p)}”`).join('<br>');
     return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.32)">
       ${matCell(u, i, sel, false)}
-      <div style="font-size:11px;font-weight:700;color:var(--ks-gold-text)">🗣️ ${label}</div>
+      <div style="font-size:11px;font-weight:700;color:${roleColor}">${label}</div>
       <div style="font-size:12px;line-height:1.35;color:var(--ks-text)">${text || '<span style="color:var(--ks-text-muted)">Sin texto</span>'}</div>
     </div>`;
   }
 
+  // ── Controlador de inventario y balanceo: Ganchos, Conectores y Cierres ──
+  const avatarInventoryCache = new Map(); // clientId -> { data, ts, loading, error }
+  const avatarInventorySeq = new Map(); // clientId -> token de petición para descartar respuestas viejas
+  function invalidateAvatarInventory(clientId) {
+    if (!clientId) return;
+    avatarInventorySeq.set(clientId, (avatarInventorySeq.get(clientId) || 0) + 1);
+    avatarInventoryCache.delete(clientId);
+  }
+  async function loadAvatarInventory(c, force = false) {
+    if (!c?.id) return;
+    const entry = avatarInventoryCache.get(c.id);
+    if (entry?.loading) return;
+    if (!force && entry?.data && Date.now() - (entry.ts || 0) < 15000) return;
+    const seq = (avatarInventorySeq.get(c.id) || 0) + 1;
+    avatarInventorySeq.set(c.id, seq);
+    avatarInventoryCache.set(c.id, { data: entry?.data || null, ts: entry?.ts || 0, loading: true, error: '' });
+    try {
+      const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/inventory`);
+      if (!r?.success) throw new Error(r?.error || 'Sin inventario');
+      if (avatarInventorySeq.get(c.id) !== seq) return;
+      avatarInventoryCache.set(c.id, { data: r, ts: Date.now(), loading: false, error: '' });
+    } catch (err) {
+      if (avatarInventorySeq.get(c.id) !== seq) return;
+      avatarInventoryCache.set(c.id, { data: entry?.data || null, ts: Date.now(), loading: false, error: err?.message || '' });
+    }
+    if (S.matFolder === 'folder_avatar' && S.clientId === c.id) renderScreen();
+  }
+  function formatAvatarTake(take = {}) {
+    const parts = [];
+    const g = Number(take.gancho) || 0, co = Number(take.conector) || 0, ci = Number(take.cierre) || 0;
+    if (g > 0) parts.push(`${g} ${g === 1 ? 'gancho' : 'ganchos'}`);
+    if (co > 0) parts.push(`${co} ${co === 1 ? 'conector' : 'conectores'}`);
+    if (ci > 0) parts.push(`${ci} ${ci === 1 ? 'cierre' : 'cierres'}`);
+    return parts.join(' + ') || '1 gancho + 1 conector + 1 cierre';
+  }
+  function summarizeAvatarCounts(raw) {
+    const counts = { gancho: raw.gancho || 0, conector: raw.conector || 0, cierre: raw.cierre || 0, silent: raw.silent || 0 };
+    counts.total = counts.gancho + counts.conector + counts.cierre;
+    const max = Math.max(counts.gancho, counts.conector, counts.cierre);
+    const deficit = { gancho: max - counts.gancho, conector: max - counts.conector, cierre: max - counts.cierre };
+    const balanced = counts.total > 0 && counts.gancho === counts.conector && counts.conector === counts.cierre;
+    const sim = { gancho: counts.gancho, conector: counts.conector, cierre: counts.cierre };
+    const nextTake = { gancho: 0, conector: 0, cierre: 0 };
+    for (let i = 0; i < 3; i++) {
+      let pick = 'gancho';
+      for (const r of ['gancho', 'conector', 'cierre']) if (sim[r] < sim[pick]) pick = r;
+      sim[pick] += 1;
+      nextTake[pick] += 1;
+    }
+    const missing = [];
+    if (deficit.gancho > 0) missing.push(`${deficit.gancho} ${deficit.gancho === 1 ? 'gancho' : 'ganchos'}`);
+    if (deficit.conector > 0) missing.push(`${deficit.conector} ${deficit.conector === 1 ? 'conector' : 'conectores'}`);
+    if (deficit.cierre > 0) missing.push(`${deficit.cierre} ${deficit.cierre === 1 ? 'cierre' : 'cierres'}`);
+    const statusText = counts.total === 0
+      ? `Sin clips todavía · próxima tanda: ${formatAvatarTake(nextTake)}`
+      : balanced
+      ? `Equiparados (${counts.gancho} · ${counts.conector} · ${counts.cierre})`
+      : `Faltan ${missing.join(' y ')} para equiparar`;
+    return { counts, max, deficit, balanced, nextTake, statusText };
+  }
+  function estimateAvatarInventory(avatarItems = [], lookId = '') {
+    const raw = { gancho: 0, conector: 0, cierre: 0, silent: 0 };
+    for (const u of avatarItems) {
+      if (!u || u.status === 'trashed' || u.cloneType === 'complete' || u.cloneUnit === 'palabra') continue;
+      if (lookId && (u.avatarLookId || '_none') !== lookId) continue;
+      if (u.avatarRole === 'silent' || u.spokenRole === 'silencio') raw.silent += 1;
+      else if (u.avatarRole === 'unsplit' || u.avatarUnsplit) continue;
+      else if (u.avatarRole === 'closer' || u.avatarCloser || u.spokenRole === 'cierre') raw.cierre += 1;
+      else if (u.avatarRole === 'connector' || u.spokenRole === 'giro') raw.conector += 1;
+      else {
+        const p = String(u.avatarPhrase || u.avatarHook || '').trim()
+          || String(u.notes || '').replace(/^Avatar (?:Hook|frase \d+\/\d+|video entero[^:]*|sin cortar):\s*/i, '').trim();
+        if (u.avatarRole === 'hook' || (p && !p.includes(' | '))) raw.gancho += 1;
+      }
+    }
+    return summarizeAvatarCounts(raw);
+  }
+  function getAvatarInventoryView(c, avatarItems, lookId = '') {
+    const server = avatarInventoryCache.get(c.id)?.data;
+    if (server) {
+      if (lookId) {
+        return server.byLook?.[lookId] || summarizeAvatarCounts({ gancho: 0, conector: 0, cierre: 0, silent: 0 });
+      }
+      if (server.whiteLook) return { ...server.whiteLook, scopeLabel: 'Remera blanca', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
+      return { ...server, scopeLabel: 'Total', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
+    }
+    const est = estimateAvatarInventory(avatarItems, lookId);
+    return { ...est, scopeLabel: lookId ? 'Look' : 'Estimado', globalTotal: est.counts.total, bankAvailable: null };
+  }
+  function renderAvatarBalanceCard(inv) {
+    const { counts, deficit, balanced, nextTake, statusText, scopeLabel, globalTotal, bankAvailable } = inv;
+    const takeLabel = formatAvatarTake(nextTake);
+    const tile = (icon, name, n, def, color, avail) => {
+      const ok = counts.total > 0 && def === 0;
+      const badge = counts.total === 0 ? '0' : (ok ? '✓ al día' : `faltan ${def}`);
+      const badgeBg = counts.total === 0 ? 'var(--ks-raised)' : (ok ? 'rgba(16,185,129,0.16)' : 'rgba(245,185,66,0.22)');
+      const badgeColor = counts.total === 0 ? 'var(--ks-text-muted)' : (ok ? 'var(--ks-green-text)' : 'var(--ks-gold-text)');
+      const sub = avail != null ? ` · ${avail} libres` : '';
+      return `<div style="display:flex;flex-direction:column;gap:4px;padding:10px 11px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.10)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
+          <span style="font-size:11px;font-weight:700;color:var(--ks-text-muted)">${icon} ${name}</span>
+          <span style="padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${badgeBg};color:${badgeColor};white-space:nowrap">${badge}</span>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:4px">
+          <span class="ksd-h-serif" style="font-size:22px;color:${color}">${n}</span>
+          <span style="font-size:10px;color:var(--ks-text-muted)">grabados${sub}</span>
+        </div>
+      </div>`;
+    };
+    const showGlobalNote = scopeLabel === 'Remera blanca' && globalTotal > counts.total;
+    return `
+      <div class="ksd-soft-box" style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.06em">Controlador de cantidad</span>
+            <span style="padding:1px 7px;border-radius:999px;background:var(--ks-raised);color:var(--ks-text-muted);font-size:10px;font-weight:700">${esc(scopeLabel || 'Avatar')}${showGlobalNote ? ` · ${globalTotal} total` : ''}</span>
+          </div>
+          <span style="font-size:11px;font-weight:700;color:${balanced ? 'var(--ks-green-text)' : 'var(--ks-gold-text)'}">${esc(statusText)}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+          ${tile('🪝', 'Ganchos', counts.gancho, deficit.gancho, 'var(--ks-gold-text)', bankAvailable?.gancho)}
+          ${tile('🔗', 'Conectores', counts.conector, deficit.conector, 'var(--ks-green-text,#10b981)', bankAvailable?.conector)}
+          ${tile('👋', 'Cierres', counts.cierre, deficit.cierre, 'var(--ks-magenta-text,#DC1786)', bankAvailable?.cierre)}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          <button type="button" data-a="avatarBalanced" title="Graba los 3 clips que más faltan para equiparar: ${esc(takeLabel)}" style="height:36px;padding:0 16px;border-radius:999px;border:0;background:linear-gradient(135deg,#7C5800,#b47d00);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(124,88,0,0.25)">⚖️ Grabar equilibrado (3 clips)</button>
+          <span style="font-size:11px;color:var(--ks-text-muted)">Próxima tanda: <strong style="color:var(--ks-text)">${esc(takeLabel)}</strong></span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:6px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
+          <span style="font-size:10px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.05em;padding-right:2px">Manual:</span>
+          <button type="button" data-a="avatarHooksOnly" title="Grabar 3 ganchos de apertura" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🪝 3 ganchos</button>
+          <button type="button" data-a="avatarConnectors" title="Grabar 3 conectores/giros para unir ideas" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🔗 3 conectores</button>
+          <button type="button" data-a="avatarClosers" title="3 clips de cierre (mano a la cámara, saludo, señalar el botón…) para que el director termine los videos" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">👋 3 cierres</button>
+          <button type="button" data-a="avatarSilent" title="Video de ~10 s sin hablar (remera blanca, boca cerrada, gestos naturales) reutilizable mientras explicás con textos o voz en off" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🤫 Silencio 10 s</button>
+        </div>
+      </div>`;
+  }
+
   function renderAvatarFolderPanel(c, all, sel) {
-    const avatarItems = all.filter(u => isAvatarUpload(u) && !u.cloneLegacy);
-    const legacyItems = sortCloneItems(all.filter(u => isAvatarUpload(u) && u.cloneLegacy));
-    const legacyIdsSet = new Set(legacyItems.filter(u => u.cloneType !== 'complete').map(u => u.id));
-    const selectedLegacyIds = [...sel].filter(id => legacyIdsSet.has(id));
+    const avatarItems = all.filter(u => isAvatarUpload(u) && u.type === 'video');
     const cfg = c.avatarConfig || {};
     const photo = cfg.photoUrl || picOf(c);
     const nicheKey = cfg.niche || c.niche || 'general';
@@ -1339,62 +1512,185 @@
     if (!avatarHooksCache.has(nicheKey)) {
       ensureAvatarHooks(c).then(() => { if (S.matFolder === 'folder_avatar') renderScreen(); });
     }
+    loadAvatarInventory(c);
+    const invView = getAvatarInventoryView(c, avatarItems);
+    const hasSilent = avatarItems.some(u => u && u.status !== 'trashed' && (u.avatarRole === 'silent' || u.spokenRole === 'silencio'));
     return `
-      <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(245,185,66,0.1),rgba(var(--ks-ground-rgb),0.75));border:1px solid rgba(245,185,66,0.38)">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
-          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
-          <strong style="color:var(--ks-gold-text);font-size:16px">🧑 Carpeta Avatar (${avatarItems.length} clips)</strong>
-          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-            <label style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px;display:inline-flex;align-items:center;cursor:pointer">📷 ${photo ? 'Cambiar foto avatar' : 'Subir foto avatar'}<input id="ksdAvatarPhotoInput" type="file" accept="image/*" hidden></label>
-            <button type="button" data-a="avatarGenerate" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">🤖 Generar videos con Gemini</button>
-            <button type="button" data-a="avatarClosers" title="3 clips de cierre (mano a la cámara, saludo, señalar el botón…) para que el director termine los videos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">👋 Crear cierres de escena</button>
-            <button type="button" data-a="openFabrica" style="${T.btnGold};height:36px;padding:0 14px;font-size:13px">🎬 Abrir en Fábrica</button>
-          </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">
-          ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid #f5b942">` : `<div style="width:62px;height:62px;border-radius:50%;background:var(--ks-raised);border:2px dashed rgba(245,185,66,0.5);display:flex;align-items:center;justify-content:center;font-size:22px">🧑</div>`}
-          <div style="flex:1;min-width:220px">
-            <div style="font-size:13px;font-weight:700;color:var(--ks-text)">Ganchos fuertes de 3s (nicho: ${esc(nicheKey)})</div>
-            <div style="color:var(--ks-text-muted);font-size:12px;margin-top:2px">Cada video dura ~10 s y dice 3 frases sin usar (las que ya salieron no se repiten) con una pausa entre cada una, para cortarlo en 3 clips · gestos de manos · cada video cambia de ángulo (selfi a mano, de cerca, caminando, escritorio…).</div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
-              <button type="button" data-a="avatarHooksDialog" style="${T.btnGold};height:34px;padding:0 12px;font-size:12px">📚 Ver ganchos (${hookList.length} · ${unusedHooks} sin usar)</button>
-              <span style="font-size:11px;color:var(--ks-text-muted)">≈ ${Math.floor(unusedHooks / 3)} videos más sin repetir</span>
-              <details style="font-size:12px;color:var(--ks-text-soft)">
-                <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:34px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="La voz queda fija para esta persona en todos los videos">🎙️ Voz fija · ${esc(avatarVoiceCode(c.id))}</summary>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
-                  <span style="color:var(--ks-text-muted)">Todos los videos de este avatar usan la misma voz. Cambiala solo si suena mal:</span>
-                  <label style="display:inline-flex;align-items:center;gap:6px">Estilo
-                    <select id="ksdAvatarVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <div class="ksd-bento-2col">
+        <div class="ksd-bento-col">
+          <section class="ksd-glass-card">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <button type="button" data-a="closeFolder" title="Volver a Material" aria-label="Volver a Material" style="width:32px;height:32px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.12);background:var(--ks-raised);color:var(--ks-text-soft);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto">←</button>
+                <div style="position:relative;width:44px;height:44px;border-radius:12px;background:var(--ks-raised);border:1px solid rgba(var(--ks-ink-rgb),0.14);flex:0 0 auto;display:flex;align-items:center;justify-content:center">
+                  ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:44px;height:44px;border-radius:12px;object-fit:cover">` : '<span style="font-size:20px">🧑</span>'}
+                  <label title="${photo ? 'Cambiar foto avatar' : 'Subir foto avatar'}" aria-label="${photo ? 'Cambiar foto avatar' : 'Subir foto avatar'}" style="position:absolute;bottom:-4px;right:-4px;width:20px;height:20px;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.18);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:10px;box-shadow:0 2px 6px rgba(0,0,0,0.18)">📷<input id="ksdAvatarPhotoInput" type="file" accept="image/*" hidden></label>
+                </div>
+                <div style="min-width:0">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                    <h2 class="ksd-h-serif" style="font-size:20px">Carpeta Avatar</h2>
+                    <span style="padding:2px 9px;border-radius:999px;background:var(--ks-raised);color:var(--ks-text);font-size:11px;font-weight:700">${avatarItems.length} clips</span>
+                    <span style="padding:2px 9px;border-radius:999px;background:${hasSilent ? 'rgba(16,185,129,0.16)' : 'rgba(245,185,66,0.22)'};color:${hasSilent ? 'var(--ks-green-text)' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700">Silencio 10 s: ${hasSilent ? 'listo' : 'falta'}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">3 frases por toma · remera blanca fija · cambio de ángulo automático</div>
+                </div>
+              </div>
+              <button type="button" data-a="openFabrica" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(220,23,134,0.28);white-space:nowrap">🎬 Abrir en Fábrica</button>
+            </div>
+            ${renderAvatarBalanceCard(invView)}
+            <div class="ksd-grid-2">
+              <div class="ksd-soft-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <div style="min-width:0">
+                  <div style="font-size:11px;font-weight:600;color:var(--ks-text-muted)">Banco de ganchos</div>
+                  <div style="margin-top:2px"><span class="ksd-h-serif" style="font-size:20px">${unusedHooks} libres</span> <span style="font-size:11px;color:var(--ks-text-muted)">/ ${hookList.length} · ≈ ${Math.floor(unusedHooks / 3)} videos</span></div>
+                </div>
+                <button type="button" data-a="avatarHooksDialog" style="flex:0 0 auto;height:30px;padding:0 12px;border-radius:999px;border:1px solid rgba(220,23,134,0.28);background:rgba(220,23,134,0.1);color:var(--ks-magenta-text,#DC1786);font-size:12px;font-weight:700;cursor:pointer">Ver</button>
+              </div>
+              <details class="ksd-soft-box" style="font-size:12px;color:var(--ks-text-soft)">
+                <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px" title="La voz queda fija para esta persona en todos los videos">
+                  <div>
+                    <div style="font-size:11px;font-weight:600;color:var(--ks-text-muted)">Voz fija asignada</div>
+                    <div style="font-size:13px;font-weight:700;color:var(--ks-text);margin-top:2px">${esc(avatarVoiceCode(c.id))}</div>
+                  </div>
+                  <span style="font-size:16px">🎙️</span>
+                </summary>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
+                  <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px;font-size:11px">Estilo
+                    <select id="ksdAvatarVoice" class="ksd-select-box" style="height:32px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
                   </label>
-                  <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
-                    <select id="ksdAvatarLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                  <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px;font-size:11px">Idioma
+                    <select id="ksdAvatarLang" class="ksd-select-box" style="height:32px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
                   </label>
                 </div>
               </details>
-              ${avatarScenePicker(c)}
             </div>
-            <div style="display:flex;gap:6px;margin-top:8px;max-width:460px">
-              <input id="ksdAvatarNewHook" type="text" maxlength="120" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
-              <button type="button" data-a="avatarAddHook" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Gancho</button>
+            <div style="display:flex;align-items:center;gap:8px">
+              <input id="ksdAvatarNewHook" type="text" maxlength="120" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" class="ksd-pill-input">
+              <button type="button" data-a="avatarAddHook" style="flex:0 0 auto;height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-raised);color:var(--ks-text);font-size:12px;font-weight:700;cursor:pointer">+ Gancho</button>
             </div>
-          </div>
+          </section>
+          ${avatarScenePicker(c)}
         </div>
+        ${renderCloneTalksSection(c)}
       </div>
-      ${renderCloneTalksSection(c)}
-      ${avatarItems.length
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${sortAvatarClips(avatarItems).map((u, i) => avatarClipBox(u, i, sel)).join('')}</div>`
-        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`}
-      ${legacyItems.length ? `
-      <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
+      ${renderAvatarLooksSection(c, all, sel)}`;
+  }
+
+  // ── Looks (vestuarios) del Avatar: una tarjeta por ropa; adentro, sus clips. Nada une clips de looks distintos ──
+  const avatarLooksCache = new Map(); // clientId -> { looks, classifying, error }
+  let avatarLooksTimer = null;
+  async function loadAvatarLooks(c) {
+    const entry = avatarLooksCache.get(c.id) || { looks: null, classifying: false, error: '' };
+    avatarLooksCache.set(c.id, entry);
+    try {
+      const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/looks`);
+      if (!r?.success) throw new Error(r?.error || 'No se pudieron leer los looks');
+      const wasRunning = entry.classifying;
+      entry.looks = r.looks || []; entry.classifying = Boolean(r.classifying); entry.error = '';
+      if (wasRunning && !entry.classifying) await g('loadOverview')?.(true);
+    } catch (err) {
+      entry.error = /404|not found|no encontr/i.test(err.message) ? 'Los looks se ordenan en el puente de la PC: si recién se actualizó, reiniciá el puente (./reiniciar-servidor.sh).' : err.message;
+    }
+    if (S.matFolder === 'folder_avatar' && S.clientId === c.id) renderScreen();
+    clearTimeout(avatarLooksTimer);
+    if (entry.classifying) avatarLooksTimer = setTimeout(() => { if (S.matFolder === 'folder_avatar' && S.clientId === c.id) loadAvatarLooks(c); }, 8000);
+  }
+  const lookKeyOf = (u) => u.avatarLookId || '_none';
+  function avatarLooksOf(c) {
+    const cached = avatarLooksCache.get(c.id)?.looks;
+    return (cached || c.avatarConfig?.looks || []).map(l => ({ id: l.id, name: l.name || 'Look', photoUrl: l.photoUrl || '' }));
+  }
+  /** Caja de un clip dentro de su look, con botón para elegirlo y unirlo. */
+  function lookClipBox(u, i, sel) {
+    if (u.cloneLegacy || u.cloneType === 'complete') return cloneVideoBox(u, i, sel);
+    const order = [...sel].indexOf(u.id);
+    const picked = order >= 0;
+    return avatarClipBox(u, i, sel).replace(/<\/div>\s*$/, `<button type="button" data-a="pick" data-id="${esc(u.id)}" style="height:28px;border-radius:8px;border:1px solid rgba(245,185,66,0.45);background:${picked ? '#f5b942' : 'transparent'};color:${picked ? '#040712' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700;cursor:pointer">${picked ? `#${order + 1} elegido para unir` : '+ Elegir para unir'}</button></div>`);
+  }
+  function renderAvatarLooksSection(c, all, sel) {
+    const vids = all.filter(u => isAvatarUpload(u) && u.type === 'video');
+    const entry = avatarLooksCache.get(c.id);
+    if (!entry) loadAvatarLooks(c);
+    const looks = avatarLooksOf(c);
+    const byLook = new Map();
+    for (const u of vids) { const k = lookKeyOf(u); if (!byLook.has(k)) byLook.set(k, []); byLook.get(k).push(u); }
+    const cards = looks.map(l => ({ ...l, items: byLook.get(l.id) || [] }));
+    // Clips con un look que todavía no llegó a la lista: igual se ven
+    for (const [k, items] of byLook) if (k !== '_none' && !looks.some(l => l.id === k)) cards.push({ id: k, name: 'Look', photoUrl: '', items });
+    if (byLook.get('_none')?.length) cards.push({ id: '_none', name: 'Sin ordenar', photoUrl: '', items: byLook.get('_none') });
+    const classifying = Boolean(entry?.classifying);
+    const errBox = entry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(entry.error)}</div>` : '';
+    if (!vids.length && !cards.length) {
+      return `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`;
+    }
+    const open = S.avatarLook ? cards.find(l => l.id === S.avatarLook) : null;
+    if (!open) {
+      const card = (l) => {
+        const first = l.items[0];
+        const cover = l.photoUrl ? `<img src="${esc(l.photoUrl)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
+          : first?.url ? `<video src="${esc(first.url)}#t=0.6" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none"></video>`
+          : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px">👕</div>`;
+        return `<div data-a="avatarLookOpen" data-id="${esc(l.id)}" title="Abrir este look" style="cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid ${l.id === '_none' ? 'rgba(var(--ks-ink-rgb),0.2)' : 'rgba(245,185,66,0.38)'}">
+          <div style="position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--ks-raised)">${cover}</div>
+          <div style="font-size:13px;font-weight:700;color:var(--ks-text)">${l.id === '_none' ? '❔ ' : '👕 '}${esc(l.name)}</div>
+          <div style="font-size:11px;color:var(--ks-text-muted)">${l.items.length} clip${l.items.length === 1 ? '' : 's'}</div>
+        </div>`;
+      };
+      return `<div style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
-          <strong style="color:var(--ks-violet-text);font-size:16px">🧬 Clips de tu clon con ropa propia (${legacyItems.length})</strong>
-          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" data-a="cloneCompose" ${selectedLegacyIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text);${selectedLegacyIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedLegacyIds.length})</button>
-          </div>
+          <strong style="color:var(--ks-gold-text);font-size:15px">👕 Looks del Avatar (${cards.filter(l => l.id !== '_none').length})</strong>
+          <span style="font-size:12px;color:var(--ks-text-muted)">Cada look es una ropa distinta: los reels y las charlas usan clips de un solo look.</span>
+          <button type="button" data-a="avatarLooksClassify" ${classifying ? 'disabled' : ''} style="margin-left:auto;${T.btnGhost};height:34px;padding:0 12px;font-size:12px;${classifying ? 'opacity:.55;cursor:wait' : ''}">${classifying ? '⏳ Ordenando looks…' : '🔄 Ordenar looks'}</button>
         </div>
-        <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Se usan entre ellos: elegí 2 o más en orden y unilos. No se mezclan con los del Avatar de remera blanca.</div>
+        ${errBox}
+        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards.map(card).join('')}</div>
+      </div>`;
+    }
+    const items = sortAvatarClips(open.items);
+    const joinable = new Set(items.filter(u => u.cloneType !== 'complete').map(u => u.id));
+    const picked = [...sel].filter(id => joinable.has(id));
+    const others = cards.filter(l => l.id !== open.id && l.id !== '_none');
+    const real = open.id !== '_none';
+    const lookInv = getAvatarInventoryView(c, vids, open.id);
+    const lookMini = `🪝${lookInv.counts.gancho} · 🔗${lookInv.counts.conector} · 👋${lookInv.counts.cierre}`;
+    const lookTake = formatAvatarTake(lookInv.nextTake);
+    return `<div style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        <button type="button" data-a="avatarLookBack" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px">← Looks</button>
+        <strong style="color:var(--ks-gold-text);font-size:15px">👕 ${esc(open.name)} (${items.length})</strong>
+        <span style="padding:2px 9px;border-radius:999px;background:var(--ks-raised);color:${lookInv.balanced ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:11px;font-weight:700" title="${esc(lookInv.statusText)}">${lookMini}</span>
+        ${real ? `<button type="button" data-a="avatarLookRename" data-id="${esc(open.id)}" style="${T.btnGhost};height:34px;padding:0 10px;font-size:12px">✏️ Renombrar</button>` : ''}
+        <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          ${real ? `<button type="button" data-a="avatarLookGenerate" data-id="${esc(open.id)}" title="Próxima tanda equilibrada en este look: ${esc(lookTake)}" style="${T.btnGrad};height:34px;padding:0 12px;font-size:12px">⚖️ Grabar equilibrado (${esc(lookTake)})</button>` : ''}
+          <button type="button" data-a="cloneCompose" ${picked.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;${picked.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${picked.length})</button>
+          ${others.length ? `<select id="ksdLookMoveTo" style="height:34px;padding:0 24px 0 8px;width:auto;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${others.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select>
+          <button type="button" data-a="avatarLookMove" style="${T.btnGhost};height:34px;padding:0 10px;font-size:12px" title="Mueve las tomas de los clips elegidos a ese look">↪ Mover elegidos</button>` : ''}
+        </div>
       </div>
-      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${legacyItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>` : ''}`;
+      ${real ? '' : `<div style="font-size:12px;color:var(--ks-text-muted)">Estos clips todavía no tienen look. Tocá «← Looks» y «🔄 Ordenar looks», o elegilos y movelos a mano.</div>`}
+      ${errBox}
+      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${items.map((u, i) => lookClipBox(u, i, sel)).join('')}</div>
+    </div>`;
+  }
+
+  /** Popup con UN video (la carpeta Avatar): no abre la galería entera a pantalla completa. */
+  function openVideoPopup(u) {
+    const d = document.createElement('dialog');
+    d.style.cssText = 'padding:0;border:0;background:transparent;max-width:none;max-height:none;width:100vw;height:100vh;';
+    const caption = u.avatarPhrase || u.clonePhrase || String(u.avatarHook || '').replace(/\s*\|\s*/g, ' · ') || u.filename || '';
+    d.innerHTML = `<div data-bg style="position:fixed;inset:0;background:rgba(0,0,0,0.72);display:flex;align-items:center;justify-content:center;padding:16px">
+      <div style="width:min(420px,92vw);max-height:85vh;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:16px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.35)">
+        <video src="${esc(u.url)}" controls autoplay playsinline style="width:100%;max-height:calc(85vh - 110px);border-radius:12px;background:#000"></video>
+        ${caption ? `<div style="font-size:13px;line-height:1.4;color:var(--ks-text)">“${esc(caption)}”</div>` : ''}
+        <button type="button" data-close style="${T.btnGhost};height:36px">✕ Cerrar</button>
+      </div>
+    </div>`;
+    document.body.appendChild(d);
+    const close = () => { const v = d.querySelector('video'); try { v?.pause(); v?.removeAttribute('src'); v?.load(); } catch {} if (d.open) d.close(); d.remove(); };
+    d.querySelector('[data-close]').onclick = close;
+    d.querySelector('[data-bg]').addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+    d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+    d.showModal();
   }
 
   function cloneVideoBox(u, i, sel) {
@@ -1466,16 +1762,15 @@
     const today = new Date();
     const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const running = (entry.talks || []).some(t => t.running);
-    return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.4)">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;color:var(--ks-text-soft)">
-        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;color:var(--ks-violet-text)"><input id="ksdAutoTalks" type="checkbox"${cfg.enabled ? ' checked' : ''}> 🤖 Charla diaria automática <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(139,92,246,.2)">BETA</span></label>
-        <span>${(entry.talks || []).some(t => t.status === 'review') ? '👀 Hay una charla esperando tu revisión' : cfg.lastRunDay === todayKey ? '✅ La de hoy ya está escrita' : cfg.enabled ? `Próxima: hoy desde las ${a.hour} h` : 'Pausada'}</span>
-        <button type="button" data-a="cloneAutoTalkNow" ${running ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;margin-left:auto;${running ? 'opacity:.5;cursor:not-allowed' : ''}">▶ Hacer una ahora</button>
+    return `<div class="ksd-soft-box" style="display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
+        <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-weight:700;color:var(--ks-text)"><input id="ksdAutoTalks" type="checkbox"${cfg.enabled ? ' checked' : ''}> Charla diaria automática</label>
+        <span style="padding:2px 9px;border-radius:999px;background:${cfg.enabled ? 'rgba(16,185,129,0.16)' : 'rgba(245,185,66,0.22)'};color:${cfg.enabled ? 'var(--ks-green-text)' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700">${(entry.talks || []).some(t => t.status === 'review') ? 'Para revisar' : cfg.lastRunDay === todayKey ? 'Hoy lista' : cfg.enabled ? `Activa · ${a.hour} h` : 'Pausada'}</span>
       </div>
       <div style="font-size:12px;color:var(--ks-text-soft)">Próximo tema: <strong style="color:var(--ks-text)">${esc(a.nextTopic || '—')}</strong></div>
-      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ks-text-muted)">
-        <span>Frases del Avatar para charlas: ${a.vocabulary} / ${a.contextGoal} frases grabadas</span>
-        <div style="flex:1;max-width:240px;height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.12);overflow:hidden"><div style="width:${pct}%;height:100%;background:#8b5cf6"></div></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div style="flex:1;height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.12);overflow:hidden"><div style="width:${Math.max(pct, 3)}%;height:100%;border-radius:999px;background:#DC1786"></div></div>
+        <button type="button" data-a="cloneAutoTalkNow" ${running ? 'disabled' : ''} style="flex:0 0 auto;height:30px;padding:0 12px;border-radius:999px;border:0;background:linear-gradient(135deg,#7C5800,#b47d00);color:#fff;font-size:12px;font-weight:700;cursor:pointer;${running ? 'opacity:.5;cursor:not-allowed' : ''}">Hacer una ahora</button>
       </div>
       ${cfg.lastError ? `<div style="font-size:12px;color:var(--ks-rose-text)">Última vez: ${esc(cfg.lastError)}</div>` : ''}
     </div>`;
@@ -1487,58 +1782,77 @@
     const talks = (entry?.talks || []).filter(t => t.kind !== 'palabras');
     const editing = entry?.editId ? talks.find(t => t.id === entry.editId) : null;
     const draft = entry?.draft || { title: editing?.title || '', script: editing ? (editing.phrases || []).join('\n') : '', connectors: !editing };
+    const vocab = entry?.auto?.vocabulary ?? 0;
+    const goal = entry?.auto?.contextGoal ?? 150;
     const talkCard = (t) => {
       const [stLabel, stColor] = TALK_STATUS[t.status] || TALK_STATUS.draft;
-      const withClip = (t.coverage || []).filter(x => x.uploadId).length;
-      // Una frase repetida usa el mismo clip que la primera vez: no se graba de nuevo.
-      const chips = (t.coverage || []).map(x => `<span title="${x.repeat ? 'Repetida: usa el mismo clip, no se graba de nuevo' : x.uploadId ? 'Ya tiene clip' : 'Se va a generar'}" style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px ${x.uploadId ? 'solid rgba(16,185,129,0.45)' : x.repeat ? 'dotted rgba(139,92,246,0.35)' : 'dashed rgba(139,92,246,0.5)'};color:${x.uploadId ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};background:var(--ks-card);${x.repeat && !x.uploadId ? 'opacity:.7' : ''}">${x.uploadId ? '✓ ' : x.repeat ? '↻ ' : ''}${esc(x.phrase)}</span>`).join('');
+      const cov = t.coverage || [];
+      const withClip = cov.filter(x => x.uploadId).length;
+      const missingItems = cov.filter(x => !x.uploadId && !x.repeat);
+      const chips = cov.map(x => `<span title="${x.repeat ? 'Repetida: usa el mismo clip, no se graba de nuevo' : x.uploadId ? 'Ya tiene clip' : 'Se va a generar'}" style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px ${x.uploadId ? 'solid rgba(16,185,129,0.4)' : x.repeat ? 'dotted rgba(139,92,246,0.35)' : 'dashed rgba(var(--ks-ink-rgb),0.3)'};color:${x.uploadId ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};background:var(--ks-card);${x.repeat && !x.uploadId ? 'opacity:.7' : ''}">${x.uploadId ? '✓ ' : x.repeat ? '↻ ' : ''}${esc(x.phrase)}</span>`).join('');
       const busy = t.running || t.status === 'generating' || t.status === 'composing';
       const review = t.status === 'review';
-      return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.3)">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-          <strong style="font-size:14px;color:var(--ks-text)">${t.auto ? '🤖' : '🎙️'} ${esc(t.title)}</strong>
-          <span style="font-size:11px;font-weight:700;color:${stColor}">${stLabel}</span>
-          <span style="font-size:11px;color:var(--ks-text-muted)">${(t.phrases || []).length} frases · ${withClip} con clip${t.missingCount ? ` · faltan ${t.missingCount} (≈ ${t.takesNeeded} toma${t.takesNeeded === 1 ? '' : 's'} de Gemini)` : ''}</span>
-          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
-            ${t.video ? `<button type="button" data-a="cloneTalkToFabrica" data-talk="${esc(t.id)}" style="${T.btnGold};height:30px;padding:0 10px;font-size:12px">🎬 Abrir en Fábrica</button><a href="${esc(t.video.url)}" target="_blank" rel="noopener" style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none">▶ Ver${t.video.durationSec ? ` (${Math.round(t.video.durationSec)} s)` : ''}</a>` : ''}
-            <button type="button" data-a="cloneTalkRun" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;${busy ? 'opacity:.5;cursor:not-allowed' : ''}">${review ? '✅ Confirmar y grabar' : t.video ? '↻ Rehacer video' : t.missingCount ? '🤖 Crear charla' : '🎞️ Unir charla'}</button>
-            <button type="button" data-a="cloneTalkEdit" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px">✏️</button>
-            <button type="button" data-a="cloneTalkDelete" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;color:var(--ks-rose-text)">🗑</button>
+      const isErr = t.status === 'error';
+      return `<div style="display:flex;flex-direction:column;gap:9px;padding:13px;border-radius:14px;background:${isErr ? 'rgba(201,75,96,0.08)' : 'var(--ks-raised)'};border:1px solid ${isErr ? 'rgba(201,75,96,0.28)' : 'rgba(var(--ks-ink-rgb),0.1)'}">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <strong style="font-size:13px;color:var(--ks-text)">${esc(t.title)}</strong>
+              <span style="padding:2px 8px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.08);font-size:11px;font-weight:700;color:${stColor}">${stLabel}</span>
+            </div>
+            <div style="font-size:11px;color:${isErr ? 'var(--ks-rose-text)' : 'var(--ks-text-muted)'};margin-top:2px">${withClip}/${(t.phrases || []).length} frases con clip${t.missingCount ? ` · faltan ${t.missingCount}` : ''}</div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+            ${t.video ? `<button type="button" data-a="cloneTalkToFabrica" data-talk="${esc(t.id)}" style="${T.btnGold};height:28px;padding:0 10px;font-size:11px;border-radius:999px">🎬 Fábrica</button><a href="${esc(t.video.url)}" target="_blank" rel="noopener" style="${T.btnGhost};height:28px;padding:0 10px;font-size:11px;border-radius:999px;display:inline-flex;align-items:center;text-decoration:none">▶ Ver</a>` : ''}
+            <button type="button" data-a="cloneTalkRun" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} style="height:28px;padding:0 12px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:11px;font-weight:700;cursor:pointer;${busy ? 'opacity:.5;cursor:not-allowed' : ''}">${review ? 'Confirmar' : t.video ? '↻ Rehacer' : t.missingCount ? 'Crear charla' : 'Unir charla'}</button>
+            <button type="button" data-a="cloneTalkEdit" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} title="Editar guion" style="width:28px;height:28px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.12);background:var(--ks-card);color:var(--ks-text-soft);font-size:11px;cursor:pointer">✏️</button>
+            <button type="button" data-a="cloneTalkDelete" data-talk="${esc(t.id)}" ${busy ? 'disabled' : ''} title="Eliminar" style="width:28px;height:28px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.12);background:var(--ks-card);color:var(--ks-rose-text);font-size:11px;cursor:pointer">🗑</button>
           </div>
         </div>
         ${t.progress ? `<div style="font-size:12px;color:var(--ks-gold-text)">${esc(t.progress)}</div>` : ''}
-        ${t.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(t.error)}</div>` : ''}
-        ${review ? `<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.35)">
-          <span style="font-size:12px;font-weight:700;color:var(--ks-violet-text)">Leé el guion de corrido. Si está bien, tocá «✅ Confirmar y grabar»; si algo no cierra, editalo con ✏️ o borralo. No se graba nada hasta que confirmes.</span>
-          <span style="font-size:13px;line-height:1.5;color:var(--ks-text)">${esc((t.phrases || []).join(' '))}</span>
+        ${t.error ? `<div style="font-size:11px;color:var(--ks-rose-text)">${esc(t.error)}</div>` : ''}
+        ${review ? `<div style="display:flex;flex-direction:column;gap:4px;padding:9px;border-radius:10px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.3)">
+          <span style="font-size:11px;font-weight:700;color:var(--ks-violet-text)">Leé el guion de corrido. Si está bien, tocá «Confirmar».</span>
+          <span style="font-size:12px;line-height:1.45;color:var(--ks-text)">${esc((t.phrases || []).join(' '))}</span>
         </div>` : ''}
-        <div style="display:flex;flex-wrap:wrap;gap:5px">${chips}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
+          ${withClip > 0 ? `<span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.16);color:var(--ks-green-text);font-size:11px;font-weight:700">${withClip} frases listas</span>` : ''}
+          ${missingItems.slice(0, 2).map(x => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px dashed rgba(var(--ks-ink-rgb),0.3);color:var(--ks-text-soft);background:var(--ks-card)">${esc(x.phrase.length > 32 ? x.phrase.slice(0, 32) + '…' : x.phrase)}</span>`).join('')}
+        </div>
+        <details style="padding-top:6px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
+          <summary style="cursor:pointer;font-size:11px;font-weight:600;color:var(--ks-text-muted);list-style:none">Ver las ${(t.phrases || []).length} frases</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">${chips}</div>
+        </details>
       </div>`;
     };
-    return `<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.1),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.4)">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <strong style="color:var(--ks-violet-text);font-size:15px">🎙️ Charlas largas del Avatar</strong>
-        <span style="font-size:12px;color:var(--ks-text-soft)">Automáticas: una por día, sobre un tema del nicho. La IA escribe el guion y te lo muestra para que lo revises; al confirmarlo se graban solas las frases que falten y se unen en un video largo. Cada frase que se graba queda suelta en esta carpeta: la reusan las próximas charlas y los reels de la Fábrica. Las charlas viejas de MI clon siguen usando sus clips.</span>
-      </div>
-      ${autoTalksBox(c, entry)}
-      <details${editing ? ' open' : ''} style="display:flex;flex-direction:column;gap:6px">
-        <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ks-violet-text)">✏️ Escribir una charla a mano (opcional)</summary>
-      <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
-        <input id="ksdTalkTitle" type="text" maxlength="120" placeholder="Título (ej: 3 errores al vender por Instagram)" value="${esc(draft.title)}" style="height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
-        <textarea id="ksdTalkScript" rows="5" placeholder="Escribí la charla: una idea por renglón o en párrafos. Las oraciones largas se cortan solas en frases de ~3 s." style="padding:8px 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px;line-height:1.4;resize:vertical">${esc(draft.script)}</textarea>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input id="ksdTalkConnectors" type="checkbox"${draft.connectors ? ' checked' : ''}> Intercalar conectores rioplatenses (arranque, «y aparte…», cierre)</label>
-          <div style="margin-left:auto;display:flex;gap:6px">
-            ${editing ? `<button type="button" data-a="cloneTalkCancelEdit" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px">Cancelar</button>` : ''}
-            <button type="button" data-a="cloneTalkSave" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)">💾 ${editing ? 'Guardar cambios' : 'Guardar guion'}</button>
-          </div>
+    return `<aside class="ksd-glass-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:7px">
+          <h2 class="ksd-h-serif" style="font-size:20px">Charlas largas del Avatar</h2>
+          <span style="padding:2px 8px;border-radius:999px;background:rgba(139,92,246,0.15);color:var(--ks-violet-text);font-size:10px;font-weight:700">BETA</span>
         </div>
+        <span style="font-size:11px;font-weight:600;color:var(--ks-text-muted)">${vocab} / ${goal} frases</span>
       </div>
-      </details>
+      <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.45">Una charla diaria automática sobre un tema del nicho. Cada frase grabada queda suelta en esta carpeta para reutilizarse en próximos reels.</div>
+      ${autoTalksBox(c, entry)}
       ${entry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(entry.error)}</div>` : ''}
       ${entry?.loading && !talks.length ? '<div style="font-size:12px;color:var(--ks-text-muted)">Cargando charlas…</div>' : ''}
       ${talks.map(talkCard).join('')}
-    </div>`;
+      <details${editing ? ' open' : ''} style="padding-top:6px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
+        <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ks-magenta-text,#DC1786);list-style:none">+ Escribir charla a mano</summary>
+        <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+          <input id="ksdTalkTitle" type="text" maxlength="120" placeholder="Título (ej: 3 errores al vender por Instagram)" value="${esc(draft.title)}" class="ksd-pill-input" style="width:100%">
+          <textarea id="ksdTalkScript" rows="4" placeholder="Escribí la charla: una idea por renglón o en párrafos." style="padding:9px 12px;border-radius:12px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-navy);color:var(--ks-text);font-size:12px;line-height:1.45;resize:vertical">${esc(draft.script)}</textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11px;color:var(--ks-text-soft)">
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input id="ksdTalkConnectors" type="checkbox"${draft.connectors ? ' checked' : ''}> Intercalar conectores</label>
+            <div style="margin-left:auto;display:flex;gap:6px">
+              ${editing ? `<button type="button" data-a="cloneTalkCancelEdit" style="${T.btnGhost};height:30px;padding:0 10px;font-size:11px;border-radius:999px">Cancelar</button>` : ''}
+              <button type="button" data-a="cloneTalkSave" style="height:30px;padding:0 12px;border-radius:999px;border:0;background:#DC1786;color:#fff;font-size:11px;font-weight:700;cursor:pointer">${editing ? 'Guardar cambios' : 'Guardar guion'}</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </aside>`;
   }
 
   function renderMiClonFolderPanel(c, all, sel) {
@@ -1574,79 +1888,102 @@
         ${t.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(t.error)}</div>` : ''}
       </div>`;
     };
-    const saySection = `<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.4)">
-      <strong style="color:var(--ks-violet-text);font-size:15px">🗣️ Que tu clon diga…</strong>
-      <input id="ksdCloneSayTitle" type="text" maxlength="120" placeholder="Título opcional (ej: Saludo de hoy)" value="${esc(say.title || '')}" style="height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
-      <textarea id="ksdCloneSayText" rows="4" maxlength="600" placeholder="Escribí cualquier texto para que tu clon lo diga uniendo las palabras grabadas…" style="padding:8px 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px;line-height:1.4;resize:vertical">${esc(say.text || '')}</textarea>
+    const saySection = `<aside class="ksd-glass-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <h2 class="ksd-h-serif" style="font-size:20px">Que tu clon diga…</h2>
+        <span style="padding:2px 9px;border-radius:999px;background:rgba(139,92,246,0.15);color:var(--ks-violet-text);font-size:11px;font-weight:700">Palabras</span>
+      </div>
+      <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.45">Escribí cualquier texto para que tu clon lo diga uniendo las palabras grabadas. Si falta alguna, la graba sola con remera blanca.</div>
+      <input id="ksdCloneSayTitle" type="text" maxlength="120" placeholder="Título opcional (ej: Saludo de hoy)" value="${esc(say.title || '')}" class="ksd-pill-input" style="width:100%">
+      <textarea id="ksdCloneSayText" rows="4" maxlength="600" placeholder="Escribí cualquier texto para que tu clon lo diga uniendo las palabras grabadas…" style="padding:10px 12px;border-radius:12px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-navy);color:var(--ks-text);font-size:13px;line-height:1.45;resize:vertical">${esc(say.text || '')}</textarea>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        <button type="button" data-a="cloneSayPlan" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)">🔎 Ver qué falta</button>
-        <button type="button" data-a="cloneSaySend" style="${T.btnGrad};height:34px;padding:0 12px;font-size:12px">🎬 Crear video</button>
+        <button type="button" data-a="cloneSayPlan" style="height:34px;padding:0 13px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-raised);color:var(--ks-text);font-size:12px;font-weight:600;cursor:pointer">🔎 Ver qué falta</button>
+        <button type="button" data-a="cloneSaySend" style="height:34px;padding:0 15px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(220,23,134,0.25)">🎬 Crear video</button>
       </div>
       ${say.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(say.error)}</div>` : ''}
-      ${(say.units || []).length ? `<div style="display:flex;flex-direction:column;gap:6px">
+      ${(say.units || []).length ? `<div class="ksd-soft-box" style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;flex-wrap:wrap;gap:5px">${sayChips}</div>
         <div style="font-size:12px;font-weight:700;color:${say.missingCount ? 'var(--ks-gold-text)' : 'var(--ks-green-text)'}">${say.missingCount ? `Faltan ${say.missingCount} palabras (${say.takesNeeded || 0} toma${(say.takesNeeded || 0) === 1 ? '' : 's'} de Gemini)` : 'Todo grabado: se une al instante'}</div>
       </div>` : ''}
       ${sayTalksEntry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(sayTalksEntry.error)}</div>` : ''}
       ${sayTalks.map(sayTalkCard).join('')}
-    </div>`;
+    </aside>`;
 
+    const oldWordsCount = cloneItems.filter(u => u && u.cloneUnit === 'palabra' && !u.sharedWardrobe).length;
     return `
-      <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
-          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
-          <strong style="color:var(--ks-violet-text);font-size:16px">🧬 MI clon (${cloneItems.length})</strong>
-          <span style="padding:3px 9px;border-radius:999px;background:rgba(139,92,246,0.18);color:var(--ks-violet-text);font-size:11px;font-weight:700">${createdCount}/${activePhrases.length} palabras grabadas</span>
-          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-            ${!photo ? `<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">📷 Ir a Avatar a subir foto</button>` : ''}
-            <button type="button" data-a="cloneCompose" ${selectedCloneIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text);${selectedCloneIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedCloneIds.length})</button>
-            <button type="button" data-a="cloneGenerate" ${remainingCount > 0 ? '' : 'disabled'} style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px;${remainingCount > 0 ? '' : 'opacity:.5;cursor:not-allowed'}">🤖 Grabar próximas 6 palabras</button>
-          </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start">
-          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 0 auto">
-            ${photo ? `<img src="${esc(photo)}" alt="Foto del Avatar" style="width:74px;height:74px;border-radius:14px;object-fit:cover;border:2px solid #8b5cf6">` : `<div style="width:74px;height:74px;border-radius:14px;background:var(--ks-raised);border:2px dashed rgba(139,92,246,0.55);display:flex;align-items:center;justify-content:center;font-size:26px">🧬</div>`}
-            <span style="font-size:10px;color:var(--ks-text-muted);text-align:center;max-width:86px">Usa la misma foto del Avatar</span>
-          </div>
-          <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px">
-            <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Cada toma graba <strong>6 palabras o expresiones cortas</strong> y se cortan en un clip por palabra. Abajo podés escribir cualquier texto para que tu clon lo diga uniendo esas palabras (lo que falte se graba solo).</div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
-              <details style="font-size:12px;color:var(--ks-text-soft)">
-                <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:32px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Tu clon habla siempre con la misma voz">🎙️ Voz fija · ${esc(avatarVoiceCode(c.id))}</summary>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
-              <label style="display:inline-flex;align-items:center;gap:6px">Estilo
-                <select id="ksdCloneVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-              </label>
-              <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
-                <select id="ksdCloneLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-              </label>
+      <div class="ksd-bento-2col">
+        <div class="ksd-bento-col">
+          <section class="ksd-glass-card">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <button type="button" data-a="closeFolder" title="Volver a Material" aria-label="Volver a Material" style="width:32px;height:32px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.12);background:var(--ks-raised);color:var(--ks-text-soft);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto">←</button>
+                <div style="position:relative;width:44px;height:44px;border-radius:12px;background:var(--ks-raised);border:1px solid rgba(var(--ks-ink-rgb),0.14);flex:0 0 auto;display:flex;align-items:center;justify-content:center">
+                  ${photo ? `<img src="${esc(photo)}" alt="Foto del Avatar" style="width:44px;height:44px;border-radius:12px;object-fit:cover">` : '<span style="font-size:20px">🧬</span>'}
+                </div>
+                <div style="min-width:0">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                    <h2 class="ksd-h-serif" style="font-size:20px">MI clon</h2>
+                    <span style="padding:2px 9px;border-radius:999px;background:var(--ks-raised);color:var(--ks-text);font-size:11px;font-weight:700">${cloneItems.length} clips</span>
+                    <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.16);color:var(--ks-green-text);font-size:11px;font-weight:700">👕 Remera blanca</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">6 palabras por toma · misma ropa y fondo limpio que el Avatar</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${!photo ? `<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-raised);color:var(--ks-text);font-size:12px;font-weight:600;cursor:pointer">📷 Foto en Avatar</button>` : ''}
+                <button type="button" data-a="openFabrica" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(220,23,134,0.28);white-space:nowrap">🎬 Abrir en Fábrica</button>
+              </div>
+            </div>
+            <div class="ksd-soft-box" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+              <span style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.06em;padding:0 4px">Grabar</span>
+              <button type="button" data-a="cloneGenerate" ${remainingCount > 0 ? '' : 'disabled'} style="height:34px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#7C5800,#b47d00);color:#fff;font-size:12px;font-weight:700;cursor:pointer;${remainingCount > 0 ? '' : 'opacity:.5;cursor:not-allowed'}">✨ Grabar próximas 6 palabras</button>
+              <button type="button" data-a="cloneCompose" ${selectedCloneIds.length >= 2 ? '' : 'disabled'} style="height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:12px;font-weight:600;cursor:pointer;${selectedCloneIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedCloneIds.length})</button>
+              ${oldWordsCount > 0 ? `<button type="button" data-a="cloneResetWardrobe" title="Archiva las palabras viejas grabadas sin remera blanca y las libera para regrabarlas con remera blanca y fondo limpio" style="height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(245,158,11,0.55);background:rgba(245,185,66,0.16);color:var(--ks-gold-text);font-size:12px;font-weight:700;cursor:pointer">👕 Regrabar ${oldWordsCount} viejas</button>` : ''}
+            </div>
+            <div class="ksd-grid-2">
+              <div class="ksd-soft-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <div style="min-width:0">
+                  <div style="font-size:11px;font-weight:600;color:var(--ks-text-muted)">Banco de palabras</div>
+                  <div style="margin-top:2px"><span class="ksd-h-serif" style="font-size:20px">${remainingCount} libres</span> <span style="font-size:11px;color:var(--ks-text-muted)">/ ${activePhrases.length} · ${createdCount} grabadas</span></div>
+                </div>
+                <button type="button" data-a="clonePhrasesDialog" style="flex:0 0 auto;height:30px;padding:0 12px;border-radius:999px;border:1px solid rgba(220,23,134,0.28);background:rgba(220,23,134,0.1);color:var(--ks-magenta-text,#DC1786);font-size:12px;font-weight:700;cursor:pointer">Ver</button>
+              </div>
+              <details class="ksd-soft-box" style="font-size:12px;color:var(--ks-text-soft)">
+                <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px" title="Voz fija, idioma, unión y fondo">
+                  <div>
+                    <div style="font-size:11px;font-weight:600;color:var(--ks-text-muted)">Voz y unión</div>
+                    <div style="font-size:13px;font-weight:700;color:var(--ks-text);margin-top:2px">${esc(avatarVoiceCode(c.id))}</div>
+                  </div>
+                  <span style="font-size:16px">⚙️</span>
+                </summary>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
+                  <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px;font-size:11px">Estilo
+                    <select id="ksdCloneVoice" class="ksd-select-box" style="height:32px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px;font-size:11px">Idioma
+                    <select id="ksdCloneLang" class="ksd-select-box" style="height:32px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:3px;width:100%;font-size:11px">Unión
+                    <select id="ksdCloneJoinMode" class="ksd-select-box" style="height:32px">${Object.entries(CLONE_JOIN_MODES).map(([k, l]) => `<option value="${k}"${(cfg.joinMode || 'dinamico') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:11px">
+                    <input id="ksdCloneKeepBg" type="checkbox"${keepBg ? ' checked' : ''}>
+                    Mantener fondo exacto (solo modo legado)
+                  </label>
                 </div>
               </details>
-              <label style="display:inline-flex;align-items:center;gap:6px">🎞️ Unión
-                <select id="ksdCloneJoinMode" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(CLONE_JOIN_MODES).map(([k, l]) => `<option value="${k}"${(cfg.joinMode || 'dinamico') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-              </label>
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-                <input id="ksdCloneKeepBg" type="checkbox"${keepBg ? ' checked' : ''}>
-                Mantener fondo exacto de la foto
-              </label>
             </div>
-            <div style="display:flex;flex-direction:column;gap:8px">
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                <button type="button" data-a="clonePhrasesDialog" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)" title="Saludos, personas, preguntas, conectores, verbos y más">📚 Ver palabras (${activePhrases.length} · ${remainingCount} sin grabar)</button>
-                <span style="font-size:12px;color:var(--ks-text-soft)">${createdCount} ya grabadas</span>
-              </div>
-              <div style="display:flex;gap:6px;margin-top:4px;max-width:480px">
-                <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra palabra o expresión (ej: ¿Viste?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
-                <button type="button" data-a="cloneAddPhrase" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Palabra</button>
-              </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra palabra o expresión (ej: ¿Viste?)" class="ksd-pill-input">
+              <button type="button" data-a="cloneAddPhrase" style="flex:0 0 auto;height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-raised);color:var(--ks-text);font-size:12px;font-weight:700;cursor:pointer">+ Palabra</button>
             </div>
-          </div>
+          </section>
         </div>
+        ${saySection}
       </div>
-      ${saySection}
       ${cloneItems.length
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
-        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «🤖 Grabar próximas 6 palabras» para empezar con la foto del Avatar.</div>`}`;
+        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «✨ Grabar próximas 6 palabras» para empezar con la foto del Avatar.</div>`}`;
   }
 
   function renderContenido(c) {
@@ -1745,44 +2082,52 @@
     S.visibleGalleryTitle = visibleGalleryTitle;
     S.visibleGalleryInFolder = Boolean(S.matFolder);
 
-    return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
-      <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
-        <section aria-label="Material" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:14px">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-            <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
-            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:var(--ks-gold-text);font-weight:700">🧑 Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(139,92,246,0.5);background:${S.matFolder === 'folder_mi_clon' ? 'rgba(139,92,246,0.22)' : 'transparent'};color:var(--ks-violet-text);font-weight:700">🧬 MI clon · ${cloneCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}${chip('trashed', '🗑️ Papelera', counts.trashed)}
-            <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" data-a="openGallery" ${S.visibleGalleryAll.length ? '' : 'disabled'} title="Abrir galería en pantalla completa" aria-label="Abrir galería en pantalla completa" style="${T.btnBox};${S.visibleGalleryAll.length ? '' : 'opacity:.45;cursor:not-allowed'}">⛶ Galería</button>
-              <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
-              <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
-            </div>
+    const pillBase = 'height:32px;padding:0 12px;border-radius:999px;border:0;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;flex:0 0 auto;';
+    const navChip = (k, l, n) => {
+      const on = !S.matFolder && S.matFilter === k;
+      return `<button type="button" data-a="matFilter" data-k="${k}" style="${pillBase}${on ? 'background:rgba(245,185,66,0.22);color:var(--ks-gold-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">${l}${n != null ? ' · ' + n : ''}</button>`;
+    };
+    const avOn = S.matFolder === 'folder_avatar';
+    const clOn = S.matFolder === 'folder_mi_clon';
+    const iconCircle = 'width:36px;height:36px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:0 1px 3px rgba(0,0,0,0.06)';
+    return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 24px 28px;display:flex;flex-direction:column;gap:16px">
+      <section aria-label="Material" style="width:100%;min-width:0;display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+          <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.1);padding:4px;box-shadow:0 2px 8px rgba(11,28,48,0.06);max-width:100%">
+            ${navChip('available', 'Material', counts.available)}${navChip('photo', 'Fotos')}${navChip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${pillBase}${avOn ? 'background:rgba(245,185,66,0.28);border:1px solid rgba(245,185,66,0.5);color:var(--ks-gold-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="${pillBase}${clOn ? 'background:rgba(139,92,246,0.24);border:1px solid rgba(139,92,246,0.5);color:var(--ks-violet-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Mi clon · ${cloneCount}</button>${navChip('scheduled', 'Programados', counts.scheduled)}${navChip('published', 'Publicados', counts.published)}${navChip('trashed', 'Papelera', counts.trashed)}
           </div>
-          ${bodyHtml}
-          ${hasMore ? `<button type="button" data-a="matMore" style="${T.btnGhost};align-self:center">Ver más (${moreCount})</button>` : ''}
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-radius:16px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.35)">
-            <strong>${n ? `${n} elegido${n === 1 ? '' : 's'}` : 'Elegí material'}</strong>
-            <span style="color:var(--ks-text-muted);font-size:14px">${n ? 'La IA escribe la descripción mirando las fotos.' : 'Tocá fotos o videos para armar una publicación o carrusel.'}</span>
-            <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" data-a="toggleSelectMode" style="${T.btnGhost};border-color:${S.selectMode ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.14)'}">${S.selectMode ? '✅ Terminar selección' : '☑️ Seleccionar'}</button>
-              <button type="button" data-a="bulkEditSelected" ${n ? '' : 'disabled'} style="${T.btnGhost};${n ? '' : 'opacity:.45;cursor:not-allowed'}">✨ Mejorar selección</button>
-              <select data-a="moveSel" ${n ? '' : 'disabled'} style="${T.btnGhost};padding:0 10px;${n ? '' : 'opacity:.45;cursor:not-allowed'}" title="Mover material seleccionado">
-                <option value="">📂 Mover a…</option>
-                <option value="feed">⊞ Feed</option>
-                <option value="story">◎ Historias</option>
-                <option value="reel">▶ Reels</option>
-                <option value="logo_business">🏢 Logo</option>
-                <option value="photo_bank">📸 Banco Fotos</option>
-                <option value="trashed">🗑️ Papelera</option>
-              </select>
-              <button type="button" data-a="click" data-id="createFromSelectedBtn" ${n ? '' : 'disabled'} style="${T.btnGrad};${n ? '' : 'opacity:.45;cursor:not-allowed'}">Crear publicación</button>
-              <button type="button" data-a="click" data-id="createCarouselFromSelectedBtn" ${n > 1 && n <= 20 ? '' : 'disabled'} style="${T.btnGhost};${n > 1 && n <= 20 ? '' : 'opacity:.45;cursor:not-allowed'}">Carrusel${n > 20 ? ' · máx. 20' : ''}</button>
-              <button type="button" data-a="click" data-id="clientQuickReelsBtn" style="${T.btnGhost}">Hacer reel</button>
-              ${n ? `<button type="button" data-a="clearSel" style="${T.btnGhost}">Quitar</button>` : ''}
-            </div>
+          <div style="display:flex;align-items:center;gap:6px;flex:0 0 auto">
+            <button type="button" data-a="openGallery" ${S.visibleGalleryAll.length ? '' : 'disabled'} title="Vista Galería" aria-label="Vista Galería" style="${iconCircle};${S.visibleGalleryAll.length ? '' : 'opacity:.45;cursor:not-allowed'}">⊞</button>
+            <button type="button" data-a="photos" title="Carrusel de fotos" aria-label="Carrusel de fotos" style="${iconCircle}">🖼</button>
+            <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" title="Google Photos" aria-label="Google Photos" style="${iconCircle}">☁</button>
+            <button type="button" data-a="click" data-id="adminUploadMediaBtn" style="height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 1px 3px rgba(0,0,0,0.06)">↑ Subir</button>
           </div>
-        </section>
-        ${phone(c, sel)}
-      </div></main>`;
+        </div>
+        ${bodyHtml}
+        ${hasMore ? `<button type="button" data-a="matMore" style="${T.btnGhost};align-self:center">Ver más (${moreCount})</button>` : ''}
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-radius:16px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.35)">
+          <strong>${n ? `${n} elegido${n === 1 ? '' : 's'}` : 'Elegí material'}</strong>
+          <span style="color:var(--ks-text-muted);font-size:14px">${n ? 'La IA escribe la descripción mirando las fotos.' : 'Tocá fotos o videos para armar una publicación o carrusel.'}</span>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" data-a="toggleSelectMode" style="${T.btnGhost};border-color:${S.selectMode ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.14)'}">${S.selectMode ? '✅ Terminar selección' : '☑️ Seleccionar'}</button>
+            <button type="button" data-a="bulkEditSelected" ${n ? '' : 'disabled'} style="${T.btnGhost};${n ? '' : 'opacity:.45;cursor:not-allowed'}">✨ Mejorar selección</button>
+            <select data-a="moveSel" ${n ? '' : 'disabled'} style="${T.btnGhost};padding:0 10px;${n ? '' : 'opacity:.45;cursor:not-allowed'}" title="Mover material seleccionado">
+              <option value="">📂 Mover a…</option>
+              <option value="feed">⊞ Feed</option>
+              <option value="story">◎ Historias</option>
+              <option value="reel">▶ Reels</option>
+              <option value="logo_business">🏢 Logo</option>
+              <option value="photo_bank">📸 Banco Fotos</option>
+              <option value="trashed">🗑️ Papelera</option>
+            </select>
+            <button type="button" data-a="click" data-id="createFromSelectedBtn" ${n ? '' : 'disabled'} style="${T.btnGrad};${n ? '' : 'opacity:.45;cursor:not-allowed'}">Crear publicación</button>
+            <button type="button" data-a="click" data-id="createCarouselFromSelectedBtn" ${n > 1 && n <= 20 ? '' : 'disabled'} style="${T.btnGhost};${n > 1 && n <= 20 ? '' : 'opacity:.45;cursor:not-allowed'}">Carrusel${n > 20 ? ' · máx. 20' : ''}</button>
+            <button type="button" data-a="click" data-id="clientQuickReelsBtn" style="${T.btnGhost}">Hacer reel</button>
+            ${n ? `<button type="button" data-a="clearSel" style="${T.btnGhost}">Quitar</button>` : ''}
+          </div>
+        </div>
+      </section>
+    </main>`;
   }
 
   // Calendario del mes
@@ -2431,12 +2776,95 @@
     tech: () => { techOpen = true; $id('botMonitorDialog')?.classList.remove('hidden'); },
     matFilter: (el) => { S.matFilter = el.dataset.k; S.matFolder = ''; S.matLimit = 40; renderScreen(); },
     matMore: () => { S.matLimit += 40; renderScreen(); },
-    openFolder: (el) => { S.matFolder = el.dataset.gid || ''; renderScreen(); },
-    closeFolder: () => { S.matFolder = ''; renderScreen(); },
+    openFolder: (el) => { S.matFolder = el.dataset.gid || ''; S.avatarLook = ''; renderScreen(); },
+    closeFolder: () => { S.matFolder = ''; S.avatarLook = ''; renderScreen(); },
+    avatarLookOpen: (el) => { S.avatarLook = el.dataset.id || ''; g('selectedUploadIds')?.clear?.(); renderScreen(); },
+    avatarLookBack: () => { S.avatarLook = ''; g('selectedUploadIds')?.clear?.(); renderScreen(); },
+    avatarLooksClassify: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      try {
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/looks/classify`, { method: 'POST', body: '{}' }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudieron ordenar los looks');
+        toast(r.unassigned ? `🔄 Ordenando ${r.unassigned} clip(s) por ropa con Gemini…` : '✅ Todos los clips ya tienen look');
+        await loadAvatarLooks(c);
+      } catch (err) { toast(err.message); }
+    },
+    avatarLookRename: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const cur = avatarLooksOf(c).find(l => l.id === el.dataset.id);
+      const name = await inAppQuestion({ title: 'Renombrar look', message: 'Un nombre corto que describa la ropa (ej: «Campera negra con gorra»).', input: true, value: cur?.name || '', confirmText: 'Guardar' });
+      if (!name || !String(name).trim()) return;
+      try {
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/looks/${encodeURIComponent(el.dataset.id)}`, { method: 'PUT', body: JSON.stringify({ name: String(name).trim() }) }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudo renombrar');
+        avatarLooksCache.set(c.id, { ...(avatarLooksCache.get(c.id) || {}), looks: r.looks, classifying: Boolean(r.classifying), error: '' });
+        renderScreen();
+      } catch (err) { toast(err.message); }
+    },
+    avatarLookMove: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const lookId = $id('ksdLookMoveTo')?.value;
+      const vids = new Set((c.uploads || []).filter(u => isAvatarUpload(u) && lookKeyOf(u) === S.avatarLook).map(u => u.id));
+      const uploadIds = [...(g('selectedUploadIds') || [])].filter(id => vids.has(id));
+      if (!lookId || !uploadIds.length) return toast('Elegí los clips a mover (+ Elegir) y el look de destino.');
+      try {
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/looks/move`, { method: 'POST', body: JSON.stringify({ uploadIds, lookId }) }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudieron mover');
+        g('selectedUploadIds')?.clear?.();
+        toast(`✅ ${r.moved} clip(s) movidos (la toma entera va junta)`);
+        await g('loadOverview')?.(true);
+        await loadAvatarLooks(c);
+      } catch (err) { toast(err.message); }
+    },
+    avatarLookGenerate: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const lookId = el.dataset.id;
+      const hooks = avatarScene(c.id).focus ? [] : (c.avatarConfig?.customHooks || []);
+      try {
+        toast('⚖️ Iniciando tanda equilibrada para este look…');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST',
+          body: JSON.stringify({ lookId, kind: 'balanced', photoUrl: c.avatarConfig?.photoUrl || picOf(c), hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        invalidateAvatarInventory(c.id);
+        toast(res.message || '⚖️ Tanda equilibrada iniciada para este look');
+      } catch (err) { toast(err.message); }
+    },
     avatarHooksDialog: () => { const c = clientById(S.clientId); if (c) openAvatarHooksDialog(c); },
     avatarAddHook: async () => {
       const c = clientById(S.clientId), inp = $id('ksdAvatarNewHook');
       if (await saveAvatarHook(c, inp?.value, 'add')) { inp.value = ''; renderScreen(); }
+    },
+    avatarBalanced: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
+      const hooks = avatarScene(c.id).focus ? [] : (c.avatarConfig?.customHooks || []);
+      try {
+        toast('⚖️ Iniciando tanda equilibrada con Gemini...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST',
+          body: JSON.stringify({ photoUrl, kind: 'balanced', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        invalidateAvatarInventory(c.id);
+        toast(res.message || '⚖️ Tanda equilibrada en marcha');
+      } catch (err) { toast(err.message); }
+    },
+    avatarConnectors: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
+      try {
+        toast('🔗 Generando 3 conectores con Gemini...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'connectors', maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        invalidateAvatarInventory(c.id);
+        toast(res.message || '🔗 Conectores en marcha');
+      } catch (err) { toast(err.message); }
     },
     avatarClosers: async () => {
       const c = clientById(S.clientId); if (!c) return;
@@ -2445,29 +2873,57 @@
       try {
         toast('👋 Generando 3 cierres de escena con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
-          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1, ...avatarSceneBody(c) })
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        invalidateAvatarInventory(c.id);
         toast(res.message || '👋 Cierres en marcha');
+      } catch (err) { toast(err.message); }
+    },
+    avatarSilent: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
+      try {
+        toast('🤫 Generando video en silencio de 10 s con remera blanca...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'silent', maxVideos: 1, ...avatarSceneBody(c) })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        invalidateAvatarInventory(c.id);
+        toast(res.message || '🤫 Video en silencio de 10 s en marcha');
+      } catch (err) { toast(err.message); }
+    },
+    avatarHooksOnly: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
+      const hooks = avatarScene(c.id).focus ? [] : (c.avatarConfig?.customHooks || []);
+      try {
+        toast('🪝 Generando 3 ganchos con Gemini...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST',
+          body: JSON.stringify({ photoUrl, kind: 'hooks', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        invalidateAvatarInventory(c.id);
+        toast(res.message || '🪝 Ganchos en marcha');
       } catch (err) { toast(err.message); }
     },
     avatarGenerate: async () => {
       const c = clientById(S.clientId); if (!c) return;
       const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
       if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
-      // Los propios del cliente primero; el puente completa con los del nicho y salta los ya usados.
-      // Con un tema elegido (💬 De qué habla) van los ganchos de ese tema: no se mandan los propios.
       const hooks = avatarScene(c.id).focus ? [] : (c.avatarConfig?.customHooks || []);
       try {
-        toast('🤖 Iniciando bot de Gemini para generar Avatares...');
+        toast('⚖️ Iniciando tanda equilibrada con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST',
-          // Un video de ~10 s con las 3 primeras frases (pausas entre frases para cortarlas en 3 clips).
-          // Van todos: el puente salta los ya usados y toma los 3 siguientes sin usar.
-          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+          body: JSON.stringify({ photoUrl, kind: 'balanced', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
-        toast(res.message || '🤖 Bot de Gemini Avatar iniciado');
+        invalidateAvatarInventory(c.id);
+        toast(res.message || '⚖️ Bot de Gemini Avatar iniciado');
       } catch (err) { toast(err.message); }
     },
     clonePhrasesDialog: () => { const c = clientById(S.clientId); if (c) openClonePhrasesDialog(c); },
@@ -2479,6 +2935,19 @@
     cloneRemovePhrase: async (el) => {
       const c = clientById(S.clientId);
       if (c && await saveClonePhrase(c, el.dataset.phrase || '', 'remove')) renderScreen();
+    },
+    cloneResetWardrobe: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      if (!confirm('¿Archivar las palabras viejas grabadas sin remera blanca (ej. en cuero/playa) y liberarlas para volver a grabarlas con remera blanca y fondo limpio?')) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/words/reset-wardrobe`, { method: 'POST', body: '{}' }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron resetear las palabras');
+        const n = Number(res.trashedCount) || 0;
+        const f = Array.isArray(res.freedWords) ? res.freedWords.length : 0;
+        toast(n || f ? `👕 Listo: ${n} clip(s) viejo(s) archivados y ${f} palabra(s) liberadas para grabar con remera blanca.` : '👕 No había palabras viejas sin remera blanca para archivar.');
+        await g('loadOverview')?.(true);
+        renderScreen();
+      } catch (err) { toast(err.message); }
     },
     cloneGenerate: async () => {
       const c = clientById(S.clientId); if (!c) return;
@@ -2505,12 +2974,14 @@
     cloneCompose: async () => {
       const c = clientById(S.clientId); if (!c) return;
       const sel = g('selectedUploadIds');
-      const validClones = (c.uploads || []).filter(u => (isCloneUpload(u) || u.cloneLegacy) && u.cloneType !== 'complete');
+      const inLook = S.matFolder === 'folder_avatar';
+      const validClones = (c.uploads || []).filter(u => (isCloneUpload(u) || u.cloneLegacy || (inLook && isAvatarUpload(u) && u.type === 'video')) && u.cloneType !== 'complete');
       const cloneIdsSet = new Set(validClones.map(u => u.id));
       const uploadIds = [...(sel || [])].filter(id => cloneIdsSet.has(id));
       if (uploadIds.length < 2) return toast('Elegí al menos 2 clips de MI clon para unir en un video completo.');
       const cloneById = new Map(validClones.map(u => [u.id, u]));
-      if (uploadIds.some(id => cloneById.get(id)?.cloneLegacy) && uploadIds.some(id => !cloneById.get(id)?.cloneLegacy)) return toast('No mezcles clips viejos del clon con palabras nuevas: elegí solo de un grupo.');
+      if (uploadIds.some(id => cloneById.get(id)?.cloneLegacy) && uploadIds.some(id => !cloneById.get(id)?.cloneLegacy)) return toast(inLook ? 'No mezcles clips viejos del clon con clips del Avatar: elegí solo de un grupo.' : 'No mezcles clips viejos del clon con palabras nuevas: elegí solo de un grupo.');
+      if (inLook && new Set(uploadIds.map(id => cloneById.get(id)?.avatarLookId || '')).size > 1) return toast('No mezcles looks: elegí clips de un solo look.');
       try {
         toast(`🎬 Uniendo ${uploadIds.length} clips de MI clon...`);
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/compose`, {
@@ -2793,6 +3264,10 @@
     },
     viewMedia: (el) => {
       const c = clientById(S.clientId);
+      if (S.matFolder === 'folder_avatar') {
+        const it = (c?.uploads || []).find(u => String(u.id) === String(el.dataset.id));
+        if (it?.type === 'video' && it.url) return openVideoPopup(it);
+      }
       const list = Array.isArray(S.visibleGalleryItems) && S.visibleGalleryItems.length
         ? S.visibleGalleryItems
         : (c?.uploads || []);

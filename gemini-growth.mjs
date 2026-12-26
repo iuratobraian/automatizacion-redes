@@ -44,7 +44,7 @@ export function extractJson(text) {
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const noEmoji = s => String(s || '').replace(/\p{Extended_Pictographic}|️/gu, '').replace(/\s+/g, ' ').trim();
 
-async function callGemini({ apiKey, parts, temperature = 0.7, fetchImpl = fetch, timeoutMs = 120_000 }) {
+export async function callGemini({ apiKey, parts, temperature = 0.7, fetchImpl = fetch, timeoutMs = 120_000 }) {
   if (!apiKey) throw new Error('Falta GEMINI_API_KEY');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);

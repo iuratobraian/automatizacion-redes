@@ -121,7 +121,7 @@
     return clips;
   }
 
-  const isAvatarVideo = v => Boolean(v && (v.isAvatar || AVATAR_NAME_RE.test(String(v.name || ''))));
+  const isAvatarVideo = v => Boolean(v && v.avatarRole !== 'silent' && v.spokenRole !== 'silencio' && (v.isAvatar || AVATAR_NAME_RE.test(String(v.name || ''))));
 
   const phraseKey = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
 
@@ -218,7 +218,7 @@
    * Devuelve null si no hay clips de una frase (se usa el video entero como antes).
    */
   function pickAvatarPhraseClips(items = [], { count = PHRASES_PER_AVATAR_VIDEO, uses = {}, sessionUsed = null, rnd = Math.random, guion = null, retention = null } = {}) {
-    let single = items.filter(x => x && x.url && x.avatarPhrase);
+    let single = items.filter(x => x && x.url && x.avatarPhrase && x.avatarRole !== 'silent' && x.spokenRole !== 'silencio');
     if (!single.length) return null;
     const fit = new Map();
     if (guion) {
@@ -260,7 +260,38 @@
     return guion ? picked : picked.sort((a, b) => (a.avatarPhraseIndex ?? 1) - (b.avatarPhraseIndex ?? 1));
   }
 
-  const api = { PHRASES_PER_AVATAR_VIDEO, FILLER_SECONDS, findPhraseSegments, buildInterleavedClips, isAvatarVideo, pickAvatarPhraseClips, avatarPhraseFit, guionContext };
+  function buildDirectorPlan(clips = [], { hookSource = '' } = {}) {
+    const r2 = v => Math.round(v * 100) / 100;
+    let cursor = 0;
+    const beats = (Array.isArray(clips) ? clips : []).map(c => {
+      const startSrc = c.type === 'image' ? 0 : (Number(c.trimStart) || 0);
+      const rawDur = c.type === 'image'
+        ? Number(c.duration)
+        : (Number(c.trimEnd) > startSrc ? Number(c.trimEnd) - startSrc : Number(c.duration));
+      const dur = Math.max(0.1, rawDur || FILLER_SECONDS);
+      const beat = {
+        kind: c.avatar ? 'avatar' : 'broll',
+        start: r2(cursor),
+        dur: r2(dur),
+        src: r2(startSrc),
+        mediaIndex: c.mediaIndex,
+        text: '',
+        sub: ''
+      };
+      cursor += dur;
+      return beat;
+    });
+    return {
+      style: 'avatar',
+      editable: true,
+      hookSource: String(hookSource || ''),
+      beats,
+      total: r2(cursor),
+      renderReady: true
+    };
+  }
+
+  const api = { PHRASES_PER_AVATAR_VIDEO, FILLER_SECONDS, findPhraseSegments, buildInterleavedClips, buildDirectorPlan, isAvatarVideo, pickAvatarPhraseClips, avatarPhraseFit, guionContext };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   /* ---------------- Navegador ---------------- */
@@ -347,8 +378,7 @@
       fillers.push(...capped);
       row.clips = buildInterleavedClips({ avatarSegs, fillers });
       row.avatarMode = true;
-      // Un plan viejo del Director ya no coincide con estos clips: se descarta
-      if (row.cfg?.director) { row.cfg.director = false; delete row.directorPlan; }
+      row.directorPlan = buildDirectorPlan(row.clips, { hookSource: row.hook || '' });
       st.selectedClipIdx = 0;
       S.reloadMedia();
       S.refreshAll?.();

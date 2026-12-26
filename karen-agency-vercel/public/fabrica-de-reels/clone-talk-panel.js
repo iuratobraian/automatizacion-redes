@@ -1,15 +1,13 @@
-/* clone-talk-panel.js — Panel unificado «🧑 Personaje» en la Fábrica de Reels.
+/* clone-talk-panel.js — Panel «🧑 Personaje» en la Fábrica de Reels.
  *
- * Reúne Avatar + MI clon + Charlas largas + Decir texto (palabras) en un solo lugar:
- *  - Banner superior: estado del cliente (foto, IG, conteos, cobertura del kit) + «Grabar faltantes del kit».
- *  - «Para este reel» (Preflight): qué frases encajan por tema / universales con el guion actual,
- *    acciones en 1 clic («Armar con Avatar + Asistente», «Armar solo Avatar», «Grabar gancho»).
- *  - «Charlas»: charlas listas (con badge de look), «Usar en el reel» (conservando avatarMode y subtítulos),
- *    «Generar y unir» y «Crear charla desde el guion de este reel».
- *  - «Armar con clips»: selector de look (Solo Avatar / Solo MI Clon, nunca mezclados),
- *    clic derecho / botón − para sacar la última aparición, y «Recortar» para tomas sin separar.
- *  - «Decir texto (palabras)»: planificar palabras grabadas vs faltantes y grabar/unir desde la Fábrica.
+ * Enfocado 100% en USAR y MONTAR el material ya creado en el Panel de Admin (Avatar y MI Clon):
+ *  - Banner informativo: estado del cliente, conteos, silencio 10 s y cobertura del kit.
+ *  - «Para este reel»: qué frases encajan con el guion actual + 1 clic («Armar con Avatar + Asistente», «Armar solo Avatar»).
+ *  - «🧱 Armador»: bloques editables (Avatar/Clon, Silencio 10 s, tu video/foto, solo texto) con Split/PiP/B-roll y Pre-unir en puente.
+ *  - «Charlas listas»: charlas ya unidas listas para usar en el reel.
+ *  - «Armar con clips»: unir clips en orden (Ropa unificada / Solo Avatar / Solo MI Clon).
  *
+ * La creación, grabación, recorte y reseteo de ropa viven en Panel admin → Material → 🧑 Avatar / 🧬 MI clon.
  * Mantiene id="cloneTalkBtn" y window.CloneTalkPanel = { open } para compatibilidad.
  */
 (() => {
@@ -31,9 +29,11 @@
     status: null,
     lookFilter: 'avatar',
     order: [],
-    wordPlan: null,
-    wordText: '',
+    blocks: [],
+    blocksTouched: false,
     busy: false,
+    loading: false,
+    loadSeq: 0,
     pollTimer: null
   };
 
@@ -95,10 +95,11 @@
       url,
       name: `${look === 'clon' ? 'clon' : 'avatar'}-charla-${safe}.mp4`,
       meta: {
-        isAvatar: true,
+        isAvatar: look === 'avatar',
         isClone: look === 'clon',
         look,
-        avatarPhrase: text,
+        phraseText: text,
+        avatarPhrase: look === 'avatar' ? text : '',
         clonePhrase: look === 'clon' ? text : '',
         spokenRole: 'charla',
         uploadId: opts.uploadId || '',
@@ -107,19 +108,116 @@
       activateAvatarMode: opts.activateAvatarMode !== false,
       subtitlesText: text
     };
-    await rf.loadVideosFromUrls([item]);
+    await rf.loadVideosFromUrls([item], { autoAddToCurrent: Boolean(currentRow()) });
   }
 
+  const isSilentClip = it => Boolean(it && (it.avatarRole === 'silent' || it.spokenRole === 'silencio'));
+  const isUnifiedClip = it => {
+    if (!it || it.kind !== 'video' || it.status === 'trashed' || it.cloneType === 'complete' || it.cloneUnit === 'palabra' || it.cloneLegacy || isSilentClip(it)) return false;
+    const l = itemLook(it);
+    const spoken = Boolean(it.avatarPhrase || it.clonePhrase || it.isAvatarHook || it.isCloneVideo || it.avatarTalkClip);
+    if (!spoken) return false;
+    return l === 'avatar' || (l === 'clon' && it.sharedWardrobe === true);
+  };
+  const silentClips = () => state.media.filter(it => it.kind === 'video' && it.status !== 'trashed' && isSilentClip(it));
+  const builderAvatarClips = () => state.media.filter(isUnifiedClip);
+  const factoryVideos = () => (Array.isArray(studio()?.state?.videos) ? studio().state.videos : []);
+  const factoryImages = () => (Array.isArray(studio()?.state?.images) ? studio().state.images : []);
+  const parseMediaRef = ref => {
+    const m = /^(video|image):(\d+)$/.exec(String(ref || ''));
+    return m ? { mediaType: m[1], mediaIndex: Number(m[2]) } : null;
+  };
+  let blockSeq = 0;
+  const newBlockId = () => `blk-${++blockSeq}-${Date.now().toString(36)}`;
+
   function clipsForLook(look) {
+    if (look === 'unified') return state.media.filter(isUnifiedClip);
     return state.media.filter(it => {
-      if (it.kind !== 'video' || it.status === 'trashed' || it.cloneType === 'complete') return false;
+      if (it.kind !== 'video' || it.status === 'trashed' || it.cloneType === 'complete' || it.cloneUnit === 'palabra' || isSilentClip(it)) return false;
       const l = itemLook(it);
       return l === look && (it.avatarPhrase || it.clonePhrase || it.isAvatarHook || it.isCloneVideo || it.avatarTalkClip);
     });
   }
 
   function allSpokenClips() {
-    return state.media.filter(it => it.kind === 'video' && it.status !== 'trashed' && it.cloneType !== 'complete' && itemLook(it));
+    return state.media.filter(it => it.kind === 'video' && it.status !== 'trashed' && it.cloneType !== 'complete' && it.cloneUnit !== 'palabra' && !isSilentClip(it) && itemLook(it));
+  }
+
+  function makeDefaultBlocks() {
+    const row = currentRow();
+    const spoken = builderAvatarClips();
+    const silents = silentClips();
+    const vids = factoryVideos();
+    const imgs = factoryImages();
+    const closer = spoken.find(c => c.avatarCloser || c.avatarRole === 'closer' || c.spokenRole === 'cierre');
+    const firstMediaRef = vids.length ? 'video:0' : imgs.length ? 'image:0' : '';
+    return [
+      {
+        id: newBlockId(),
+        label: 'Apertura',
+        type: 'avatar',
+        clipId: spoken[0]?.id || '',
+        mediaRef: '',
+        mode: 'normal',
+        overlayRef: '',
+        text: String(row?.hook || '').trim(),
+        sub: '',
+        duration: 4,
+        keepAudio: false
+      },
+      {
+        id: newBlockId(),
+        label: 'Explicación 1',
+        type: 'media',
+        clipId: '',
+        mediaRef: firstMediaRef,
+        mode: 'normal',
+        overlayRef: '',
+        text: String(row?.problem || row?.development || '').trim(),
+        sub: '',
+        duration: 4,
+        keepAudio: false
+      },
+      {
+        id: newBlockId(),
+        label: 'Giro / Presencia',
+        type: silents.length ? 'silent' : 'avatar',
+        clipId: silents.length ? silents[0].id : (spoken[1]?.id || spoken[0]?.id || ''),
+        mediaRef: '',
+        mode: 'normal',
+        overlayRef: '',
+        text: String(row?.value || row?.solution || '').trim(),
+        sub: '',
+        duration: silents.length ? 10 : 4,
+        keepAudio: false
+      },
+      {
+        id: newBlockId(),
+        label: 'Cierre',
+        type: 'avatar',
+        clipId: closer?.id || spoken[spoken.length - 1]?.id || spoken[0]?.id || '',
+        mediaRef: '',
+        mode: 'normal',
+        overlayRef: '',
+        text: String(row?.reveal || '').trim(),
+        sub: '',
+        duration: 4,
+        keepAudio: false
+      }
+    ];
+  }
+
+  function ensureDefaultBlocks(refreshUntouched = false) {
+    if (!state.blocks.length && !state.blocksTouched) {
+      state.blocks = makeDefaultBlocks();
+      return;
+    }
+    if (refreshUntouched && !state.blocksTouched) {
+      const prevTexts = state.blocks.map(b => b.text);
+      const next = makeDefaultBlocks();
+      next.forEach((b, i) => { if (prevTexts[i]) b.text = prevTexts[i]; });
+      state.blocks = next;
+    }
   }
 
   function buildDialog() {
@@ -134,9 +232,9 @@
         <strong style="font-size:16px">🧑 Personaje (Avatar &amp; MI Clon)</strong>
         <div id="ctTabs" class="cm-tabs" style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="mini-btn" data-tab="preflight">Para este reel</button>
-          <button type="button" class="mini-btn" data-tab="talks">Charlas</button>
+          <button type="button" class="mini-btn" data-tab="builder">🧱 Armador</button>
+          <button type="button" class="mini-btn" data-tab="talks">Charlas listas</button>
           <button type="button" class="mini-btn" data-tab="clips">Armar con clips</button>
-          <button type="button" class="mini-btn" data-tab="words">Decir texto (palabras)</button>
         </div>
         <button type="button" class="mini-btn" id="ctClose" style="margin-left:auto">✕</button>
       </div>
@@ -156,10 +254,51 @@
       state.tab = b.dataset.tab;
       render();
     };
-    $('ctBanner').onclick = onBannerClick;
     $('ctBody').onclick = onBodyClick;
+    $('ctBody').addEventListener('input', onBodyInput);
+    $('ctBody').addEventListener('change', onBodyInput);
     $('ctBody').addEventListener('contextmenu', onBodyContextMenu);
     $('ctFoot').onclick = onFootClick;
+  }
+
+  function onBodyInput(e) {
+    const t = e.target;
+    if (!t) return;
+    if (t.dataset?.blockField !== undefined && t.dataset?.blockIdx !== undefined) {
+      const idx = Number(t.dataset.blockIdx);
+      const field = t.dataset.blockField;
+      const b = state.blocks[idx];
+      if (!b) return;
+      state.blocksTouched = true;
+      if (t.type === 'checkbox') b[field] = Boolean(t.checked);
+      else if (field === 'duration') b[field] = Math.max(1, Number(t.value) || 4);
+      else b[field] = t.value;
+      if (e.type === 'change' && (field === 'type' || field === 'mode' || field === 'mediaRef' || field === 'clipId')) {
+        if (field === 'type') {
+          if (b.type === 'silent') {
+            const firstSilent = silentClips()[0];
+            b.clipId = firstSilent?.id || '';
+            b.duration = Number(firstSilent?.durationSec) > 0 ? Number(firstSilent.durationSec) : 10;
+            b.keepAudio = false;
+          } else if (b.type === 'avatar') {
+            const firstSpoken = builderAvatarClips()[0];
+            if (!builderAvatarClips().some(c => c.id === b.clipId)) b.clipId = firstSpoken?.id || '';
+            b.duration = Number(firstSpoken?.durationSec) > 0 ? Number(firstSpoken.durationSec) : 4;
+          } else if (b.type === 'media') {
+            const vids = factoryVideos();
+            const imgs = factoryImages();
+            if (!b.mediaRef) b.mediaRef = vids.length ? 'video:0' : imgs.length ? 'image:0' : '';
+            b.mode = 'normal';
+            b.overlayRef = '';
+          } else {
+            b.mode = 'normal';
+            b.overlayRef = '';
+          }
+        }
+        renderBuilder();
+      }
+      return;
+    }
   }
 
   function stopPolling() {
@@ -170,28 +309,13 @@
     const anyRunning = state.talks.some(t => t.running) || Boolean(state.status?.ready?.browserBusy);
     if (anyRunning && $('ctDialog')?.open && !state.pollTimer) {
       state.pollTimer = setInterval(() => {
-        if ($('ctDialog')?.open) load(true);
-        else stopPolling();
+        if ($('ctDialog')?.open) {
+          if (!state.loading) load(true);
+        } else stopPolling();
       }, 6000);
     } else if (!anyRunning) {
       stopPolling();
     }
-  }
-
-  function getMissingKitPhrases() {
-    const kit = state.status?.kit;
-    if (!kit?.functions?.length) return [];
-    const targetFns = Array.isArray(kit.missingForFirstVideo) && kit.missingForFirstVideo.length
-      ? kit.missingForFirstVideo
-      : kit.functions.filter(f => !f.recorded?.length && f.missing?.length).map(f => f.fn);
-    const out = [];
-    for (const fn of targetFns) {
-      const entry = kit.functions.find(f => f.fn === fn);
-      const phrase = entry?.missing?.[0];
-      if (phrase && !out.includes(phrase)) out.push(phrase);
-      if (out.length >= 3) break;
-    }
-    return out;
   }
 
   function renderBanner() {
@@ -207,18 +331,20 @@
     const kitFns = st.kit?.functions || [];
     const covered = kitFns.filter(f => f.recorded?.length > 0).length;
     const totalFns = kitFns.length || 14;
-    const missingPhrases = getMissingKitPhrases();
+    const missingForFirst = st.kit?.missingForFirstVideo?.length || 0;
+    const needAdmin = !r.hasSilentClip || missingForFirst > 0 || !r.hasPhoto || !r.hasIgHandle;
     const badges = [
       r.hasPhoto ? '✅ Foto' : '⚠️ Sin foto',
       r.hasIgHandle ? '✅ Perfil' : '⚠️ Sin @usuario',
+      `🤫 Silencio 10 s: ${r.hasSilentClip ? '✅ listo' : '⚠️ falta'}`,
       r.browserBusy ? '⏳ Chrome ocupado' : '🟢 Libre'
     ].join(' · ');
     el.innerHTML = `
       <div style="flex:1;min-width:220px;line-height:1.45">
         <div><strong>${badges}</strong> · ${c.avatarClips || 0} Avatar · ${c.clonePhraseClips || 0} MI Clon · ${c.cloneWordClips || 0} Palabras · ${c.talksReady || 0}/${c.talksTotal || 0} Charlas</div>
-        <div style="opacity:.8">Kit del nicho (${esc(r.niche || 'general')}): <strong>${covered}/${totalFns}</strong> funciones${st.plan ? ' · ✅ Recorrido completo listo' : (st.kit?.missingForFirstVideo?.length ? ` · faltan ${st.kit.missingForFirstVideo.length} para primer video completo` : '')}</div>
+        <div style="opacity:.8">Kit del nicho (${esc(r.niche || 'general')}): <strong>${covered}/${totalFns}</strong> funciones${st.plan ? ' · ✅ Recorrido completo listo' : (missingForFirst ? ` · faltan ${missingForFirst} para primer video completo` : '')}</div>
+        ${needAdmin ? '<div style="opacity:.72;margin-top:2px">Para grabar o gestionar material nuevo, usá <strong>Panel admin → Material → 🧑 Avatar / 🧬 MI clon</strong>.</div>' : ''}
       </div>
-      ${missingPhrases.length ? `<button type="button" class="mini-btn" data-banner="record-kit" ${state.busy || r.browserBusy || !r.hasPhoto || !r.hasIgHandle ? 'disabled' : ''}>⚡ Grabar faltantes del kit (${missingPhrases.length})</button>` : ''}
     `;
   }
 
@@ -249,7 +375,6 @@
     }
     thematic.sort((a, b) => b.score - a.score);
     const hookText = String(row.hook || '').trim();
-    const hookHasClip = hookText && clips.some(c => itemPhrase(c).toLowerCase() === hookText.toLowerCase());
     const chip = (c, tone) => {
       const look = itemLook(c) === 'clon' ? 'MI clon' : 'Avatar';
       const role = c.spokenRole ? ` · ${c.spokenRole}` : '';
@@ -258,7 +383,6 @@
         <small style="opacity:.75;white-space:nowrap">${esc(look + role)}</small>
       </div>`;
     };
-    const r = state.status?.ready || {};
     $('ctBody').innerHTML = `
       <div style="padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);margin-bottom:10px">
         <div style="font-size:11px;opacity:.7;text-transform:uppercase">Guion del reel actual</div>
@@ -266,7 +390,6 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="mini-btn" data-pre="director-assistant">🎬 Armar con Avatar + Asistente</button>
           <button type="button" class="mini-btn" data-pre="auto-avatar">🧑 Armar solo Avatar</button>
-          ${hookText && !hookHasClip ? `<button type="button" class="mini-btn" data-pre="record-hook" ${state.busy || r.browserBusy || !r.hasPhoto || !r.hasIgHandle ? 'disabled' : ''}>🎥 Grabar gancho de este reel</button>` : ''}
         </div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
@@ -286,85 +409,257 @@
 
   function renderTalks() {
     const list = state.talks;
-    const row = currentRow();
-    const defaultScript = rowScriptText(row);
-    const defaultTitle = String(row?.hook || row?.topic || '').slice(0, 60);
-    const createBox = `<details style="margin-bottom:10px;border:1px solid rgba(139,92,246,.3);border-radius:10px;padding:8px 10px">
-      <summary style="cursor:pointer;font-weight:700;font-size:12px">➕ Crear charla desde el guion de este reel</summary>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-        <input id="ctNewTalkTitle" type="text" placeholder="Título de la charla" value="${esc(defaultTitle)}" style="padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.2);color:inherit">
-        <textarea id="ctNewTalkScript" rows="4" placeholder="Una frase por renglón o separadas por punto…" style="padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.2);color:inherit">${esc(defaultScript)}</textarea>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <label style="font-size:12px;display:flex;align-items:center;gap:5px"><input type="checkbox" id="ctNewTalkConnectors" checked> Sumar conectores rioplatenses</label>
-          <button type="button" class="mini-btn" data-talk-act="create-and-run" style="margin-left:auto" ${state.busy ? 'disabled' : ''}>🎙️ Crear, generar y unir</button>
-        </div>
-      </div>
-    </details>`;
     const rowsHtml = list.length ? list.map(t => {
       const lookBadge = t.look === 'clon' ? '🎙️ MI clon' : '🧑 Avatar';
-      const detail = t.video ? `✅ lista ${fmt(t.video.durationSec)}` : t.running ? `⏳ ${esc(t.progress || 'generando…')}` : t.missingCount ? `faltan ${t.missingCount} frases` : (t.error ? `⚠️ ${esc(t.error)}` : 'sin unir todavía');
+      const detail = t.video ? `✅ lista ${fmt(t.video.durationSec)}` : t.running ? `⏳ ${esc(t.progress || 'generando…')}` : t.missingCount ? `faltan ${t.missingCount} frases (generala desde Panel admin → Avatar → Charlas largas)` : (t.error ? `⚠️ ${esc(t.error)}` : 'sin unir todavía');
       return `<div style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;border:1px solid rgba(139,92,246,.35);margin-bottom:8px;flex-wrap:wrap">
         <div style="flex:1;min-width:180px">
           <div style="font-weight:700">${esc(t.title)} <span style="font-size:11px;font-weight:400;opacity:.8;margin-left:4px;padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.08)">${lookBadge}${t.kind === 'palabras' ? ' · palabras' : ''}</span></div>
           <div style="font-size:12px;opacity:.75">${(t.phrases || []).length} piezas · ${detail}</div>
         </div>
-        ${!t.video && !t.running ? `<button type="button" class="mini-btn" data-run-talk="${esc(t.id)}" ${state.busy ? 'disabled' : ''}>▶ Generar y unir</button>` : ''}
         ${t.video ? `<button type="button" class="mini-btn" data-load-talk="${esc(t.id)}">➕ Usar en el reel</button>` : ''}
       </div>`;
     }).join('')
-      : '<div style="padding:20px;text-align:center;opacity:.75">Todavía no hay charlas. Creá una acá arriba desde el guion del reel o armá una en «Armar con clips».</div>';
-    $('ctBody').innerHTML = createBox + rowsHtml;
+      : '<div style="padding:24px;text-align:center;opacity:.75">Todavía no hay charlas listas. Creálas en <strong>Panel admin → Material → 🧑 Avatar → «Charlas largas»</strong> (o en <strong>🧬 MI clon</strong>), o armá una acá con «Armar con clips».</div>';
+    $('ctBody').innerHTML = rowsHtml;
     $('ctFoot').innerHTML = '<button type="button" class="mini-btn" data-act="reload">↻ Actualizar</button>';
   }
 
   function renderClips() {
     const avCount = clipsForLook('avatar').length;
     const clCount = clipsForLook('clon').length;
+    const uniCount = clipsForLook('unified').length;
     const clips = clipsForLook(state.lookFilter);
     const pos = id => state.order.reduce((a, x, i) => (x === id ? [...a, i + 1] : a), []);
     const lookBar = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
       <button type="button" class="mini-btn" data-look="avatar" style="${state.lookFilter === 'avatar' ? 'background:#f5b942;color:#1a1205' : ''}">🧑 Solo Avatar (${avCount})</button>
       <button type="button" class="mini-btn" data-look="clon" style="${state.lookFilter === 'clon' ? 'background:#f5b942;color:#1a1205' : ''}">🎙️ Solo MI Clon (${clCount})</button>
-      <span style="font-size:11px;opacity:.7;margin-left:auto">Nunca se mezclan looks en el mismo video.</span>
+      <button type="button" class="mini-btn" data-look="unified" style="${state.lookFilter === 'unified' ? 'background:#f5b942;color:#1a1205' : ''}">👕 Ropa unificada (${uniCount})</button>
+      <span style="font-size:11px;opacity:.7;margin-left:auto">${state.lookFilter === 'unified' ? 'Avatar + MI Clon con remera blanca (sin clips legados).' : 'Nunca se mezclan looks en el mismo video.'}</span>
     </div>`;
+    const emptyLabel = state.lookFilter === 'clon' ? 'MI Clon' : state.lookFilter === 'unified' ? 'ropa unificada (Avatar + MI Clon con remera blanca)' : 'Avatar';
     $('ctBody').innerHTML = lookBar + (clips.length ? `<div style="font-size:12px;opacity:.8;margin-bottom:8px">Tocá los clips en orden (podés repetir conectores). Clic derecho o botón <b>−</b> quita la última vez que lo elegiste.</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">${clips.map(u => {
         const p = pos(u.id);
         const phrase = itemPhrase(u);
-        const unsplit = !isSinglePhrase(u) && phrase.includes(' | ');
+        const lookMini = state.lookFilter === 'unified' ? (itemLook(u) === 'clon' ? ' · 👕 MI clon' : ' · Avatar') : (u.sharedWardrobe ? ' · 👕' : '');
         return `<div class="cm-card${p.length ? ' is-sel' : ''}" data-clip="${esc(u.id)}" title="${esc(phrase)}">
           <video src="${esc(u.url)}#t=0.3" muted preload="metadata" playsinline></video>
           ${p.length ? `<span class="cm-badge" style="left:6px;right:auto">#${p.join(', #')}</span><button type="button" class="mini-btn" data-unpick="${esc(u.id)}" title="Quitar última aparición" style="position:absolute;top:6px;right:6px;padding:1px 6px;font-size:12px;z-index:2">−</button>` : ''}
-          <div class="cm-meta"><span>“${esc(phrase.slice(0, 70))}”</span><small>${fmt(u.durationSec)}${u.spokenRole ? ` · ${esc(u.spokenRole)}` : ''}${Number(u.usageCount) > 0 ? ` · ${u.usageCount} uso(s)` : ''}</small></div>
-          ${unsplit ? `<button type="button" class="mini-btn" data-resplit="${esc(u.id)}" style="margin:4px 6px 6px;font-size:11px">✂️ Recortar</button>` : ''}
+          <div class="cm-meta"><span>“${esc(phrase.slice(0, 70))}”</span><small>${fmt(u.durationSec)}${esc(lookMini)}${u.spokenRole ? ` · ${esc(u.spokenRole)}` : ''}${Number(u.usageCount) > 0 ? ` · ${u.usageCount} uso(s)` : ''}</small></div>
         </div>`;
       }).join('')}</div>`
-      : `<div style="padding:24px;text-align:center;opacity:.75">No hay clips de ${state.lookFilter === 'clon' ? 'MI Clon' : 'Avatar'}.</div>`);
+      : `<div style="padding:24px;text-align:center;opacity:.75">No hay clips de ${emptyLabel}.</div>`);
     const total = state.order.reduce((a, id) => a + (Number(clips.find(c => c.id === id)?.durationSec) || 0), 0);
     $('ctStatus').textContent = state.order.length ? `${state.order.length} clips · ~${Math.round(total)} s` : '';
     $('ctFoot').innerHTML = `<button type="button" class="mini-btn" data-act="clear" ${state.order.length ? '' : 'disabled'}>Vaciar</button>
       <button type="button" class="mini-btn" data-act="compose" ${new Set(state.order).size >= 2 && !state.busy ? '' : 'disabled'}>🎞️ Unir y usar en el reel</button>`;
   }
 
-  function renderWords() {
-    const plan = state.wordPlan;
-    const planHtml = plan ? `<div style="margin-top:10px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);font-size:12px">
-      <div style="margin-bottom:6px"><strong>${(plan.units || []).length} piezas</strong> · ${plan.missingCount ? `faltan <strong>${plan.missingCount}</strong> (${plan.takesNeeded || 1} toma/s)` : '✅ todas ya están grabadas'}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:5px">${(plan.units || []).map(u => `<span style="padding:2px 7px;border-radius:99px;border:1px solid ${u.recorded ? 'rgba(34,197,94,.5)' : 'rgba(245,158,11,.55)'};background:${u.recorded ? 'rgba(34,197,94,.12)' : 'rgba(245,158,11,.12)'}">${esc(u.text)}</span>`).join('')}</div>
+  function mediaRefOptions(selectedRef, labelNone = '— Elegir video o foto —') {
+    const vids = factoryVideos();
+    const imgs = factoryImages();
+    const opt = (val, label) => `<option value="${esc(val)}"${selectedRef === val ? ' selected' : ''}>${esc(label)}</option>`;
+    let html = opt('', labelNone);
+    if (vids.length) {
+      html += `<optgroup label="🎬 Videos en la Fábrica">${vids.map((v, i) => opt(`video:${i}`, `${i + 1}. ${v?.name || `Video ${i + 1}`}${Number(v?.duration) > 0 ? ` (${Math.round(v.duration)} s)` : ''}`)).join('')}</optgroup>`;
+    }
+    if (imgs.length) {
+      html += `<optgroup label="🖼 Fotos en la Fábrica">${imgs.map((im, i) => opt(`image:${i}`, `${i + 1}. ${im?.name || im?.file?.name || `Foto ${i + 1}`}`)).join('')}</optgroup>`;
+    }
+    return html;
+  }
+
+  function distinctBuilderUploadIds() {
+    const seen = new Set();
+    const out = [];
+    const vids = factoryVideos();
+    for (const b of state.blocks) {
+      let uid = '';
+      if (b.type === 'avatar' || b.type === 'silent') {
+        const clip = state.media.find(m => m.id === b.clipId && m.kind === 'video');
+        if (clip?.id) uid = String(clip.id);
+      } else if (b.type === 'media') {
+        const ref = parseMediaRef(b.mediaRef);
+        if (ref?.mediaType === 'video') {
+          const v = vids[ref.mediaIndex];
+          uid = String(v?.uploadId || v?.__ksMeta?.uploadId || '');
+        }
+      }
+      if (uid && !seen.has(uid)) {
+        seen.add(uid);
+        out.push(uid);
+      }
+    }
+    return out;
+  }
+
+  function buildApplyBlocksPayload() {
+    const vids = factoryVideos();
+    const imgs = factoryImages();
+    return state.blocks.map(b => {
+      const text = String(b.text || '').trim();
+      const sub = String(b.sub || '').trim();
+      const duration = Math.max(1, Number(b.duration) || 4);
+      let overlayMedia = null;
+      if ((b.type === 'avatar' || b.type === 'silent') && b.mode && b.mode !== 'normal') {
+        const ov = parseMediaRef(b.overlayRef);
+        const entry = ov ? (ov.mediaType === 'image' ? imgs[ov.mediaIndex] : vids[ov.mediaIndex]) : null;
+        overlayMedia = ov ? {
+          mode: b.mode,
+          type: ov.mediaType,
+          mediaIndex: ov.mediaIndex,
+          url: entry?.url || '',
+          name: entry?.name || entry?.file?.name || ''
+        } : { mode: b.mode, type: '', mediaIndex: -1, url: '', name: '' };
+      }
+      if (b.type === 'avatar' || b.type === 'silent') {
+        const clip = state.media.find(m => m.id === b.clipId) || null;
+        const isSil = b.type === 'silent' || isSilentClip(clip);
+        const look = itemLook(clip) || 'avatar';
+        const phrase = isSil ? '' : itemPhrase(clip);
+        return {
+          kind: b.type,
+          videoUrl: clip?.url || '',
+          videoName: clip?.filename || (isSil ? 'silencio-10s.mp4' : `${look}-clip.mp4`),
+          meta: clip ? {
+            isAvatar: look === 'avatar' || isSil,
+            isClone: look === 'clon' && !isSil,
+            look: isSil ? 'avatar' : look,
+            phraseText: phrase,
+            avatarPhrase: clip.avatarPhrase || '',
+            clonePhrase: clip.clonePhrase || '',
+            avatarRole: isSil ? 'silent' : (clip.avatarRole || ''),
+            spokenRole: isSil ? 'silencio' : (clip.spokenRole || ''),
+            sharedWardrobe: Boolean(clip.sharedWardrobe),
+            uploadId: clip.id || '',
+            sourceUrl: clip.url || ''
+          } : null,
+          mediaType: 'video',
+          mediaIndex: -1,
+          duration: Number(clip?.durationSec) > 0 ? Number(clip.durationSec) : (isSil ? 10 : duration),
+          text,
+          sub,
+          keepAudio: !isSil,
+          overlayMedia
+        };
+      }
+      if (b.type === 'media') {
+        const ref = parseMediaRef(b.mediaRef);
+        const entry = ref ? (ref.mediaType === 'image' ? imgs[ref.mediaIndex] : vids[ref.mediaIndex]) : null;
+        return {
+          kind: 'media',
+          videoUrl: entry?.url || '',
+          videoName: entry?.name || entry?.file?.name || '',
+          meta: entry?.__ksMeta || null,
+          mediaType: ref?.mediaType || 'video',
+          mediaIndex: ref ? ref.mediaIndex : -1,
+          duration: ref?.mediaType === 'image' ? duration : (Number(entry?.duration) > 0 ? Number(entry.duration) : duration),
+          text,
+          sub,
+          keepAudio: ref?.mediaType === 'video' ? Boolean(b.keepAudio) : false,
+          overlayMedia: null
+        };
+      }
+      return {
+        kind: 'text',
+        videoUrl: '',
+        videoName: '',
+        meta: null,
+        mediaType: 'text',
+        mediaIndex: -1,
+        duration,
+        text,
+        sub,
+        keepAudio: false,
+        overlayMedia: null
+      };
+    });
+  }
+
+  function renderBuilder() {
+    ensureDefaultBlocks();
+    const spoken = builderAvatarClips();
+    const silents = silentClips();
+    const uploadIds = distinctBuilderUploadIds();
+    const inputStyle = 'padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.25);color:inherit;font-size:12px;width:100%;box-sizing:border-box';
+    const prejoinBanner = uploadIds.length > 4 ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;border:1px solid rgba(245,158,11,.55);background:rgba(245,158,11,.12);font-size:12px;margin-bottom:10px">
+      <span style="flex:1">⚠️ Estás usando <strong>${uploadIds.length}</strong> videos distintos del cliente (&gt; 4). Pre-unilos en el puente para una edición más rápida y liviana.</span>
+      <button type="button" class="mini-btn" data-builder="prejoin" ${state.busy ? 'disabled' : ''}>🎞️ Pre-unir en puente</button>
     </div>` : '';
-    $('ctBody').innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:12px;opacity:.85">Escribí qué querés que diga tu clon palabra por palabra:</span>
-        <button type="button" class="mini-btn" data-words="from-reel" style="margin-left:auto">Usar texto del reel actual</button>
+
+    const clipOptions = (list, selectedId, emptyLabel) => {
+      if (!list.length) return `<option value="">${esc(emptyLabel)}</option>`;
+      return `<option value="">— Elegir clip —</option>` + list.map(c => {
+        const phrase = itemPhrase(c);
+        const tag = isSilentClip(c) ? '🤫 Silencio 10 s' : (itemLook(c) === 'clon' ? '👕 MI clon' : 'Avatar');
+        const label = `${tag}${phrase ? `: “${phrase.slice(0, 48)}”` : (c.filename ? ` · ${c.filename}` : '')}${Number(c.durationSec) > 0 ? ` (${Math.round(c.durationSec)} s)` : ''}`;
+        return `<option value="${esc(c.id)}"${selectedId === c.id ? ' selected' : ''}>${esc(label)}</option>`;
+      }).join('');
+    };
+
+    const blocksHtml = state.blocks.length ? state.blocks.map((b, i) => {
+      const ref = parseMediaRef(b.mediaRef);
+      const isPerson = b.type === 'avatar' || b.type === 'silent';
+      const showOverlay = isPerson && b.mode && b.mode !== 'normal';
+      const resourceHtml = b.type === 'avatar'
+        ? `<select data-block-idx="${i}" data-block-field="clipId" style="${inputStyle}">${clipOptions(spoken, b.clipId, 'Sin clips hablados (Avatar / remera blanca)')}</select>`
+        : b.type === 'silent'
+          ? `<select data-block-idx="${i}" data-block-field="clipId" style="${inputStyle}">${clipOptions(silents, b.clipId, '⚠️ Falta clip silencio 10 s (grabalo arriba)')}</select>`
+          : b.type === 'media'
+            ? `<select data-block-idx="${i}" data-block-field="mediaRef" style="${inputStyle}">${mediaRefOptions(b.mediaRef, '— Elegir video/foto de la Fábrica —')}</select>`
+            : `<div style="font-size:12px;opacity:.75;display:flex;align-items:center;gap:6px"><span>Duración (s):</span><input type="number" min="1" max="30" step="0.5" data-block-idx="${i}" data-block-field="duration" value="${esc(b.duration || 4)}" style="${inputStyle};width:72px"></div>`;
+      const modeHtml = isPerson ? `
+        <div style="display:grid;grid-template-columns:${showOverlay ? 'minmax(140px,1fr) minmax(160px,1.4fr)' : '1fr'};gap:6px;margin-top:6px">
+          <select data-block-idx="${i}" data-block-field="mode" style="${inputStyle}">
+            <option value="normal"${b.mode === 'normal' || !b.mode ? ' selected' : ''}>Modo: Normal (pantalla completa)</option>
+            <option value="split"${b.mode === 'split' ? ' selected' : ''}>Modo: Split 50/50</option>
+            <option value="pip"${b.mode === 'pip' ? ' selected' : ''}>Modo: PiP burbuja</option>
+            <option value="broll"${b.mode === 'broll' ? ' selected' : ''}>Modo: B-roll sobre voz</option>
+          </select>
+          ${showOverlay ? `<select data-block-idx="${i}" data-block-field="overlayRef" style="${inputStyle}">${mediaRefOptions(b.overlayRef, '— Apoyo visual (video/foto) —')}</select>` : ''}
+        </div>` : '';
+      const keepAudioHtml = (b.type === 'media' && ref?.mediaType === 'video')
+        ? `<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;margin-top:6px"><input type="checkbox" data-block-idx="${i}" data-block-field="keepAudio"${b.keepAudio ? ' checked' : ''}> Mantener audio</label>`
+        : '';
+      return `<div style="padding:10px;border-radius:10px;border:1px solid rgba(139,92,246,.32);background:rgba(255,255,255,.03);margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">
+          <strong style="font-size:12px">${i + 1}. ${esc(b.label || `Bloque ${i + 1}`)}</strong>
+          <div style="margin-left:auto;display:flex;gap:4px">
+            <button type="button" class="mini-btn" data-block-act="up" data-block-idx="${i}" title="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="mini-btn" data-block-act="down" data-block-idx="${i}" title="Bajar" ${i === state.blocks.length - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="mini-btn" data-block-act="remove" data-block-idx="${i}" title="Borrar">✕</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:minmax(150px,.9fr) minmax(180px,1.5fr);gap:6px">
+          <select data-block-idx="${i}" data-block-field="type" style="${inputStyle}">
+            <option value="avatar"${b.type === 'avatar' ? ' selected' : ''}>🧑 Avatar/Clon hablando</option>
+            <option value="silent"${b.type === 'silent' ? ' selected' : ''}>🤫 Silencio 10 s</option>
+            <option value="media"${b.type === 'media' ? ' selected' : ''}>🎬 Tu video/foto</option>
+            <option value="text"${b.type === 'text' ? ' selected' : ''}>📝 Solo texto</option>
+          </select>
+          ${resourceHtml}
+        </div>
+        ${modeHtml}
+        <div style="margin-top:6px">
+          <input type="text" data-block-idx="${i}" data-block-field="text" placeholder="Texto en pantalla…" value="${esc(b.text || '')}" style="${inputStyle}">
+        </div>
+        ${keepAudioHtml}
+      </div>`;
+    }).join('') : '<div style="padding:20px;text-align:center;opacity:.75;font-size:12px">No hay bloques. Tocá «+ Bloque» para empezar.</div>';
+
+    $('ctBody').innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <span style="font-size:12px;opacity:.85">Armá la estructura de tu reel bloque por bloque y aplicala en 1 clic:</span>
+        <button type="button" class="mini-btn" data-builder="add" style="margin-left:auto">+ Bloque</button>
       </div>
-      <textarea id="ctWordInput" rows="4" placeholder="Ej: Hola, hoy te cuento el error número uno…" style="padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.2);color:inherit">${esc(state.wordText)}</textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="mini-btn" data-words="plan" ${state.busy ? 'disabled' : ''}>🔍 Ver palabras</button>
-        <button type="button" class="mini-btn" data-words="say" ${state.busy ? 'disabled' : ''}>🎙️ Grabar y generar video</button>
-      </div>
-      ${planHtml}
-    </div>`;
-    $('ctFoot').innerHTML = '<button type="button" class="mini-btn" data-act="reload">↻ Actualizar</button>';
+      ${prejoinBanner}
+      ${blocksHtml}
+    `;
+    $('ctFoot').innerHTML = `
+      <button type="button" class="mini-btn" data-act="reload">↻ Actualizar</button>
+      <button type="button" class="mini-btn" data-builder="apply" style="background:#22c55e;color:#052e16;font-weight:700" ${!state.blocks.length || state.busy ? 'disabled' : ''}>✅ Aplicar al reel</button>
+    `;
   }
 
   function render() {
@@ -378,12 +673,14 @@
     renderBanner();
     $('ctStatus').textContent = '';
     if (state.tab === 'preflight') renderPreflight();
+    else if (state.tab === 'builder') renderBuilder();
     else if (state.tab === 'talks') renderTalks();
-    else if (state.tab === 'clips') renderClips();
-    else renderWords();
+    else renderClips();
   }
 
   async function load(silent = false) {
+    const seq = ++state.loadSeq;
+    state.loading = true;
     if (!silent) $('ctStatus').textContent = '⏳ Cargando…';
     try {
       const [talks, media, status] = await Promise.all([
@@ -391,6 +688,7 @@
         api(`${base()}/media`).catch(() => ({ items: [] })),
         api(`${base()}/character/status`).catch(() => null)
       ]);
+      if (seq !== state.loadSeq) return;
       state.talks = talks.talks || [];
       state.media = media.items || [];
       state.status = status;
@@ -398,13 +696,25 @@
       if (!clipsForLook(state.lookFilter).length) {
         if (clipsForLook('avatar').length) state.lookFilter = 'avatar';
         else if (clipsForLook('clon').length) state.lookFilter = 'clon';
+        else if (clipsForLook('unified').length) state.lookFilter = 'unified';
       }
+      // Actualizar bloques por defecto si aún no fueron editados
+      if (state.blocks.length && !state.blocksTouched) ensureDefaultBlocks(true);
+      // Podar IDs de clips que ya no pertenezcan al look activo
+      const validIds = new Set(clipsForLook(state.lookFilter).map(c => c.id));
+      state.order = state.order.filter(id => validIds.has(id));
       if (!silent) $('ctStatus').textContent = talks.error ? `⚠️ ${talks.error}` : '';
       syncPolling();
     } catch (err) {
-      if (!silent) $('ctStatus').textContent = `❌ ${err.message}`;
+      if (seq === state.loadSeq && !silent) $('ctStatus').textContent = `❌ ${err.message}`;
+    } finally {
+      if (seq === state.loadSeq) state.loading = false;
     }
-    if ($('ctDialog')?.open) render();
+    if (seq !== state.loadSeq || !$('ctDialog')?.open) return;
+    const active = document.activeElement;
+    const editingInDialog = silent && active && $('ctDialog').contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
+    if (editingInDialog) renderBanner();
+    else render();
   }
 
   function removeLastOccurrence(id) {
@@ -420,25 +730,6 @@
     removeLastOccurrence(card.dataset.clip);
   }
 
-  async function onBannerClick(e) {
-    const b = e.target.closest('[data-banner="record-kit"]');
-    if (!b || state.busy) return;
-    const hooks = getMissingKitPhrases();
-    if (!hooks.length) return;
-    state.busy = true; render();
-    $('ctStatus').textContent = `⚡ Mandando a grabar ${hooks.length} frase(s) faltantes del kit…`;
-    try {
-      await api(`${base()}/avatar/generate`, { method: 'POST', body: JSON.stringify({ hooks, maxVideos: 1 }) });
-      toast(`⚡ Grabación iniciada: ${hooks.length} frase(s) del kit. Te aviso al terminar.`);
-      await load(true);
-    } catch (err) {
-      $('ctStatus').textContent = `❌ ${err.message}`;
-    } finally {
-      state.busy = false;
-      if ($('ctDialog')?.open) render();
-    }
-  }
-
   async function onBodyClick(e) {
     // 1. Acciones Preflight
     const pre = e.target.closest('[data-pre]')?.dataset.pre;
@@ -448,71 +739,20 @@
     }
     if (pre === 'director-assistant') {
       $('ctDialog').close();
-      const styleSel = document.getElementById('directorStyle');
-      if (styleSel) styleSel.value = 'asistente';
-      const dirBtn = document.getElementById('directorStartBtn') || document.getElementById('autoDirectorBtn');
+      const styleSel = document.getElementById('directorStyleSelect');
+      if (styleSel) {
+        styleSel.value = 'asistente';
+        styleSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (window.__reelsFactory?.produceRows) {
+        return window.__reelsFactory.produceRows({ force: true });
+      }
+      const dirBtn = document.getElementById('directorPrepareAll');
       if (dirBtn) return dirBtn.click();
       return toast('Abrí el botón Director y elegí «Avatar + asistente».');
     }
-    if (pre === 'record-hook') {
-      const hook = String(currentRow()?.hook || '').trim();
-      if (!hook || state.busy) return;
-      state.busy = true; render();
-      $('ctStatus').textContent = '🎥 Mandando a grabar el gancho de este reel…';
-      try {
-        await api(`${base()}/avatar/generate`, { method: 'POST', body: JSON.stringify({ hooks: [hook], maxVideos: 1 }) });
-        toast('🎥 Grabación del gancho iniciada en el perfil del cliente.');
-        await load(true);
-      } catch (err) {
-        $('ctStatus').textContent = `❌ ${err.message}`;
-      } finally {
-        state.busy = false;
-        if ($('ctDialog')?.open) render();
-      }
-      return;
-    }
 
-    // 2. Charlas
-    const talkAct = e.target.closest('[data-talk-act]')?.dataset.talkAct;
-    if (talkAct === 'create-and-run') {
-      const title = String($('ctNewTalkTitle')?.value || '').trim();
-      const script = String($('ctNewTalkScript')?.value || '').trim();
-      const withConnectors = Boolean($('ctNewTalkConnectors')?.checked);
-      if (!script) return $('ctStatus').textContent = 'Escribí al menos 2 frases para la charla.';
-      state.busy = true; render();
-      $('ctStatus').textContent = '🎙️ Creando charla y lanzando generación…';
-      try {
-        const created = await api(`${base()}/clone/talks`, { method: 'POST', body: JSON.stringify({ title, script, withConnectors }) });
-        const talkId = created.talk?.id;
-        if (talkId) await api(`${base()}/clone/talks/${encodeURIComponent(talkId)}/run`, { method: 'POST', body: '{}' });
-        toast('🎙️ Charla creada y generando frases faltantes.');
-        await load(true);
-      } catch (err) {
-        $('ctStatus').textContent = `❌ ${err.message}`;
-      } finally {
-        state.busy = false;
-        if ($('ctDialog')?.open) render();
-      }
-      return;
-    }
-
-    const runTalkId = e.target.closest('[data-run-talk]')?.dataset.runTalk;
-    if (runTalkId) {
-      state.busy = true;
-      $('ctStatus').textContent = '▶ Iniciando generación y unión de la charla…';
-      try {
-        await api(`${base()}/clone/talks/${encodeURIComponent(runTalkId)}/run`, { method: 'POST', body: '{}' });
-        toast('▶ Generando frases faltantes y uniendo la charla.');
-        await load(true);
-      } catch (err) {
-        $('ctStatus').textContent = `❌ ${err.message}`;
-      } finally {
-        state.busy = false;
-        if ($('ctDialog')?.open) render();
-      }
-      return;
-    }
-
+    // 2. Charlas listas
     const loadBtn = e.target.closest('[data-load-talk]');
     if (loadBtn) {
       const t = state.talks.find(x => x.id === loadBtn.dataset.loadTalk);
@@ -540,60 +780,103 @@
     }
     const unpickId = e.target.closest('[data-unpick]')?.dataset.unpick;
     if (unpickId) { e.stopPropagation(); return removeLastOccurrence(unpickId); }
-    const resplitId = e.target.closest('[data-resplit]')?.dataset.resplit;
-    if (resplitId) {
-      e.stopPropagation();
-      if (state.busy) return;
-      state.busy = true;
-      $('ctStatus').textContent = '✂️ Recortando la toma en servidor…';
-      try {
-        const r = await api(`${base()}/media/${encodeURIComponent(resplitId)}/resplit`, { method: 'POST', body: '{}' });
-        toast(`✂️ Listo: se separaron ${(r.clips || []).length} clips.`);
-        await load(true);
-      } catch (err) {
-        $('ctStatus').textContent = `❌ ${err.message}`;
-      } finally {
-        state.busy = false;
-        if ($('ctDialog')?.open) render();
-      }
-      return;
-    }
     const card = e.target.closest('[data-clip]');
     if (card) { state.order.push(card.dataset.clip); render(); return; }
 
-    // 4. Decir texto (palabras)
-    const wAct = e.target.closest('[data-words]')?.dataset.words;
-    if (wAct) {
-      const input = $('ctWordInput');
-      if (wAct === 'from-reel') {
-        state.wordText = rowScriptText(currentRow()).replace(/\n+/g, ' ');
-        state.wordPlan = null;
-        return render();
+    // 4. Armador por bloques
+    const blkBtn = e.target.closest('[data-block-act]');
+    if (blkBtn) {
+      const idx = Number(blkBtn.dataset.blockIdx);
+      const act = blkBtn.dataset.blockAct;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= state.blocks.length) return;
+      state.blocksTouched = true;
+      if (act === 'up' && idx > 0) {
+        const tmp = state.blocks[idx - 1];
+        state.blocks[idx - 1] = state.blocks[idx];
+        state.blocks[idx] = tmp;
+      } else if (act === 'down' && idx < state.blocks.length - 1) {
+        const tmp = state.blocks[idx + 1];
+        state.blocks[idx + 1] = state.blocks[idx];
+        state.blocks[idx] = tmp;
+      } else if (act === 'remove') {
+        state.blocks.splice(idx, 1);
       }
-      state.wordText = String(input?.value || '').trim();
-      if (!state.wordText) return $('ctStatus').textContent = 'Escribí el texto que querés que diga tu clon.';
-      state.busy = true; render();
-      $('ctStatus').textContent = wAct === 'plan' ? '🔍 Analizando palabras…' : '🎙️ Grabando palabras faltantes y generando video…';
-      try {
-        if (wAct === 'plan') {
-          state.wordPlan = await api(`${base()}/clone/words/plan`, { method: 'POST', body: JSON.stringify({ text: state.wordText }) });
-          $('ctStatus').textContent = state.wordPlan.missingCount ? `Faltan ${state.wordPlan.missingCount} palabra(s)` : '✅ Todas las palabras están grabadas';
-        } else {
-          const r = await api(`${base()}/clone/words/say`, { method: 'POST', body: JSON.stringify({ text: state.wordText }) });
-          toast('🎙️ Video de palabras en marcha. Revisá la pestaña «Charlas».');
-          state.tab = 'talks';
-          await load(true);
-        }
-      } catch (err) {
-        $('ctStatus').textContent = `❌ ${err.message}`;
-      } finally {
-        state.busy = false;
-        if ($('ctDialog')?.open) render();
-      }
+      return renderBuilder();
+    }
+
+    const bAct = e.target.closest('[data-builder]')?.dataset.builder;
+    if (bAct === 'add') {
+      state.blocksTouched = true;
+      const firstSpoken = builderAvatarClips()[0];
+      state.blocks.push({
+        id: newBlockId(),
+        label: `Bloque ${state.blocks.length + 1}`,
+        type: 'avatar',
+        clipId: firstSpoken?.id || '',
+        mediaRef: '',
+        mode: 'normal',
+        overlayRef: '',
+        text: '',
+        sub: '',
+        duration: 4,
+        keepAudio: false
+      });
+      return renderBuilder();
+    }
+    if (bAct === 'prejoin') {
+      await handleBuilderPrejoin();
+      return;
+    }
+    if (bAct === 'apply') {
+      await handleBuilderApply();
+      return;
+    }
+  }
+
+  async function handleBuilderPrejoin() {
+    if (state.busy) return;
+    const uploadIds = distinctBuilderUploadIds();
+    if (uploadIds.length <= 4) return;
+    state.busy = true; renderBuilder();
+    $('ctStatus').textContent = `🎞️ Pre-uniendo ${uploadIds.length} videos en el puente…`;
+    try {
+      const r = await api(`${base()}/media/prejoin`, { method: 'POST', body: JSON.stringify({ uploadIds }) });
+      const info = [r.clipCount ? `${r.clipCount} clips` : '', r.durationSec ? `${r.durationSec} s` : ''].filter(Boolean).join(' · ');
+      toast(`🎞️ Puente pre-unido${info ? ` (${info})` : ''}.`);
+      await load(true);
+    } catch (err) {
+      $('ctStatus').textContent = `❌ ${err.message}`;
+    } finally {
+      state.busy = false;
+      if ($('ctDialog')?.open && state.tab === 'builder') renderBuilder();
+    }
+  }
+
+  async function handleBuilderApply() {
+    if (state.busy || !state.blocks.length) return;
+    const rf = window.ReelsFactory;
+    if (!rf?.applyCharacterBlocks) {
+      $('ctStatus').textContent = '❌ La Fábrica todavía no tiene disponible applyCharacterBlocks.';
+      return;
+    }
+    const payload = buildApplyBlocksPayload();
+    state.busy = true; renderBuilder();
+    $('ctStatus').textContent = '⏳ Aplicando bloques al reel…';
+    try {
+      await rf.applyCharacterBlocks(payload);
+      $('ctDialog').close();
+      toast(`✅ Armador aplicado: ${payload.length} bloque(s) en el reel.`);
+    } catch (err) {
+      $('ctStatus').textContent = `❌ ${err.message}`;
+    } finally {
+      state.busy = false;
+      if ($('ctDialog')?.open && state.tab === 'builder') renderBuilder();
     }
   }
 
   async function onFootClick(e) {
+    const bAct = e.target.closest('[data-builder]')?.dataset.builder;
+    if (bAct === 'apply') return handleBuilderApply();
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'reload') return load();
     if (act === 'clear') { state.order = []; return render(); }
@@ -602,8 +885,12 @@
     $('ctStatus').textContent = `🎞️ Uniendo ${state.order.length} clips en el puente… (puede tardar un par de minutos)`;
     try {
       const r = await api(`${base()}/clone/compose`, { method: 'POST', body: JSON.stringify({ uploadIds: state.order }) });
-      const chosenPhrases = state.order.map(id => itemPhrase(state.media.find(c => c.id === id))).filter(Boolean).join(' ');
-      await loadIntoFactory(r.upload.url, 'clips', { look: state.lookFilter, subtitlesText: chosenPhrases, uploadId: r.upload.id || '', activateAvatarMode: true });
+      const chosenItems = state.order.map(id => state.media.find(c => c.id === id)).filter(Boolean);
+      const chosenPhrases = chosenItems.map(itemPhrase).filter(Boolean).join(' ');
+      const composeLook = state.lookFilter === 'unified'
+        ? (chosenItems.length && chosenItems.every(c => itemLook(c) === 'clon') ? 'clon' : 'avatar')
+        : state.lookFilter;
+      await loadIntoFactory(r.upload.url, 'clips', { look: composeLook, subtitlesText: chosenPhrases, uploadId: r.upload.id || '', activateAvatarMode: true });
       state.order = [];
       $('ctDialog').close();
       toast(`🎙️ Video unido (${r.clipCount} clips · ${r.durationSec} s) y cargado con modo Avatar y subtítulos.`);
@@ -619,6 +906,7 @@
     if (!CLIENT_ID) return toast('Abrí la Fábrica desde un cliente para usar su personaje.');
     if (tab) state.tab = tab;
     buildDialog();
+    ensureDefaultBlocks();
     $('ctDialog').showModal();
     render();
     load();

@@ -115,15 +115,24 @@ test('buildCloneVideoPrompt respeta keepBackground, tono, voz e idioma rioplaten
     keepBackground: true,
     toneNotes: 'sonrisa leve y calma'
   });
-  assert.match(pKeep, /mismo fondo difuminado/i);
+  assert.match(pKeep, /fondo interior moderno/i);
+  assert.match(pKeep, /remera blanca/i);
   assert.match(pKeep, /español rioplatense/i);
   assert.match(pKeep, /postura neutra/i);
   assert.match(pKeep, /0\.7 segundos/i);
   assert.match(pKeep, /sonrisa leve y calma/i);
 
+  const pLegacyKeep = buildCloneVideoPrompt({
+    phrases: ['Mirá, te digo la verdad.', 'Posta que funciona.'],
+    keepBackground: true,
+    matchAvatarWardrobe: false
+  });
+  assert.match(pLegacyKeep, /mismo fondo difuminado/i);
+
   const pStudio = buildCloneVideoPrompt({
     phrases: ['Hola a todos.'],
-    keepBackground: false
+    keepBackground: false,
+    matchAvatarWardrobe: false
   });
   assert.match(pStudio, /estudio profesional moderno/i);
   assert.doesNotMatch(pStudio, /0\.7 segundos/i);

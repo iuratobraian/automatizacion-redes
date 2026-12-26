@@ -22,7 +22,7 @@
   const MAX_EXAMPLES = 20;
   const MAX_VALUES_PER_FEATURE = 60;
   const ALPHA = 0.25; // peso de lo nuevo frente a lo aprendido (media móvil)
-  const FEATURES = ['archetype', 'hookLayout', 'palette', 'musicTrackId', 'subtitleStyle', 'template', 'pillar', 'contentTypeCode', 'hookFormula'];
+  const FEATURES = ['archetype', 'hookLayout', 'palette', 'musicTrackId', 'subtitleStyle', 'template', 'pillar', 'contentTypeCode', 'hookFormula', 'interactionType', 'directorStyle'];
 
   const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim();
   const norm = s => clean(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -254,6 +254,10 @@
         };
         const pillars = top('pillar');
         if (pillars.length) lines.push(`Pilares con mejores resultados: ${pillars.join(', ')}.`);
+        const interactions = top('interactionType');
+        if (interactions.length) lines.push(`Tipos de interacción con mejor respuesta: ${interactions.join(', ')}.`);
+        const styles = top('directorStyle');
+        if (styles.length) lines.push(`Estilos de dirección con mejores resultados: ${styles.join(', ')}.`);
         const kept = [];
         for (const l of lines) {
           if ([...kept, l].join('\n').length > maxChars) break;

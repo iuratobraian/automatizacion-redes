@@ -18,16 +18,16 @@ async function loadEdge() {
   return edgeLib;
 }
 
-// Par de cada voz de VoxStudio (Gemini) → voz de Microsoft
+// Par de cada voz de VoxStudio (Gemini) → voz de Microsoft (ritmo ágil y enérgico para reels)
 const VOICE_MAP = {
-  Kore:   { voice: 'es-AR-ElenaNeural',  pitch: '+0Hz',  rate: '+0%' },   // firme y clara · mujer
-  Aoede:  { voice: 'es-MX-DaliaNeural',  pitch: '+0Hz',  rate: '+0%' },   // ligera y cercana · mujer
-  Leda:   { voice: 'es-AR-ElenaNeural',  pitch: '+8Hz',  rate: '+6%' },   // joven y fresca · mujer
-  Zephyr: { voice: 'es-ES-ElviraNeural', pitch: '+4Hz',  rate: '+4%' },   // brillante · mujer
-  Puck:   { voice: 'es-AR-TomasNeural',  pitch: '+6Hz',  rate: '+8%' },   // alegre y enérgica · hombre
-  Charon: { voice: 'es-AR-TomasNeural',  pitch: '-4Hz',  rate: '-2%' },   // locutor informativo · hombre
-  Fenrir: { voice: 'es-MX-JorgeNeural',  pitch: '+2Hz',  rate: '+8%' },   // entusiasta · hombre
-  Orus:   { voice: 'es-ES-AlvaroNeural', pitch: '-6Hz',  rate: '-4%' }    // firme y segura · hombre
+  Kore:   { voice: 'es-AR-ElenaNeural',  pitch: '+2Hz',  rate: '+12%' },  // firme, clara y ágil · mujer
+  Aoede:  { voice: 'es-MX-DaliaNeural',  pitch: '+2Hz',  rate: '+12%' },  // ligera, cercana y ágil · mujer
+  Leda:   { voice: 'es-AR-ElenaNeural',  pitch: '+8Hz',  rate: '+14%' },  // joven y fresca · mujer
+  Zephyr: { voice: 'es-ES-ElviraNeural', pitch: '+4Hz',  rate: '+12%' },  // brillante · mujer
+  Puck:   { voice: 'es-AR-TomasNeural',  pitch: '+6Hz',  rate: '+14%' },  // alegre y enérgica · hombre
+  Charon: { voice: 'es-AR-TomasNeural',  pitch: '-2Hz',  rate: '+10%' },  // locutor informativo ágil · hombre
+  Fenrir: { voice: 'es-MX-JorgeNeural',  pitch: '+4Hz',  rate: '+14%' },  // entusiasta · hombre
+  Orus:   { voice: 'es-ES-AlvaroNeural', pitch: '-4Hz',  rate: '+8%' }    // firme y segura · hombre
 };
 const FEMALE_FALLBACK = 'es-AR-ElenaNeural';
 const MALE_FALLBACK = 'es-AR-TomasNeural';
@@ -53,12 +53,13 @@ const xmlSafe = s => String(s || '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-// El "tono" que se elige en la Fábrica cambia un poco la velocidad (Microsoft no actúa estilos como Gemini)
+// El "tono" que se elige en la Fábrica cambia la velocidad (por defecto ágil y enérgico para reels)
 function styleRate(style = '') {
   const s = String(style).toLowerCase();
-  if (/energ|entusias|vendedor|urgent|alegr|hype/.test(s)) return 8;
-  if (/calm|suave|relaj|reflex|intim|susurr/.test(s)) return -8;
-  return 0;
+  if (!s.trim()) return 4;
+  if (/energ|entusias|vendedor|urgent|alegr|hype|[aá]gil/.test(s)) return 10;
+  if (/calm|suave|relaj|reflex|intim|susurr/.test(s)) return -12;
+  return 2;
 }
 const addPct = (base, extra) => { const n = (parseInt(base, 10) || 0) + extra; return `${n >= 0 ? '+' : ''}${n}%`; };
 
@@ -70,7 +71,7 @@ export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {
   const clean = String(text || '').trim();
   if (!clean) throw new Error('Falta el texto de la voz.');
   if (clean.length > 3000) throw new Error('El texto es demasiado largo para una sola voz (máximo 3000 caracteres).');
-  const m = VOICE_MAP[voice] || { voice: MALE_HINT.test(voice) ? MALE_FALLBACK : FEMALE_FALLBACK, pitch: '+0Hz', rate: '+0%' };
+  const m = VOICE_MAP[voice] || { voice: MALE_HINT.test(voice) ? MALE_FALLBACK : FEMALE_FALLBACK, pitch: '+2Hz', rate: '+12%' };
 
   const { MsEdgeTTS, OUTPUT_FORMAT } = await loadEdge();
   const tts = new MsEdgeTTS();

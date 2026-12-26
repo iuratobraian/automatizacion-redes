@@ -65,6 +65,101 @@
     }, 0);
   }
 
+  const isHidden = el => !el || el.hidden === true || el.visible === false || el.enabled === false;
+  const hasNumericY = el => el && el.y !== null && el.y !== undefined && el.y !== '' && Number.isFinite(Number(el.y));
+
+  /** Elementos visuales que pisan la zona facial (y < 0.58) durante un plano avatar. */
+  function avatarFaceOverlaps(row, T = 0) {
+    const cfg = row?.cfg || {};
+    const avatarBeats = (row?.directorPlan?.beats || []).filter(b => b?.kind === 'avatar');
+    if (!avatarBeats.length) return [];
+    const spans = [
+      { list: 'dynamicFx', items: cfg.dynamicFx || [], defDur: 3 },
+      { list: 'stickers', items: cfg.stickers || [], defDur: 2 },
+      { list: 'extraTexts', items: cfg.extraTexts || [], defDur: 2 },
+      { list: 'ksElements', items: cfg.ksElements || [], defDur: null }
+    ];
+    const hits = [];
+    for (const { list, items, defDur } of spans) {
+      for (const el of items) {
+        if (isHidden(el) || !hasNumericY(el) || Number(el.y) >= 0.58) continue;
+        const start = num(el.start);
+        const end = el.end != null
+          ? num(el.end)
+          : defDur != null
+            ? start + num(el.duration ?? el.dur, defDur)
+            : num(el.dur ?? el.duration) > 0
+              ? start + num(el.dur ?? el.duration)
+              : Math.max(start + 0.5, T || start + 2);
+        const overlaps = avatarBeats.some(b => {
+          const bs = num(b.start);
+          const be = bs + num(b.dur);
+          return start < be && end > bs;
+        });
+        if (overlaps) hits.push({ list, el, start, end });
+      }
+    }
+    return hits;
+  }
+
+  /** Puerta de calidad editorial del guion (sin depender del render ni de la duración). */
+  function evaluateScript(row) {
+    const issues = [];
+    const add = (code, message, fix = '') => issues.push({ category: 'narrativa', severity: 'warning', code, message, fix });
+    const hook = String(row?.hook || '').trim();
+    if (hook && /^(hola|buen\s+d[ií]a|buenas\s+tardes|buenas\s+noches|bienvenidos?|en\s+este\s+video|hoy\s+te\s+voy\s+a\s+hablar)\b/i.test(hook)) {
+      add('hook-saludo', 'El gancho arranca con un saludo corporativo: pierde retención en los primeros segundos.', 'Arrancar directo con el problema, un dato o una promesa concreta.');
+    }
+    const hookWords = hook ? hook.split(/\s+/).filter(Boolean).length : 0;
+    if (hookWords > 15) {
+      add('hook-largo', `El gancho tiene ${hookWords} palabras (máximo recomendado: 15).`, 'Recortar el gancho a una idea corta y directa.');
+    }
+    const deliveryText = String(row?.delivery || '').trim() || String(row?.reveal || '').trim();
+    const parts = [
+      { name: 'problem', text: String(row?.problem || '').trim() },
+      { name: 'development', text: String(row?.development || '').trim() },
+      { name: 'delivery', text: deliveryText }
+    ].filter(p => p.text.length > 0);
+    let repeatedPair = null;
+    for (let i = 0; i < parts.length && !repeatedPair; i++) {
+      for (let j = i + 1; j < parts.length; j++) {
+        if (similarity(parts[i].text, parts[j].text) >= 0.75) {
+          repeatedPair = [parts[i].name, parts[j].name];
+          break;
+        }
+      }
+    }
+    if (repeatedPair) {
+      add('guion-repetitivo', `Los tramos "${repeatedPair[0]}" y "${repeatedPair[1]}" repiten casi el mismo texto (similitud >= 75 %).`, 'Diferenciar lo que aporta cada bloque del guion.');
+    }
+    const hasInteractionSpec = Boolean(
+      String(row?.interaction || '').trim() ||
+      String(row?.interactionType || '').trim() ||
+      String(row?.question || '').trim() ||
+      String(row?.commentKeyword || '').trim()
+    );
+    if (hasInteractionSpec) {
+      const cfgBeats = Array.isArray(row?.cfg?.beats) ? row.cfg.beats : [];
+      const planBeats = Array.isArray(row?.directorPlan?.beats) ? row.directorPlan.beats : [];
+      const finalBeatText = [
+        cfgBeats.length ? cfgBeats[cfgBeats.length - 1]?.text : '',
+        planBeats.length ? planBeats[planBeats.length - 1]?.text : ''
+      ].filter(Boolean).join(' ');
+      const combinedCta = [row?.cta, row?.question, finalBeatText].filter(Boolean).join(' ');
+      const normCta = norm(combinedCta);
+      const kw = norm(row?.commentKeyword);
+      const hasKeyword = kw.length > 0 && normCta.includes(kw);
+      const hasTrigger = hasKeyword
+        || /\?/.test(combinedCta)
+        || /\b(comenta|comentame|comenten|1 o 2|opcion|opciones|elegi|elegis|a o b|guarda|guardalo|guardar|comparti|compartilo|manda|mandalo|dm|escribime|escribinos|mensaje|privado|etiqueta|etiquetalo|completa|contame|contanos|probalo|reto|adivina)\b/.test(normCta);
+      if (!hasTrigger) {
+        add('cta-sin-interaccion', 'El guion define una interacción, pero ni el CTA ni el cierre disparan una acción clara.', 'Sumar una pregunta, palabra clave o verbo de acción en el cierre.');
+      }
+    }
+    const score = Math.max(0, 100 - issues.length * 25);
+    return { ok: issues.length === 0, issues, score };
+  }
+
   function evaluate(row, { total, voiceRequired = false, maxDuration = 90, clipDuration = null } = {}) {
     const issues = [];
     const add = (category, severity, code, message, fix = '') => issues.push({ category, severity, code, message, fix });
@@ -75,9 +170,17 @@
     const clipsKnown = durs.every(Number.isFinite); // con alguna duración desconocida no se puede afirmar que falte imagen
     const clipsTotal = durs.reduce((s, d) => s + (Number.isFinite(d) ? d : 0), 0);
     const T = num(total) || Math.max(clipsTotal, vEnd, num(row?.directorPlan?.total)) || 0;
+    const isAvatarSpoken = row?.directorPlan?.style === 'avatar' || Boolean(row?.avatarMode && clips.some(c => c?.avatar));
+    const isCharlaSpoken = row?.directorPlan?.style === 'charla';
+    const isClipSpoken = isAvatarSpoken || isCharlaSpoken;
+    const hasSpokenClip = clips.some((c, idx) => {
+      if (!c || c.type === 'image' || c.muted === true) return false;
+      if (isAvatarSpoken && !c.avatar) return false;
+      return Number.isFinite(durs[idx]) ? durs[idx] > 0 : true;
+    });
 
     /* ---------- Audio ---------- */
-    if (voiceRequired && !row?.voice?.url) add('audio', 'critical', 'voz-faltante', 'El reel necesita voz en off y no tiene.', 'Generar la voz o cargar el audio.');
+    if (voiceRequired && !row?.voice?.url && !(isClipSpoken && hasSpokenClip)) add('audio', 'critical', 'voz-faltante', 'El reel necesita voz en off y no tiene.', 'Generar la voz o cargar el audio.');
     if (row?.voice?.url && !(num(row.voice.duration) > 0)) add('audio', 'warning', 'voz-sin-duracion', 'No se conoce la duración de la voz: no se puede verificar la sincronía.');
     if (vEnd > maxDuration + 0.05) add('audio', 'critical', 'voz-excede-maximo', `La voz dura ${vEnd.toFixed(1)} s y el reel tiene un máximo de ${maxDuration} s: el final queda cortado.`, 'Acortar el guion o quitar silencios.');
     else if (vEnd > T + 0.3) add('audio', 'critical', 'voz-cortada', `La voz termina en ${vEnd.toFixed(1)} s pero el reel dura ${T.toFixed(1)} s.`, 'Alargar el montaje hasta el final de la voz.');
@@ -144,6 +247,32 @@
     const strong = clips.filter(c => c.transition && !['none', 'crossfade', 'fade-black'].includes(c.transition)).length;
     if (clips.length >= 4 && strong / (clips.length - 1 || 1) > 0.6) add('movimiento', 'warning', 'transiciones-de-mas', 'Más del 60 % de los cambios de plano usan una transición fuerte.', 'Preferir cortes limpios.');
 
+    /* ---------- Avatar (subtítulos por clip, zona segura facial y ritmo) ---------- */
+    const plan = row?.directorPlan;
+    const avatarBeats = (plan?.beats || []).filter(b => b?.kind === 'avatar');
+    if (plan?.subs && typeof plan.subs === 'object') {
+      let avBad = 0, avLong = 0, avOut = 0;
+      for (const [mediaKey, cueList] of Object.entries(plan.subs)) {
+        if (!Array.isArray(cueList)) continue;
+        const matchingBeats = avatarBeats.filter(b => String(b.mediaIndex) === String(mediaKey));
+        const maxBeatEnd = matchingBeats.length ? Math.max(...matchingBeats.map(b => num(b.src) + num(b.dur))) : null;
+        for (const c of cueList) {
+          const s = num(c?.start), e = num(c?.end);
+          const text = String(c?.text || '');
+          if (!(e > s)) avBad++;
+          if (text.length > 84 || text.length / Math.max(0.2, e - s) > 22) avLong++;
+          if (maxBeatEnd !== null && e > maxBeatEnd + 0.4) avOut++;
+        }
+      }
+      if (avBad) add('tipografia', 'warning', 'avatar-subtitulo-invalido', `${avBad} subtítulo(s) del avatar con fin antes o igual al inicio.`);
+      if (avLong) add('tipografia', 'warning', 'avatar-subtitulo-ilegible', `${avLong} subtítulo(s) del avatar demasiado largos para leerse a tiempo (>22 caracteres/s o >84).`);
+      if (avOut) add('tipografia', 'warning', 'avatar-subtitulo-fuera-de-tiempo', `${avOut} subtítulo(s) del avatar exceden la duración del plano avatar.`);
+    }
+    const faceHits = avatarFaceOverlaps(row, T);
+    if (faceHits.length) add('visual', 'warning', 'avatar-cara-tapada', `${faceHits.length} elemento(s) superpuesto(s) en la zona facial del avatar (y < 0,58).`, 'Moverlos debajo de la cara (y = 0,72).');
+    const longAvatarBeats = avatarBeats.filter(b => num(b?.dur) > 5.5);
+    if (longAvatarBeats.length) add('movimiento', 'warning', 'avatar-tramo-largo', `${longAvatarBeats.length} tramo(s) de avatar duran más de 5,5 s sin corte ni apoyo visual.`, 'Intercalar b-roll o reencuadre cada ≤ 5,5 s.');
+
     /* ---------- Narrativa ---------- */
     // El gancho del Director/Premium lo dibuja la plantilla (directorPlan.beats), no es tarjeta ni subtítulo
     const planHook = (row?.directorPlan?.beats || []).filter(b => b?.text && (b.kind === 'hook' || b.stage === 'HOOK')).map(b => num(b.start));
@@ -157,6 +286,7 @@
     if (T > 0 && T < MIN_SCRIPT_SECONDS && scriptWords >= 35) { // 35+: hay algo que desarrollar (las frases cotidianas cortas no entran)
       add('narrativa', 'critical', 'guion-sin-desarrollar', `Dura ${T.toFixed(1)} s y el guion tiene ${scriptWords} palabras para contar: no alcanza (mínimo ${MIN_SCRIPT_SECONDS} s).`, 'Rehacerlo con voz en off que cuente el guion, o con más material.');
     } else if (T > 0 && T < 5) add('narrativa', 'warning', 'muy-corto', `Dura ${T.toFixed(1)} s: poco para desarrollar una idea.`);
+    for (const iss of evaluateScript(row).issues) issues.push(iss);
 
     /* ---------- Puntaje ---------- */
     const categories = {};
@@ -214,6 +344,15 @@
         cfg.stickers = (cfg.stickers || []).filter(s => !canTouch(s) || ++autos <= 3);
         if (cfg.stickers.length < n0) repairs.push(`Quitados ${n0 - cfg.stickers.length} sticker(s) automáticos sin función`);
       }
+      if (codes.has('avatar-cara-tapada')) {
+        let moved = 0;
+        for (const hit of avatarFaceOverlaps(row, T)) {
+          if (!canTouch(hit.el)) continue;
+          hit.el.y = 0.72;
+          moved++;
+        }
+        if (moved) repairs.push(`Reposicionados ${moved} elemento(s) debajo de la cara del avatar (y = 0,72)`);
+      }
       if (codes.has('transiciones-de-mas') && !isLocked(row, 'clips') && Array.isArray(row.clips)) {
         let k = 0;
         row.clips = row.clips.map(c => (c.transition && !['none', 'crossfade', 'fade-black'].includes(c.transition) && (k++ % 2 === 1) ? { ...c, transition: 'none', sfx: 'none' } : c));
@@ -226,7 +365,7 @@
     return { report, repairs };
   }
 
-  const api = Object.freeze({ evaluate, repair, similarity, voiceEnd, WEIGHTS, MAX_PASSES, MIN_SCRIPT_SECONDS });
+  const api = Object.freeze({ evaluate, evaluateScript, repair, similarity, voiceEnd, WEIGHTS, MAX_PASSES, MIN_SCRIPT_SECONDS });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReelQC = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -124,9 +124,10 @@
   async function generateVoiceFile(text, voice, style, opts = {}) {
     const free = opts.provider === 'free' || (opts.provider !== 'gemini' && engineFree());
     if (free && bridgeOutdated) throw new Error('El puente de tu PC tiene la versión vieja y todavía no sabe usar la voz gratis. Hacé "git pull" y volvé a abrir el puente.');
+    const effectiveStyle = (typeof style === 'string' && style.trim()) ? style.trim() : ($('voxStyle')?.value || STYLES[3][0]);
     const { res } = await api('/api/voiceover/generate', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, voice, style: style || undefined, provider: free ? 'free' : undefined })
+      body: JSON.stringify({ text, voice, style: effectiveStyle || undefined, provider: free ? 'free' : undefined })
     }).catch(err => { throw netError(err, 'puente'); });
     let responseOk = res.ok;
     let data = await res.json().catch(() => ({}));
@@ -254,7 +255,7 @@
     };
     pickVoice(store.get('reels-vox-voice', 'Kore'));
     $('voxVoices').onclick = e => { const b = e.target.closest('[data-v]'); if (b) pickVoice(b.dataset.v); };
-    $('voxStyle').selectedIndex = Number(store.get('reels-vox-style', 1));
+    $('voxStyle').selectedIndex = Number(store.get('reels-vox-style', 3));
     $('voxStyle').onchange = () => store.set('reels-vox-style', String($('voxStyle').selectedIndex));
     $('voxEngine').value = store.get('reels-vox-engine', 'auto') === 'free' ? 'free' : 'auto';
     $('voxEngine').onchange = () => { store.set('reels-vox-engine', $('voxEngine').value); checkStatus(); };

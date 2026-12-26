@@ -60,12 +60,14 @@
           isAvatar: av,
           isClone: cl,
           singlePhrase: Boolean(item.singlePhrase ?? (phraseText && !phraseText.includes(' | ') && item.cloneType !== 'complete')),
+          phraseText,
           avatarPhrase: item.avatarPhrase || '',
           clonePhrase: item.clonePhrase || '',
           avatarFn: item.avatarFn || '',
           avatarUniversal: Boolean(item.avatarUniversal),
           avatarRole: item.avatarRole || '',
           avatarCloser: Boolean(item.avatarCloser),
+          sharedWardrobe: Boolean(item.sharedWardrobe),
           look: item.look || (cl ? 'clon' : av ? 'avatar' : ''),
           uploadId: item.id || '',
           sourceUrl: item.url || '',
@@ -254,11 +256,11 @@
   }
 
   function isAvatarItem(it) {
-    return Boolean(it && (it.look === 'avatar' || it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook || it.avatarTalkClip) && it.cloneType !== 'complete');
+    return Boolean(it && (it.look === 'avatar' || it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook || it.avatarTalkClip) && it.cloneType !== 'complete' && !it.cloneLegacy && it.look !== 'clon');
   }
 
   function isCloneItem(it) {
-    return Boolean(it && (it.look === 'clon' || ((it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && !it.avatarTalkClip)));
+    return Boolean(it && (it.look === 'clon' || ((it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && !it.avatarTalkClip)) && it.cloneType !== 'complete');
   }
 
   function matchesType(it, f) {
@@ -314,20 +316,22 @@
     const used = it.kind !== 'audio' && isUsed(it);
     const sel = state.selected.has(it.id) ? ' is-sel' : '';
     const usedCls = used ? ' is-used' : '';
+    const isSilent = it.avatarRole === 'silent' || it.spokenRole === 'silencio';
     const when = (it.uploadedAt || it.createdAt) ? new Date(it.uploadedAt || it.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
     let media = '';
     if (it.kind === 'image') media = `<img loading="lazy" src="${esc(it.url)}" alt="">`;
-    else if (it.kind === 'video') media = `<video src="${esc(it.url)}#t=0.5" muted preload="metadata" playsinline></video><span class="cm-badge">🎬</span>`;
+    else if (it.kind === 'video') media = `<video src="${esc(it.url)}#t=0.5" muted preload="metadata" playsinline></video>${isSilent ? '<span class="cm-badge" style="font-size:10px;font-weight:700;background:rgba(15,23,42,.88);color:#f8fafc;border:1px solid rgba(148,163,184,.5);max-width:calc(100% - 36px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🤫 Silencio 10 s · reutilizable</span>' : '<span class="cm-badge">🎬</span>'}`;
     else media = `<div class="cm-audio"><span>${it.role === 'music' ? '🎵' : '🎙'}</span><audio src="${esc(it.url)}" controls preload="none"></audio></div>`;
     const phrase = it.phraseText || it.avatarPhrase || it.clonePhrase || '';
     const label = it.kind === 'audio' ? (it.text || it.filename) : (phrase ? `${isCloneItem(it) ? '🎙️' : '🧑'} ${phrase}` : (it.avatarHook ? `🧑 ${it.avatarHook}` : (it.notes || it.filename)));
     const roleTag = it.spokenRole ? ` · ${it.spokenRole}` : '';
     const lookTag = isCloneItem(it) ? ' · MI clon' : isAvatarItem(it) ? ' · Avatar' : '';
+    const wardrobeTag = (!isSilent && it.sharedWardrobe === true) ? ' · 👕 Remera blanca' : '';
     const usesTag = Number(it.usageCount) > 0 ? ` · ${it.usageCount} uso${it.usageCount === 1 ? '' : 's'}` : '';
     const photoState = it.photoEnhancement;
     return `<div class="cm-card${sel}${usedCls}" data-id="${esc(it.id)}" title="${esc(label)}">
       ${media}
-      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${esc(lookTag)}${esc(roleTag)}${esc(usesTag)}${used ? ' · usado' : (it.kind !== 'audio' && !usesTag ? ' · sin usar' : '')}${it.aiGenerated ? ' · IA' : ''}</small></div>
+      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${esc(lookTag)}${esc(wardrobeTag)}${esc(roleTag)}${esc(usesTag)}${used ? ' · usado' : (it.kind !== 'audio' && !usesTag ? ' · sin usar' : '')}${it.aiGenerated ? ' · IA' : ''}</small></div>
       ${it.kind === 'image' ? `<span class="cm-photo-state" title="${photoState ? 'Foto ya mejorada' + (photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}">${photoState?.enhanced ? '✨' : ''}${photoState?.filter && photoState.filter !== 'none' ? '🎨' : ''}</span><button type="button" class="cm-edit-photo" data-edit-photo="${esc(it.id)}" title="Editar foto">✏️</button>` : ''}
       ${it.kind === 'audio' ? `<button type="button" class="cm-del" data-del="${esc(it.id)}" title="Borrar de la biblioteca">🗑</button>` : ''}
       <span class="cm-check">✓</span>

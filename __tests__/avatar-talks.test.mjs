@@ -51,6 +51,9 @@ test('buildCloneVideoPrompt look avatar: remera blanca, mismo fondo y pausas par
   assert.match(p, /no cambies de lugar/);
   assert.match(p, /pausa silenciosa/);
   assert.doesNotMatch(p, /misma ropa/);
-  const viejo = buildCloneVideoPrompt({ phrases: ['uno dos', 'tres cuatro'], voiceSeed: 'x' });
+  // Por defecto MI clon también lleva remera blanca unificada; solo el modo legado mantiene la ropa de la foto.
+  const nuevoClon = buildCloneVideoPrompt({ phrases: ['uno dos', 'tres cuatro'], voiceSeed: 'x' });
+  assert.match(nuevoClon, /remera blanca/);
+  const viejo = buildCloneVideoPrompt({ phrases: ['uno dos', 'tres cuatro'], voiceSeed: 'x', matchAvatarWardrobe: false });
   assert.doesNotMatch(viejo, /remera blanca/);
 });

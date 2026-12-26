@@ -1068,7 +1068,7 @@
     mediaState.userScale = (Number(mediaState.userScale) || 1) * dynCam.scale;
     mediaState.userOffsetY = (Number(mediaState.userOffsetY) || 0) + dynCam.dy;
     const video = mediaState;
-    const hasVideo = isMediaReady(mediaState.current) || isMediaReady(mediaState.fallback);
+    const hasVideo = isMediaReady(mediaState.current) || isMediaReady(mediaState.fallback) || Boolean(mediaState.overlayMedia && isMediaReady(mediaState.overlayMedia.src));
     const layout = preset.layout || 'vogue';
     const framing = layout === 'split-sheet' ? 'split-top'
       : layout === 'polaroid-luxe' ? 'polaroid'
@@ -1398,7 +1398,72 @@
         ctx.fillRect(0, H - barH, W, barH);
       } else {
         ctx.filter = gradeFilter;
-        drawVideoCover(ctx, video, 0, 0, W, H, cam.zoom, cam.panX, cam.panY, cam.rot);
+        const ov = mediaState.overlayMedia;
+        if (ov && isMediaReady(ov.src)) {
+          if (ov.mode === 'split') {
+            const halfH = Math.round(H * 0.5);
+            // Mitad superior: apoyo (overlayMedia)
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, W, halfH);
+            ctx.clip();
+            drawVideoCover(ctx, ov.src, 0, 0, W, halfH, 1, 0, 0, 0);
+            ctx.restore();
+            // Mitad inferior: Avatar / Clon (clip base)
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, halfH, W, H - halfH);
+            ctx.clip();
+            drawVideoCover(ctx, video, 0, halfH, W, H - halfH, cam.zoom, cam.panX, cam.panY, cam.rot);
+            ctx.restore();
+            // Línea divisoria horizontal sutil
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
+            ctx.fillRect(0, halfH - 1.5, W, 3);
+            ctx.restore();
+          } else if (ov.mode === 'pip') {
+            // Apoyo a pantalla completa + Avatar / Clon en recuadro redondeado (28% ancho, 9:16) abajo a la derecha
+            drawVideoCover(ctx, ov.src, 0, 0, W, H, 1, 0, 0, 0);
+            const pipW = Math.round(W * 0.28);
+            const pipH = Math.round(pipW * (16 / 9));
+            const margin = Math.round(W * 0.045);
+            const pipX = W - pipW - margin;
+            const pipY = H - pipH - margin;
+            const pipR = Math.round(pipW * 0.12);
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 18;
+            ctx.shadowOffsetY = 6;
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
+            ctx.fill();
+            ctx.restore();
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
+            ctx.clip();
+            drawVideoCover(ctx, video, pipX, pipY, pipW, pipH, cam.zoom, cam.panX, cam.panY, cam.rot);
+            ctx.restore();
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
+            ctx.stroke();
+            ctx.restore();
+          } else if (ov.mode === 'broll') {
+            // Apoyo a pantalla completa (el video base sigue reproduciendo su audio)
+            drawVideoCover(ctx, ov.src, 0, 0, W, H, 1, 0, 0, 0);
+          } else {
+            drawVideoCover(ctx, video, 0, 0, W, H, cam.zoom, cam.panX, cam.panY, cam.rot);
+          }
+        } else {
+          drawVideoCover(ctx, video, 0, 0, W, H, cam.zoom, cam.panX, cam.panY, cam.rot);
+        }
         ctx.restore();
       }
     } else if (layout === 'polaroid-luxe' || layout === 'scrapbook') {

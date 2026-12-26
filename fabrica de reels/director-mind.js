@@ -105,9 +105,27 @@
 
   /* ---------- 2. Autocrítica ---------- */
 
+  const QC_PENALTIES = {
+    'hook-saludo': { pen: 0.15, msg: 'El gancho arranca con saludo: conviene abrir directo con el problema o la promesa.' },
+    'hook-largo': { pen: 0.12, msg: 'El gancho es demasiado largo para los primeros segundos: conviene acortarlo.' },
+    'guion-repetitivo': { pen: 0.15, msg: 'El guion repite ideas entre bloques: mejor aportar un dato nuevo en cada tramo.' },
+    'cta-sin-interaccion': { pen: 0.15, msg: 'El CTA no incluye disparador de interacción (palabra clave, pregunta o acción concreta).' },
+    'avatar-cara-tapada': { pen: 0.2, msg: 'Un elemento en pantalla tapa la cara del avatar: conviene moverlo a una zona segura.' },
+    'avatar-tramo-largo': { pen: 0.12, msg: 'Un tramo del avatar dura demasiado sin corte ni apoyo visual.' },
+    'avatar-subtitulo-ilegible': { pen: 0.1, msg: 'Hay subtítulos demasiado rápidos o largos para leerse cómodamente sobre el avatar.' },
+    'avatar-subtitulo-invalido': { pen: 0.1, msg: 'Hay subtítulos con tiempos inválidos en el tramo del avatar.' }
+  };
+
+  const hasVal = v => {
+    if (v == null || v === false) return false;
+    if (typeof v === 'string') return v.trim().length > 0;
+    if (typeof v === 'object') return Object.values(v).some(hasVal);
+    return true;
+  };
+
   /**
    * El Director revisa su propio plan: nota por elección (entrena la red) y pensamientos en palabras.
-   * deps: { sceneOptions } para tests. Devuelve { score (0..1), thoughts: [texto] }.
+   * deps: { sceneOptions, evaluateScript } para tests. Devuelve { score (0..1), thoughts: [texto] }.
    */
   function critique(row, reel, deps = {}) {
     const B = brain();
@@ -160,8 +178,45 @@
     if (beats.length && kinds.size >= 3) thoughts.push(`Ritmo variado: ${[...kinds].join(' → ')}.`);
     const hookWords = String(row.hook || '').split(/\s+/).filter(Boolean).length;
     if (hookWords > 16) { structure -= 0.1; thoughts.push(`El gancho tiene ${hookWords} palabras: en los primeros 2 s se lee mejor con 12 o menos.`); }
+    // Señales reales de QC editorial y de avatar (row.qcReport y ReelQC.evaluateScript si existe)
+    const evalFn = typeof deps.evaluateScript === 'function'
+      ? deps.evaluateScript
+      : (typeof root.ReelQC?.evaluateScript === 'function' ? root.ReelQC.evaluateScript : null);
+    const qcIssuesRaw = [];
+    if (Array.isArray(row.qcReport?.issues)) qcIssuesRaw.push(...row.qcReport.issues);
+    if (evalFn) {
+      try {
+        const extra = evalFn(row);
+        const list = Array.isArray(extra) ? extra : (Array.isArray(extra?.issues) ? extra.issues : []);
+        qcIssuesRaw.push(...list);
+      } catch (_) {}
+    }
+    const seenCodes = new Set();
+    for (const iss of qcIssuesRaw) {
+      const code = iss?.code;
+      if (!code || !QC_PENALTIES[code] || seenCodes.has(code)) continue;
+      seenCodes.add(code);
+      const spec = QC_PENALTIES[code];
+      structure -= spec.pen;
+      thoughts.push(iss.message ? String(iss.message) : spec.msg);
+    }
+    // Verificar disparador de interacción en cierre/CTA cuando no lo reportó ya el QC
+    const hasCtaBeat = beats.some(b => b.kind === 'cta' || b.kind === 'close');
+    const hasInteraction = hasVal(plan.interaction) || hasVal(row.interaction) || hasVal(row.question) || hasVal(row.commentKeyword)
+      || /comenta|comentá|escribi|escribí|decime|guarda|guardá|comparti|compartí|manda|mandá|dm|link|\?|¿/i.test(String(row.cta || ''));
+    if (hasCtaBeat && !hasInteraction && !seenCodes.has('cta-sin-interaccion')) {
+      structure -= 0.15;
+      thoughts.push('El cierre/CTA no tiene disparador de interacción (pregunta, palabra clave o acción concreta).');
+    }
     const choiceAvg = notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : 0.6;
-    const score = Math.max(0, Math.min(1, choiceAvg * 0.6 + Math.max(0, structure) * 0.4));
+    const rawScore = Math.max(0, Math.min(1, choiceAvg * 0.6 + Math.max(0, structure) * 0.4));
+    const premRaw = row.premiumEvaluation?.average;
+    const premAvg = Number(premRaw);
+    const hasPrem = premRaw != null && Number.isFinite(premAvg);
+    const score = hasPrem
+      ? Math.max(0, Math.min(1, rawScore * 0.7 + Math.max(0, Math.min(1, premAvg / 10)) * 0.3))
+      : rawScore;
+    if (hasPrem) thoughts.unshift(`Evaluación editorial: ${premAvg.toFixed(1)}/10.`);
     thoughts.unshift(`Me pongo ${Math.round(score * 100)}/100 en este plan (${decisions.length} decisión(es) revisadas).`);
     return { score, thoughts: thoughts.slice(0, 8) };
   }

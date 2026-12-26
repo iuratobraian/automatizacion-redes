@@ -46,6 +46,19 @@ test('AssistantDirector.pickCues respeta guard de look (no mezcla avatar y clon 
   }
 });
 
+test('AssistantDirector.pickCues es estricto con targetLook (prefiere pie avatar antes que cierre clon)', () => {
+  const AD = loadAssistantDirector();
+  const items = [
+    { id: 'av1', url: 'https://x/av1.mp4', category: 'avatar', isAvatarHook: true, avatarPhrase: 'Mirá esto antes de seguir.', look: 'avatar' },
+    { id: 'av2', url: 'https://x/av2.mp4', category: 'avatar', isAvatarHook: true, avatarPhrase: 'Te explico por qué pasa.', look: 'avatar' },
+    { id: 'cl1', url: 'https://x/cl1.mp4', category: 'mi_clon', isCloneVideo: true, clonePhrase: 'Seguime para más consejos.', look: 'clon', avatarCloser: true }
+  ];
+  const picked = AD.pickCues(items, { length: 'corto', uses: {}, rnd: () => 0 });
+  assert.ok(picked, 'debería elegir cues');
+  assert.equal(picked.opener.look, 'avatar');
+  assert.equal(picked.closer.look, 'avatar', 'debe elegir pie avatar antes que mezclar con cierre clon');
+});
+
 test('premium-production.js excluye clips de MI clon y charlas del Avatar del B-roll genérico', () => {
   const src = fs.readFileSync(path.join(ROOT, 'fabrica de reels/premium-production.js'), 'utf8');
   assert.match(src, /!x\.isAvatarHook && !x\.avatarTalkVideo && !x\.avatarTalkClip && !x\.isCloneVideo/);

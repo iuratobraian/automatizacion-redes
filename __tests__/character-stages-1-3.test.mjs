@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { buildCloneVideoPrompt, AVATAR_WARDROBE_LINE } from '../clone-video.mjs';
+import { buildSilentPresencePrompt } from '../avatar-scenes.mjs';
+
+const ROOT = process.cwd();
+
+function loadAssistantDirector() {
+  const code = fs.readFileSync(path.join(ROOT, 'fabrica de reels/assistant-director.js'), 'utf8');
+  const ctx = {
+    console, Math, Date, Map, Set, Array, Object, String, Number, Boolean, RegExp, JSON,
+    Float32Array, ArrayBuffer, DataView
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return ctx.__AssistantDirectorForTests;
+}
+
+function loadAvatarAutopilot() {
+  const code = fs.readFileSync(path.join(ROOT, 'fabrica de reels/avatar-autopilot.js'), 'utf8');
+  const ctx = { module: { exports: {} }, console };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return ctx.module.exports;
+}
+
+test('buildCloneVideoPrompt con look clon y unit palabra incluye AVATAR_WARDROBE_LINE por defecto y permite modo legado', () => {
+  const pClon = buildCloneVideoPrompt({
+    phrases: ['Mirá esto.', 'Te cuento rápido.'],
+    look: 'clon',
+    language: 'es-AR'
+  });
+  assert.ok(pClon.includes(AVATAR_WARDROBE_LINE), 'debería incluir AVATAR_WARDROBE_LINE en look clon por defecto');
+  assert.match(pClon, /remera blanca/i);
+  assert.doesNotMatch(pClon, /misma ropa de la foto/i);
+
+  const pPalabra = buildCloneVideoPrompt({
+    phrases: ['Hola', 'hoy', 'mirá', 'esto'],
+    look: 'clon',
+    unit: 'palabra',
+    language: 'es-AR'
+  });
+  assert.ok(pPalabra.includes(AVATAR_WARDROBE_LINE), 'debería incluir AVATAR_WARDROBE_LINE en unit palabra por defecto');
+  assert.doesNotMatch(pPalabra, /misma ropa de la foto/i);
+
+  const pLegacy = buildCloneVideoPrompt({
+    phrases: ['Mirá esto.'],
+    look: 'clon',
+    keepBackground: true,
+    matchAvatarWardrobe: false
+  });
+  assert.ok(!pLegacy.includes(AVATAR_WARDROBE_LINE), 'matchAvatarWardrobe: false no debe imponer AVATAR_WARDROBE_LINE');
+  assert.match(pLegacy, /misma ropa/i);
+});
+
+test('buildSilentPresencePrompt genera prompt sin diálogo, boca cerrada, ~10 s y AVATAR_WARDROBE_LINE', () => {
+  const prompt = buildSilentPresencePrompt({ angle: 'plano_medio', language: 'es-AR', look: 'avatar' });
+  assert.ok(prompt.includes(AVATAR_WARDROBE_LINE), 'debería incluir AVATAR_WARDROBE_LINE');
+  assert.match(prompt, /10 segundos/i);
+  assert.match(prompt, /boca cerrada/i);
+  assert.match(prompt, /sin di[aá]logo|sin hablar/i);
+});
+
+test('AssistantDirector.pickCues y AvatarAutopilot.pickAvatarPhraseClips excluyen clips de silencio', () => {
+  const AD = loadAssistantDirector();
+  const AA = loadAvatarAutopilot();
+
+  const items = [
+    { id: 'sil1', url: 'https://x/sil1.mp4', category: 'avatar', isAvatarHook: true, avatarRole: 'silent', avatarPhrase: '', look: 'avatar' },
+    { id: 'sil2', url: 'https://x/sil2.mp4', category: 'avatar', isAvatarHook: true, spokenRole: 'silencio', avatarPhrase: 'Silencio 10s', look: 'avatar' },
+    { id: 'av1', url: 'https://x/av1.mp4', category: 'avatar', isAvatarHook: true, avatarSourceId: 'A', avatarPhraseIndex: 0, avatarPhrase: 'Mirá esto antes de seguir.', look: 'avatar' },
+    { id: 'av2', url: 'https://x/av2.mp4', category: 'avatar', isAvatarHook: true, avatarSourceId: 'B', avatarPhraseIndex: 0, avatarPhrase: 'Te explico por qué pasa.', look: 'avatar' },
+    { id: 'av3', url: 'https://x/av3.mp4', category: 'avatar', isAvatarHook: true, avatarSourceId: 'C', avatarPhraseIndex: 0, avatarPhrase: 'Seguime para más de esto.', look: 'avatar', avatarCloser: true }
+  ];
+
+  const cues = AD.pickCues(items, { length: 'corto', uses: {}, rnd: () => 0 });
+  assert.ok(cues, 'pickCues debería devolver cues con los clips hablados');
+  const cueUrls = [cues.opener, ...(cues.mids || []), cues.closer].filter(Boolean).map(c => c.url);
+  assert.ok(!cueUrls.includes('https://x/sil1.mp4'), 'pickCues no debe elegir avatarRole silent');
+  assert.ok(!cueUrls.includes('https://x/sil2.mp4'), 'pickCues no debe elegir spokenRole silencio');
+
+  const onlySilentAD = AD.pickCues(items.slice(0, 2), { length: 'corto', uses: {}, rnd: () => 0 });
+  assert.equal(onlySilentAD, null, 'pickCues con solo clips de silencio debe devolver null');
+
+  const picked = AA.pickAvatarPhraseClips(items, { count: 3, rnd: () => 0.5 });
+  assert.ok(Array.isArray(picked) && picked.length > 0, 'pickAvatarPhraseClips debería devolver clips hablados');
+  assert.ok(picked.every(c => c.avatarRole !== 'silent' && c.spokenRole !== 'silencio'), 'pickAvatarPhraseClips debe excluir silencio');
+
+  const onlySilentAA = AA.pickAvatarPhraseClips(items.slice(0, 2), { count: 3, rnd: () => 0.5 });
+  assert.ok(!onlySilentAA || onlySilentAA.length === 0, 'pickAvatarPhraseClips con solo silencio no debe elegir ninguno');
+});
+
+test('AssistantDirector.planTimeline soporta fillers de type image y devuelve clips con type image', () => {
+  const AD = loadAssistantDirector();
+  const cues = {
+    opener: { mediaIndex: 0, dur: 2.5 },
+    closer: { mediaIndex: 1, dur: 2.2 }
+  };
+  const blocks = [{ title: 'Idea', dur: 4 }];
+  const fillers = [{ type: 'image', mediaIndex: 0 }];
+  const tl = AD.planTimeline({ cues, blocks, fillers, length: 'corto', transitions: ['zoom-in'] });
+  assert.ok(tl && Array.isArray(tl.clips), 'planTimeline debería devolver clips');
+  const imageClips = tl.clips.filter(c => c.type === 'image');
+  assert.ok(imageClips.length >= 1, 'debería incluir al menos un clip con type: image');
+  assert.equal(imageClips[0].mediaIndex, 0);
+});
+
+test('agency-routes.mjs soporta kind silent, clone/words/reset-wardrobe, avatarSlotsPromptBlock y media/prejoin, y pasa node --check', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'agency-routes.mjs'), 'utf8');
+  assert.match(src, /b\.kind\s*===\s*'silent'|silentMode/);
+  assert.match(src, /\/api\/agency\/admin\/clients\/:id\/clone\/words\/reset-wardrobe/);
+  assert.match(src, /avatarSlotsPromptBlock/);
+  assert.match(src, /\/api\/agency\/admin\/clients\/:id\/media\/prejoin/);
+  execFileSync(process.execPath, ['--check', path.join(ROOT, 'agency-routes.mjs')]);
+});
