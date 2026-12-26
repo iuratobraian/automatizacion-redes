@@ -3893,7 +3893,20 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   client.uploads.unshift(uploadItem);
 
   let autoDraftPost = null;
-  const autoReelTriggered = uploadItem.type === 'video' && validFormat === 'reel' && autoCreateReel !== false;
+  const isSeparateMaterial = (u) => {
+    if (!u) return false;
+    const fn = String(u.filename || u.url || '');
+    return Boolean(
+      u.isAvatarHook || u.category === 'avatar' || u.groupId === 'folder_avatar' ||
+      u.groupName === 'Avatar' || u.avatarTalkClip || u.avatarTalkVideo ||
+      u.avatarPhrase || u.avatarSourceId || /(?:^|[^a-z])avatar(?:-|_|[^a-z]|$)/i.test(fn) ||
+      u.isCloneVideo || u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' ||
+      u.groupName === 'MI clon' || u.cloneLegacy || u.cloneTalkId ||
+      u.cloneTalkTitle || u.clonePhrase || u.cloneType || u.cloneUnit ||
+      /(?:^|[^a-z])(?:mi[-_]?clon|clon)(?:-|_|[^a-z]|$)/i.test(fn)
+    );
+  };
+  const autoReelTriggered = uploadItem.type === 'video' && validFormat === 'reel' && autoCreateReel !== false && !isSeparateMaterial(uploadItem);
   if (autoReelTriggered) {
     const nextReelSlot = regimeNextSlots(client, 'reel', 1)[0] || null;
     autoDraftPost = {
@@ -3932,7 +3945,10 @@ function clientMediaPayload(client) {
     avatarUniversal: Boolean(u.avatarUniversal),
     isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
     clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
-    cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null
+    cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
+    avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo), cloneUnit: u.cloneUnit || '', cloneLegacy: Boolean(u.cloneLegacy),
+    // Para que el director de la Fábrica no repita material ya usado (mismo conteo en todas las PCs)
+    usageCount: Number(u.usageCount) || 0
   }));
   const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
   return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -3971,6 +3987,28 @@ app.get('/api/agency/admin/clients/:id/media', async (req, res) => {
   const client = (db.clients || []).find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
+});
+
+// Incrementar uso real de uploads en el servidor (una sola verdad entre PCs y la Fábrica)
+app.post('/api/agency/admin/clients/:id/media/usage', async (req, res) => {
+  const ids = new Set((Array.isArray(req.body?.uploadIds) ? req.body.uploadIds : []).slice(0, 50).map(x => String(x || '').trim()).filter(Boolean));
+  const urls = new Set((Array.isArray(req.body?.urls) ? req.body.urls : []).slice(0, 50).map(x => String(x || '').trim()).filter(Boolean));
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  if (!ids.size && !urls.size) return res.json({ success: true, updated: 0 });
+  const now = new Date().toISOString();
+  let updated = 0;
+  for (const u of (client.uploads || [])) {
+    if (!u) continue;
+    if ((u.id && ids.has(String(u.id))) || (u.url && urls.has(String(u.url)))) {
+      u.usageCount = (Number(u.usageCount) || 0) + 1;
+      u.lastUsedAt = now;
+      updated++;
+    }
+  }
+  if (updated > 0) await saveDB(db);
+  res.json({ success: true, updated });
 });
 
 /** Estrategia del cliente (dossier + balance A–G) para el panel de la Fábrica de Reels. */
@@ -6677,8 +6715,23 @@ app.post('/api/agency/admin/clients/:id/reels-factory/auto-produce', async (req,
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
     const slug = getClientProfileSlugVercel(client);
+    const isSeparateMaterial = (u) => {
+      if (!u) return false;
+      const fn = String(u.filename || u.url || '');
+      return Boolean(
+        u.isAvatarHook || u.category === 'avatar' || u.groupId === 'folder_avatar' ||
+        u.groupName === 'Avatar' || u.avatarTalkClip || u.avatarTalkVideo ||
+        u.avatarPhrase || u.avatarSourceId || /(?:^|[^a-z])avatar(?:-|_|[^a-z]|$)/i.test(fn) ||
+        u.isCloneVideo || u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' ||
+        u.groupName === 'MI clon' || u.cloneLegacy || u.cloneTalkId ||
+        u.cloneTalkTitle || u.clonePhrase || u.cloneType || u.cloneUnit ||
+        /(?:^|[^a-z])(?:mi[-_]?clon|clon)(?:-|_|[^a-z]|$)/i.test(fn)
+      );
+    };
     const videos = (client.uploads || []).filter(u =>
-      u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || '')
+      (u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || ''))
+      && u.status !== 'trashed'
+      && !isSeparateMaterial(u)
     );
     if (!videos.length) {
       return res.json({

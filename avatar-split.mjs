@@ -26,7 +26,7 @@ export function parseSilences(stderr = '') {
  * Elige los cortes: las (n-1) pausas interiores más largas. Devuelve n tramos con un poco de aire
  * antes y después de cada frase, o null si no hay pausas suficientes.
  */
-export function phraseSegmentsFromSilences(silences, duration, { phrases = 3, pad = 0.1, edge = 0.35 } = {}) {
+export function phraseSegmentsFromSilences(silences, duration, { phrases = 3, pad = 0.1, edge = 0.35, minSeg = 0.8 } = {}) {
   const dur = Number(duration) || 0;
   if (dur <= 0 || phrases < 2) return null;
   const interior = (silences || []).filter(s => s.start > edge && s.end < dur - edge && s.end > s.start);
@@ -44,7 +44,8 @@ export function phraseSegmentsFromSilences(silences, duration, { phrases = 3, pa
   }
   ends.push(tail ? Math.min(dur, tail.start + pad) : dur);
   const segs = bounds.map((start, i) => ({ start: Number(start.toFixed(2)), end: Number(ends[i].toFixed(2)) }));
-  return segs.every(s => s.end - s.start >= 0.8) ? segs : null;
+  // `minSeg`: 0,8 s para frases; las palabras sueltas de MI clon («vos») duran menos.
+  return segs.every(s => s.end - s.start >= minSeg) ? segs : null;
 }
 
 async function probeDuration(file) {
@@ -62,14 +63,14 @@ async function detectSilences(file, noise, minDur) {
  * Corta `file` en un clip por frase. Devuelve [{ file, phrase, index, start, end }] o [] si no se pudo
  * (por ejemplo, el avatar no hizo las pausas): en ese caso se guarda el video entero como antes.
  */
-export async function splitAvatarVideo(file, phrases = [], { outDir = path.dirname(file) } = {}) {
+export async function splitAvatarVideo(file, phrases = [], { outDir = path.dirname(file), minSeg = 0.8 } = {}) {
   const n = phrases.length;
   if (n < 2 || !fs.existsSync(file)) return [];
   const dur = await probeDuration(file).catch(() => 0);
   if (dur < n * 1.2) return [];
   let segs = null;
   for (const [noise, d] of [['-35dB', 0.25], ['-30dB', 0.18], ['-26dB', 0.15]]) {
-    segs = phraseSegmentsFromSilences(await detectSilences(file, noise, d).catch(() => []), dur, { phrases: n });
+    segs = phraseSegmentsFromSilences(await detectSilences(file, noise, d).catch(() => []), dur, { phrases: n, minSeg });
     if (segs) break;
   }
   if (!segs) return [];

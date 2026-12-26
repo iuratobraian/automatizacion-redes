@@ -50,7 +50,30 @@
     const blob = await fetchMediaBlob(item.url);
     const ext = (item.filename || '').split('.').pop() || (item.kind === 'image' ? 'jpg' : item.kind === 'audio' ? 'wav' : 'mp4');
     const name = item.filename && item.filename.includes('.') ? item.filename : `${item.id}.${ext}`;
-    return new File([blob], name, { type: blob.type || (item.kind === 'image' ? 'image/jpeg' : item.kind === 'audio' ? 'audio/wav' : 'video/mp4') });
+    const file = new File([blob], name, { type: blob.type || (item.kind === 'image' ? 'image/jpeg' : item.kind === 'audio' ? 'audio/wav' : 'video/mp4') });
+    if (item.kind === 'video') {
+      const av = isAvatarItem(item);
+      const cl = isCloneItem(item);
+      if (av || cl) {
+        const phraseText = String(item.phraseText || item.avatarPhrase || item.clonePhrase || '').trim();
+        file.__ksMeta = {
+          isAvatar: av,
+          isClone: cl,
+          singlePhrase: Boolean(item.singlePhrase ?? (phraseText && !phraseText.includes(' | ') && item.cloneType !== 'complete')),
+          avatarPhrase: item.avatarPhrase || '',
+          clonePhrase: item.clonePhrase || '',
+          avatarFn: item.avatarFn || '',
+          avatarUniversal: Boolean(item.avatarUniversal),
+          avatarRole: item.avatarRole || '',
+          avatarCloser: Boolean(item.avatarCloser),
+          look: item.look || (cl ? 'clon' : av ? 'avatar' : ''),
+          uploadId: item.id || '',
+          sourceUrl: item.url || '',
+          spokenRole: item.spokenRole || ''
+        };
+      }
+    }
+    return file;
   }
 
   function injectFiles(inputId, files) {
@@ -158,6 +181,7 @@
         <button type="button" data-f="video">🎬 Videos</button>
         <button type="button" data-f="image">🖼 Fotos</button>
         <button type="button" data-f="avatar">🧑 Avatar</button>
+        <button type="button" data-f="clone">🎙️ MI Clon</button>
         <button type="button" data-f="voice">🎙 Voces</button>
         <button type="button" data-f="music">🎵 Música</button>
       </div>
@@ -230,15 +254,20 @@
   }
 
   function isAvatarItem(it) {
-    return Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook) && it.cloneType !== 'complete');
+    return Boolean(it && (it.look === 'avatar' || it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook || it.avatarTalkClip) && it.cloneType !== 'complete');
+  }
+
+  function isCloneItem(it) {
+    return Boolean(it && (it.look === 'clon' || ((it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && !it.avatarTalkClip)));
   }
 
   function matchesType(it, f) {
     return f === 'all' ? true
       : f === 'avatar' ? isAvatarItem(it)
-        : f === 'voice' ? it.kind === 'audio' && it.role !== 'music'
-          : f === 'music' ? it.kind === 'audio' && it.role === 'music'
-            : it.kind === f;
+        : f === 'clone' ? isCloneItem(it)
+          : f === 'voice' ? it.kind === 'audio' && it.role !== 'music'
+            : f === 'music' ? it.kind === 'audio' && it.role === 'music'
+              : it.kind === f;
   }
 
   function matchesUsage(it, u) {
@@ -253,7 +282,7 @@
   function syncTabCounts() {
     const tabs = $('cmTabs');
     if (tabs) {
-      const labels = { all: 'Todo', video: '🎬 Videos', image: '🖼 Fotos', avatar: '🧑 Avatar', voice: '🎙 Voces', music: '🎵 Música' };
+      const labels = { all: 'Todo', video: '🎬 Videos', image: '🖼 Fotos', avatar: '🧑 Avatar', clone: '🎙️ MI Clon', voice: '🎙 Voces', music: '🎵 Música' };
       [...tabs.querySelectorAll('[data-f]')].forEach(b => {
         const f = b.dataset.f;
         const n = state.items.filter(it => matchesType(it, f)).length;
@@ -290,11 +319,15 @@
     if (it.kind === 'image') media = `<img loading="lazy" src="${esc(it.url)}" alt="">`;
     else if (it.kind === 'video') media = `<video src="${esc(it.url)}#t=0.5" muted preload="metadata" playsinline></video><span class="cm-badge">🎬</span>`;
     else media = `<div class="cm-audio"><span>${it.role === 'music' ? '🎵' : '🎙'}</span><audio src="${esc(it.url)}" controls preload="none"></audio></div>`;
-    const label = it.kind === 'audio' ? (it.text || it.filename) : (it.avatarHook ? `🧑 ${it.avatarHook}` : (it.notes || it.filename));
+    const phrase = it.phraseText || it.avatarPhrase || it.clonePhrase || '';
+    const label = it.kind === 'audio' ? (it.text || it.filename) : (phrase ? `${isCloneItem(it) ? '🎙️' : '🧑'} ${phrase}` : (it.avatarHook ? `🧑 ${it.avatarHook}` : (it.notes || it.filename)));
+    const roleTag = it.spokenRole ? ` · ${it.spokenRole}` : '';
+    const lookTag = isCloneItem(it) ? ' · MI clon' : isAvatarItem(it) ? ' · Avatar' : '';
+    const usesTag = Number(it.usageCount) > 0 ? ` · ${it.usageCount} uso${it.usageCount === 1 ? '' : 's'}` : '';
     const photoState = it.photoEnhancement;
     return `<div class="cm-card${sel}${usedCls}" data-id="${esc(it.id)}" title="${esc(label)}">
       ${media}
-      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${isAvatarItem(it) ? ' · Avatar 3s' : ''}${used ? ' · usado' : (it.kind !== 'audio' ? ' · sin usar' : '')}${it.aiGenerated ? ' · IA' : ''}</small></div>
+      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${esc(lookTag)}${esc(roleTag)}${esc(usesTag)}${used ? ' · usado' : (it.kind !== 'audio' && !usesTag ? ' · sin usar' : '')}${it.aiGenerated ? ' · IA' : ''}</small></div>
       ${it.kind === 'image' ? `<span class="cm-photo-state" title="${photoState ? 'Foto ya mejorada' + (photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}">${photoState?.enhanced ? '✨' : ''}${photoState?.filter && photoState.filter !== 'none' ? '🎨' : ''}</span><button type="button" class="cm-edit-photo" data-edit-photo="${esc(it.id)}" title="Editar foto">✏️</button>` : ''}
       ${it.kind === 'audio' ? `<button type="button" class="cm-del" data-del="${esc(it.id)}" title="Borrar de la biblioteca">🗑</button>` : ''}
       <span class="cm-check">✓</span>

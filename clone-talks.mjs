@@ -7,6 +7,8 @@
 import { clonePhraseKey, CLONE_PHRASE_GROUPS, readCloneBank } from './clone-video.mjs';
 
 export const CLONE_TALK_MAX_PHRASES = 40;
+/** Un texto que dice MI clon palabra por palabra tiene más piezas que una charla de frases. */
+export const CLONE_SPEECH_MAX_UNITS = 120;
 export const CLONE_TALK_PHRASE_MAX_CHARS = 90;
 const CLONE_TALK_BANK_MIN_PHRASES = 6;
 
@@ -181,12 +183,44 @@ export const isAvatarTalkClip = (u) => Boolean(u && u.avatarTalkClip && u.cloneT
 /** Texto que dice un clip (las charlas del Avatar guardan los dos campos; un gancho del Avatar solo `avatarPhrase`). */
 export const clipPhraseText = (u) => String(u?.clonePhrase || u?.avatarPhrase || '');
 
-const isUsableClip = (u, look = 'clon') => Boolean(
+/** Clip de MI clon (los viejos de frases, que ahora viven en la carpeta Avatar, y las palabras sueltas nuevas). */
+const isCloneClip = (u) => Boolean((u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo || u.cloneLegacy) && !u.avatarTalkClip);
+
+/**
+ * `kind` 'palabras' (texto de MI clon) solo usa palabras sueltas grabadas; una charla vieja de frases solo usa
+ * los clips viejos de frases. No se mezclan: son tomas distintas y el corte se notaría.
+ */
+const isUsableClip = (u, look = 'clon', kind = 'frases') => Boolean(
   u && u.status !== 'trashed' && u.cloneType !== 'complete'
   && (normalizeTalkLook(look) === 'avatar'
     ? isAvatarTalkClip(u)
-    : (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo) && !u.avatarTalkClip)
+    : isCloneClip(u) && (kind === 'palabras' ? u.cloneUnit === 'palabra' : u.cloneUnit !== 'palabra'))
 );
+
+/**
+ * Pasa a la carpeta Avatar lo que MI clon grabó cuando eran frases (clips y videos unidos), marcado `cloneLegacy`:
+ * MI clon queda para las palabras sueltas. Siguen sirviendo entre ellos (charlas viejas, «Unir elegidos») y en la
+ * Fábrica, pero no se mezclan con los clips de remera blanca del Avatar. Devuelve cuántos movió.
+ */
+export function migrateLegacyCloneUploads(client) {
+  let moved = 0;
+  // Un video unido de un texto de palabras es de MI clon aunque no tenga `cloneUnit`.
+  const wordTalks = new Set((Array.isArray(client?.cloneTalks) ? client.cloneTalks : []).filter(t => t?.kind === 'palabras').map(t => t.id));
+  for (const u of Array.isArray(client?.uploads) ? client.uploads : []) {
+    if (!u || u.cloneLegacy || u.avatarTalkClip || u.avatarTalkVideo || u.cloneUnit === 'palabra') continue;
+    if (u.cloneTalkId && wordTalks.has(u.cloneTalkId)) continue;
+    if (!(u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo)) continue;
+    u.cloneLegacy = true;
+    u.isCloneVideo = true;
+    u.category = 'avatar';
+    u.groupId = 'folder_avatar';
+    u.groupName = 'Avatar';
+    // Un video unido es la persona hablando entera: la Fábrica no lo usa de apoyo.
+    if (u.cloneType === 'complete') u.avatarTalkVideo = true;
+    moved++;
+  }
+  return moved;
+}
 
 /**
  * Para cada frase de la charla busca un clip de MI clon que la diga.
@@ -194,11 +228,11 @@ const isUsableClip = (u, look = 'clon') => Boolean(
  * dice esas mismas frases seguidas y en ese orden (si no, el clon diría frases de más); queda marcada `multi`.
  * `look` elige de qué clips sale la charla ('avatar' o 'clon', ver TALK_LOOKS).
  */
-export function talkCoverage(phrases = [], uploads = [], { look = 'clon' } = {}) {
+export function talkCoverage(phrases = [], uploads = [], { look = 'clon', kind = 'frases' } = {}) {
   const single = new Map();
   const takes = [];
   for (const u of (Array.isArray(uploads) ? uploads : [])) {
-    if (!isUsableClip(u, look)) continue;
+    if (!isUsableClip(u, look, kind)) continue;
     const parts = clipPhraseText(u).split(' | ').map(clonePhraseKey).filter(Boolean);
     if (parts.length === 1) { if (!single.has(parts[0])) single.set(parts[0], u.id); }
     else if (parts.length > 1) takes.push({ id: u.id, parts });
@@ -237,8 +271,10 @@ export function talkClipOrder(coverage = []) {
 
 /** Normaliza una charla guardada (lo que viene del panel o de la base). */
 export function normalizeTalk(raw = {}, nowIso = new Date().toISOString()) {
+  // 'palabras': texto libre que MI clon dice uniendo clips de palabras sueltas. 'frases': charla de frases.
+  const kind = raw.kind === 'palabras' ? 'palabras' : 'frases';
   const phrases = Array.isArray(raw.phrases) && raw.phrases.length
-    ? raw.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(p => clonePhraseKey(p)).map(p => p.slice(0, 160)).slice(0, CLONE_TALK_MAX_PHRASES)
+    ? raw.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(p => clonePhraseKey(p)).map(p => p.slice(0, 160)).slice(0, kind === 'palabras' ? CLONE_SPEECH_MAX_UNITS : CLONE_TALK_MAX_PHRASES)
     : parseTalkScript(raw.script || '');
   return {
     id: String(raw.id || `talk_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`).replace(/[^\w-]/g, '').slice(0, 40),
@@ -247,6 +283,7 @@ export function normalizeTalk(raw = {}, nowIso = new Date().toISOString()) {
     joinMode: raw.joinMode === 'directo' ? 'directo' : 'dinamico',
     // Sin `look` guardado = charla vieja de MI clon. Las nuevas las crea el Avatar con look 'avatar'.
     look: normalizeTalkLook(raw.look),
+    kind,
     // 'review': la escribió la IA y espera que el usuario la lea y confirme antes de grabar.
     status: ['draft', 'review', 'generating', 'composing', 'done', 'error'].includes(raw.status) ? raw.status : 'draft',
     progress: String(raw.progress || '').slice(0, 200),

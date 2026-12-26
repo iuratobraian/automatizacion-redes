@@ -1043,15 +1043,18 @@
   // Los de la papelera no cuentan como material de la carpeta (se ven solo en «🗑️ Papelera»)
   const isAvatarUpload = (u) => Boolean(u && u.status !== 'trashed' && (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook));
   // Sector «MI clon»: separado de «Avatar», usa la misma foto del Avatar y genera frases rioplatenses sin repetir.
-  const isCloneUpload = (u) => Boolean(u && u.status !== 'trashed' && (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo));
+  const isCloneUpload = (u) => Boolean(u && !u.cloneLegacy && u.status !== 'trashed' && (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo));
   const CLONE_JOIN_MODES = { dinamico: 'Dinámico (micro-zoom + crossfade)', directo: 'Directo (corte limpio + crossfade)' };
   const CLONE_PHRASE_GROUPS = [
-    { key: 'arranques', label: 'Arranques', phrases: ['Mirá, te digo la verdad.', 'Escuchá esto.', 'Bueno, a ver...', 'La verdad que...', '¿Sabés qué pasa?', '¿Viste cuando pasa esto?', 'Te cuento algo que casi nadie dice.', 'Esto me lo preguntan todo el tiempo.', 'Prestá atención a esto.', 'Dejame que te explique.', 'Ojo con esto que te voy a decir.', 'Vamos al grano.', 'A ver, te lo hago fácil.', 'Esto te va a servir.', 'Hoy te quiero contar algo.', 'Che, ¿te pasó esto?', 'Te lo digo cortito.', 'Fijate esto.', 'Te voy a ser sincero.', 'Una cosa que tenés que saber.', 'Esto es lo que nadie te explica.', 'Arranco por lo más importante.', 'Pará, mirá esto.', 'Te hago una pregunta.', 'Antes de que sigas, escuchá.', 'Esto lo veo todo el tiempo.', 'Vamos con algo práctico.', 'Te muestro cómo es.', 'Hablemos de algo clave.', 'Una pregunta que me hacen mucho.'] },
-    { key: 'transiciones', label: 'Transiciones', phrases: ['Y aparte...', 'Encima...', 'Igual, ojo con esto.', 'El tema es que...', 'Pasa que...', 'O sea, para que te des una idea...', 'Básicamente funciona así.', 'Por eso mismo...', 'Entonces ahí...', 'Así que fijate.', 'Y acá viene lo importante.', 'Ahora, lo que sigue.', 'Por otro lado...', 'Lo segundo es esto.', 'Y lo tercero...', 'Pero ojo...', 'Ahora bien...', 'Y fijate una cosa.', 'Lo que pasa después es esto.', 'Te explico por qué.', 'Y lo mejor de todo...', 'Pero esperá, que hay más.', 'Además de eso...', 'Volviendo a lo anterior...', 'Y ahí está la clave.', 'Ahora, ¿qué hacés con esto?', 'Primero lo primero.', 'Después de eso...', 'Y no te olvides de esto.', 'Mirá lo que pasa.'] },
-    { key: 'enfasis', label: 'Énfasis', phrases: ['Posta que sí.', 'En serio te digo.', 'Esto es clave.', 'Es un golazo.', 'Literal, tal cual.', 'Olvidate.', 'Sirve un montón.', 'Es re fácil de aplicar.', 'Esto cambia todo el resultado.', 'No es un detalle menor.', 'Es la parte más importante.', 'Anotalo.', 'Esto marca la diferencia.', 'Te lo repito porque es clave.', 'Ni lo dudes.', 'Es así de simple.', 'Probalo y vas a ver.', 'Lo vas a notar enseguida.', 'Esto ahorra un montón de tiempo.', 'Creeme que vale la pena.', 'Es lo primero que revisaría.', 'Nadie lo hace y es clave.', 'Tal cual como te digo.', 'Esto no falla.', 'Es un antes y un después.'] },
-    { key: 'suavizadores', label: 'Suavizadores', phrases: ['Por ahí te conviene esto.', 'Al principio abruma un poco, ¿viste?', 'Medio que cuesta arrancar.', '¿Me explico?', '¿Se entiende?', 'Tranqui, es más fácil de lo que parece.', 'No pasa nada si te equivocaste.', 'A todos nos pasó.', 'Es normal que cueste al principio.', 'Paso a paso, sin apuro.', 'No te hagas drama.', 'Te entiendo perfecto.', 'Es lógico que dudes.', 'Con práctica sale solo.', '¿Viste que no era tan difícil?', 'Vamos de a poco.', 'No hace falta ser experto.', 'Cualquiera lo puede hacer.'] },
-    { key: 'reacciones', label: 'Reacciones', phrases: ['Sí, posta.', 'Exacto.', '¡Qué bueno!', 'Uf, pasa un montón.', 'Mmm, depende.', 'Claro que sí.', 'Obvio.', 'Ni hablar.', 'Increíble, ¿no?', 'Te juro que es así.', 'Jaja, sí, me pasó.', 'Bien ahí.', 'Para nada.', 'Buenísimo.', 'Ah, y otra cosa.', 'Nah, olvidate.', '¿En serio?', 'Mirá vos.', 'Qué sé yo, probalo.', 'Joya.'] },
-    { key: 'cierres', label: 'Cierres', phrases: ['Así que nada...', 'Probalo hoy y después me contás.', 'Fijate qué te parece y lo vemos.', 'Cualquier cosa me escribís.', 'Guardalo para tenerlo a mano.', 'Mandáselo a alguien que lo necesite.', 'Seguime para más de esto.', 'Escribime si tenés dudas.', 'Contame en comentarios cómo te fue.', 'Nos vemos en el próximo.', 'Dejame tu pregunta abajo.', 'Si te sirvió, compartilo.', 'El link está en mi perfil.', 'Te leo en comentarios.', 'Probalo y contame.', 'Mañana te cuento la segunda parte.', 'Cualquier duda, acá estoy.', 'Hasta la próxima.', 'Activá las notificaciones.', 'Dale, empezá hoy.', 'Ya sabés qué hacer.', 'Chau, nos vemos.', 'Pasá por el link de la bio.', 'Esto fue todo por hoy.'] }
+    { key: 'saludos', label: 'Saludos', phrases: ['Hola', 'Buenas', 'Buen día', 'Buenas tardes', 'Buenas noches', '¿Cómo estás?', '¿Todo bien?', '¿Qué tal?', 'Bienvenido', 'Bienvenida', 'Gracias', 'Muchas gracias', 'De nada', 'Un abrazo', 'Chau', 'Nos vemos', 'Hasta luego'] },
+    { key: 'personas', label: 'Personas', phrases: ['yo', 'vos', 'nosotros', 'ustedes', 'él', 'ella', 'ellos', 'la gente', 'todos', 'nadie', 'alguien', 'mi', 'mis', 'tu', 'tus', 'me', 'te', 'nos', 'le', 'les', 'lo', 'los', 'las', 'conmigo', 'con vos'] },
+    { key: 'preguntas', label: 'Preguntas', phrases: ['Te hago una pregunta', '¿Sabés qué?', '¿Por qué?', '¿Cómo?', '¿Cuándo?', '¿Dónde?', '¿Cuánto?', '¿Quién?', '¿Viste?', '¿Me explico?', '¿Se entiende?', '¿Te pasó?'] },
+    { key: 'conectores', label: 'Conectores', phrases: ['y', 'o', 'pero', 'porque', 'entonces', 'así que', 'o sea', 'además', 'también', 'tampoco', 'igual', 'encima', 'por eso', 'en cambio', 'si', 'cuando', 'mientras', 'después', 'antes', 'ahora', 'hoy', 'mañana', 'ayer', 'siempre', 'nunca', 'a veces'] },
+    { key: 'verbos', label: 'Verbos', phrases: ['es', 'son', 'está', 'están', 'hay', 'tengo', 'tenés', 'tiene', 'tenemos', 'quiero', 'querés', 'puedo', 'podés', 'hago', 'hacés', 'hacer', 'sé', 'sabés', 'saber', 'digo', 'decir', 'voy', 'vas', 'va', 'vamos', 'mirá', 'fijate', 'escuchá', 'pensá', 'probá', 'contame', 'escribime', 'seguime', 'necesito', 'necesitás', 'conviene', 'sirve', 'funciona', 'cuesta', 'ganar', 'perder', 'empezar', 'arrancar'] },
+    { key: 'palabras', label: 'Palabras clave', phrases: ['no', 'sí', 'muy', 'más', 'menos', 'mucho', 'poco', 'todo', 'nada', 'algo', 'bien', 'mal', 'mejor', 'peor', 'bueno', 'fácil', 'difícil', 'rápido', 'nuevo', 'gratis', 'plata', 'tiempo', 'trabajo', 'negocio', 'cliente', 'clientes', 'problema', 'solución', 'resultado', 'idea', 'consejo', 'error', 'forma', 'cosa', 'cosas', 'día', 'mes', 'año', 'vez', 'el', 'la', 'un', 'una', 'de', 'del', 'en', 'con', 'para', 'por', 'sin', 'a', 'al', 'que', 'lo que', 'como', 'esto', 'eso'] },
+    { key: 'numeros', label: 'Números', phrases: ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'diez', 'cien', 'mil', 'primero', 'segundo', 'último'] },
+    { key: 'reacciones', label: 'Reacciones', phrases: ['Claro', 'Exacto', 'Obvio', 'Dale', 'Posta', 'Ojo', 'Listo', 'Tranqui', 'Increíble', '¡Qué bueno!'] },
+    { key: 'cierres', label: 'Cierres', phrases: ['Seguime para más', 'Escribime', 'Contame en los comentarios', 'Guardalo', 'Compartilo', 'Nos vemos en el próximo'] },
   ];
   const CLONE_DEFAULT_PHRASES = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
   /** Igual que cloneActivePhrases del puente: banco (menos las quitadas) + propias del cliente. */
@@ -1060,7 +1063,8 @@
     const seen = new Set();
     return [...(cfg.customPhrases || []), ...CLONE_DEFAULT_PHRASES].filter(p => {
       const k = clonePhraseKey(p);
-      if (!k || removed.has(k) || seen.has(k)) return false;
+      // Igual que el servidor: una frase vieja larga (más de 6 palabras o 60 letras) no es palabra de MI clon.
+      if (!k || removed.has(k) || seen.has(k) || String(p).trim().length > 60 || k.split(' ').length > 6) return false;
       seen.add(k);
       return true;
     });
@@ -1074,7 +1078,7 @@
     let customPhrases = [...(cfg.customPhrases || [])];
     let removedPhrases = [...(cfg.removedPhrases || [])];
     if (mode === 'add') {
-      if (cloneActivePhrases(cfg).some(p => clonePhraseKey(p) === key)) { toast('Esa frase ya está en el listado.'); return false; }
+      if (cloneActivePhrases(cfg).some(p => clonePhraseKey(p) === key)) { toast('Esa palabra ya está en el listado.'); return false; }
       customPhrases = [val, ...customPhrases].slice(0, 200);
       removedPhrases = removedPhrases.filter(p => clonePhraseKey(p) !== key);
     } else {
@@ -1083,9 +1087,9 @@
     }
     try {
       const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify({ customPhrases, removedPhrases }) });
-      if (!res?.success) throw new Error(res?.error || 'No se pudo guardar la frase');
+      if (!res?.success) throw new Error(res?.error || 'No se pudo guardar la palabra');
       c.cloneConfig = res.cloneConfig;
-      toast(mode === 'add' ? '✅ Frase agregada a MI clon' : 'Frase quitada');
+      toast(mode === 'add' ? '✅ Palabra agregada a MI clon' : 'Palabra quitada');
       return true;
     } catch (err) { toast(err.message); return false; }
   }
@@ -1106,10 +1110,10 @@
       const unused = active.filter(p => !usedKeys.has(clonePhraseKey(p))).length;
       const pill = p => { const used = usedKeys.has(clonePhraseKey(p)); return `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-raised);border:1px solid ${used ? 'rgba(var(--ks-ink-rgb),0.12)' : 'rgba(139,92,246,0.42)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-violet-text)'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${used ? '✓ ' : ''}${esc(p)}<button type="button" data-del="${esc(p)}" title="Quitar" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`; };
       d.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">
-        <div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0;font-family:'Playfair Display',serif;color:var(--ks-violet-text)">Frases de MI clon</h3>
+        <div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0;font-family:'Playfair Display',serif;color:var(--ks-violet-text)">Palabras de MI clon</h3>
           <button type="button" data-close style="${T.btnGhost};height:32px;padding:0 10px;margin-left:auto">✕</button></div>
-        <div style="font-size:12px;color:var(--ks-text-soft)">${active.length} frases · <strong style="color:var(--ks-violet-text)">${unused} sin crear</strong> (≈ ${Math.ceil(unused / 3)} tomas más). Las tachadas ya están grabadas y el director las usa para armar videos.</div>
-        <div style="display:flex;gap:6px"><input data-new type="text" maxlength="140" placeholder="Agregar otra frase o conector (ej: ¿Sabés qué es clave?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px"><button type="button" data-add style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Frase</button></div>
+        <div style="font-size:12px;color:var(--ks-text-soft)">${active.length} palabras · <strong style="color:var(--ks-violet-text)">${unused} sin grabar</strong> (≈ ${Math.ceil(unused / 6)} tomas más). Las tachadas ya están grabadas y el clon las usa para decir cualquier texto.</div>
+        <div style="display:flex;gap:6px"><input data-new type="text" maxlength="140" placeholder="Agregar otra palabra o expresión (ej: ¿Viste?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px"><button type="button" data-add style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Palabra</button></div>
         <div style="overflow:auto;max-height:58vh;display:flex;flex-direction:column;gap:10px">${buckets.map(b => `<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.04em">${esc(b.label)} (${b.items.length})</div><div style="display:flex;flex-wrap:wrap;gap:6px">${b.items.map(pill).join('')}</div></div>`).join('')}</div>
       </div>`;
       d.querySelector('[data-close]').onclick = () => d.close();
@@ -1322,7 +1326,10 @@
   }
 
   function renderAvatarFolderPanel(c, all, sel) {
-    const avatarItems = all.filter(isAvatarUpload);
+    const avatarItems = all.filter(u => isAvatarUpload(u) && !u.cloneLegacy);
+    const legacyItems = sortCloneItems(all.filter(u => isAvatarUpload(u) && u.cloneLegacy));
+    const legacyIdsSet = new Set(legacyItems.filter(u => u.cloneType !== 'complete').map(u => u.id));
+    const selectedLegacyIds = [...sel].filter(id => legacyIdsSet.has(id));
     const cfg = c.avatarConfig || {};
     const photo = cfg.photoUrl || picOf(c);
     const nicheKey = cfg.niche || c.niche || 'general';
@@ -1376,7 +1383,18 @@
       ${renderCloneTalksSection(c)}
       ${avatarItems.length
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${sortAvatarClips(avatarItems).map((u, i) => avatarClipBox(u, i, sel)).join('')}</div>`
-        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`}`;
+        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`}
+      ${legacyItems.length ? `
+      <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+          <strong style="color:var(--ks-violet-text);font-size:16px">🧬 Clips de tu clon con ropa propia (${legacyItems.length})</strong>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" data-a="cloneCompose" ${selectedLegacyIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text);${selectedLegacyIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedLegacyIds.length})</button>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Se usan entre ellos: elegí 2 o más en orden y unilos. No se mezclan con los del Avatar de remera blanca.</div>
+      </div>
+      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${legacyItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>` : ''}`;
   }
 
   function cloneVideoBox(u, i, sel) {
@@ -1413,6 +1431,7 @@
 
   // ── Charlas largas de MI clon: guion largo → se generan solas las frases que faltan → un video largo ──
   const cloneTalksCache = new Map(); // clientId -> { talks, error, loading, editId }
+  const cloneSayCache = new Map(); // clientId -> { title, text, units, missingCount, takesNeeded, error } («Que tu clon diga…»)
   let cloneTalksTimer = null;
   async function loadCloneTalks(c, { quiet = false } = {}) {
     const entry = cloneTalksCache.get(c.id) || { talks: [], error: '', editId: '' };
@@ -1430,11 +1449,11 @@
       entry.error = /404|not found|no encontr/i.test(err.message) ? 'Las charlas largas corren en el puente de la PC: abrí el panel en la PC y, si recién se actualizó, reiniciá el puente (./reiniciar-servidor.sh).' : err.message;
     }
     entry.loading = false;
-    const typing = ['ksdTalkTitle', 'ksdTalkScript'].includes(document.activeElement?.id);
-    if (S.matFolder === 'folder_avatar' && S.clientId === c.id && !(quiet && typing)) renderScreen();
+    const typing = ['ksdTalkTitle', 'ksdTalkScript', 'ksdCloneSayTitle', 'ksdCloneSayText'].includes(document.activeElement?.id);
+    if (['folder_avatar', 'folder_mi_clon'].includes(S.matFolder) && S.clientId === c.id && !(quiet && typing)) renderScreen();
     clearTimeout(cloneTalksTimer);
     if (entry.talks.some(t => t.running)) {
-      cloneTalksTimer = setTimeout(() => { if (S.matFolder === 'folder_avatar' && S.clientId === c.id) loadCloneTalks(c, { quiet: true }).then(() => g('loadOverview')?.(true)); }, 10000);
+      cloneTalksTimer = setTimeout(() => { if (['folder_avatar', 'folder_mi_clon'].includes(S.matFolder) && S.clientId === c.id) loadCloneTalks(c, { quiet: true }).then(() => g('loadOverview')?.(true)); }, 10000);
     }
   }
   const TALK_STATUS = { draft: ['Borrador', 'var(--ks-text-muted)'], review: ['👀 Para revisar', 'var(--ks-violet-text)'],generating: ['⏳ Generando frases', 'var(--ks-gold-text)'], composing: ['🎞️ Uniendo', 'var(--ks-gold-text)'], done: ['✅ Lista', 'var(--ks-green-text)'], error: ['⚠️ Se frenó', 'var(--ks-rose-text)'] };
@@ -1465,7 +1484,7 @@
   function renderCloneTalksSection(c) {
     const entry = cloneTalksCache.get(c.id);
     if (!entry) { loadCloneTalks(c); }
-    const talks = entry?.talks || [];
+    const talks = (entry?.talks || []).filter(t => t.kind !== 'palabras');
     const editing = entry?.editId ? talks.find(t => t.id === entry.editId) : null;
     const draft = entry?.draft || { title: editing?.title || '', script: editing ? (editing.phrases || []).join('\n') : '', connectors: !editing };
     const talkCard = (t) => {
@@ -1534,17 +1553,54 @@
     const createdCount = activePhrases.filter(p => usedKeys.has(clonePhraseKey(p))).length;
     const remainingCount = activePhrases.length - createdCount;
     const keepBg = cfg.keepBackground !== false;
+    const say = cloneSayCache.get(c.id) || {};
+    const sayTalksEntry = cloneTalksCache.get(c.id);
+    if (!sayTalksEntry) loadCloneTalks(c);
+    const sayTalks = (sayTalksEntry?.talks || []).filter(t => t.kind === 'palabras');
+    const sayChips = (say.units || []).map(u => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;border:1px ${u.recorded ? 'solid rgba(16,185,129,0.45)' : 'dotted rgba(var(--ks-ink-rgb),0.35)'};color:${u.recorded ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};background:var(--ks-card)">${u.recorded ? '✓ ' : ''}${esc(u.text)}</span>`).join('');
+    const sayTalkCard = (t) => {
+      const [stLabel, stColor] = TALK_STATUS[t.status] || TALK_STATUS.draft;
+      return `<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.3)">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          <strong style="font-size:13px;color:var(--ks-text)">${esc(t.title || 'Video del clon')}</strong>
+          <span style="font-size:11px;font-weight:700;color:${stColor}">${stLabel}</span>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            ${t.video ? `<a href="${esc(t.video.url)}" target="_blank" rel="noopener" style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none">▶ Ver</a>` : ''}
+            <button type="button" data-a="cloneTalkRun" data-talk="${esc(t.id)}" ${t.running ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;${t.running ? 'opacity:.5;cursor:not-allowed' : ''}">${t.video ? '↻ Rehacer' : '🤖 Seguir'}</button>
+            <button type="button" data-a="cloneTalkDelete" data-talk="${esc(t.id)}" style="${T.btnGhost};height:30px;padding:0 10px;font-size:12px;color:var(--ks-rose-text)">🗑</button>
+          </div>
+        </div>
+        ${t.progress ? `<div style="font-size:12px;color:var(--ks-gold-text)">${esc(t.progress)}</div>` : ''}
+        ${t.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(t.error)}</div>` : ''}
+      </div>`;
+    };
+    const saySection = `<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.4)">
+      <strong style="color:var(--ks-violet-text);font-size:15px">🗣️ Que tu clon diga…</strong>
+      <input id="ksdCloneSayTitle" type="text" maxlength="120" placeholder="Título opcional (ej: Saludo de hoy)" value="${esc(say.title || '')}" style="height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
+      <textarea id="ksdCloneSayText" rows="4" maxlength="600" placeholder="Escribí cualquier texto para que tu clon lo diga uniendo las palabras grabadas…" style="padding:8px 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px;line-height:1.4;resize:vertical">${esc(say.text || '')}</textarea>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <button type="button" data-a="cloneSayPlan" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)">🔎 Ver qué falta</button>
+        <button type="button" data-a="cloneSaySend" style="${T.btnGrad};height:34px;padding:0 12px;font-size:12px">🎬 Crear video</button>
+      </div>
+      ${say.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(say.error)}</div>` : ''}
+      ${(say.units || []).length ? `<div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;flex-wrap:wrap;gap:5px">${sayChips}</div>
+        <div style="font-size:12px;font-weight:700;color:${say.missingCount ? 'var(--ks-gold-text)' : 'var(--ks-green-text)'}">${say.missingCount ? `Faltan ${say.missingCount} palabras (${say.takesNeeded || 0} toma${(say.takesNeeded || 0) === 1 ? '' : 's'} de Gemini)` : 'Todo grabado: se une al instante'}</div>
+      </div>` : ''}
+      ${sayTalksEntry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(sayTalksEntry.error)}</div>` : ''}
+      ${sayTalks.map(sayTalkCard).join('')}
+    </div>`;
 
     return `
       <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-violet-text);font-size:16px">🧬 MI clon (${cloneItems.length})</strong>
-          <span style="padding:3px 9px;border-radius:999px;background:rgba(139,92,246,0.18);color:var(--ks-violet-text);font-size:11px;font-weight:700">${createdCount}/${activePhrases.length} frases creadas</span>
+          <span style="padding:3px 9px;border-radius:999px;background:rgba(139,92,246,0.18);color:var(--ks-violet-text);font-size:11px;font-weight:700">${createdCount}/${activePhrases.length} palabras grabadas</span>
           <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
             ${!photo ? `<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">📷 Ir a Avatar a subir foto</button>` : ''}
             <button type="button" data-a="cloneCompose" ${selectedCloneIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text);${selectedCloneIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedCloneIds.length})</button>
-            <button type="button" data-a="cloneGenerate" ${remainingCount > 0 ? '' : 'disabled'} style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px;${remainingCount > 0 ? '' : 'opacity:.5;cursor:not-allowed'}">🤖 Crear próximas 3 frases</button>
+            <button type="button" data-a="cloneGenerate" ${remainingCount > 0 ? '' : 'disabled'} style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px;${remainingCount > 0 ? '' : 'opacity:.5;cursor:not-allowed'}">🤖 Grabar próximas 6 palabras</button>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start">
@@ -1553,7 +1609,7 @@
             <span style="font-size:10px;color:var(--ks-text-muted);text-align:center;max-width:86px">Usa la misma foto del Avatar</span>
           </div>
           <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px">
-            <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Igual que en <strong>Avatar</strong>: cada generación crea <strong>3 frases sin usar</strong> (las tachadas ya están creadas y no se repiten), las corta en clips y luego podés elegir 2 o más clips en orden para unirlos en un video completo.</div>
+            <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Cada toma graba <strong>6 palabras o expresiones cortas</strong> y se cortan en un clip por palabra. Abajo podés escribir cualquier texto para que tu clon lo diga uniendo esas palabras (lo que falte se graba solo).</div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
               <details style="font-size:12px;color:var(--ks-text-soft)">
                 <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:32px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Tu clon habla siempre con la misma voz">🎙️ Voz fija · ${esc(avatarVoiceCode(c.id))}</summary>
@@ -1576,20 +1632,21 @@
             </div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                <button type="button" data-a="clonePhrasesDialog" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)" title="Arranques, transiciones, énfasis, reacciones y cierres">📚 Ver frases (${activePhrases.length} · ${remainingCount} sin crear)</button>
+                <button type="button" data-a="clonePhrasesDialog" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)" title="Saludos, personas, preguntas, conectores, verbos y más">📚 Ver palabras (${activePhrases.length} · ${remainingCount} sin grabar)</button>
                 <span style="font-size:12px;color:var(--ks-text-soft)">${createdCount} ya grabadas</span>
               </div>
               <div style="display:flex;gap:6px;margin-top:4px;max-width:480px">
-                <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra frase o conector (ej: ¿Sabés qué es clave?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
-                <button type="button" data-a="cloneAddPhrase" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Frase</button>
+                <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra palabra o expresión (ej: ¿Viste?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
+                <button type="button" data-a="cloneAddPhrase" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Palabra</button>
               </div>
             </div>
           </div>
         </div>
       </div>
+      ${saySection}
       ${cloneItems.length
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
-        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «🤖 Crear próximas 3 frases» para empezar con la foto del Avatar.</div>`}`;
+        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «🤖 Grabar próximas 6 palabras» para empezar con la foto del Avatar.</div>`}`;
   }
 
   function renderContenido(c) {
@@ -2429,11 +2486,12 @@
       if (!photoUrl) return toast('Subí primero la foto en la carpeta Avatar para usarla en MI clon.');
       const phrases = cloneActivePhrases(c.cloneConfig || {});
       try {
-        toast('🧬 Iniciando MI clon con las próximas 3 frases sin crear...');
+        toast('🧬 Iniciando MI clon con las próximas 6 palabras sin grabar...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/generate`, {
           method: 'POST',
           body: JSON.stringify({
             phrases,
+            unit: 'palabra',
             voiceStyle: $id('ksdCloneVoice')?.value || c.cloneConfig?.voiceStyle || 'natural',
             language: $id('ksdCloneLang')?.value || c.cloneConfig?.language || 'es-AR',
             joinMode: $id('ksdCloneJoinMode')?.value || c.cloneConfig?.joinMode || 'dinamico',
@@ -2447,9 +2505,12 @@
     cloneCompose: async () => {
       const c = clientById(S.clientId); if (!c) return;
       const sel = g('selectedUploadIds');
-      const cloneIdsSet = new Set((c.uploads || []).filter(u => isCloneUpload(u) && u.cloneType !== 'complete').map(u => u.id));
+      const validClones = (c.uploads || []).filter(u => (isCloneUpload(u) || u.cloneLegacy) && u.cloneType !== 'complete');
+      const cloneIdsSet = new Set(validClones.map(u => u.id));
       const uploadIds = [...(sel || [])].filter(id => cloneIdsSet.has(id));
       if (uploadIds.length < 2) return toast('Elegí al menos 2 clips de MI clon para unir en un video completo.');
+      const cloneById = new Map(validClones.map(u => [u.id, u]));
+      if (uploadIds.some(id => cloneById.get(id)?.cloneLegacy) && uploadIds.some(id => !cloneById.get(id)?.cloneLegacy)) return toast('No mezcles clips viejos del clon con palabras nuevas: elegí solo de un grupo.');
       try {
         toast(`🎬 Uniendo ${uploadIds.length} clips de MI clon...`);
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/compose`, {
@@ -2591,6 +2652,44 @@
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar la charla');
         toast(res.message || '🎙️ Charla en marcha');
+        await loadCloneTalks(c);
+      } catch (err) { toast(err.message); }
+    },
+    cloneSayPlan: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const title = $id('ksdCloneSayTitle')?.value || '';
+      const rawText = $id('ksdCloneSayText')?.value || '';
+      const text = rawText.trim();
+      cloneSayCache.set(c.id, { ...(cloneSayCache.get(c.id) || {}), title, text: rawText });
+      if (!text) return toast('Escribí qué querés que diga tu clon.');
+      try {
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/words/plan`, {
+          method: 'POST',
+          body: JSON.stringify({ text })
+        }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudo revisar qué falta');
+        cloneSayCache.set(c.id, { title, text: rawText, units: r.units || [], missingCount: r.missingCount || 0, takesNeeded: r.takesNeeded || 0, error: '' });
+      } catch (err) {
+        cloneSayCache.set(c.id, { title, text: rawText, units: [], missingCount: 0, takesNeeded: 0, error: err.message });
+        toast(err.message);
+      }
+      renderScreen();
+    },
+    cloneSaySend: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const title = $id('ksdCloneSayTitle')?.value || '';
+      const rawText = $id('ksdCloneSayText')?.value || '';
+      const text = rawText.trim();
+      cloneSayCache.set(c.id, { ...(cloneSayCache.get(c.id) || {}), title, text: rawText });
+      if (!text) return toast('Escribí qué querés que diga tu clon.');
+      try {
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/words/say`, {
+          method: 'POST',
+          body: JSON.stringify({ text, title })
+        }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudo crear el video');
+        toast(r.message || '🎬 Tu clon está creando el video…');
+        cloneSayCache.set(c.id, { title: '', text: '' });
         await loadCloneTalks(c);
       } catch (err) { toast(err.message); }
     },
@@ -3295,6 +3394,10 @@
       if (e.target.id === 'ksdTalkTitle' || e.target.id === 'ksdTalkScript' || e.target.id === 'ksdTalkConnectors') {
         const entry = cloneTalksCache.get(S.clientId);
         if (entry) entry.draft = { title: $id('ksdTalkTitle')?.value || '', script: $id('ksdTalkScript')?.value || '', connectors: Boolean($id('ksdTalkConnectors')?.checked) };
+      }
+      // Borrador de «Que tu clon diga…»: sobrevive a los repintados del panel
+      if (e.target.id === 'ksdCloneSayTitle' || e.target.id === 'ksdCloneSayText') {
+        cloneSayCache.set(S.clientId, { ...(cloneSayCache.get(S.clientId) || {}), title: $id('ksdCloneSayTitle')?.value || '', text: $id('ksdCloneSayText')?.value || '' });
       }
     });
     root.addEventListener('change', async (e) => {

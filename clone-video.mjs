@@ -325,7 +325,7 @@ export function clonePhraseKey(p = '') {
  * Nunca recicla frases ya creadas: si no quedan disponibles, devuelve [].
  */
 export function pickUnusedClonePhrases(candidates = [], used = [], count = 3) {
-  const limit = Math.max(1, Math.min(5, Number(count) || 3));
+  const limit = Math.max(1, Math.min(6, Number(count) || 3)); // 6: tanda de palabras de MI clon
   const usedKeys = new Set((Array.isArray(used) ? used : []).map(clonePhraseKey).filter(Boolean));
   const seen = new Set();
   const picked = [];
@@ -406,8 +406,17 @@ export function groupClonePhrases(phrases = [], perVideo = 3) {
  * para poder cortar cada frase y unirlas después sin saltos bruscos.
  */
 /** Qué dice la persona y la regla de pausas para cortar (igual para el clon y para las charlas del Avatar). */
-function cloneScriptInstruction(list, lang) {
+function cloneScriptInstruction(list, lang, unit = 'frase') {
   const n = list.length;
+  if (unit === 'palabra' && n > 1) {
+    // Palabras sueltas que después se unen en cualquier orden: tono parejo y misma postura en cada corte.
+    return [
+      `La persona dice exactamente estas ${n} palabras o expresiones cortas, una por vez y en orden, en ${lang}:`,
+      list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
+      'Cada una se dice clara, a ritmo de charla, con entonación neutra y pareja, como si estuviera en medio de una oración (sin bajar el tono como al terminar una frase; solo las que tienen signos de pregunta van con tono de pregunta), sin alargarla ni agregarle nada.',
+      'Regla clave para cortar: entre una y otra la persona cierra la boca, vuelve a la misma postura neutra de la foto (mirando fijo a cámara, cabeza quieta, hombros relajados) y hace una pausa en silencio de alrededor de 0.7 segundos.'
+    ].join(' ');
+  }
   return n > 1
     ? [
       `La persona dice exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
@@ -429,7 +438,9 @@ export function buildCloneVideoPrompt({
   voiceSeed = '',
   angle = '',
   // 'avatar': charla del Avatar (remera blanca fija y fondo de la foto en todas las tomas). 'clon': ropa de la foto.
-  look = 'clon'
+  look = 'clon',
+  // 'palabra': tanda de palabras sueltas de MI clon (~10 s); 'frase': frases de ~3 s.
+  unit = 'frase'
 } = {}) {
   const list = (Array.isArray(phrases) ? phrases : [phrases])
     .map(p => String(p || '').trim())
@@ -440,7 +451,7 @@ export function buildCloneVideoPrompt({
   const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
   const voiceLine = buildLockedVoiceLine({ seed: voiceSeed, voiceStyle, language });
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
-  const approxSec = n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
+  const approxSec = unit === 'palabra' && n > 3 ? '10 segundos' : n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
   const avatarLook = look === 'avatar';
 
   if (avatarLook) {
@@ -465,7 +476,7 @@ export function buildCloneVideoPrompt({
     ? 'manteniendo exactamente el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la foto adjunta (NO cambies el fondo ni muevas la cámara ni el encuadre, para poder unir clips con continuidad total).'
     : 'con un fondo de estudio profesional moderno y suavemente difuminado, iluminación cálida y limpia, manteniendo el mismo fondo, ropa y encuadre fijo durante todo el video para poder unir clips con continuidad.';
 
-  const scriptInstruction = cloneScriptInstruction(list, lang);
+  const scriptInstruction = cloneScriptInstruction(list, lang, unit);
 
   const extraTone = String(toneNotes || '').trim()
     ? ` Indicaciones extra de tono y estilo: ${String(toneNotes).trim().slice(0, 240)}.`
@@ -477,7 +488,9 @@ export function buildCloneVideoPrompt({
       ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bgInstruction} ${angleInstruction(cam)}`
       : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bgInstruction}`,
     scriptInstruction,
-    'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
+    unit === 'palabra'
+      ? 'Mientras habla mueve apenas la cabeza (casi quieta, sin gestos de manos) para que los cortes entre palabras no se noten. No agregues otras palabras, saludos ni frases entre medio.'
+      : 'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
     voiceLine,
     `Labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
   ].join(' ');
@@ -616,7 +629,7 @@ async function cutSegments(src, segs, outDir, prefix = 'seg') {
  * Corta una toma cruda en sus clips individuales (1 por frase), recortando aire muerto.
  * Si hay 1 sola frase o no se detectan pausas, devuelve la toma entera recortada.
  */
-export async function splitCloneVideoToClips({ file, phrases = [], outDir } = {}) {
+export async function splitCloneVideoToClips({ file, phrases = [], outDir, minSeg = 0.8 } = {}) {
   if (!file || !fs.existsSync(file)) return [];
   const targetDir = outDir || path.dirname(file);
   fs.mkdirSync(targetDir, { recursive: true });
@@ -638,7 +651,7 @@ export async function splitCloneVideoToClips({ file, phrases = [], outDir } = {}
   }
 
   // 1. Reutilizar splitter existente
-  const parts = await splitAvatarVideo(file, cleanPhrases, { outDir: targetDir }).catch(() => []);
+  const parts = await splitAvatarVideo(file, cleanPhrases, { outDir: targetDir, minSeg }).catch(() => []);
   if (parts.length) {
     const out = [];
     for (let i = 0; i < parts.length; i++) {
@@ -655,7 +668,7 @@ export async function splitCloneVideoToClips({ file, phrases = [], outDir } = {}
   let segs = null;
   for (const [noise, d] of [['-24dB', 0.10], ['-22dB', 0.08], ['-20dB', 0.06]]) {
     const sils = await detectSilences(file, noise, d).catch(() => []);
-    segs = phraseSegmentsFromSilences(sils, dur, { phrases: cleanPhrases.length, pad: 0.08, edge: 0.25 });
+    segs = phraseSegmentsFromSilences(sils, dur, { phrases: cleanPhrases.length, pad: 0.08, edge: 0.25, minSeg });
     if (segs) break;
   }
 

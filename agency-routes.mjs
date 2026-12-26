@@ -22,7 +22,8 @@ import {
   joinCloneClipFiles,
   normalizeCloneJoinMode
 } from './clone-video.mjs';
-import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas, pickTalkOpener, normalizeTalkLook, isAvatarTalkClip, clipPhraseText } from './clone-talks.mjs';
+import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas, pickTalkOpener, normalizeTalkLook, isAvatarTalkClip, clipPhraseText, CLONE_SPEECH_MAX_UNITS, migrateLegacyCloneUploads } from './clone-talks.mjs';
+import { CLONE_WORDS_PER_TAKE, CLONE_WORD_GROUPS, cloneActiveWords, planCloneSpeech, recordedCloneUnits, isCloneWordUnit, speechTokens } from './clone-words.mjs';
 import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, reviewAutoTalk, buildAutoTalkPrompt, buildAutoTalkReviewPrompt, bankAutoTalk, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR, usesAgencyTalkBank } from './clone-auto-talks.mjs';
 import {
@@ -112,6 +113,7 @@ import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthIns
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
 import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, isUniversalAvatarHook, normalizeAvatarNiche,buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode, AVATAR_FOCUS, getHooksForFocus } from './avatar-hooks.mjs';
+import { avatarPhraseFunction, avatarKitCoverage, planAvatarSlots, AVATAR_PHRASE_FUNCTIONS } from './avatar-phrase-kit.mjs';
 import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey, rescheduleMissedPost } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -1714,7 +1716,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       // Cada imagen/video subido (excepto logo_business) crea automáticamente 1 publicación en Lista de Espera de Aprobación
       let autoDraftPost = null;
-      if (validFormat !== 'logo_business' && (uploadItem.type !== 'video' || autoCreateReel)) {
+      if (validFormat !== 'logo_business' && !isSeparateWorkMaterial(uploadItem) && (uploadItem.type !== 'video' || autoCreateReel)) {
         const aiCopy = await generateCopyAndCtaWithAI({
           client,
           topic: notes || finalName.replace(/\.[^.]+$/, ''),
@@ -1899,7 +1901,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       client.uploads.unshift(uploadItem);
 
       let autoDraftPost = null;
-      if (mode === 'as_is' && validFormat !== 'logo_business' && (uploadItem.type !== 'video' || autoCreateReel)) {
+      if (mode === 'as_is' && validFormat !== 'logo_business' && !isSeparateWorkMaterial(uploadItem) && (uploadItem.type !== 'video' || autoCreateReel)) {
         const aiCopy = await generateCopyAndCtaWithAI({
           client,
           topic: notes || rawName.replace(/\.[^.]+$/, ''),
@@ -4085,7 +4087,10 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     let autoDraftPost = null;
     // Los videos de avatar y de MI clon no arman borrador ni reel automático
-    const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel && groupId !== 'folder_avatar' && groupId !== 'folder_mi_clon'
+    const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel
+      && groupId !== 'folder_avatar' && groupId !== 'folder_mi_clon'
+      && !/^avatar$/i.test(String(groupName || '').trim()) && !/^mi\s*clon$/i.test(String(groupName || '').trim())
+      && !isSeparateWorkMaterial(uploadItem)
       && contentQueueSettings(readAgencyDB()).enabled; // interruptor general de creación automática
     if (autoReelTriggered) {
       const nextReelSlot = regimeNextSlots(client, 'reel', 1)[0] || null;
@@ -4167,23 +4172,43 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
   function clientMediaPayload(client) {
-    const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
-      id: u.id, kind: (u.type === 'video' || isGooglePhotosVideoUrl(u.url) || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
-      status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
-      category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
-      isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
-      avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
-      avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
-      avatarUniversal: Boolean(u.avatarUniversal) || (u.avatarPhrase ? isUniversalAvatarHook(u.avatarPhrase) : false),
-      // Función de la frase en el relato (kit del nicho): la Fábrica arma el guion alrededor de las frases grabadas
-      avatarFn: u.avatarPhrase ? avatarPhraseFunction(u.avatarPhrase, normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '')) : '',
-      isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
-      clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
-      cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
-      avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo),
-      // Para que el director de la Fábrica no repita material ya usado
-      usageCount: Number(u.usageCount) || 0, reusable: Boolean(u.reusable), maxUses: Number(u.maxUses) || null
-    }));
+    const clientNiche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
+    const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => {
+      const phraseText = String(u.avatarPhrase || u.clonePhrase || '').trim();
+      const avatarFn = phraseText ? avatarPhraseFunction(phraseText, clientNiche) : '';
+      const isCloneOnly = (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || (u.isCloneVideo && !u.avatarTalkClip));
+      const isAvatarSide = (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook || u.avatarTalkClip);
+      const look = isCloneOnly ? 'clon' : (isAvatarSide ? 'avatar' : '');
+      const singlePhrase = Boolean(phraseText && !phraseText.includes(' | ') && u.cloneType !== 'complete');
+      const avatarCloser = Boolean(u.avatarCloser || u.avatarRole === 'closer');
+      const avatarRole = u.avatarRole || (avatarCloser ? 'closer' : '');
+      const spokenRole = u.cloneType === 'complete' ? 'charla'
+        : u.cloneUnit === 'palabra' ? 'palabra'
+        : (avatarCloser || /^cierra_/.test(avatarFn)) ? 'cierre'
+        : (avatarRole === 'connector' || /^giro_/.test(avatarFn)) ? 'giro'
+        : (/^abre_/.test(avatarFn) || u.isAvatarHook) ? 'apertura'
+        : '';
+      return {
+        id: u.id, kind: (u.type === 'video' || isGooglePhotosVideoUrl(u.url) || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
+        status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
+        category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
+        isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
+        avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
+        avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
+        avatarUniversal: Boolean(u.avatarUniversal) || (u.avatarPhrase ? isUniversalAvatarHook(u.avatarPhrase) : false),
+        // Función de la frase en el relato (kit del nicho): la Fábrica arma el guion alrededor de las frases grabadas
+        avatarFn,
+        avatarRole, avatarCloser,
+        isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
+        clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
+        cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
+        avatarTalkClip: Boolean(u.avatarTalkClip), avatarTalkVideo: Boolean(u.avatarTalkVideo), cloneUnit: u.cloneUnit || '', cloneLegacy: Boolean(u.cloneLegacy),
+        // Contrato unificado de clip hablado para Fábrica (Avatar + MI clon)
+        phraseText, look, singlePhrase, spokenRole,
+        // Para que el director de la Fábrica no repita material ya usado
+        usageCount: Number(u.usageCount) || 0, reusable: Boolean(u.reusable), maxUses: Number(u.maxUses) || null
+      };
+    });
     const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
     return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
   }
@@ -4247,6 +4272,171 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = (db.clients || []).find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
+  });
+
+  // Estado integral de Personaje (Avatar + MI clon + Kit + Charlas) para la Fábrica
+  app.get('/api/agency/admin/clients/:id/character/status', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const niche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
+    const items = clientMediaPayload(client).filter(it => it.kind === 'video' && it.status !== 'trashed');
+    const avatarClips = items.filter(it => it.look === 'avatar' && it.cloneType !== 'complete').length;
+    const clonePhraseClips = items.filter(it => it.look === 'clon' && it.cloneType !== 'complete' && it.cloneUnit !== 'palabra').length;
+    const cloneWordClips = items.filter(it => it.look === 'clon' && it.cloneUnit === 'palabra').length;
+    const talks = Array.isArray(client.cloneTalks) ? client.cloneTalks : [];
+    const talksReady = talks.filter(t => t && (t.uploadId ? (client.uploads || []).some(u => u && u.id === t.uploadId && u.status !== 'trashed') : Boolean(t.videoUrl || (t.video && t.video.url)))).length;
+    const recordedAvatarPhrases = items
+      .filter(it => it.singlePhrase && it.look === 'avatar' && it.phraseText)
+      .map(it => it.phraseText);
+    const kit = avatarKitCoverage(niche, recordedAvatarPhrases);
+    const plan = planAvatarSlots(niche, recordedAvatarPhrases);
+    res.json({
+      success: true,
+      ready: {
+        hasPhoto: Boolean(client.avatarConfig?.photoUrl || client.profilePicUrl),
+        hasIgHandle: Boolean(String(client.igHandle || '').replace(/^@/, '').trim()),
+        browserBusy: activeBrowsers.has(client.id),
+        niche
+      },
+      kit,
+      plan,
+      counts: {
+        avatarClips,
+        clonePhraseClips,
+        cloneWordClips,
+        talksReady,
+        talksTotal: talks.length
+      }
+    });
+  });
+
+  // Incrementar uso real de uploads en el servidor (una sola verdad entre PCs y la Fábrica)
+  app.post('/api/agency/admin/clients/:id/media/usage', (req, res) => {
+    const db = readAgencyDB();
+    const baseDb = structuredClone(db);
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const ids = new Set((Array.isArray(req.body?.uploadIds) ? req.body.uploadIds : []).map(x => String(x || '').trim()).filter(Boolean));
+    const urls = new Set((Array.isArray(req.body?.urls) ? req.body.urls : []).map(x => String(x || '').trim()).filter(Boolean));
+    if (!ids.size && !urls.size) return res.json({ success: true, updated: 0 });
+    const now = new Date().toISOString();
+    let updated = 0;
+    for (const u of (client.uploads || [])) {
+      if (!u) continue;
+      if ((u.id && ids.has(String(u.id))) || (u.url && urls.has(String(u.url)))) {
+        u.usageCount = (Number(u.usageCount) || 0) + 1;
+        u.lastUsedAt = now;
+        updated++;
+      }
+    }
+    if (updated > 0) saveAgencyDbChanges(baseDb, db);
+    res.json({ success: true, updated });
+  });
+
+  // Recortar en servidor una toma entera sin separar (reusa splitCloneVideoToClips: silencedetect + fallback RMS)
+  app.post('/api/agency/admin/clients/:id/media/:uploadId/resplit', async (req, res) => {
+    const db0 = readAgencyDB();
+    const client0 = (db0.clients || []).find(c => c.id === req.params.id);
+    if (!client0) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const orig = (client0.uploads || []).find(u => u && u.id === req.params.uploadId);
+    if (!orig) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+    const rawPhrases = Array.isArray(req.body?.phrases) && req.body.phrases.length
+      ? req.body.phrases
+      : String(orig.avatarPhrase || orig.clonePhrase || orig.avatarHook || '').split(/\s*\|\s*/);
+    const phrases = rawPhrases.map(p => String(p || '').trim()).filter(Boolean);
+    if (phrases.length < 2) {
+      return res.status(400).json({ success: false, error: 'Este video no tiene al menos 2 frases separadas por " | " para recortar.' });
+    }
+    const tmpDir = path.join(DATA_DIR, 'resplit-tmp', `${client0.id}-${Date.now().toString(36)}`);
+    fs.mkdirSync(tmpDir, { recursive: true });
+    try {
+      let localFile = '';
+      const rawUrl = String(orig.url || '').trim();
+      if (rawUrl.startsWith('/uploads/')) {
+        const root = path.resolve(CLIENT_UPLOADS_DIR);
+        const resolved = path.resolve(CLIENT_UPLOADS_DIR, rawUrl.slice('/uploads/'.length));
+        if (resolved.startsWith(root + path.sep) && fs.existsSync(resolved)) localFile = resolved;
+      }
+      if (!localFile) {
+        if (!/^https?:\/\//i.test(rawUrl)) {
+          return res.status(400).json({ success: false, error: 'No se encontró el archivo local ni una URL descargable para recortar.' });
+        }
+        const dl = await fetch(rawUrl, { signal: AbortSignal.timeout(45_000) });
+        if (!dl.ok) return res.status(400).json({ success: false, error: `No se pudo descargar el video (${dl.status}).` });
+        localFile = path.join(tmpDir, 'source.mp4');
+        fs.writeFileSync(localFile, Buffer.from(await dl.arrayBuffer()));
+      }
+      const minSeg = orig.cloneUnit === 'palabra' ? 0.3 : 0.8;
+      const parts = await splitCloneVideoToClips({ file: localFile, phrases, outDir: tmpDir, minSeg });
+      if (parts.length < 2) {
+        return res.status(400).json({ success: false, error: 'No se detectaron pausas suficientes para separar las frases.' });
+      }
+      const created = [];
+      for (const piece of parts) {
+        const buffer = fs.readFileSync(piece.file);
+        let finalUrl = '';
+        let provider = orig.provider || 'resplit';
+        try {
+          const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), path.basename(piece.file), 'video');
+          if (cld?.url) { finalUrl = cld.url; provider = 'cloudinary'; }
+        } catch {}
+        const fresh = readAgencyDB();
+        const baseFresh = structuredClone(fresh);
+        const fc = (fresh.clients || []).find(c => c.id === client0.id);
+        if (!fc) break;
+        const savedFile = saveRawClientUploadFile(fc.id, path.basename(piece.file), buffer);
+        if (!finalUrl) finalUrl = savedFile.url;
+        const phraseLabel = String(piece.phrase || phrases[piece.index] || '').trim().slice(0, 200);
+        const reg = registerAdminClientUpload({
+          db: fresh,
+          client: fc,
+          finalUrl,
+          filename: savedFile.filename,
+          isVideo: true,
+          notes: `Recorte ${piece.index + 1}/${parts.length}: ${phraseLabel}`.slice(0, 480),
+          processingMode: 'edit',
+          targetFormat: 'reel',
+          groupId: orig.groupId || (orig.category === 'mi_clon' ? 'folder_mi_clon' : 'folder_avatar'),
+          groupName: orig.groupName || (orig.category === 'mi_clon' ? 'MI clon' : 'Avatar'),
+          sizeBytes: savedFile.sizeBytes,
+          provider,
+          autoCreateReel: false
+        });
+        const up = (fc.uploads || []).find(u => u.id === reg.upload.id);
+        if (up) {
+          up.category = orig.category || (orig.isAvatarHook ? 'avatar' : 'mi_clon');
+          up.isAvatarHook = Boolean(orig.isAvatarHook);
+          up.isCloneVideo = Boolean(orig.isCloneVideo);
+          up.avatarTalkClip = Boolean(orig.avatarTalkClip);
+          up.avatarSourceId = orig.id;
+          up.cloneSourceId = orig.id;
+          up.cloneType = 'clip';
+          up.cloneUnit = orig.cloneUnit || '';
+          // Pedazo de un clip viejo de MI clon (ropa propia): sigue en su grupo, no pasa a ser Avatar de remera blanca.
+          if (orig.cloneLegacy) up.cloneLegacy = true;
+          up.durationSec = piece.durationSec;
+          up.aiGenerated = Boolean(orig.aiGenerated);
+          if (orig.isAvatarHook || up.category === 'avatar') {
+            up.avatarPhrase = phraseLabel;
+            up.avatarPhraseIndex = piece.index;
+            up.avatarPhraseCount = parts.length;
+          }
+          if (orig.isCloneVideo || orig.clonePhrase || up.category === 'mi_clon') {
+            up.clonePhrase = phraseLabel;
+            up.clonePhraseIndex = piece.index;
+            up.clonePhraseCount = parts.length;
+          }
+          saveAgencyDbChanges(baseFresh, fresh);
+          created.push({ id: up.id, url: up.url, phrase: phraseLabel, durationSec: piece.durationSec, index: piece.index });
+        }
+      }
+      res.json({ success: true, clips: created });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    }
   });
 
   /** Próximos horarios libres según el plan del cliente (lo usa «Listos para publicar» para programar solo). */
@@ -8300,17 +8490,32 @@ export function mountAgencyRoutes(app, orchestrator) {
   }
 
   /**
-   * Videos de avatar (Gemini o carpeta Avatar): son material para intercalar en la Fábrica
-   * (avatar → apoyo → avatar…), no un reel por sí solos. El bot automático no los toca.
+   * Videos de avatar (Gemini o carpeta Avatar) y de MI clon: son material para trabajar aparte,
+   * no un reel por sí solos. El bot automático y la cola nunca los procesan ni los programan.
    */
   function isAvatarMaterial(up) {
     if (!up) return false;
-    return Boolean(up.isAvatarHook || up.category === 'avatar' || up.groupId === 'folder_avatar');
+    const fn = String(up.filename || up.url || '');
+    return Boolean(
+      up.isAvatarHook || up.category === 'avatar' || up.groupId === 'folder_avatar' ||
+      up.groupName === 'Avatar' || up.avatarTalkClip || up.avatarTalkVideo ||
+      up.avatarPhrase || up.avatarSourceId || /(?:^|[^a-z])avatar(?:-|_|[^a-z]|$)/i.test(fn)
+    );
   }
 
   function isCloneMaterial(up) {
     if (!up) return false;
-    return Boolean(up.isCloneVideo || up.category === 'mi_clon' || up.groupId === 'folder_mi_clon');
+    const fn = String(up.filename || up.url || '');
+    return Boolean(
+      up.isCloneVideo || up.category === 'mi_clon' || up.groupId === 'folder_mi_clon' ||
+      up.groupName === 'MI clon' || up.cloneLegacy || up.cloneTalkId ||
+      up.cloneTalkTitle || up.clonePhrase || up.cloneType || up.cloneUnit ||
+      /(?:^|[^a-z])(?:mi[-_]?clon|clon)(?:-|_|[^a-z]|$)/i.test(fn)
+    );
+  }
+
+  function isSeparateWorkMaterial(up) {
+    return isAvatarMaterial(up) || isCloneMaterial(up);
   }
 
   /** Punto de entrada al subir un video: a la cola, o al método rápido si la cola está apagada. */
@@ -8319,7 +8524,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = contentQueueSettings(db);
     const client = (db.clients || []).find(c => c.id === clientId);
     const up = (client?.uploads || []).find(u => u.id === uploadId);
-    if (isAvatarMaterial(up) || isCloneMaterial(up)) return;
+    if (isSeparateWorkMaterial(up)) return;
     // Interruptor general: apagado = el video queda en Material sin usar, no se crea nada solo
     if (!cfg.enabled) return;
     const runnerOk = fs.existsSync(path.join(__dirname, 'fabrica-auto-render.mjs'));
@@ -8353,7 +8558,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (queuedForClient >= maxAutoQueue) break;
         if (up.type !== 'video' || up.status !== 'pending') continue;
         if (up.targetFormat === 'logo_business' || up.targetFormat === 'photo_bank') continue;
-        if (isAvatarMaterial(up)) continue;
+        if (isSeparateWorkMaterial(up)) continue;
         if (isGooglePhotosUrl(up.url) && !isGooglePhotosVideoUrl(up.url)) continue;
         const t = new Date(up.uploadedAt || 0).getTime();
         if (!Number.isFinite(t) || t < since || contentQueue.has(up.id)) continue;
@@ -8428,8 +8633,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     const items = [];
     for (const it of group) {
       const up = (client.uploads || []).find(u => u.id === it.uploadId);
-      if (!up || up.status === 'used') {
-        contentQueue.finish([it.id], { status: 'failed', error: up ? 'Ese video ya se usó.' : 'El video ya no existe.' });
+      if (!up || up.status === 'used' || up.status === 'trashed') {
+        contentQueue.finish([it.id], { status: 'failed', error: !up ? 'El video ya no existe.' : (up.status === 'trashed' ? 'El video está en la papelera.' : 'Ese video ya se usó.') });
+        continue;
+      }
+      if (isSeparateWorkMaterial(up)) {
+        contentQueue.finish([it.id], { status: 'cancelled', error: 'Material de Avatar/MI clon: se trabaja aparte, no entra en creación automática.' });
         continue;
       }
       // En un reintento se reutiliza lo que Gemini ya vio (no se paga dos veces el mismo análisis)
@@ -8748,7 +8957,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = (db.clients || []).find(c => c.id === clientId);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
       for (const up of client.uploads || []) {
-        if (up.type !== 'video' || up.status === 'used' || up.targetFormat === 'logo_business') continue;
+        if (up.type !== 'video' || up.status === 'used' || up.status === 'trashed' || up.targetFormat === 'logo_business' || isSeparateWorkMaterial(up)) continue;
         if (contentQueue.enqueue({ clientId, uploadId: up.id, kind: queueKindFor(up, cfg, client) })) added++;
       }
     }
@@ -9618,7 +9827,12 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // ── Sector «MI clon»: frases rioplatenses sin repetir (usa la foto del Avatar del cliente) ──
   app.get('/api/agency/clone-phrases', (req, res) => {
-    res.json({ success: true, groups: CLONE_PHRASE_GROUPS, phrases: CLONE_DEFAULT_PHRASES });
+    // MI clon graba palabras: el listado es el banco de palabras (el campo sigue llamándose `phrases`).
+    res.json({
+      success: true,
+      groups: CLONE_WORD_GROUPS.map(g => ({ key: g.key, label: g.label, phrases: g.words })),
+      phrases: CLONE_WORD_GROUPS.flatMap(g => g.words)
+    });
   });
 
   function applyCloneConfigPatch(client, body = {}) {
@@ -9671,6 +9885,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     const onDone = typeof opts.onDone === 'function' ? opts.onDone : () => {};
     // 'avatar': toma de una charla del Avatar → remera blanca y clips guardados en la carpeta Avatar.
     const look = normalizeTalkLook(opts.look);
+    // 'palabra': tanda de 6 palabras sueltas de MI clon (el botón «Grabar próximas palabras» y los textos libres).
+    // 'frase': tomas de 3 frases (charlas del Avatar y charlas viejas de MI clon, que mandan su propia lista).
+    const ownList = Array.isArray(body?.phrases) && body.phrases.length > 0;
+    // El botón de MI clon manda su listado de palabras con `unit: 'palabra'`.
+    const askedUnit = opts.unit || body?.unit;
+    const unit = askedUnit === 'palabra' || (askedUnit !== 'frase' && look === 'clon' && !ownList) ? 'palabra' : 'frase';
     const db0 = readAgencyDB();
     const client0 = (db0.clients || []).find(c => c.id === clientId);
     if (!client0) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
@@ -9707,14 +9927,17 @@ export function mountAgencyRoutes(app, orchestrator) {
         releaseEarly();
         return { status: 400, body: { success: false, error: 'Falta la foto del Avatar del cliente. Subila en la carpeta Avatar para usarla también en MI clon.' } };
       }
+      // Sin lista propia, MI clon graba las próximas palabras del banco que todavía no grabó.
       const candidates = Array.isArray(b.phrases) && b.phrases.length
         ? b.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean)
-        : cloneActivePhrases(client.cloneConfig, { includeAgency: usesAgencyTalkBank(client) });
+        : cloneActiveWords(client.cloneConfig);
       const usedPhrases = opts.force ? [] : (Array.isArray(client.cloneConfig?.usedPhrases) ? client.cloneConfig.usedPhrases : []);
-      freshPhrases = pickUnusedClonePhrases(candidates, usedPhrases, 3);
+      freshPhrases = pickUnusedClonePhrases(unit === 'palabra' ? candidates.filter(isCloneWordUnit) : candidates, usedPhrases, unit === 'palabra' ? CLONE_WORDS_PER_TAKE : 3);
       if (!freshPhrases.length) {
         releaseEarly();
-        return { status: 409, body: { success: false, error: 'Ya se crearon todas las frases del listado de MI clon. Agregá frases nuevas para seguir generando.' } };
+        return { status: 409, body: { success: false, error: unit === 'palabra'
+          ? 'Ya se grabaron todas las palabras del listado de MI clon. Agregá palabras nuevas o escribí un texto para que grabe solas las que falten.'
+          : 'Ya se crearon todas las frases del listado de MI clon. Agregá frases nuevas para seguir generando.' } };
       }
       chromeProfile = client.chromeProfile?.name || chromeProfileNameFor(client);
       account = { ownerId: client.id, label: `Chrome ${chromeProfile}` };
@@ -9743,8 +9966,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         toneNotes: cloneConfig.toneNotes,
         voiceSeed: clientId,
         // Las charlas mandan un ángulo fijo (todas sus tomas iguales); si no, cada toma rota de encuadre.
-        angle: findAvatarAngle(b.angle) || pickAvatarAngle(Math.floor((client.cloneConfig?.usedPhrases?.length || 0) / 3)),
-        look
+        // Las palabras van siempre en el mismo plano medio: un texto une palabras de tomas distintas.
+        angle: unit === 'palabra' ? null : (findAvatarAngle(b.angle) || pickAvatarAngle(Math.floor((client.cloneConfig?.usedPhrases?.length || 0) / 3))),
+        look,
+        unit
       })
     }];
 
@@ -9863,7 +10088,9 @@ export function mountAgencyRoutes(app, orchestrator) {
           const parts = await splitCloneVideoToClips({
             file: item.file,
             phrases: item.phrases,
-            outDir: path.join(outDir, 'clips')
+            outDir: path.join(outDir, 'clips'),
+            // Una palabra sola («vos») dura menos que los 0,8 s mínimos de una frase.
+            ...(unit === 'palabra' ? { minSeg: 0.3 } : {})
           });
           const sourceId = `clonsrc_${Date.now().toString(36)}`;
           for (const piece of parts) {
@@ -9890,8 +10117,9 @@ export function mountAgencyRoutes(app, orchestrator) {
               notes: `${look === 'avatar' ? 'Charla del Avatar' : 'MI clon'} frase ${piece.index + 1}/${parts.length}: ${phraseLabel}`.slice(0, 480),
               processingMode: 'edit',
               targetFormat: 'reel',
-              groupId: look === 'avatar' ? 'folder_avatar' : 'folder_mi_clon',
-              groupName: look === 'avatar' ? 'Avatar' : 'MI clon',
+              // Solo las palabras sueltas quedan en MI clon; las frases (charlas viejas del clon) van con lo viejo a Avatar.
+              groupId: look === 'avatar' || unit === 'frase' ? 'folder_avatar' : 'folder_mi_clon',
+              groupName: look === 'avatar' || unit === 'frase' ? 'Avatar' : 'MI clon',
               sizeBytes: savedFile.sizeBytes,
               provider,
               autoCreateReel: false
@@ -9910,11 +10138,17 @@ export function mountAgencyRoutes(app, orchestrator) {
                 up.avatarPhraseIndex = piece.index;
                 up.avatarPhraseCount = parts.length;
                 up.avatarSourceId = sourceId;
+              } else if (unit === 'frase') {
+                // Frase de una charla vieja de MI clon: se suma a los clips viejos (carpeta Avatar, no se mezclan).
+                up.category = 'avatar';
+                up.isCloneVideo = true;
+                up.cloneLegacy = true;
               } else {
                 up.category = 'mi_clon';
                 up.isCloneVideo = true;
               }
               up.cloneType = 'clip';
+              up.cloneUnit = unit;
               up.clonePhrase = phraseLabel.slice(0, 200);
               up.clonePhraseIndex = piece.index;
               up.clonePhraseCount = parts.length;
@@ -9940,7 +10174,8 @@ export function mountAgencyRoutes(app, orchestrator) {
                   c3.avatarConfig = c3.avatarConfig || {};
                   c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], createdPhrases);
                 }
-              } else {
+              } else if (!(unit === 'palabra' && unsplitFull)) {
+                // Una toma de palabras sin cortar no sirve para unir: esas palabras quedan para regrabar.
                 c3.cloneConfig = c3.cloneConfig || {};
                 c3.cloneConfig.usedPhrases = markClonePhrasesUsed(c3.cloneConfig.usedPhrases || [], toMark);
                 c3.cloneConfig.updatedAt = new Date().toISOString();
@@ -10012,7 +10247,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = (db.clients || []).find(c => c.id === clientId);
     if (!client) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
 
-    const uploadIds = (Array.isArray(b.uploadIds) ? b.uploadIds : []).map(id => String(id || '').trim()).filter(Boolean).slice(0, 80);
+    // 130: un texto de MI clon llega a 120 palabras.
+    const uploadIds = (Array.isArray(b.uploadIds) ? b.uploadIds : []).map(id => String(id || '').trim()).filter(Boolean).slice(0, 130);
     if (new Set(uploadIds).size < 2) {
       return { status: 400, body: { success: false, error: 'Elegí al menos 2 clips distintos de MI clon para unir en un video completo.' } };
     }
@@ -10021,7 +10257,15 @@ export function mountAgencyRoutes(app, orchestrator) {
       .map(id => (client.uploads || []).find(u => u.id === id && u.status !== 'trashed' && u.cloneType !== 'complete' && (u.groupId === 'folder_mi_clon' || u.category === 'mi_clon' || u.isCloneVideo || isAvatarTalkClip(u))))
       .filter(Boolean);
     // El video unido va a la carpeta Avatar si es de una charla del Avatar o si todos sus clips son del Avatar.
-    const avatarLook = b.look === 'avatar' || selected.every(isAvatarTalkClip);
+    // Cada video sale de un solo grupo: Avatar (remera blanca), clips viejos del clon o palabras sueltas.
+    const groupOf = (u) => (isAvatarTalkClip(u) ? 'avatar' : u.cloneLegacy ? 'legacy' : 'palabra');
+    if (new Set(selected.map(groupOf)).size > 1) {
+      return { status: 400, body: { success: false, error: 'No mezcles clips del Avatar, clips viejos del clon y palabras sueltas en un mismo video: elegí de un solo grupo.' } };
+    }
+    const avatarLook = selected.every(isAvatarTalkClip);
+    // Clips viejos de MI clon (frases, ya en la carpeta Avatar): el video unido también va a Avatar, marcado viejo.
+    const legacy = !avatarLook && selected.every(u => u.cloneLegacy);
+    const toAvatar = avatarLook || legacy;
     if (new Set(selected.map(u => u.id)).size < 2) {
       return { status: 400, body: { success: false, error: 'No encontré suficientes clips individuales válidos de MI clon para unir.' } };
     }
@@ -10089,8 +10333,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         notes: `${avatarLook ? 'Charla del Avatar' : 'MI clon'}${talkTitle ? ` «${talkTitle}»` : ''} (${joined.clipCount} clips · ${joinMode}): ${scriptJoined}`.slice(0, 480),
         processingMode: 'edit',
         targetFormat: 'reel',
-        groupId: avatarLook ? 'folder_avatar' : 'folder_mi_clon',
-        groupName: avatarLook ? 'Avatar' : 'MI clon',
+        groupId: toAvatar ? 'folder_avatar' : 'folder_mi_clon',
+        groupName: toAvatar ? 'Avatar' : 'MI clon',
         sizeBytes: savedFile.sizeBytes,
         provider,
         autoCreateReel: false
@@ -10099,13 +10343,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       const c2 = (db2.clients || []).find(c => c.id === client.id);
       const up = (c2?.uploads || []).find(u => u.id === result.upload.id);
       if (up) {
-        if (avatarLook) {
+        if (toAvatar) {
           // Video largo terminado: está en la carpeta Avatar pero no es una frase suelta (sin avatarPhrase ni isAvatarHook).
           up.category = 'avatar';
           up.avatarTalkVideo = true;
+          if (legacy) { up.cloneLegacy = true; up.isCloneVideo = true; }
         } else {
           up.category = 'mi_clon';
           up.isCloneVideo = true;
+          // Video unido de palabras sueltas: es de MI clon (la migración de lo viejo no lo toca).
+          up.cloneUnit = 'palabra';
         }
         up.cloneType = 'complete';
         up.cloneScript = scriptJoined.slice(0, 1500);
@@ -10129,9 +10376,20 @@ export function mountAgencyRoutes(app, orchestrator) {
   // Un guion de muchas frases: se generan solas las que no tienen clip (de a 3 por toma) y después
   // se unen en orden en un único video largo, que la Fábrica de Reels abre para sumarle subtítulos y apoyo.
   const cloneTalkRuns = new Map(); // clientId -> talkId en curso
+  // Una vez al arrancar: lo que MI clon grabó cuando eran frases pasa a la carpeta Avatar (MI clon queda para palabras).
+  try {
+    const db = readAgencyDB();
+    let moved = 0;
+    for (const c of db.clients || []) moved += migrateLegacyCloneUploads(c);
+    if (moved) { saveAgencyDB(db); console.log(`[CLON] ${moved} video(s) viejos de MI clon pasados a la carpeta Avatar.`); }
+  } catch (err) {
+    console.warn(`[CLON] No se pudieron pasar los videos viejos de MI clon a Avatar: ${err.message}`);
+  }
+  // Un texto de MI clon (kind 'palabras') se graba de a 6 palabras por toma; las charlas de frases, de a 3.
+  const talkPerTake = (talk) => (talk?.kind === 'palabras' ? CLONE_WORDS_PER_TAKE : 3);
 
   function talkView(client, talk) {
-    const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look });
+    const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look, kind: talk.kind });
     const missing = missingTalkPhrases(coverage);
     const done = talk.uploadId ? (client.uploads || []).find(u => u.id === talk.uploadId && u.status !== 'trashed') : null;
     const running = cloneTalkRuns.get(client.id) === talk.id;
@@ -10143,7 +10401,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       // `repeat`: la frase ya se dijo antes en la charla; usa el mismo clip, no se graba dos veces.
       coverage: (() => { const seen = new Set(); return coverage.map(c => { const repeat = seen.has(c.key); seen.add(c.key); return { phrase: c.phrase, uploadId: c.uploadId, multi: c.multi, repeat }; }); })(),
       missingCount: missing.length,
-      takesNeeded: Math.ceil(missing.length / 3),
+      takesNeeded: Math.ceil(missing.length / talkPerTake(talk)),
       running,
       video: done ? { id: done.id, url: done.url, durationSec: done.durationSec || null } : null
     };
@@ -10216,6 +10474,52 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true });
   });
 
+  // ── MI clon palabra por palabra: «Que tu clon diga…» ─────────────────────────
+  /** Parte el texto en las palabras/expresiones que dice el clon: primero las ya grabadas, después las del banco. */
+  function planCloneText(client, text) {
+    const units = [...recordedCloneUnits(client.uploads || []), ...cloneActiveWords(client.cloneConfig)];
+    const phrases = planCloneSpeech(String(text || '').slice(0, 1200), units);
+    const coverage = talkCoverage(phrases, client.uploads || [], { look: 'clon', kind: 'palabras' });
+    const missing = missingTalkPhrases(coverage);
+    return {
+      phrases,
+      units: coverage.map(c => ({ text: c.phrase, recorded: Boolean(c.uploadId) })),
+      missingCount: missing.length,
+      takesNeeded: Math.ceil(missing.length / CLONE_WORDS_PER_TAKE)
+    };
+  }
+
+  app.post('/api/agency/admin/clients/:id/clone/words/plan', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ success: false, error: 'Escribí qué querés que diga tu clon.' });
+    const { units, missingCount, takesNeeded } = planCloneText(client, text);
+    res.json({ success: true, units, missingCount, takesNeeded });
+  });
+
+  /** Crea un video de MI clon que dice el texto: graba solas las palabras que falten y une los clips. */
+  app.post('/api/agency/admin/clients/:id/clone/words/say', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (cloneTalkRuns.has(client.id)) return res.status(409).json({ success: false, error: 'Ya hay una charla o texto de este cliente generándose. Esperá a que termine.' });
+    const text = String(req.body?.text || '').trim();
+    if (speechTokens(text).length > CLONE_SPEECH_MAX_UNITS) {
+      return res.status(400).json({ success: false, error: `El texto es muy largo: hasta ${CLONE_SPEECH_MAX_UNITS} palabras por video. Partilo en dos.` });
+    }
+    const { phrases } = planCloneText(client, text);
+    if (phrases.length < 2) return res.status(400).json({ success: false, error: 'Escribí al menos 2 palabras para que tu clon las diga.' });
+    const title = String(req.body?.title || '').trim() || text.replace(/\s+/g, ' ').slice(0, 60);
+    // Palabras sueltas: se unen sin zoom alternado (con zoom cada palabra saltaría).
+    const talk = normalizeTalk({ title, phrases, look: 'clon', kind: 'palabras', joinMode: 'directo', status: 'draft' });
+    client.cloneTalks = [talk, ...(Array.isArray(client.cloneTalks) ? client.cloneTalks : [])].slice(0, 60);
+    saveAgencyDB(db);
+    const r = runCloneTalk(client.id, talk.id, req.body || {});
+    res.status(r.status).json({ ...r.body, talkId: talk.id });
+  });
+
   /**
    * «Crear charla»: genera en segundo plano las frases sin clip (una toma de Gemini por cada 3)
    * y, cuando están todas, une los clips en orden en un video largo. Responde enseguida.
@@ -10239,9 +10543,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id };
     const view = talkView(client, talk);
     cloneTalkRuns.set(clientId, talk.id);
-    saveTalkPatch(clientId, talk.id, { status: view.missingCount ? 'generating' : 'composing', error: '', progress: view.missingCount ? `Faltan ${view.missingCount} frases (${view.takesNeeded} tomas)` : 'Uniendo clips…' });
+    const words = talk.kind === 'palabras';
+    const noun = words ? 'palabras' : 'frases';
+    const perTake = talkPerTake(talk);
+    saveTalkPatch(clientId, talk.id, { status: view.missingCount ? 'generating' : 'composing', error: '', progress: view.missingCount ? `Faltan ${view.missingCount} ${noun} (${view.takesNeeded} tomas)` : 'Uniendo clips…' });
 
-    const MAX_TAKES = 15; // tope de seguridad: 45 frases
+    const MAX_TAKES = words ? 25 : 15; // tope de seguridad: 150 palabras o 45 frases
     (async () => {
       let takes = 0;
       try {
@@ -10251,10 +10558,10 @@ export function mountAgencyRoutes(app, orchestrator) {
           const ft = (fc?.cloneTalks || []).find(t => t.id === talk.id);
           if (!fc || !ft) throw new Error('La charla ya no existe.');
           const look = normalizeTalkLook(ft.look);
-          const coverage = talkCoverage(ft.phrases, fc.uploads || [], { look });
+          const coverage = talkCoverage(ft.phrases, fc.uploads || [], { look, kind: ft.kind });
           const missing = missingTalkPhrases(coverage);
           if (!missing.length) {
-            saveTalkPatch(clientId, talk.id, { status: 'composing', progress: `Uniendo ${coverage.length} frases en un video…` });
+            saveTalkPatch(clientId, talk.id, { status: 'composing', progress: `Uniendo ${coverage.length} ${noun} en un video…` });
             const r = await composeCloneUploads(clientId, { uploadIds: talkClipOrder(coverage), joinMode: ft.joinMode, talkId: ft.id, title: ft.title, look });
             if (r.status !== 200) throw new Error(r.body?.error || 'No se pudo unir la charla.');
             saveTalkPatch(clientId, talk.id, { status: 'done', progress: `Listo: ${r.body.durationSec || '?'} s`, uploadId: r.body.upload?.id || '' });
@@ -10265,18 +10572,18 @@ export function mountAgencyRoutes(app, orchestrator) {
             return;
           }
           if (++takes > MAX_TAKES) throw new Error('Se llegó al tope de tomas por charla. Revisá las frases que faltan.');
-          const batch = missing.slice(0, 3);
-          saveTalkPatch(clientId, talk.id, { status: 'generating', progress: `Toma ${takes}: ${batch.join(' | ')} · faltan ${missing.length} frases` });
+          const batch = missing.slice(0, perTake);
+          saveTalkPatch(clientId, talk.id, { status: 'generating', progress: `Toma ${takes}: ${batch.join(' | ')} · faltan ${missing.length} ${noun}` });
           const before = missing.length;
           const result = await new Promise((resolve) => {
-            startCloneGeneration(clientId, { ...voice, phrases: batch }, { force: true, look, onDone: resolve })
+            startCloneGeneration(clientId, { ...voice, phrases: batch }, { force: true, look, unit: words ? 'palabra' : 'frase', onDone: resolve })
               .then(r => { if (r.status !== 200) resolve({ savedClips: 0, error: r.body?.error || 'No se pudo iniciar la toma.' }); })
               .catch(err => resolve({ savedClips: 0, error: err.message }));
           });
           if (!result.savedClips) throw new Error(result.error || 'La toma no se guardó.');
           // Si la toma salió sin cortar, sus frases quedan cubiertas por la toma entera: igual avanza.
-          const after = missingTalkPhrases(talkCoverage(ft.phrases, ((readAgencyDB().clients || []).find(c => c.id === clientId)?.uploads) || [], { look })).length;
-          if (after >= before) throw new Error('La toma no cubrió ninguna frase nueva (revisá que el clon diga las frases tal cual).');
+          const after = missingTalkPhrases(talkCoverage(ft.phrases, ((readAgencyDB().clients || []).find(c => c.id === clientId)?.uploads) || [], { look, kind: ft.kind })).length;
+          if (after >= before) throw new Error(`La toma no cubrió ninguna ${words ? 'palabra' : 'frase'} nueva (revisá que el clon las diga tal cual).`);
         }
       } catch (err) {
         saveTalkPatch(clientId, talk.id, { status: 'error', error: err.message, progress: '' });
@@ -10288,8 +10595,8 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     return { status: 200, body: { success: true, started: true, missingCount: view.missingCount, takesNeeded: view.takesNeeded,
       message: view.missingCount
-        ? `🎙️ Charla en marcha: ${view.takesNeeded} toma(s) para ${view.missingCount} frases nuevas y después se une sola.`
-        : '🎙️ Todas las frases ya tenían clip: uniendo la charla…' } };
+        ? `🎙️ ${words ? 'Video' : 'Charla'} en marcha: ${view.takesNeeded} toma(s) para ${view.missingCount} ${noun} nuevas y después se une solo.`
+        : `🎙️ Todas las ${noun} ya tenían clip: uniendo el video…` } };
   }
 
   // ── Charla automática diaria de MI clon ─────────────────────────────────────
@@ -10464,8 +10771,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!c0) return;
       const vid = (c0.uploads || []).find(u => u.id === uploadId);
       if (!vid) return;
-      if (isAvatarMaterial(vid)) {
-        console.log(`[REELS-FACTORY] ${uploadId} es un video de avatar: queda en la carpeta Avatar para la Fábrica, sin reel automático.`);
+      if (vid.status === 'trashed') {
+        console.log(`[REELS-FACTORY] ${uploadId} está en la papelera: se omite auto-reel.`);
+        return;
+      }
+      if (isSeparateWorkMaterial(vid)) {
+        console.log(`[REELS-FACTORY] ${uploadId} es material de Avatar/MI clon: se trabaja aparte, sin reel automático ni programación.`);
         return;
       }
       if (vid.type !== 'video' || (isGooglePhotosUrl(vid.url) && !isGooglePhotosVideoUrl(vid.url))) {
@@ -10627,8 +10938,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       const captionHeader = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
       const hashtags = decodeURIComponent(String(req.headers['x-hashtags'] || '')).trim();
       const sourceUploadId = req.headers['x-source-upload-id'] ? String(req.headers['x-source-upload-id']) : null;
-      const autoPublish = req.headers['x-auto-publish'] !== '0';
-      const publishNow = req.headers['x-publish-now'] === '1';
+      const sourceUpload = sourceUploadId ? (client.uploads || []).find(u => u.id === sourceUploadId) : null;
+      const isSeparateSource = isSeparateWorkMaterial(sourceUpload);
+      const autoPublish = isSeparateSource ? false : (req.headers['x-auto-publish'] !== '0');
+      const publishNow = isSeparateSource ? false : (req.headers['x-publish-now'] === '1');
       const scheduleAt = req.headers['x-schedule-at'] ? decodeURIComponent(String(req.headers['x-schedule-at'])) : null;
       // La Fábrica puede producir reels o historias (misma medida 9:16, la historia dura máx. 15 s)
       const outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
@@ -10731,13 +11044,15 @@ export function mountAgencyRoutes(app, orchestrator) {
         sourceUploadId,
         producedReelId: prodItem.id,
         localFilePath: finalAbs,
-        // Sin fecha pedida: el próximo horario libre del reparto del cliente (antes: en 15 minutos)
-        scheduledAt: scheduleAt
-          || (!publishNow && (outFormat === 'story' ? nextStoryPublishSlots(client, 1)[0] : nextReelPublishSlots(client, 1)[0]))
-          || new Date(Date.now() + 15 * 60_000).toISOString(),
+        // Material de Avatar/MI clon: se trabaja aparte, nunca se programa solo ni se auto-publica.
+        scheduledAt: isSeparateSource
+          ? null
+          : (scheduleAt
+            || (!publishNow && (outFormat === 'story' ? nextStoryPublishSlots(client, 1)[0] : nextReelPublishSlots(client, 1)[0]))
+            || new Date(Date.now() + 15 * 60_000).toISOString()),
         autoPublish,
         publishedAt: null,
-        status: autoPublish ? 'scheduled' : 'pending_publish',
+        status: isSeparateSource ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish'),
         createdByAgent: 'Fábrica de Reels Studio',
         ...(templateId ? { templateId } : {}),
         ...(pillar ? { pillar } : {}),
@@ -10797,7 +11112,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       const { uploadIds = [], brief = '', duration = 8, autoPublish = true, publishNow = false, maxCount = 5 } = req.body || {};
       const dirs = getClientProfileMediaDirs(client);
       const allVideos = (client.uploads || []).filter(u =>
-        u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || '')
+        (u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || ''))
+        && u.status !== 'trashed'
+        && !isSeparateWorkMaterial(u)
       );
       let selected = Array.isArray(uploadIds) && uploadIds.length
         ? allVideos.filter(v => uploadIds.includes(v.id))
@@ -11011,8 +11328,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     // 0. Chrome solo mientras hay una tarea: si quedó abierto sin bots trabajando, se cierra solo.
     startIdleChromeReaper({ log: m => console.log(`[CHROME] ${m}`) });
 
-    // 0b. Charla diaria de MI clon: cada 15 min se fija si a algún cliente le toca la de hoy (de a uno).
-    setInterval(() => { dailyCloneTalkTick().catch(err => console.warn(`[CLON] ${err.message}`)); }, 15 * 60_000).unref?.();
+    // 0b. Charla diaria automática de MI clon DESACTIVADA: Avatar y MI clon se trabajan aparte, sin creación automática.
+    // setInterval(() => { dailyCloneTalkTick().catch(err => console.warn(`[CLON] ${err.message}`)); }, 15 * 60_000).unref?.();
 
     // 1. Auto-publicador cada 60s para posts programados con autoPublish: true (escalonado por cliente)
     setInterval(() => {

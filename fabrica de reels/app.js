@@ -3326,6 +3326,9 @@
     for (const f of files) {
       const url = URL.createObjectURL(f);
       const entry = { name: f.name, url, width: 0, height: 0, duration: 0 };
+      if (f.__ksMeta && typeof f.__ksMeta === 'object') {
+        Object.assign(entry, f.__ksMeta);
+      }
       state.videos.push(entry);
       const p = inspectVideoMetadata(url).then(meta => {
         Object.assign(entry, meta);
@@ -11172,6 +11175,15 @@
         state.rows = [];
       }
       const files = [];
+      const SAFE_META_KEYS = ['isAvatar', 'isClone', 'singlePhrase', 'avatarPhrase', 'clonePhrase', 'avatarFn', 'avatarUniversal', 'avatarRole', 'avatarCloser', 'look', 'uploadId', 'sourceUrl', 'spokenRole'];
+      const pickSafeMeta = (meta) => {
+        if (!meta || typeof meta !== 'object') return null;
+        const out = {};
+        for (const k of SAFE_META_KEYS) {
+          if (meta[k] !== undefined && meta[k] !== null && meta[k] !== '') out[k] = meta[k];
+        }
+        return Object.keys(out).length ? out : null;
+      };
       for (let i = 0; i < list.length; i++) {
         const item = list[i];
         const res = await fetch(item.url);
@@ -11179,9 +11191,37 @@
         const blob = await res.blob();
         const filename = item.name || `video-${i + 1}.mp4`;
         const mime = blob.type && blob.type.startsWith('video/') ? blob.type : 'video/mp4';
-        files.push(new File([blob], filename, { type: mime }));
+        const file = new File([blob], filename, { type: mime });
+        const safeMeta = pickSafeMeta(item.meta);
+        if (safeMeta) file.__ksMeta = safeMeta;
+        files.push(file);
       }
+      const startIdx = state.videos.length;
       await handleVideoFiles(files);
+      for (let i = 0; i < list.length; i++) {
+        const safeMeta = pickSafeMeta(list[i]?.meta);
+        if (safeMeta && state.videos[startIdx + i]) {
+          Object.assign(state.videos[startIdx + i], safeMeta);
+        }
+      }
+      const activateItem = list.find(it => it && it.activateAvatarMode);
+      if (activateItem) {
+        const row = state.rows[state.current];
+        if (row) {
+          row.avatarMode = true;
+          if (activateItem.subtitlesText && !row.voiceover) {
+            row.voiceover = String(activateItem.subtitlesText).trim();
+          }
+          if (Array.isArray(row.clips)) {
+            for (let i = 0; i < list.length; i++) {
+              if (list[i]?.activateAvatarMode) {
+                const vIdx = startIdx + i;
+                row.clips.forEach(c => { if (c.type === 'video' && c.mediaIndex === vIdx) c.avatar = true; });
+              }
+            }
+          }
+        }
+      }
       return files.length;
     },
     async exportBatch({ autoDownload = false, maxCount = 0, onItem = null } = {}) {

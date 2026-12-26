@@ -132,33 +132,48 @@
    * Elige los clips del avatar / clon: apertura (gancho del avatar o arranque del clon), pie del medio
    * (solo largo) y cierre (gesto del avatar o cierre del clon). Prioriza los menos usados.
    */
+  function lookOf(x = {}) {
+    if (x.look === 'avatar' || x.look === 'clon') return x.look;
+    if ((x.category === 'mi_clon' || x.groupId === 'folder_mi_clon' || x.isCloneVideo) && !x.avatarTalkClip) return 'clon';
+    if (x.category === 'avatar' || x.groupId === 'folder_avatar' || x.isAvatarHook || x.avatarTalkClip || x.avatarPhrase) return 'avatar';
+    return '';
+  }
+
   function pickCues(items = [], { length = 'corto', uses = {}, rnd = Math.random, blocks = LENGTHS[length]?.blocks || 3, fit = null } = {}) {
     const spec = LENGTHS[length] || LENGTHS.corto;
     // fit(frase) → {fits, score}: con guion, una frase que nombra otro tema no entra (los cierres sirven para todo)
     const fitOf = x => (fit && classifyCue(x) !== 'cierre' && String(x.avatarPhrase || x.clonePhrase || '').trim()
       ? fit(String(x.avatarPhrase || x.clonePhrase), x) : null);
     const usable = items.filter(x => x && x.url && x.status !== 'trashed' && x.cloneType !== 'complete' && fitOf(x)?.fits !== false);
+    // Pequeño bonus si el clip pertenece al kit del nicho (favorece recorridos coherentes abre → giro → cierra)
+    const kitBonus = x => (x.avatarFn && /^(abre|giro|cierra)_/.test(String(x.avatarFn)) ? 0.35 : 0);
     // El que mejor encaja con el guion va primero (el encaje × 100 pesa más que los usos)
-    const score = x => (Number(uses[x.url]) || 0) + rnd() * 0.9 - (fitOf(x)?.score || 0) * 100;
+    const score = x => (Number(uses[x.url]) || 0) + rnd() * 0.9 - (fitOf(x)?.score || 0) * 100 - kitBonus(x);
     // Tampoco se repite la misma frase dicha en dos clips distintos
     const phraseKey = x => keyOf(x.avatarPhrase || x.clonePhrase || x.url);
     // Solo clips con UNA frase (o el gesto de cierre marcado): un video de avatar entero sin frase dura demasiado
     // Una toma sin cortar («a | b | c») dura de más y deja «|» en los subtítulos: solo si es el gesto de cierre
     const spoken = x => { const t = String(x.avatarPhrase || x.clonePhrase || '').trim(); return (Boolean(t) && !t.includes(' | ')) || x.avatarRole === 'closer' || x.avatarCloser; };
-    const best = (roles, taken) => usable.filter(x => spoken(x) && roles.includes(classifyCue(x)) && !taken.has(x.url) && !taken.has(phraseKey(x)))
-      .sort((a, b) => score(a) - score(b))[0] || null;
+    const best = (roles, taken, targetLook = '') => {
+      const pool = usable.filter(x => spoken(x) && roles.includes(classifyCue(x)) && !taken.has(x.url) && !taken.has(phraseKey(x)));
+      if (targetLook) {
+        const sameLook = pool.filter(x => lookOf(x) === targetLook);
+        if (sameLook.length) return sameLook.sort((a, b) => score(a) - score(b))[0] || null;
+      }
+      return pool.sort((a, b) => score(a) - score(b))[0] || null;
+    };
     const taken = new Set();
     const take = x => { if (x) { taken.add(x.url); taken.add(phraseKey(x)); } return x; };
     const opener = take(best(['gancho'], taken) || best(['arranque'], taken));
     if (!opener) return null;
-    // Cierre: el gesto/frase de cierre; si no hay, otra frase suelta para que el avatar igual cierre el video
-    // Si el cliente solo grabó ganchos (pasa seguido), cierra con otro gancho: mejor que terminar sin el avatar
-    const closer = take(best(['cierre'], taken) || best(['pie', 'otro'], taken) || best(['gancho', 'arranque'], taken));
-    // Pies entre explicaciones: el avatar vuelve a aparecer entre bloque y bloque (no una sola vez)
+    const targetLook = lookOf(opener);
+    // Cierre: el gesto/frase de cierre (mismo look primero); si no hay, otra frase suelta para que el avatar igual cierre el video
+    const closer = take(best(['cierre'], taken, targetLook) || best(['pie', 'otro'], taken, targetLook) || best(['gancho', 'arranque'], taken, targetLook));
+    // Pies entre explicaciones: el avatar vuelve a aparecer entre bloque y bloque (mismo look primero)
     const mids = [];
     const room = Math.max(0, Math.min(spec.cues - 1 - (closer ? 1 : 0), blocks - 1));
     while (spec.mid && mids.length < room) {
-      const x = take(best(['pie'], taken) || best(['otro'], taken) || best(['gancho', 'arranque'], taken));
+      const x = take(best(['pie'], taken, targetLook) || best(['otro'], taken, targetLook) || best(['gancho', 'arranque'], taken, targetLook));
       if (!x) break;
       mids.push(x);
     }
@@ -309,6 +324,11 @@
     const usesKey = `ks-avatar-uses:${clientId}`;
     let uses = {};
     try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
+    // Manda el conteo del servidor (igual en todas las PCs); el local solo cubre lo usado antes de refrescar el material
+    for (const x of items) {
+      const n = Number(x?.usageCount) || 0;
+      if (x?.url && n > (Number(uses[x.url]) || 0)) uses[x.url] = n;
+    }
     // Coherencia: el avatar/clon solo dice frases que encajan con este guion (o que no nombran ningún tema)
     const AA = window.AvatarAutopilot;
     const guion = AA?.guionContext ? AA.guionContext(row, blocks.flatMap(x => [x.title, x.voice])) : null;
@@ -414,6 +434,16 @@
     }
     cueItems.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
     try { localStorage.setItem(usesKey, JSON.stringify(uses)); } catch {}
+    // Registrar uso en servidor (una sola verdad entre PCs y la Fábrica) sin bloquear el render
+    try {
+      const onBridge = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      const tok = (onBridge ? localStorage.getItem('karen_admin_bridge_token') : '') || localStorage.getItem('karen_admin_token') || '';
+      fetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/media/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+        body: JSON.stringify({ uploadIds: cueItems.map(x => x.id).filter(Boolean), urls: cueItems.map(x => x.url).filter(Boolean) })
+      }).catch(() => {});
+    } catch {}
     b.autoMusic?.(row.topicId || row.topic || '');
     // Arriba van el título y «Paso N de M» (y con el avatar, su cara): la etiqueta automática de arriba se saca
     // y el botón de acción va abajo, durante el cierre del avatar, debajo de sus subtítulos.

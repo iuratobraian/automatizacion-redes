@@ -186,7 +186,7 @@
     const timesUsed = x => (Number(uses[x.url]) || 0) + (Number(x.usageCount) || 0);
     return (await fetchClientMedia(id))
       // Una charla del Avatar ya unida es la persona hablando: no sirve de apoyo
-      .filter(x => x.kind === 'video' && !x.isAvatarHook && !x.avatarTalkVideo && !isSpent(x) && !isFactoryExport(x) && !used.client.has(x.url))
+      .filter(x => x.kind === 'video' && !x.isAvatarHook && !x.avatarTalkVideo && x.cloneUnit !== 'palabra' && !isSpent(x) && !isFactoryExport(x) && !used.client.has(x.url))
       // Primero los que nunca se usaron; entre iguales, al azar (antes siempre salía el primero de la lista)
       .map(x => ({ x, k: timesUsed(x) + Math.random() * 0.5 }))
       .sort((a, b) => a.k - b.k)
@@ -468,7 +468,8 @@
    * Con el avatar en pantalla nada va arriba (la cara): subtítulos y textos van de la mitad para abajo. */
   let avatarMediaCache = null;
   // Una charla del Avatar ya unida (cloneType 'complete') es un video largo, no un clip para intercalar.
-  const isAvatarItem = it => Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook) && it.cloneType !== 'complete');
+  // Los clips viejos de MI clon viven en la carpeta Avatar (`cloneLegacy`) pero tienen otra ropa: siguen siendo del clon.
+  const isAvatarItem = it => Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook) && it.cloneType !== 'complete' && !it.cloneLegacy);
 
   /** Clips de la carpeta Avatar del cliente (se piden una vez por cliente). */
   async function loadAvatarMedia(id) {
@@ -481,9 +482,17 @@
 
   /** Clips sueltos del avatar y de MI clon (el «pie» del estilo asistente). */
   let cueMediaCache = null;
-  const isCloneItem = it => Boolean(it && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && it.cloneType !== 'complete');
+  const isCloneItem = it => Boolean(it && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && it.cloneType !== 'complete'
+    // Las palabras sueltas de MI clon («vos», «que») no son apoyo: solo sirven unidas en un texto.
+    && it.cloneUnit !== 'palabra');
   async function listCueMedia(id) {
-    cueMediaCache = (await fetchClientMedia(id)).filter(x => x.kind === 'video' && (isAvatarItem(x) || isCloneItem(x)));
+    const videos = (await fetchClientMedia(id)).filter(x => x.kind === 'video');
+    // Un reel usa un solo grupo: Avatar (remera blanca) o los clips viejos del clon (ropa propia), nunca los dos,
+    // porque se notaría el cambio de ropa. Se elige al azar según cuántos hay de cada uno, así se usan ambos.
+    const avatar = videos.filter(isAvatarItem);
+    const legacy = videos.filter(x => isCloneItem(x) && !isAvatarItem(x));
+    cueMediaCache = !legacy.length ? avatar : !avatar.length ? legacy
+      : (Math.random() * (avatar.length + legacy.length) < avatar.length ? avatar : legacy);
     cueMediaCache.clientId = id;
     return cueMediaCache;
   }
@@ -495,7 +504,8 @@
     const items = await loadAvatarMedia(id).catch(() => []);
     if (new Set(items.filter(x => x.avatarPhrase).map(x => String(x.avatarPhrase).trim().toLowerCase())).size >= 3) return true;
     // MI clon también cuenta: con 3+ frases sueltas el director ya puede armar videos con el clon
-    const clone = id ? await listCueMedia(id).catch(() => []) : [];
+    // Directo de los medios (listCueMedia elige un solo grupo al azar y a veces no trae los del clon).
+    const clone = id ? await fetchClientMedia(id).catch(() => []) : [];
     return new Set(clone.filter(x => isCloneItem(x) && x.clonePhrase && !String(x.clonePhrase).includes(' | ')).map(x => String(x.clonePhrase).trim().toLowerCase())).size >= 3;
   }
 
@@ -511,6 +521,11 @@
     const usesKey = `ks-avatar-uses:${id}`;
     let uses = {};
     try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
+    // Manda el conteo del servidor (igual en todas las PCs); el local solo cubre lo usado antes de refrescar el material
+    for (const x of avatarMediaCache) {
+      const n = Number(x.usageCount) || 0;
+      if (x.url && n > (Number(uses[x.url]) || 0)) uses[x.url] = n;
+    }
     // Solo frases que encajan con ESTE guion: el avatar nunca abre prometiendo un tema que el reel no explica
     const guion = AA.guionContext ? AA.guionContext(row) : null;
     let group = AA.pickAvatarPhraseClips(avatarMediaCache, { uses, sessionUsed: used.client, guion, retention: window.__ksAvatarRetention || null });
@@ -541,6 +556,15 @@
     // Los usos se cuentan recién cuando los clips entraron al reel
     group.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
     try { localStorage.setItem(usesKey, JSON.stringify(uses)); } catch {}
+    try {
+      const onBridge = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      const tok = (onBridge ? localStorage.getItem('karen_admin_bridge_token') : '') || localStorage.getItem('karen_admin_token') || '';
+      fetch(`/api/agency/admin/clients/${encodeURIComponent(id)}/media/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+        body: JSON.stringify({ uploadIds: group.map(x => x.id).filter(Boolean), urls: group.map(x => x.url).filter(Boolean) })
+      }).catch(() => {});
+    } catch {}
     ixs.forEach((ix, k) => {
       const v = b.videos()[ix];
       if (!v) return;
