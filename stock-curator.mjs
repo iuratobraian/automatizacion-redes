@@ -18,6 +18,25 @@ const PROJECT_ROOT = fs.existsSync(path.join(ROOT_CANDIDATE, '.agent'))
 export const DEFAULT_STOCK_HISTORY_PATH = path.join(PROJECT_ROOT, '.agent', 'stock-history.json');
 const MAX_IDS_PER_SCOPE = 400;
 const JUNK_TAGS_RE = /\b(logo|icon|emoji|animation|cartoon|3d|render|green screen|chroma|watermark|subscribe|like button|intro template|outro|lower third)\b/i;
+const FINANCE_NICHE_RE = /(trading|finanz|dinero|crypto|cripto|bolsa|invers|forex|econom|marketing|negoc|emprend|inmobili|\btech\b|\bsoftware\b|\bia\b|productiv|servicios|legal|contab)/i;
+const NATURE_HEALTH_FOOD_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat|gastro|cocina|comida|restaur|turismo|travel|viaj|fitness|gym|evento|boda|wedding|decor|hogar|jardin|flor)/i;
+const FINANCE_BIZ_BLOCK_RE = /\b(flame|flames|wick|wax|candlelight|burning|campfire|birthday|cake|flower|flowers|floral|bouquet|animal|dog|cat|horse|bird|fish|insect|wedding|bride|baby|kitchen|cooking|fruit|vegetable|waterfall|yoga|beach|hospital|doctor|surgery|candle holder|scented candle|tea light)\b/i;
+
+export function sanitizeStockQuery(query = '', niche = '') {
+  let q = String(query || '').trim();
+  if (!q) return q;
+  if (FINANCE_NICHE_RE.test(String(niche || ''))) {
+    // "candle" en trading significa vela de gráfico japonés, nunca vela de fuego
+    if (/\bcandles?\b/i.test(q) && !/\bcandlestick\b/i.test(q)) {
+      q = q.replace(/\bcandles?\b/gi, 'candlestick chart');
+    }
+    if (/\b(bull|bear)\b/i.test(q) && !/\b(market|stock|trading|chart)\b/i.test(q)) {
+      q = `${q} stock market`;
+    }
+  }
+  return q.replace(/\s+/g, ' ').trim().slice(0, 100);
+}
+
 const fileLocks = new Map();
 
 function withFileLock(filePath, fn) {
@@ -88,7 +107,8 @@ function qualityScore(it) {
   return v + hd + dur;
 }
 
-function filterCandidates(items, { kind, excludedSet, allowRecycled = false, usedOrder = [] }) {
+function filterCandidates(items, { kind, excludedSet, allowRecycled = false, usedOrder = [], niche = '' }) {
+  const strictBiz = FINANCE_NICHE_RE.test(String(niche || '')) && !NATURE_HEALTH_FOOD_RE.test(String(niche || ''));
   const byId = new Map();
   for (const it of (Array.isArray(items) ? items : [])) {
     if (!it?.url || it.id == null) continue;
@@ -98,6 +118,7 @@ function filterCandidates(items, { kind, excludedSet, allowRecycled = false, use
     if (kind === 'video' && Number(it.duration) < 3) continue;
     const tags = String(it.tags || '');
     if (tags && JUNK_TAGS_RE.test(tags)) continue;
+    if (strictBiz && tags && FINANCE_BIZ_BLOCK_RE.test(tags)) continue;
     byId.set(idStr, it);
   }
   const out = [...byId.values()];
@@ -123,9 +144,9 @@ async function askAiCurator({ candidates, query, phrase, niche, need, fetchImpl,
     duration: Number(it.duration) || 0,
     vertical: isVertical(it)
   }));
-  const systemPrompt = `Sos el curador visual de una fábrica de Reels verticales. Tu trabajo es elegir SOLO videos/fotos que coincidan DE VERDAD con la frase y el rubro del reel, evitando cualquier escena fuera de tema, confusa o genérica.
+  const systemPrompt = `Sos el curador visual de una fábrica de Reels verticales. Tu trabajo es elegir SOLO videos/fotos que coincidan DE VERDAD con la frase y el rubro del reel, evitando cualquier escena fuera de tema, confusa o con doble sentido literal (ej: en trading/finanzas, "candle" = gráfico financiero candlestick, NUNCA vela de fuego ni cera; "bull/bear" = bolsa, NUNCA animal real; "stock" = mercado financiero, NUNCA cocina ni almacén).
 Devolvé SOLO JSON válido:
-{"picked":["id1","id2"],"rejectedReason":"motivo corto si descartaste varios","betterQuery":"2 a 4 palabras concretas en inglés si casi ninguno encaja, o cadena vacía"}`;
+{"picked":["id1","id2"],"rejectedReason":"motivo corto si descartaste varios","betterQuery":"2 a 4 palabras concretas en inglés sin ambigüedad si casi ninguno encaja, o cadena vacía"}`;
   const userPrompt = [
     `Rubro: ${String(niche || 'general').slice(0, 60)}`,
     `Búsqueda actual: "${String(query || '').slice(0, 100)}"`,
@@ -191,10 +212,10 @@ export async function curateStockMedia({
     }
   };
 
-  let queryUsed = cleanQuery || String(niche || 'business').trim();
+  let queryUsed = sanitizeStockQuery(cleanQuery || String(niche || 'business').trim(), niche);
   await fetchPages(queryUsed, startPage === 1 ? [1, 2] : [startPage, 1]);
 
-  let candidates = filterCandidates(rawItems, { kind, excludedSet: fullExclude });
+  let candidates = filterCandidates(rawItems, { kind, excludedSet: fullExclude, niche });
   let curatedByAi = false;
   let aiModel = '';
   let pickedItems = [];
@@ -212,22 +233,24 @@ export async function curateStockMedia({
         if (pickedItems.length >= targetNeed) break;
       }
       // Si el curador IA rechazó casi todo y propuso una mejor búsqueda, hacemos 1 búsqueda extra
-      if (pickedItems.length < targetNeed && ai.betterQuery && ai.betterQuery.toLowerCase() !== queryUsed.toLowerCase()) {
-        queryUsed = ai.betterQuery;
+      const nextQuery = sanitizeStockQuery(ai.betterQuery, niche);
+      if (pickedItems.length < targetNeed && nextQuery && nextQuery.toLowerCase() !== queryUsed.toLowerCase()) {
+        queryUsed = nextQuery;
         const extraRaw = [];
         try {
-          const extraRes = await doSearch({ q: ai.betterQuery, kind, page: 1, orientation: 'vertical', lang: langOf(ai.betterQuery), provider });
+          const extraRes = await doSearch({ q: nextQuery, kind, page: 1, orientation: 'vertical', lang: langOf(nextQuery), provider });
           if (extraRes?.ok && Array.isArray(extraRes.items)) extraRaw.push(...extraRes.items);
         } catch {}
         const extraCandidates = filterCandidates(extraRaw, {
           kind,
-          excludedSet: new Set([...fullExclude, ...pickedItems.map(x => String(x.id))])
+          excludedSet: new Set([...fullExclude, ...pickedItems.map(x => String(x.id))]),
+          niche
         });
         if (extraCandidates.length > 0) {
           candidates = [...extraCandidates, ...candidates];
           const ai2 = await askAiCurator({
             candidates: extraCandidates,
-            query: ai.betterQuery,
+            query: nextQuery,
             phrase,
             niche,
             need: targetNeed - pickedItems.length,
@@ -243,7 +266,8 @@ export async function curateStockMedia({
               if (pickedItems.length >= targetNeed) break;
             }
           }
-          if (pickedItems.length < targetNeed) {
+          // Solo rellenar con extraCandidates si la segunda pasada IA no respondió o no eligió ninguno
+          if (!pickedItems.length && !ai2) {
             for (const it of extraCandidates) {
               if (!pickedItems.some(x => String(x.id) === String(it.id))) pickedItems.push(it);
               if (pickedItems.length >= targetNeed) break;
@@ -268,7 +292,8 @@ export async function curateStockMedia({
       kind,
       excludedSet: new Set([...callerExclude, ...pickedItems.map(x => String(x.id))]),
       allowRecycled: true,
-      usedOrder: usedList
+      usedOrder: usedList,
+      niche
     });
     for (const it of recycled) {
       pickedItems.push(it);

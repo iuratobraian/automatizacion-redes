@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { curateStockMedia, getUsedStockIds, markStockIdsUsed } from '../stock-curator.mjs';
+import { curateStockMedia, getUsedStockIds, markStockIdsUsed, sanitizeStockQuery } from '../stock-curator.mjs';
 import { researchNicheProblems, formatNicheProblemsBlock } from '../niche-problems.mjs';
 import { buildReelScriptPrompt } from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 
@@ -132,6 +132,42 @@ test('researchNicheProblems cachea por nicho y buildReelScriptPrompt incluye el 
     const prompt = buildReelScriptPrompt({ count: 3, topicLabel: 'Trading', nicheProblemsBlock: block });
     assert.ok(prompt.includes('PROBLEMÁTICAS REALES INVESTIGADAS DEL NICHO'));
     assert.ok(prompt.includes('Entrar sin plan y quemar la cuenta'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('sanitizeStockQuery y filtro de trading descartan velas de fuego y palabras ambiguas', async () => {
+  assert.equal(sanitizeStockQuery('trader stress candle', 'trading'), 'trader stress candlestick chart');
+  assert.equal(sanitizeStockQuery('red candles', 'finanzas'), 'red candlestick chart');
+  assert.equal(sanitizeStockQuery('angry bull', 'trading'), 'angry bull stock market');
+  assert.equal(sanitizeStockQuery('romantic candle dinner', 'gastronomia'), 'romantic candle dinner');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stock-curator-amb-'));
+  const historyPath = path.join(dir, 'stock-history.json');
+  try {
+    const res = await curateStockMedia({
+      query: 'trading candle',
+      phrase: 'El error de operar sin stop loss',
+      niche: 'trading',
+      need: 2,
+      historyPath,
+      apiKey: 'k',
+      searchFn: async () => ({
+        ok: true,
+        items: [
+          { id: 'fire-1', source: 'pixabay', tags: 'candle, red-candle, flame, wick, burning', duration: 15, width: 720, height: 1280, url: 'https://pixabay.com/f1.mp4' },
+          { id: 'ok-1', source: 'pixabay', tags: 'stock market candlestick chart trading', duration: 10, width: 720, height: 1280, url: 'https://pixabay.com/ok1.mp4' }
+        ]
+      }),
+      fetchImpl: async () => {
+        const err = new TypeError('fetch failed');
+        err.cause = { code: 'ECONNREFUSED' };
+        throw err;
+      }
+    });
+    assert.equal(res.queryUsed, 'trading candlestick chart');
+    assert.deepEqual(res.items.map(i => i.id), ['ok-1']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
