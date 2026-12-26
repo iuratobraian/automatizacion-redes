@@ -14,7 +14,7 @@ export const DEFAULT_FREELLMAPI_DB_PATH = path.join(os.homedir(), '.config', 'Fr
 
 export const LLM_PROFILES = {
   fast: ['qwen3.8-27b', 'gpt-oss-120b', 'gpt-oss-20b', 'gemini-3.5-flash-lite', 'auto'],
-  quality: ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemma-4-31b-it', 'qwen3.8-27b', 'auto']
+  quality: ['qwen3.8-27b', 'gpt-oss-120b', 'gemini-3.5-flash', 'gemma-4-31b-it', 'gemini-3.8-flash', 'auto']
 };
 
 const keyCache = new Map();
