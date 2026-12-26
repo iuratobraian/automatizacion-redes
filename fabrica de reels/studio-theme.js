@@ -1,6 +1,6 @@
 /*
  * Tema claro/oscuro de la Fábrica de Reels (mismo criterio que el panel: agency-assets/theme.js).
- * Guarda la elección en localStorage 'ks-theme' ('light' | 'dark'). Por defecto: oscuro.
+ * Guarda la elección en localStorage 'ks-theme' ('light' | 'dark'). Por defecto: claro.
  * Se carga en <head> sin defer para que no haya parpadeo. Cualquier [data-ks-theme-toggle] cambia el tema.
  */
 (function () {
@@ -8,7 +8,7 @@
   var root = document.documentElement;
 
   function saved() {
-    try { return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark'; } catch (_) { return 'dark'; }
+    try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'; } catch (_) { return 'light'; }
   }
 
   function paint() {

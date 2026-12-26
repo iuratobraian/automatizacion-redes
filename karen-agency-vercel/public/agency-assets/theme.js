@@ -1,6 +1,6 @@
 /* theme.js — Tema claro / oscuro de todo el sitio.
  * Va en el <head> (antes de dibujar) para que no se vea un parpadeo del otro tema.
- * Guarda la elección en localStorage ('ks-theme': 'light' | 'dark'). Por defecto: oscuro.
+ * Guarda la elección en localStorage ('ks-theme': 'light' | 'dark'). Por defecto: claro.
  * Cualquier elemento con [data-ks-theme-toggle] cambia el tema al tocarlo.
  * Siempre se agrega un botón flotante; se oculta por CSS cuando el panel dibuja el suyo en la barra de arriba.
  */
@@ -8,7 +8,7 @@
   'use strict';
   var KEY = 'ks-theme';
   var root = document.documentElement;
-  function saved() { try { return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } }
+  function saved() { try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }
   function paint() {
     var t = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     var meta = document.querySelector('meta[name="theme-color"]');
