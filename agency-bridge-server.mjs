@@ -15,7 +15,7 @@ process.on('unhandledRejection', (reason) => {
   console.error('⚠️ Promesa rechazada sin manejar (el puente sigue):', reason?.stack || reason);
 });
 const PORT = process.env.AGENCY_PORT || 5680;
-const REMOTE_QUEUE_CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://karen-agency-vercel.vercel.app').replace(/\/+$/, '');
+const REMOTE_QUEUE_CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
 const REMOTE_QUEUE_SECRETS = [...new Set([
   process.env.AGENCY_REMOTE_QUEUE_SECRET,
   process.env.ADMIN_SESSION_SECRET,
@@ -27,7 +27,7 @@ function readCloudQueueToken() {
   try { return String(JSON.parse(fs.readFileSync(REMOTE_QUEUE_AUTH_FILE, 'utf8')).cloudToken || '').trim(); } catch { return ''; }
 }
 
-const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
+const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://autredes.vercel.app,https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
 app.use(cors({
   origin(origin, callback) {
@@ -178,6 +178,8 @@ async function startRemoteAutomationWorker() {
     }
   };
   await tick();
-  const timer = setInterval(tick, 5000);
+  // Cada 60 s (antes 5 s = ~518k llamadas/mes a readDB() en Vercel). Configurable por env.
+  const pollMs = Math.max(15_000, Number(process.env.AGENCY_REMOTE_QUEUE_POLL_MS) || 60_000);
+  const timer = setInterval(tick, pollMs);
   timer.unref?.();
 }

@@ -41,7 +41,13 @@
       const xhr = new XMLHttpRequest();
       xhr.open('POST', url);
       Object.entries(headers || {}).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-      xhr.upload.onprogress = ev => { if (ev.lengthComputable && onProgress) onProgress(Math.min(99, Math.round(((loadedBefore + ev.loaded) / total) * 100))); };
+      xhr.upload.onprogress = ev => {
+        if (ev.lengthComputable && onProgress) {
+          const loaded = loadedBefore + ev.loaded;
+          const pct = Math.min(99, Math.round((loaded / total) * 100));
+          onProgress(pct, loaded, total);
+        }
+      };
       xhr.onload = () => {
         let j = {};
         try { j = JSON.parse(xhr.responseText || '{}'); } catch {}
@@ -74,10 +80,33 @@
     throw new Error(`No se pudo achicar "${file.name}" por debajo de ${mb(maxBytes)}.`);
   }
 
-  async function upload(file, { onProgress, folder = '', base = '' } = {}) {
+  function optsDriveFn(opts) {
+    if (typeof opts?.driveUpload === 'function') return opts.driveUpload;
+    if (typeof window.__ksUploadToDrive === 'function') return window.__ksUploadToDrive;
+    try {
+      if (window.parent && window.parent !== window && typeof window.parent.__ksUploadToDrive === 'function') {
+        return window.parent.__ksUploadToDrive;
+      }
+    } catch {}
+    return null;
+  }
+
+  async function upload(file, opts = {}) {
+    const { onProgress, folder = '', base = '' } = opts || {};
     const kind = kindOf(file);
     const limit = LIMITS[kind] || LIMITS.video;
     if (kind === 'image' && file.size > limit) file = await shrinkImage(file);
+    if (kind === 'video' && file.size > limit && file.size <= 500 * 1024 * 1024) {
+      const driveFn = optsDriveFn(opts);
+      if (driveFn) {
+        const dr = await driveFn(file, onProgress);
+        if (dr?.url || dr?.webViewLink || dr?.id) {
+          const url = dr.url || dr.webViewLink || `https://drive.google.com/file/d/${dr.id}/view`;
+          onProgress?.(100);
+          return { url, publicId: dr.id || '', driveFileId: dr.id || '', bytes: file.size, resourceType: 'video', duration: null, kind, file, provider: 'google-drive' };
+        }
+      }
+    }
     if (file.size > limit) {
       throw new Error(`"${file.name}" pesa ${mb(file.size)}. ${limitText(kind)}${kind === 'video' ? ' (con Google Drive conectado se pueden subir videos de hasta 500 MB)' : ''}.`);
     }

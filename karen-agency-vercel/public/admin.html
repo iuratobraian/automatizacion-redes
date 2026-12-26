@@ -7103,15 +7103,53 @@
       const autoPublish = $('reelsAutoScheduleCheck')?.checked !== false;
       const publishNow = Boolean($('reelsAutoPublishCheck')?.checked);
       const pendingApproval = !publishNow && ($('reelsPendingApprovalCheck')?.checked !== false);
+      const safeName = filename || `${outFormat}_${Date.now()}.webm`;
+      const isLargeVideo = Number(blob?.size || 0) > 100 * 1024 * 1024;
+
+      const saveViaDriveJson = async () => {
+        const fileObj = blob instanceof File ? blob : new File([blob], safeName, { type: blob.type || 'video/mp4' });
+        if ($('reelsFactoryStatus')) {
+          $('reelsFactoryStatus').textContent = `☁️ Video pesado (${Math.round(fileObj.size / 1024 / 1024)} MB): subiendo a Google Drive…`;
+        }
+        const driveFile = await uploadAdminVideoToDrive(fileObj, c, (pct, loaded, total) => {
+          if ($('reelsFactoryStatus')) {
+            const mbTxt = (loaded && total) ? ` · ${(loaded / 1024 / 1024).toFixed(0)}/${(total / 1024 / 1024).toFixed(0)} MB` : '';
+            $('reelsFactoryStatus').textContent = `☁️ Subiendo a Google Drive: ${pct}%${mbTxt}…`;
+          }
+        });
+        const mediaUrl = driveFile?.webViewLink || (driveFile?.id ? `https://drive.google.com/file/d/${driveFile.id}/view` : '');
+        if (!mediaUrl) throw new Error('Google Drive no devolvió el enlace del video.');
+        return apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
+          method: 'POST',
+          body: JSON.stringify({
+            mediaUrl,
+            driveFileId: driveFile.id || '',
+            driveFolderId: c.driveFolderId || '',
+            thumbnailUrl: thumbnailDataUrl || '',
+            filename: safeName,
+            hook: idea?.hook || '',
+            reveal: idea?.reveal || '',
+            caption: idea?.description || '',
+            hashtags: idea?.hashtags || '',
+            autoPublish,
+            publishNow,
+            pendingApproval,
+            format: outFormat
+          })
+        });
+      };
 
       if (!bridgeOnline) {
-        const mediaUrl = await uploadVideoDirectToCloudinary(blob, filename || `reel_${Date.now()}.webm`);
+        if (isLargeVideo && c?.driveFolderId) {
+          return saveViaDriveJson();
+        }
+        const mediaUrl = await uploadVideoDirectToCloudinary(blob, safeName);
         return apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
           method: 'POST',
           body: JSON.stringify({
             mediaUrl,
             thumbnailUrl: thumbnailDataUrl || '',
-            filename: filename || `reel_${Date.now()}.webm`,
+            filename: safeName,
             hook: idea?.hook || '',
             reveal: idea?.reveal || '',
             caption: idea?.description || '',
@@ -7127,7 +7165,7 @@
       const fdHeaders = {
         Authorization: `Bearer ${getAdminToken()}`,
         'Content-Type': blob.type || 'video/webm',
-        'X-Filename': encodeURIComponent(filename || `reel_${Date.now()}.webm`),
+        'X-Filename': encodeURIComponent(safeName),
         'X-Hook': encodeURIComponent(idea?.hook || ''),
         'X-Reveal': encodeURIComponent(idea?.reveal || ''),
         'X-Caption': encodeURIComponent(idea?.description || ''),
@@ -7137,12 +7175,24 @@
         'X-Pending-Approval': pendingApproval ? '1' : '0',
         'X-Format': outFormat
       };
-      const r = await fetch(`${apiUrlBase()}/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
-        method: 'POST',
-        headers: fdHeaders,
-        body: blob
-      });
-      return r.json();
+      try {
+        const r = await fetch(`${apiUrlBase()}/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
+          method: 'POST',
+          headers: fdHeaders,
+          body: blob
+        });
+        const data = await r.json().catch(() => ({}));
+        if (r.ok && data?.success) return data;
+        if (isLargeVideo && c?.driveFolderId) {
+          return await saveViaDriveJson();
+        }
+        return { success: false, error: data?.error || `No se pudo guardar (${r.status})` };
+      } catch (err) {
+        if (isLargeVideo && c?.driveFolderId) {
+          return await saveViaDriveJson();
+        }
+        throw err;
+      }
     }
 
     async function waitForReelsFactoryApi(timeoutMs = 15000) {
@@ -7202,7 +7252,9 @@
         xhr.open('PUT', sessionUrl);
         xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
         xhr.upload.onprogress = event => {
-          if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100));
+          if (event.lengthComputable && onProgress) {
+            onProgress(Math.round((event.loaded / event.total) * 100), event.loaded, event.total);
+          }
         };
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
@@ -7213,6 +7265,14 @@
         xhr.send(file);
       });
     }
+    // Disponible para KSDirectUpload (incluyendo el iframe de la Fábrica) en videos de 100–500 MB
+    window.__ksUploadToDrive = async (file, onProgress) => {
+      const c = currentClient();
+      if (!c?.driveFolderId) {
+        throw new Error(`"${file.name}" pesa ${Math.round(file.size / 1024 / 1024)} MB (supera el límite de 100 MB de Cloudinary). Conectá Google Drive del cliente para subir hasta 500 MB.`);
+      }
+      return uploadAdminVideoToDrive(file, c, onProgress);
+    };
 
     async function uploadVideosForReelsClient(files) {
       const c = currentClient();
@@ -8674,14 +8734,14 @@
       }
     };
 
-    async function uploadAdminFileDirectToCloudinary(file, isVideo) {
+    async function uploadAdminFileDirectToCloudinary(file, isVideo, onProgress = null) {
       // Ayudante común (configuración correcta y subida por partes para archivos grandes)
       if (window.KSDirectUpload) {
-        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio' });
+        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio', onProgress });
         return up.url;
       }
       if (isVideo && Number(file?.size || 0) > 20 * 1024 * 1024) {
-        return uploadVideoDirectToCloudinary(file, file.name || 'video.mp4');
+        return uploadVideoDirectToCloudinary(file, file.name || 'video.mp4', onProgress);
       }
       let cloudName = 'dpm4bnral';
       let uploadPreset = 'tradeshare_uploads';
@@ -8755,8 +8815,20 @@
           };
           if (isVideo || file.size > 2.5 * 1024 * 1024) {
             const st = tile.querySelector('.up-preview-status');
-            if (st) st.textContent = isVideo ? '☁️ Subiendo video...' : '☁️ Subiendo...';
-            uploadPayload.mediaUrl = await uploadAdminFileDirectToCloudinary(file, isVideo);
+            const totalMb = (file.size / (1024 * 1024)).toFixed(1);
+            const isDriveSize = isVideo && file.size > 100 * 1024 * 1024;
+            const labelBase = isDriveSize ? '☁️ Drive' : (isVideo ? '☁️ Subiendo video' : '☁️ Subiendo');
+            if (st) st.textContent = `${labelBase}: 0% (0.0/${totalMb} MB)`;
+            if ($('adminUploadProgressBar')) $('adminUploadProgressBar').style.width = '2%';
+            if ($('adminUploadProgressText')) $('adminUploadProgressText').textContent = `${labelBase} ${file.name} — 0% (0.0 / ${totalMb} MB)`;
+            uploadPayload.mediaUrl = await uploadAdminFileDirectToCloudinary(file, isVideo, (pct, loaded, total) => {
+              const p = Math.max(0, Math.min(100, Number(pct) || 0));
+              const curMb = ((Number(loaded) || (file.size * p / 100)) / (1024 * 1024)).toFixed(1);
+              const totMb = ((Number(total) || file.size) / (1024 * 1024)).toFixed(1);
+              if (st) st.textContent = `${p}% (${curMb}/${totMb} MB)`;
+              if ($('adminUploadProgressBar')) $('adminUploadProgressBar').style.width = `${Math.max(2, p)}%`;
+              if ($('adminUploadProgressText')) $('adminUploadProgressText').textContent = `${labelBase} ${file.name} — ${p}% (${curMb} / ${totMb} MB)`;
+            });
           } else {
             uploadPayload.base64Data = await new Promise((res, rej) => {
               const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
