@@ -2345,8 +2345,19 @@
 
       window._visibleGalleryItems = looseItems;
       const looseHtml = looseItems.map(u => renderSingleUploadCard(u)).join('');
-      const combined = folderCardsHtml + looseHtml;
-      $('mediaCarousel').innerHTML = combined || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Aún no subiste archivos en esta vista. Tocá <b>Subir Material</b> para comenzar.</div>';
+      let combined = folderCardsHtml + looseHtml;
+      if (galleryFormatFilter === 'feed' && (folderCardsHtml || looseHtml)) {
+        const carSection = folderCardsHtml
+          ? `<div style="grid-column:1/-1; font-size:12px; font-weight:700; color:var(--gold-light); margin-top:2px;">🧩 Carruseles (${folderGroups.size}) · cada subcarpeta es 1 carrusel</div>${folderCardsHtml}`
+          : `<div style="grid-column:1/-1; font-size:11.5px; color:var(--text-muted); padding:10px 12px; border:1px dashed rgba(245,185,66,.28); border-radius:10px;">Sin carruseles todavía: seleccioná 2 o más fotos y tocá <b>🧩 Unificar</b> para crear una subcarpeta de carrusel.</div>`;
+        const looseSection = looseHtml
+          ? `<div style="grid-column:1/-1; font-size:12px; font-weight:700; color:var(--ks-text); margin-top:6px;">📷 Fotos y piezas de Feed (${looseItems.length})</div>${looseHtml}`
+          : '';
+        combined = carSection + looseSection;
+      }
+      const fmtNames = { feed: 'Feed / Carruseles', story: 'Historias', reel: 'Reels', logo_business: 'Logo' };
+      const whereTxt = galleryFormatFilter !== 'all' ? ` en <b>${fmtNames[galleryFormatFilter] || galleryFormatFilter}</b>` : '';
+      $('mediaCarousel').innerHTML = combined || `<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Aún no subiste archivos${whereTxt}. Tocá <b>Subir Material</b> y elegí esa carpeta.</div>`;
     }
 
     function renderSingleUploadCard(u) {

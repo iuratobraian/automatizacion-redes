@@ -1060,9 +1060,13 @@
       <p style="margin:0;color:var(--ks-text-muted);font-size:13px;text-align:center">El celular muestra cómo queda el perfil con lo que vas eligiendo.</p></aside>`;
   }
   // Los de la papelera no cuentan como material de la carpeta (se ven solo en «🗑️ Papelera»)
+  const SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
   const isAvatarUpload = (u) => Boolean(u && u.status !== 'trashed' && (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook));
   // Sector «MI clon»: separado de «Avatar», usa la misma foto del Avatar y genera frases rioplatenses sin repetir.
   const isCloneUpload = (u) => Boolean(u && !u.cloneLegacy && u.status !== 'trashed' && (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo));
+  const isReelUpload = (u) => Boolean(u && u.status !== 'trashed' && !isAvatarUpload(u) && !isCloneUpload(u) && (u.targetFormat === 'reel' || (!u.targetFormat && u.groupId === 'folder_reel')));
+  const isStoryUpload = (u) => Boolean(u && u.status !== 'trashed' && !isAvatarUpload(u) && !isCloneUpload(u) && (u.targetFormat === 'story' || (!u.targetFormat && u.groupId === 'folder_story')));
+  const isFeedUpload = (u) => Boolean(u && u.status !== 'trashed' && !isAvatarUpload(u) && !isCloneUpload(u) && !isReelUpload(u) && !isStoryUpload(u) && (u.targetFormat === 'feed' || !u.targetFormat));
   const CLONE_JOIN_MODES = { dinamico: 'Dinámico (micro-zoom + crossfade)', directo: 'Directo (corte limpio + crossfade)' };
   const CLONE_PHRASE_GROUPS = [
     { key: 'saludos', label: 'Saludos', phrases: ['Hola', 'Buenas', 'Buen día', 'Buenas tardes', 'Buenas noches', '¿Cómo estás?', '¿Todo bien?', '¿Qué tal?', 'Bienvenido', 'Bienvenida', 'Gracias', 'Muchas gracias', 'De nada', 'Un abrazo', 'Chau', 'Nos vemos', 'Hasta luego'] },
@@ -2062,6 +2066,12 @@
     const { all, list, counts, stateOf, sel } = matList(c);
     const avatarCount = all.filter(isAvatarUpload).length;
     const cloneCount = all.filter(isCloneUpload).length;
+    const feedAll = all.filter(isFeedUpload);
+    const storyAll = all.filter(isStoryUpload);
+    const reelAll = all.filter(isReelUpload);
+    const feedCount = feedAll.length;
+    const storyCount = storyAll.length;
+    const reelCount = reelAll.length;
     const chip = (k, l, n) => { const on = S.matFilter === k; return `<button type="button" data-a="matFilter" data-k="${k}" style="height:38px;padding:0 14px;border-radius:999px;${on ? 'border:0;background:rgba(245,185,66,0.14);color:var(--ks-gold-text);font-weight:700' : 'border:1px solid rgba(var(--ks-ink-rgb),0.12);background:transparent;color:var(--ks-text-soft)'}">${l}${n != null ? ' · ' + n : ''}</button>`; };
     const n = sel.size;
     let bodyHtml = '';
@@ -2080,6 +2090,75 @@
       visibleGalleryItems = all.filter(isCloneUpload);
       visibleGalleryTitle = 'MI clon';
       bodyHtml = renderMiClonFolderPanel(c, all, sel);
+    } else if (S.matFolder === 'folder_feed') {
+      const carousels = new Map();
+      const looseFeed = [];
+      feedAll.forEach(u => {
+        if (u.groupId && !SPECIAL_FOLDERS.has(u.groupId)) {
+          if (!carousels.has(u.groupId)) carousels.set(u.groupId, []);
+          carousels.get(u.groupId).push(u);
+        } else {
+          looseFeed.push(u);
+        }
+      });
+      visibleGalleryItems = feedAll;
+      visibleGalleryTitle = 'Carpeta Feed';
+      const carCards = [...carousels.entries()].map(([gid, items], idx) => carouselFolderCard(gid, items, stateOf(items[0]), idx)).join('');
+      const feedCards = looseFeed.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      bodyHtml = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.3)">
+          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
+          <strong style="color:var(--ks-text);font-size:15px">⊞ Carpeta Feed</strong>
+          <span style="color:var(--ks-text-muted);font-size:13px">(${carousels.size} carrusel${carousels.size === 1 ? '' : 'es'} · ${looseFeed.length} suelta${looseFeed.length === 1 ? '' : 's'})</span>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" data-a="photos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🧩 + Nuevo carrusel</button>
+            <button type="button" data-a="uploadToFolder" data-cat="feed" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Feed</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-size:13px;font-weight:700;color:var(--ks-gold-text)">🧩 Carruseles (${carousels.size}) <span style="font-weight:400;color:var(--ks-text-muted)">· Cada subcarpeta es 1 carrusel</span></div>
+          ${carCards
+            ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${carCards}</div>`
+            : `<div style="padding:18px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.32);border-radius:12px;color:var(--ks-text-muted);font-size:13px">Todavía no hay subcarpetas de carruseles. Tocá «🧩 + Nuevo carrusel» o agrupá fotos.</div>`}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-size:13px;font-weight:700;color:var(--ks-text-soft)">📷 Fotos y piezas de Feed (${looseFeed.length})</div>
+          ${feedCards
+            ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${feedCards}</div>`
+            : `<div style="padding:20px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.14);border-radius:12px;color:var(--ks-text-muted);font-size:13px">No hay fotos sueltas en Feed todavía. Tocá «↑ Subir a Feed».</div>`}
+        </div>`;
+    } else if (S.matFolder === 'folder_story') {
+      visibleGalleryItems = storyAll;
+      visibleGalleryTitle = 'Carpeta Historias';
+      const stCards = storyAll.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      bodyHtml = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(236,72,153,0.08);border:1px solid rgba(236,72,153,0.3)">
+          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
+          <strong style="color:var(--ks-text);font-size:15px">◎ Carpeta Historias</strong>
+          <span style="color:var(--ks-text-muted);font-size:13px">(${storyAll.length} archivo${storyAll.length === 1 ? '' : 's'})</span>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" data-a="uploadToFolder" data-cat="story" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Historias</button>
+          </div>
+        </div>
+        ${stCards
+          ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${stCards}</div>`
+          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(236,72,153,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay material en Historias. Subí fotos o videos exclusivos para historias con «↑ Subir a Historias».</div>`}`;
+    } else if (S.matFolder === 'folder_reel') {
+      visibleGalleryItems = reelAll;
+      visibleGalleryTitle = 'Carpeta Reels';
+      const rlCards = reelAll.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      bodyHtml = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3)">
+          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
+          <strong style="color:var(--ks-text);font-size:15px">▶ Carpeta Reels</strong>
+          <span style="color:var(--ks-text-muted);font-size:13px">(${reelAll.length} archivo${reelAll.length === 1 ? '' : 's'})</span>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" data-a="uploadToFolder" data-cat="reel" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Reels</button>
+          </div>
+        </div>
+        ${rlCards
+          ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${rlCards}</div>`
+          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(16,185,129,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay videos en Reels. Subí material exclusivo para reels con «↑ Subir a Reels».</div>`}`;
     } else if (S.matFolder && folderItems.length) {
       const fName = folderItems[0].groupName || `Carrusel ${folderItems.length} fotos`;
       const fInfo = stateOf(folderItems[0]);
@@ -2145,12 +2224,26 @@
             <span style="font-size:11px;color:var(--ks-text-soft)">🎬 Guion</span>
           </div>
         </div>` : '';
-      bodyHtml = (avatarFolderCard || cloneFolderCard || folderCards || looseCards)
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${avatarFolderCard}${cloneFolderCard}${folderCards}${looseCards}</div>`
+      const fixedCatCard = (gid, icon, title, subtitle, count, rgb) => S.matFilter === 'available' ? `
+        <div data-a="openFolder" data-gid="${gid}" style="border-radius:14px;background:linear-gradient(135deg,rgba(${rgb},0.16),var(--ks-card));border:1px solid rgba(${rgb},0.45);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
+          <div style="aspect-ratio:1/1;background:rgba(${rgb},0.12);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
+            <span style="font-size:46px">${icon}</span>
+            <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-text);font-size:11px;font-weight:700;z-index:2">${icon} ${title} · ${count}</span>
+          </div>
+          <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <div style="font-size:12px;font-weight:700;color:var(--ks-text)">${subtitle}</div>
+            <span style="font-size:11px;color:var(--ks-text-soft)">→</span>
+          </div>
+        </div>` : '';
+      const feedFolderCard = fixedCatCard('folder_feed', '⊞', 'Feed', 'Fotos y Carruseles', feedCount, '59,130,246');
+      const storyFolderCard = fixedCatCard('folder_story', '◎', 'Historias', 'Material de historias', storyCount, '236,72,153');
+      const reelFolderCard = fixedCatCard('folder_reel', '▶', 'Reels', 'Videos para reels', reelCount, '16,185,129');
+      bodyHtml = (avatarFolderCard || cloneFolderCard || feedFolderCard || storyFolderCard || reelFolderCard || folderCards || looseCards)
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${feedFolderCard}${storyFolderCard}${reelFolderCard}${avatarFolderCard}${cloneFolderCard}${folderCards}${looseCards}</div>`
         : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.12);border-radius:14px;color:var(--ks-text-muted)">${emptyMsg}</div>`;
     }
     S.visibleGalleryItems = visibleGalleryItems;
-    S.visibleGalleryAll = (S.matFolder === 'folder_avatar' || S.matFolder === 'folder_mi_clon' || (S.matFolder && folderItems.length)) ? visibleGalleryItems : rawGalleryPool;
+    S.visibleGalleryAll = (SPECIAL_FOLDERS.has(S.matFolder) || (S.matFolder && folderItems.length)) ? visibleGalleryItems : rawGalleryPool;
     S.visibleGalleryTitle = visibleGalleryTitle;
     S.visibleGalleryInFolder = Boolean(S.matFolder);
 
@@ -2159,6 +2252,10 @@
       const on = !S.matFolder && S.matFilter === k;
       return `<button type="button" data-a="matFilter" data-k="${k}" style="${pillBase}${on ? 'background:rgba(245,185,66,0.22);color:var(--ks-gold-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">${l}${n != null ? ' · ' + n : ''}</button>`;
     };
+    const folderPill = (gid, label, rgb) => {
+      const on = S.matFolder === gid;
+      return `<button type="button" data-a="openFolder" data-gid="${gid}" style="${pillBase}${on ? `background:rgba(${rgb},0.26);border:1px solid rgba(${rgb},0.5);color:var(--ks-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)` : 'background:transparent;color:var(--ks-text-soft)'}">${label}</button>`;
+    };
     const avOn = S.matFolder === 'folder_avatar';
     const clOn = S.matFolder === 'folder_mi_clon';
     const iconCircle = 'width:36px;height:36px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:0 1px 3px rgba(0,0,0,0.06)';
@@ -2166,7 +2263,7 @@
       <section aria-label="Material" style="width:100%;min-width:0;display:flex;flex-direction:column;gap:16px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
           <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.1);padding:4px;box-shadow:0 2px 8px rgba(11,28,48,0.06);max-width:100%">
-            ${navChip('available', 'Material', counts.available)}${navChip('photo', 'Fotos')}${navChip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${pillBase}${avOn ? 'background:rgba(245,185,66,0.28);border:1px solid rgba(245,185,66,0.5);color:var(--ks-gold-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="${pillBase}${clOn ? 'background:rgba(139,92,246,0.24);border:1px solid rgba(139,92,246,0.5);color:var(--ks-violet-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Mi clon · ${cloneCount}</button>${navChip('scheduled', 'Programados', counts.scheduled)}${navChip('published', 'Publicados', counts.published)}${navChip('trashed', 'Papelera', counts.trashed)}
+            ${navChip('available', 'Material', counts.available)}${folderPill('folder_feed', `Feed · ${feedCount}`, '59,130,246')}${folderPill('folder_story', `Historias · ${storyCount}`, '236,72,153')}${folderPill('folder_reel', `Reels · ${reelCount}`, '16,185,129')}${navChip('photo', 'Fotos')}${navChip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${pillBase}${avOn ? 'background:rgba(245,185,66,0.28);border:1px solid rgba(245,185,66,0.5);color:var(--ks-gold-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="${pillBase}${clOn ? 'background:rgba(139,92,246,0.24);border:1px solid rgba(139,92,246,0.5);color:var(--ks-violet-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Mi clon · ${cloneCount}</button>${navChip('scheduled', 'Programados', counts.scheduled)}${navChip('published', 'Publicados', counts.published)}${navChip('trashed', 'Papelera', counts.trashed)}
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex:0 0 auto">
             <button type="button" data-a="openGallery" ${S.visibleGalleryAll.length ? '' : 'disabled'} title="Vista Galería" aria-label="Vista Galería" style="${iconCircle};${S.visibleGalleryAll.length ? '' : 'opacity:.45;cursor:not-allowed'}">⊞</button>
@@ -2276,9 +2373,20 @@
             }).join('') : `<div style="${T.muted}">No hay publicaciones este día.</div>`}
             <button type="button" data-a="schedule" data-d="${sel}" style="${T.btnGrad}">+ Programar en este día</button>
           </div>
-          <div style="${T.card};padding:18px;gap:8px">
-            <h2 style="${T.h2}">Pendientes sin fecha</h2>
-            ${noDate.length ? noDate.map(p => `<div draggable="true" data-post-id="${esc(p.id)}" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId" data-a="preview" data-id="${esc(p.id)}" title="Arrastrá a un día del calendario para programar" style="font-size:14px;color:var(--ks-text-soft);cursor:grab">${typeLabel(p)} «${esc(p.title || 'Publicación')}» · falta elegir día</div>`).join('') : `<div style="${T.muted}">No hay nada pendiente sin fecha.</div>`}
+          <div style="${T.card};padding:18px;gap:8px;max-height:540px;overflow-y:auto">
+            <h2 style="${T.h2}">Pendientes sin fecha${noDate.length ? ` (${noDate.length})` : ''}</h2>
+            ${noDate.length ? noDate.map(p => `<div draggable="true" data-post-id="${esc(p.id)}" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId" style="display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--ks-navy);cursor:grab" title="Arrastrá a un día del calendario para programar">
+              <div data-a="preview" data-id="${esc(p.id)}" style="width:46px;height:46px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden;cursor:pointer" title="Ver video o imagen">${postThumb(p)}</div>
+              <div data-a="preview" data-id="${esc(p.id)}" style="flex:1;min-width:0;font-size:12.5px;cursor:pointer">
+                <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ks-text)">${esc(p.title || 'Publicación')}</strong>
+                <span style="color:var(--ks-text-muted)">${typeLabel(p)} · ${p.status === 'pending_approval' ? 'Espera aprobación' : 'Sin fecha'}</span>
+              </div>
+              <div style="display:flex;gap:4px;flex:0 0 auto">
+                <button type="button" data-a="preview" data-id="${esc(p.id)}" title="Ver video / editar" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);cursor:pointer;font-size:13px">👁</button>
+                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" title="Aprobar y programar" style="width:30px;height:30px;border-radius:8px;border:0;background:#f5b942;color:#040712;cursor:pointer;font-size:13px;font-weight:700">✓</button>` : ''}
+                <button type="button" data-a="deletePost" data-id="${esc(p.id)}" title="Borrar publicación" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(251,113,133,0.4);background:rgba(251,113,133,0.1);color:var(--ks-rose-text);cursor:pointer;font-size:13px">🗑</button>
+              </div>
+            </div>`).join('') : `<div style="${T.muted}">No hay nada pendiente sin fecha.</div>`}
           </div>
         </aside>
       </div></main>`;
@@ -3342,7 +3450,7 @@
         : (Array.isArray(S.visibleGalleryItems) ? S.visibleGalleryItems : []);
       if (!list.length) return;
       if (window.openAdminGalleryLightbox) {
-        const isSpecialFolder = S.matFolder === 'folder_avatar' || S.matFolder === 'folder_mi_clon';
+        const isSpecialFolder = SPECIAL_FOLDERS.has(S.matFolder);
         window.openAdminGalleryLightbox(list, 0, {
           initialView: list.length > 1 ? 'grid' : 'stage',
           initialFilter: isSpecialFolder ? 'all' : 'available',
@@ -3736,6 +3844,12 @@
       }
     },
     preview: (el) => window.openPendingPreviewModal?.(el.dataset.id),
+    deletePost: (el) => { if (el?.dataset?.id) window.deleteClientPost?.(el.dataset.id); },
+    uploadToFolder: (el) => {
+      const cat = el?.dataset?.cat || 'feed';
+      $id('adminUploadMediaBtn')?.click();
+      setTimeout(() => { window.selectAdminUploadFormat?.(cat); }, 80);
+    },
     republish: (el) => window.republishClientPost?.(el.dataset.id, 'now'),
     schedule: (el) => {
       $id('openComposerModalBtn')?.click();
@@ -4066,7 +4180,7 @@
     });
     root.addEventListener('dragover', (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
-      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"])');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"]):not([data-gid="folder_feed"]):not([data-gid="folder_story"]):not([data-gid="folder_reel"])');
       if (!chip && !folder) return;
       e.preventDefault();
       if (chip) chip.style.outline = '2px solid #fb7185';
@@ -4074,13 +4188,13 @@
     });
     root.addEventListener('dragleave', (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
-      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"])');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"]):not([data-gid="folder_feed"]):not([data-gid="folder_story"]):not([data-gid="folder_reel"])');
       if (chip) chip.style.outline = '';
       if (folder) folder.style.outline = '';
     });
     root.addEventListener('drop', async (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
-      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"])');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"]):not([data-gid="folder_feed"]):not([data-gid="folder_story"]):not([data-gid="folder_reel"])');
       if (!chip && !folder) return;
       e.preventDefault();
       if (chip) chip.style.outline = '';
