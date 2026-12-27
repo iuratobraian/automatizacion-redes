@@ -96,6 +96,31 @@ oc_run() { # oc_run <agente> <prompt> <modelo1> [modelo2...]
   echo "Error: ningún modelo disponible de OpenCode/FreeLLMAPI respondió."; return 1
 }
 
+# FreeLLMAPI directo (como la agencia): sin el prompt de sistema ni las herramientas de OpenCode,
+# que hacían que el pool respondiera "request too large". No lee archivos: la consigna debe traer el texto.
+pool_run() { # pool_run <prompt> <modelo1> [modelo2...]
+  local prompt="$1"; shift
+  POOL_PROMPT="$prompt" timeout "$TIMEOUT" python3 - "$@" <<'PY'
+import json, os, sys, urllib.request
+cfg = json.load(open(os.path.expanduser('~/.config/opencode/opencode.json')))
+opt = cfg['provider']['freellmapi']['options']
+for m in sys.argv[1:]:
+    body = json.dumps({'model': m, 'messages': [{'role': 'user', 'content': os.environ['POOL_PROMPT']}]}).encode()
+    req = urllib.request.Request(opt['baseURL'].rstrip('/') + '/chat/completions', body,
+        {'Authorization': 'Bearer ' + opt['apiKey'], 'Content-Type': 'application/json'})
+    try:
+        data = json.load(urllib.request.urlopen(req, timeout=240))
+        text = (data['choices'][0]['message'].get('content') or '').strip()
+        if text:
+            print(f"[modelo] freellmapi/{m}\n{text}"); sys.exit(0)
+        print(f"[relevo] {m} devolvió respuesta vacía, pruebo el siguiente")
+    except Exception as e:
+        msg = e.read().decode()[:160] if hasattr(e, 'read') else str(e)[:160]
+        print(f"[relevo] {m} falló ({msg}), pruebo el siguiente")
+print("Error: ningún modelo de FreeLLMAPI respondió."); sys.exit(1)
+PY
+}
+
 codex_run() {
   local prompt="$1" last_file="$2" hasta log_out rc
   if hasta="$(node "$CUPO_HELPER" is-blocked codex 2>/dev/null)"; then
@@ -117,7 +142,7 @@ run_one() {
 IMPORTANTE: NO ejecutes comandos de terminal (en este modo se aborta la revisión). Solo leé archivos." --mode plan --sandbox --print-timeout "$TIMEOUT" ;;
     codex)  codex_run "$PROMPT" "$file.last" ;;
     pickle) echo "pickle está desactivado por pedido del usuario."; return 2 ;;
-    pool)   oc_run plan "$PROMPT" freellmapi/gemini-3.8-flash freellmapi/gpt-oss-120b freellmapi/qwen3.8-27b ;;
+    pool)   pool_run "$PROMPT" qwen3.8-27b gpt-oss-120b gemini-3.8-flash gemma-4-31b-it ;;
     muse-edita) oc_run build "$PROMPT_EDIT" opencode/muse-ember-1.1-free opencode/hy4-flash-free freellmapi/gemini-3.8-flash freellmapi/gpt-oss-120b ;;
     muse)   oc_run plan "$PROMPT" opencode/muse-ember-1.1-free opencode/hy4-flash-free freellmapi/gemini-3.8-flash freellmapi/gpt-oss-120b ;;
     hy4)    oc_run plan "$PROMPT" opencode/hy4-flash-free freellmapi/gemini-3.8-flash freellmapi/gpt-oss-120b ;;
