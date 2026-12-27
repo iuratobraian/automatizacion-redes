@@ -16,6 +16,7 @@ import { discoveryConfig } from './meta-business-discovery.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
 import { researchNicheProblems } from './niche-problems.mjs';
 import { recordEvolutionEvent } from './evolution-memory.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 
 const str = (v, max = 200) => (v == null || typeof v === 'object') ? '' : String(v).trim().slice(0, max);
 
@@ -103,7 +104,10 @@ export async function buildViralNicheIntelligence({
       previousLearnedPatterns: prevPatterns
     });
     const res = await llmFn({
-      systemPrompt: 'Sos un investigador diario de tendencias virales en redes sociales en español rioplatense neutro. Devolvé SOLO JSON válido con esta estructura exacta: {"trendSummary":"resumen corto de qué está pasando hoy en este nicho (máx 2 frases)","winningHooks":["3 a 5 ideas de ganchos cortos que están ganando hoy"],"nicheProblems":["3 a 5 problemáticas reales del público de este nicho"],"learnedPatterns":["3 a 5 reglas prácticas aprendidas combinando los virales con lo previo"],"recommendedAngles":["3 a 4 ángulos de contenido para reels o carruseles"]}. No inventes cifras falsas.',
+      systemPrompt: buildTrainedSystemPrompt('viral_researcher', {
+        niche: cleanNiche,
+        extraRules: 'Devolvé SOLO JSON válido con esta estructura exacta: {"trendSummary":"resumen corto de qué está pasando hoy en este nicho (máx 2 frases)","winningHooks":["3 a 5 ideas de ganchos cortos que están ganando hoy"],"nicheProblems":["3 a 5 problemáticas reales del público de este nicho"],"learnedPatterns":["3 a 5 reglas prácticas aprendidas combinando los virales con lo previo"],"recommendedAngles":["3 a 4 ángulos de contenido para reels o carruseles"]}.'
+      }),
       userPrompt: prompt,
       profile: 'quality',
       json: true,

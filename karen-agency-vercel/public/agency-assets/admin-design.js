@@ -2114,7 +2114,7 @@
       const autoCgptOn = Boolean(autoCfg.autoChatgptCarousels);
       const cgptSt = c.chatgptCarouselStatus || null;
       const cgptNote = cgptSt?.message
-        ? `<div style="padding:8px 12px;border-radius:10px;font-size:12px;background:${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.14)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)'};border:1px solid ${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.4)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.35)' : 'rgba(16,185,129,0.35)'};color:var(--ks-text)">${cgptSt.state === 'running' ? '⏳' : cgptSt.state === 'needs_login' ? '🔐' : cgptSt.state === 'limit' ? '🛑' : cgptSt.state === 'error' ? '⚠️' : '✅'} <strong>ChatGPT:</strong> ${esc(cgptSt.message)}</div>`
+        ? `<div style="padding:8px 12px;border-radius:10px;font-size:12px;background:${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.14)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)'};border:1px solid ${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.4)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.35)' : 'rgba(16,185,129,0.35)'};color:var(--ks-text)">${cgptSt.state === 'running' ? '⏳' : cgptSt.state === 'needs_login' ? '🔐' : cgptSt.state === 'limit' ? '🛑' : cgptSt.state === 'error' ? '⚠️' : '✅'} <strong>${cgptSt.provider === 'meta' ? 'Meta AI' : 'ChatGPT'}:</strong> ${esc(cgptSt.message)}</div>`
         : '';
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.3)">
@@ -2123,8 +2123,9 @@
           <span style="color:var(--ks-text-muted);font-size:13px">(${carousels.size} carrusel${carousels.size === 1 ? '' : 'es'} · ${looseFeed.length} suelta${looseFeed.length === 1 ? '' : 's'})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="autoCarouselsFromFeed" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCarOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCarOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoCarOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCarOn ? '🟢 Auto-Carruseles: ON' : '⏸ Auto-Carruseles: OFF'}</button>
-            <button type="button" data-a="toggleAutoContent" data-key="autoChatgptCarousels" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCgptOn ? 'rgba(139,92,246,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCgptOn ? 'rgba(139,92,246,0.18)' : 'transparent'};color:${autoCgptOn ? 'var(--ks-violet-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCgptOn ? '🟢 Auto-ChatGPT: ON' : '⏸ Auto-ChatGPT: OFF'}</button>
-            <button type="button" data-a="chatgptGenerateCarousel" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🎨 Carrusel con ChatGPT</button>
+            <button type="button" data-a="toggleAutoContent" data-key="autoChatgptCarousels" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCgptOn ? 'rgba(139,92,246,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCgptOn ? 'rgba(139,92,246,0.18)' : 'transparent'};color:${autoCgptOn ? 'var(--ks-violet-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCgptOn ? '🟢 Auto-Carrusel IA: ON' : '⏸ Auto-Carrusel IA: OFF'}</button>
+            <button type="button" data-a="chatgptGenerateCarousel" data-provider="chatgpt" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px" title="Genera 1 hoja 2×2 en ChatGPT y la corta en 4 placas 1080×1350">🎨 ChatGPT 4 placas</button>
+            <button type="button" data-a="chatgptGenerateCarousel" data-provider="meta" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px" title="Genera 1 hoja 2×2 en Meta AI y la corta en 4 placas 1080×1350">✨ Meta AI 4 placas</button>
             <button type="button" data-a="autoGenerateCarousels" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar carruseles ahora</button>
             <button type="button" data-a="photos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🧩 + Nuevo carrusel</button>
             <button type="button" data-a="uploadToFolder" data-cat="feed" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Feed</button>
@@ -3965,15 +3966,17 @@
     },
     chatgptGenerateCarousel: async (el) => {
       const c = clientById(S.clientId); if (!c) return;
-      if (el) { el.disabled = true; el.textContent = '⏳ Iniciando ChatGPT…'; }
+      const provider = el?.dataset?.provider || 'auto';
+      const label = provider === 'meta' ? 'Meta AI' : 'ChatGPT';
+      if (el) { el.disabled = true; el.textContent = `⏳ Iniciando ${label}…`; }
       try {
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/carousels/chatgpt-generate`, {
           method: 'POST',
-          body: JSON.stringify({ slideCount: 3 })
+          body: JSON.stringify({ sheets: 1, provider })
         }, true);
-        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de ChatGPT');
-        c.chatgptCarouselStatus = { state: 'running', topic: res.topic, message: res.message };
-        toast(`🎨 ${res.message || 'Bot de ChatGPT iniciado en el perfil del cliente.'}`);
+        if (!res?.success) throw new Error(res?.error || `No se pudo iniciar ${label}`);
+        c.chatgptCarouselStatus = { state: 'running', provider: res.provider || provider, topic: res.topic, message: res.message };
+        toast(`🎨 ${res.message || `Bot ${label} iniciado en el perfil del cliente.`}`);
         setTimeout(() => g('loadOverview')?.(true), 2500);
       } catch (err) { toast(String(err.message || err)); }
       finally { renderScreen(); }

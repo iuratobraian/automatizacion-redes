@@ -6,6 +6,7 @@
  * el pool local de FreeLLMAPI, y genera los borradores listos para aprobar o programar.
  */
 import { callFreeLlmApi } from './llm-router.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 
 const SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
 
@@ -15,6 +16,13 @@ function isCarouselImage(u) {
   if (u.category === 'avatar' || u.category === 'mi_clon' || u.isAvatarHook || u.isCloneVideo) return false;
   if (u.targetFormat === 'reel' || u.targetFormat === 'story' || u.targetFormat === 'logo_business' || u.targetFormat === 'photo_bank') return false;
   return Boolean(u.groupId && !SPECIAL_FOLDERS.has(u.groupId));
+}
+
+function numericOrderOf(u) {
+  const so = Number(u?.slideOrder);
+  if (Number.isFinite(so) && so > 0) return so;
+  const m = String(u?.filename || u?.url || '').match(/(\d{1,3})\.(?:png|jpe?g|webp)(?:\?|$)/i);
+  return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
 }
 
 export function findPendingCarouselFolders(client = {}, { onlyGroupId = '' } = {}) {
@@ -42,7 +50,15 @@ export function findPendingCarouselFolders(client = {}, { onlyGroupId = '' } = {
     grouped.get(gid).items.push(u);
   }
 
-  return [...grouped.values()].filter(f => f.items.length >= 2);
+  return [...grouped.values()]
+    .filter(f => f.items.length >= 2)
+    .map(f => {
+      const hasExplicitOrder = f.items.some(u => Number(u?.slideOrder) > 0 || /(\d{1,3})\.(?:png|jpe?g|webp)(?:\?|$)/i.test(String(u?.filename || '')));
+      if (hasExplicitOrder) {
+        f.items.sort((a, b) => numericOrderOf(a) - numericOrderOf(b));
+      }
+      return f;
+    });
 }
 
 function deterministicCarouselPlan(client = {}, folder = {}) {
@@ -81,13 +97,16 @@ export async function buildCarouselPlanWithAI({
     .map((u, i) => `Foto ${i + 1}: ${String(u.notes || u.caption || u.filename || 'imagen').replace(/\s+/g, ' ').slice(0, 90)}`)
     .join('\n');
 
-  const systemPrompt = `Sos el Director Creativo de una agencia de redes. Armás carruseles de Instagram claros, útiles y humanos en español rioplatense.
-Reglas:
-- Respetá exactamente ${slideCount} placas ("slides"): placa 1 = portada gancho, placas del medio = desarrollo claro y concreto, última placa = cierre con pregunta real.
-- No inventes cifras ni resultados falsos.
-- "caption": 3 a 5 líneas breves + pregunta real para comentarios + 4 a 6 hashtags.
-Respondé SOLO JSON válido:
-{"title":"título corto","slides":[{"index":1,"headline":"máx 8 palabras","subtext":"máx 18 palabras"}],"caption":"...","cta":"frase corta","hashtags":["#tag1","#tag2"]}`;
+  const systemPrompt = buildTrainedSystemPrompt('carousel_director', {
+    niche,
+    client,
+    extraRules: [
+      `Respetá exactamente ${slideCount} placas ("slides"): placa 1 = portada gancho, placas del medio = desarrollo claro y concreto, última placa = cierre con pregunta real.`,
+      `- "caption": 3 a 5 líneas breves + pregunta real para comentarios + 4 a 6 hashtags.`,
+      `Respondé SOLO JSON válido:`,
+      `{"title":"título corto","slides":[{"index":1,"headline":"máx 8 palabras","subtext":"máx 18 palabras"}],"caption":"...","cta":"frase corta","hashtags":["#tag1","#tag2"]}`
+    ].join('\n')
+  });
 
   const userPrompt = [
     `Marca: ${biz} | Rubro: ${niche} | Tono: ${tone}`,

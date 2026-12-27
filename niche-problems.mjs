@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -111,9 +112,11 @@ export async function researchNicheProblems({
   const targetCount = Math.max(4, Math.min(10, Number(count) || 8));
   const audience = client?.targetAudience ? `Público objetivo: ${String(client.targetAudience).slice(0, 140)}.` : '';
   const context = client?.description ? `Contexto de la marca: ${String(client.description).slice(0, 180)}.` : '';
-  const systemPrompt = `Sos un estratega de contenido e investigador de audiencias para Reels en redes sociales. Detectás problemáticas REALES, concretas y cotidianas (errores que hacen perder plata o tiempo, mitos que confunden, frustraciones diarias y debates reales) para que cada video dispare comentarios genuinos. Respondé en español rioplatense claro.
-Devolvé SOLO JSON válido:
-{"problems":[{"problem":"...","whyItHurts":"...","debateAngle":"...","interactionQuestion":"..."}]}`;
+  const systemPrompt = buildTrainedSystemPrompt('niche_problems', {
+    niche: cleanNiche,
+    client,
+    extraRules: `Devolvé SOLO JSON válido:\n{"problems":[{"problem":"...","whyItHurts":"...","debateAngle":"...","interactionQuestion":"..."}]}`
+  });
   const userPrompt = [
     `Rubro / Nicho: "${cleanNiche.slice(0, 120)}"`,
     audience,

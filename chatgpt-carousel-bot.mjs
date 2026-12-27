@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /**
- * chatgpt-carousel-bot.mjs — Bot que genera imágenes de carrusel en chatgpt.com
+ * chatgpt-carousel-bot.mjs — Bot que genera carruseles editoriales de alto impacto en chatgpt.com
  * usando el perfil real de Google Chrome de cada cliente (KS-<usuario>) vía Playwriter.
  *
- * Cada cliente tiene su propia cuenta de ChatGPT iniciada en su perfil Chrome,
- * así no se satura una sola cuenta. Si pide iniciar sesión o verificación humana,
- * deja la pestaña abierta y sale con código 2 (NEEDS_LOGIN) sin intentar saltear nada.
+ * MÉTODO 2×2 (4 placas en 1 imagen, u 8 placas en 2 imágenes):
+ *   En vez de pedir 1 imagen genérica sin texto por placa, le pide a ChatGPT UNA imagen en
+ *   cuadrícula 2×2 con 4 placas independientes, tipografía nítida en español dentro de cada placa,
+ *   numeración (01/04..04/04) y estética de revista editorial / contraste 80/20 / guía real.
+ *   Luego `carousel-grid-splitter.mjs` la corta automáticamente en 4 imágenes 1080×1350
+ *   en orden exacto de lectura (arriba-izq → arriba-der → abajo-izq → abajo-der).
  *
  * Uso:
  *   node chatgpt-carousel-bot.mjs --job=<archivo.json> --account=<usuario_ig>
@@ -14,12 +17,14 @@
  *   IMAGE:{"slide":1,"file":"/ruta/slide-1.png","headline":"...","sizeBytes":12345}
  *   LIMIT:{"message":"..."}
  * Códigos de salida:
- *   0 = OK (guardó al menos 2 imágenes) · 1 = error · 2 = falta iniciar sesión · 3 = límite diario
+ *   0 = OK (guardó al menos 2 placas) · 1 = error · 2 = falta iniciar sesión · 3 = límite diario
  */
 import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
+import { splitCarouselGridSheet } from './carousel-grid-splitter.mjs';
 
 export const CHATGPT_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
 const CHATGPT_URL = process.env.CHATGPT_APP_URL || 'https://chatgpt.com/';
@@ -29,7 +34,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
 export const CHATGPT_LIMIT_RE = /(reached|hit).{0,35}(limit|quota)|daily limit|l[ií]mite (diario|de im[aá]genes|alcanzado)|try again (later|tomorrow|in \d+)|volv[eé] a intentar(lo)? (m[aá]s tarde|ma[ñn]ana)|upgrade to (plus|pro).{0,40}(image|create|limit)|no pod[eé]s generar m[aá]s im[aá]genes/i;
-export const CHATGPT_AUTH_RE = /log in|sign up|iniciar sesi[oó]n|registrarse|verify you are human|just a moment|cloudflare|checking your browser/i;
 
 function str(v, max = 300) {
   return v == null || typeof v === 'object' ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -73,19 +77,74 @@ export function parseChatgptLimitLine(line) {
 }
 
 /**
- * Diseña el plan de 1 carrusel (3 a 4 diapositivas) atacando una problemática real del nicho.
- * Genera prompts visuales en inglés (mejor calidad en ChatGPT Image) evitando texto roto.
+ * Construye el prompt maestro para UNA imagen en cuadrícula 2×2 (4 placas con texto en español).
+ */
+export function buildGridSheetPrompt({
+  sheetIndex = 1,
+  totalSheets = 1,
+  totalSlides = 4,
+  slides = [],
+  businessName = '',
+  handle = '',
+  niche = '',
+  archetype = null
+} = {}) {
+  const arch = archetype || pickEditorialArchetype(niche);
+  const startNum = (sheetIndex - 1) * 4 + 1;
+  const labels = ['ARRIBA-IZQUIERDA', 'ARRIBA-DERECHA', 'ABAJO-IZQUIERDA', 'ABAJO-DERECHA'];
+  const pad2 = n => String(n).padStart(2, '0');
+  const panels = slides.slice(0, 4).map((s, idx) => {
+    const absNum = startNum + idx;
+    const isCover = absNum === 1;
+    const isLast = absNum === totalSlides;
+    const kicker = str(s.kicker, 40).toUpperCase();
+    const headline = str(s.headline, 95);
+    const subline = str(s.subline, 130);
+    const extra = isCover ? 'Incluir texto pequeño "Deslizá →" abajo.' : isLast ? 'Destacar la pregunta final para que comenten.' : '';
+    return [
+      `PANEL ${idx + 1} (${labels[idx]} · página ${pad2(absNum)}/${pad2(totalSlides)}):`,
+      kicker ? `  - Etiqueta chica superior: "${kicker}"` : '',
+      `  - Titular PRINCIPAL GRANDE y muy legible: "${headline}"`,
+      subline ? `  - Bajada / texto corto: "${subline}"` : '',
+      extra ? `  - Detalle: ${extra}` : ''
+    ].filter(Boolean).join('\n');
+  }).join('\n\n');
+
+  return [
+    `Generá UNA sola imagen en alta resolución diseñada como una CUADRÍCULA EXACTA DE 2×2 (2 columnas × 2 filas = 4 placas verticales independientes 4:5 para carrusel de Instagram, todas del mismo tamaño exacto).`,
+    `ESTILO EDITORIAL: ${arch.name} — ${arch.visualDirection}`,
+    `MARCA: ${businessName || handle || niche} ${handle ? `(${handle})` : ''} · NICHO: ${niche}.`,
+    sheetIndex > 1
+      ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE la misma paleta de colores, tipografías, estilo visual y atmósfera editorial que la hoja anterior.`
+      : `JERARQUÍA VISUAL: Estilo revista premium / diseño gráfico profesional de Instagram. Tipografía en español perfecta, sin errores de ortografía, enorme contraste entre texto y fondo, margen interno seguro para que nada quede cortado.`,
+    `SEPARACIÓN LIMPIA: Las 4 placas están separadas únicamente por una línea divisoria recta muy fina y uniforme en cruz (+ en el centro). No agregues marcos gruesos, ni sombras externas, ni fondos alrededor de la grilla.`,
+    `NO agregues marcas de agua, NO pongas texto en inglés, NO inventes párrafos largos adicionales.`,
+    '',
+    panels
+  ].join('\n');
+}
+
+/**
+ * Diseña el plan completo de carrusel (1 hoja = 4 placas, o 2 hojas = 8 placas)
+ * usando la Biblia de Entrenamiento Unificada (agency-ai-bible.mjs).
  */
 export async function buildChatgptCarouselPlan({
   client = {},
   problems = [],
   llmFn = callFreeLlmApi,
-  slideCount = 3
+  sheets = 1,
+  slideCount,
+  archetype = ''
 } = {}) {
-  const targetSlides = Math.max(3, Math.min(4, Number(slideCount) || 3));
+  const sheetCount = Math.max(1, Math.min(2, Number(sheets) || (Number(slideCount) >= 7 ? 2 : 1)));
+  const totalSlides = sheetCount * 4;
   const businessName = str(client.businessName || client.name || client.igHandle || 'Marca', 80);
+  const rawHandle = str(client.igHandle || '', 60).replace(/^@/, '');
+  const handle = rawHandle ? `@${rawHandle}` : '';
   const niche = str(client.niche || 'emprendimiento', 100);
-  const brandTone = str(client.tone || client.brandTone || 'cercano, profesional y directo', 120);
+  const brandTone = str(client.tone || client.brandTone || 'directo, humano y con criterio', 120);
+  const chosenArch = pickEditorialArchetype(niche, archetype);
+
   const problemList = (Array.isArray(problems) ? problems : [])
     .map(p => ({
       problem: str(p?.problem || p, 180),
@@ -96,77 +155,132 @@ export async function buildChatgptCarouselPlan({
     .filter(p => p.problem.length >= 6);
 
   const pickedProblem = problemList[Math.floor(Math.random() * problemList.length)] || {
-    problem: `El error más común que frena resultados en ${niche}`,
-    whyItHurts: 'Genera frustración, pérdida de tiempo y resultados desparejos.',
-    debateAngle: 'Lo que todos hacen mal vs lo que realmente funciona',
-    interactionQuestion: `¿Te pasa seguido esto en ${niche}? Contanos abajo.`
+    problem: `El error silencioso que frena resultados en ${niche}`,
+    whyItHurts: 'Hace perder tiempo, energía y plata todos los meses sin que lo notes.',
+    debateAngle: 'Lo que hace el 80% mal vs el 20% que sí funciona',
+    interactionQuestion: `¿Cuál de estos puntos te cuesta más hoy en ${niche}? Te leo abajo.`
   };
 
-  const fallbackSlides = Array.from({ length: targetSlides }, (_, i) => {
-    const slideNum = i + 1;
-    const role = slideNum === 1
-      ? 'striking editorial hook scene showing the exact tension or mistake'
-      : slideNum === targetSlides
-        ? 'calm confident resolution scene symbolizing clarity and control'
-        : 'clear visual metaphor showing the smart practical shift step by step';
+  const fallbackSlides = Array.from({ length: totalSlides }, (_, idx) => {
+    const n = idx + 1;
+    if (n === 1) {
+      return {
+        slide: 1,
+        kicker: niche.toUpperCase().slice(0, 26),
+        headline: pickedProblem.problem.slice(0, 62),
+        subline: 'Lo que la mayoría ignora y te cuesta resultados reales.'
+      };
+    }
+    if (n === totalSlides) {
+      return {
+        slide: n,
+        kicker: 'REFLEXIÓN',
+        headline: 'Guardalo antes de repetir el error',
+        subline: pickedProblem.interactionQuestion
+      };
+    }
     return {
-      slide: slideNum,
-      headline: slideNum === 1
-        ? pickedProblem.problem.slice(0, 72)
-        : slideNum === targetSlides
-          ? '¿Cómo lo resolvemos hoy?'
-          : `Clave #${slideNum - 1}: hacé este cambio`,
-      subline: slideNum === targetSlides ? pickedProblem.interactionQuestion : pickedProblem.whyItHurts.slice(0, 90),
-      imagePrompt: `Create a vertical 4:5 editorial photograph for an Instagram carousel about ${niche} (${businessName}). Scene concept: ${role}. Visual mood: cohesive modern studio lighting, rich contrast, clean minimal composition with generous negative space at top for overlay caption. Strictly NO text, NO letters, NO words, NO watermarks, NO logos inside the image.`
+      slide: n,
+      kicker: `CLAVE ${n - 1}`,
+      headline: n === 2 ? '80% improvisa. 20% ejecuta con plan.' : `Paso ${n - 1}: cambiá esto hoy`,
+      subline: n === 2
+        ? pickedProblem.whyItHurts.slice(0, 95)
+        : `Regla concreta de ${businessName} para resolver ${pickedProblem.debateAngle.slice(0, 50)}.`
     };
   });
 
+  const buildSheetsFromSlides = (allSlides) => {
+    const out = [];
+    for (let s = 0; s < sheetCount; s++) {
+      const slice = allSlides.slice(s * 4, s * 4 + 4);
+      out.push({
+        sheetIndex: s + 1,
+        gridPrompt: buildGridSheetPrompt({
+          sheetIndex: s + 1,
+          totalSheets: sheetCount,
+          totalSlides,
+          slides: slice,
+          businessName,
+          handle,
+          niche,
+          archetype: chosenArch
+        }),
+        slides: slice
+      });
+    }
+    return out;
+  };
+
   const fallback = {
     topic: pickedProblem.problem.slice(0, 80),
+    archetype: chosenArch.id,
     problem: pickedProblem.problem,
     caption: `${pickedProblem.problem}\n\n${pickedProblem.whyItHurts}\n\n${pickedProblem.interactionQuestion}`.trim(),
-    hashtags: `#${niche.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '') || 'negocio'} #consejos #estrategia`,
+    hashtags: `#${niche.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '') || 'estrategia'} #contenido #errores #consejos`,
+    sheets: buildSheetsFromSlides(fallbackSlides),
     slides: fallbackSlides
   };
 
   try {
+    const systemPrompt = buildTrainedSystemPrompt('carousel_grid', {
+      niche,
+      client,
+      extraRules: [
+        `ARQUETIPO ASIGNADO: "${chosenArch.name}" — ${chosenArch.coverFormula}`,
+        `RITMO RECOMENDADO:\n- ${chosenArch.slideRhythm.join('\n- ')}`,
+        `Devolvé SOLO JSON válido con EXACTAMENTE ${totalSlides} placas en "slides":`,
+        `{"topic":"título corto máx 7 palabras","problem":"problemática elegida","caption":"texto de Instagram corto, atrapante y humano con pregunta final","hashtags":"#tag1 #tag2 #tag3 #tag4","slides":[{"slide":1,"kicker":"ETIQUETA 1-3 PALABRAS","headline":"titular FUERTE máx 8 palabras","subline":"bajada concreta máx 15 palabras"}]}`
+      ].join('\n')
+    });
+
     const res = await llmFn({
-      systemPrompt: `Sos director creativo de Instagram para una agencia en español rioplatense. Armá UN carrusel de ${targetSlides} diapositivas que trate una problemática real del nicho para generar comentarios e interacción. Devolvé SOLO JSON válido: {"topic":"título corto máx 8 palabras","problem":"problemática elegida","caption":"texto listo para Instagram con gancho, desarrollo breve y pregunta final","hashtags":"#tag1 #tag2 #tag3","slides":[{"slide":1,"headline":"título corto en español","subline":"subtítulo corto en español","imagePrompt":"detailed visual prompt IN ENGLISH for ChatGPT image generation, vertical 4:5 aspect ratio, cohesive visual style across all slides, strictly NO text, NO letters, NO watermarks, NO logos"}]}.`,
-      userPrompt: JSON.stringify({ businessName, niche, brandTone, chosenProblem: pickedProblem, targetSlides }),
+      systemPrompt,
+      userPrompt: JSON.stringify({
+        businessName,
+        handle,
+        niche,
+        brandTone,
+        chosenProblem: pickedProblem,
+        totalSlides,
+        sheetCount
+      }),
       profile: 'quality',
       json: true,
       temperature: 0.65,
-      maxTokens: 1000,
-      timeoutMs: 25_000
+      maxTokens: 1200,
+      timeoutMs: 28_000
     });
-    let parsed = res?.parsed || null;
+
+    let parsed = res?.parsed || res?.json || null;
     if (!parsed && res?.text) {
       try {
         const cleaned = String(res.text).replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
         parsed = JSON.parse(cleaned);
       } catch { parsed = null; }
     }
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.slides) || parsed.slides.length < 2) {
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.slides) || parsed.slides.length < 4) {
       return fallback;
     }
-    const slides = parsed.slides.slice(0, 4).map((s, idx) => {
-      const rawPrompt = str(s?.imagePrompt, 700);
-      const safePrompt = /no text/i.test(rawPrompt)
-        ? rawPrompt
-        : `${rawPrompt || fallbackSlides[idx]?.imagePrompt || `Vertical 4:5 editorial image about ${niche}`}. Vertical 4:5 aspect ratio. Strictly NO text, NO letters, NO watermarks, NO logos inside the image.`;
+
+    const finalSlides = Array.from({ length: totalSlides }, (_, idx) => {
+      const s = parsed.slides[idx] || {};
+      const fb = fallbackSlides[idx];
       return {
         slide: idx + 1,
-        headline: str(s?.headline, 120) || fallbackSlides[idx]?.headline || `Diapositiva ${idx + 1}`,
-        subline: str(s?.subline, 160) || fallbackSlides[idx]?.subline || '',
-        imagePrompt: safePrompt
+        kicker: str(s.kicker, 36).toUpperCase() || fb.kicker,
+        headline: str(s.headline, 92) || fb.headline,
+        subline: str(s.subline, 130) || fb.subline
       };
     });
+
     return {
       topic: str(parsed.topic, 80) || fallback.topic,
+      archetype: chosenArch.id,
       problem: str(parsed.problem, 200) || fallback.problem,
       caption: str(parsed.caption, 1800) || fallback.caption,
       hashtags: str(parsed.hashtags, 300) || fallback.hashtags,
-      slides
+      sheets: buildSheetsFromSlides(finalSlides),
+      slides: finalSlides
     };
   } catch {
     return fallback;
@@ -261,7 +375,7 @@ async function waitForNewImage(page, seenUrls) {
     const urls = await listLargeImageUrls(page);
     const fresh = urls.find(u => !seenUrls.has(u));
     if (fresh) {
-      await sleep(1500);
+      await sleep(1800);
       return { url: fresh };
     }
     await sleep(3000);
@@ -276,7 +390,6 @@ async function saveImageFromPage(page, context, imgUrl, outFile) {
     fs.writeFileSync(outFile, buf);
     return buf.length;
   }
-  // Intentar bajar desde el contexto de la página (conserva cookies / blob URLs)
   const b64 = await page.evaluate(async (url) => {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -310,11 +423,21 @@ async function saveImageFromPage(page, context, imgUrl, outFile) {
 export async function runChatgptCarouselBot(opts = {}) {
   const job = JSON.parse(fs.readFileSync(opts.job, 'utf8'));
   fs.mkdirSync(job.outDir, { recursive: true });
-  const slides = Array.isArray(job.slides) ? job.slides : [];
-  if (!slides.length) {
-    log('⚠️ No hay diapositivas para generar en ChatGPT.');
-    return CHATGPT_EXIT.ERROR;
-  }
+  const sheets = Array.isArray(job.sheets) && job.sheets.length
+    ? job.sheets
+    : [{
+        sheetIndex: 1,
+        gridPrompt: buildGridSheetPrompt({
+          sheetIndex: 1,
+          totalSheets: 1,
+          totalSlides: 4,
+          slides: (job.slides || []).slice(0, 4),
+          businessName: job.clientName,
+          niche: job.niche
+        }),
+        slides: (job.slides || []).slice(0, 4)
+      }];
+
   const account = String(opts.account || '').replace(/^@/, '').trim();
   if (!account) {
     log('❌ Falta el @usuario del cliente para abrir su perfil de Chrome (KS-<usuario>).');
@@ -344,7 +467,7 @@ export async function runChatgptCarouselBot(opts = {}) {
     throw err;
   }
 
-  let savedCount = 0;
+  let savedSlides = 0;
   try {
     await page.goto(CHATGPT_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await sleep(3000);
@@ -369,38 +492,46 @@ export async function runChatgptCarouselBot(opts = {}) {
     }
 
     const seen = new Set(await listLargeImageUrls(page));
-    for (let i = 0; i < slides.length; i++) {
-      const s = slides[i];
-      const slideNum = Number(s.slide) || (i + 1);
-      const prompt = i === 0
-        ? `Generate an image (vertical 4:5 aspect ratio): ${s.imagePrompt}`
-        : `Generate the next slide image in the exact same cohesive visual style (vertical 4:5 aspect ratio): ${s.imagePrompt}`;
-      log(`🎨 Generando diapositiva ${slideNum}/${slides.length} en ChatGPT...`);
-      await sendPromptToChatgpt(page, prompt);
+    for (let i = 0; i < sheets.length; i++) {
+      const sheet = sheets[i];
+      const sheetNum = Number(sheet.sheetIndex) || (i + 1);
+      log(`🎨 Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en ChatGPT...`);
+      await sendPromptToChatgpt(page, sheet.gridPrompt);
       const got = await waitForNewImage(page, seen);
       if (got?.limit) {
         console.log(`LIMIT:${JSON.stringify({ message: got.limit })}`);
-        log(`🛑 ChatGPT alcanzó el límite diario después de ${savedCount} imagen(es).`);
+        log(`🛑 ChatGPT alcanzó el límite diario después de ${savedSlides} placa(s).`);
         return CHATGPT_EXIT.LIMIT;
       }
       if (!got?.url) {
-        log(`⚠️ No llegó a tiempo la imagen de la diapositiva ${slideNum}.`);
+        log(`⚠️ No llegó a tiempo la hoja 2×2 #${sheetNum}.`);
         break;
       }
       seen.add(got.url);
-      const outFile = path.join(job.outDir, `slide-${slideNum}.png`);
+      const sheetFile = path.join(job.outDir, `sheet-${sheetNum}.png`);
       try {
-        const sizeBytes = await saveImageFromPage(page, context, got.url, outFile);
-        savedCount++;
-        console.log(`IMAGE:${JSON.stringify({ slide: slideNum, file: outFile, headline: str(s.headline, 120), sizeBytes })}`);
-        log(`⬇️ Diapositiva ${slideNum} guardada (${Math.round(sizeBytes / 1024)} KB).`);
+        await saveImageFromPage(page, context, got.url, sheetFile);
+        const cutSlides = await splitCarouselGridSheet(sheetFile, job.outDir, {
+          startIndex: (sheetNum - 1) * 4 + 1
+        });
+        for (const cut of cutSlides) {
+          const meta = (sheet.slides || [])[cut.slide - ((sheetNum - 1) * 4 + 1)] || {};
+          savedSlides++;
+          console.log(`IMAGE:${JSON.stringify({
+            slide: cut.slide,
+            file: cut.file,
+            headline: str(meta.headline, 120),
+            sizeBytes: cut.sizeBytes
+          })}`);
+        }
+        log(`✂️ Hoja ${sheetNum} recortada en ${cutSlides.length} placas 1080×1350 en orden exacto.`);
       } catch (err) {
-        log(`⚠️ Error descargando diapositiva ${slideNum}: ${err.message}`);
+        log(`⚠️ Error descargando/recortando hoja ${sheetNum}: ${err.message}`);
       }
-      if (i + 1 < slides.length) await sleep(4000);
+      if (i + 1 < sheets.length) await sleep(4000);
     }
-    log(`✅ Carrusel ChatGPT terminado: ${savedCount}/${slides.length} imagen(es).`);
-    return savedCount >= 2 ? CHATGPT_EXIT.OK : CHATGPT_EXIT.ERROR;
+    log(`✅ Carrusel ChatGPT terminado: ${savedSlides} placa(s) listas.`);
+    return savedSlides >= 2 ? CHATGPT_EXIT.OK : CHATGPT_EXIT.ERROR;
   } finally {
     if (page && page !== keepLoginTab) await page.close().catch(() => {});
     if (tracker) {

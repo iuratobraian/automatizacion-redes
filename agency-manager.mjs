@@ -7,6 +7,7 @@ import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs
 import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 import { prepayQuote } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2125,13 +2126,18 @@ export async function analyzeAndReplyDm({
     : 'Somos el primer eslabón de conexión humana: respondé con cercanía, validá lo que preguntó y abrí la conversación sin sonar vendedor agresivo.';
 
   const nameHint = displayName && displayName !== senderUsername ? ` (nombre visible: "${displayName}")` : '';
-  const systemPrompt = `Sos el asistente humano real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal}
-Reglas obligatorias:
-- "reply": 1 solo mensaje breve (1 a 2 oraciones, máximo 280 caracteres), natural, cálido, máximo 1 emoji, sin repetir saludos ni frases de mensajes previos.
-- "hotLead": true solo si la persona pregunta por precio, turno, disponibilidad, link de compra, presupuesto o muestra interés claro en avanzar/contratar.
-- "intent": etiqueta corta en español (ej. "consulta precio", "quiere turno", "interés general", "saludo", "duda producto").
-- "summary": frase de 5 a 10 palabras resumiendo qué necesita.
-Respondé SOLO JSON válido: {"reply":"...","hotLead":false,"intent":"...","summary":"..."}`;
+  const systemPrompt = buildTrainedSystemPrompt('dm_assistant', {
+    niche,
+    client,
+    extraRules: [
+      `Sos el asistente humano real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal}`,
+      `- "reply": 1 solo mensaje breve (1 a 2 oraciones, máximo 280 caracteres), natural, cálido, máximo 1 emoji, sin repetir saludos ni frases de mensajes previos.`,
+      `- "hotLead": true solo si la persona pregunta por precio, turno, disponibilidad, link de compra, presupuesto o muestra interés claro en avanzar/contratar.`,
+      `- "intent": etiqueta corta en español (ej. "consulta precio", "quiere turno", "interés general", "saludo", "duda producto").`,
+      `- "summary": frase de 5 a 10 palabras resumiendo qué necesita.`,
+      `Respondé SOLO JSON válido: {"reply":"...","hotLead":false,"intent":"...","summary":"..."}`
+    ].join('\n')
+  });
 
   const userPrompt = [
     historyBlock ? `Últimos mensajes del hilo:\n${historyBlock}` : '',

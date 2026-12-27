@@ -132,6 +132,7 @@ import { recordEvolutionEvent, getEvolutionState, buildDailyExecutiveSummary } f
 import { curateStockMedia } from './stock-curator.mjs';
 import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problems.mjs';
 import { findPendingCarouselFolders, generateAutoCarouselsForClient } from './carousel-director.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
@@ -12566,7 +12567,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => runDailyAvatarAutoTick().catch(() => {}), 5 * 60_000).unref();
     setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 30 * 60_000).unref();
 
-    // Auto-Carruseles con ChatGPT diario (1 carrusel por día por cliente con el interruptor ON, perfil Chrome propio)
+    // Auto-Carruseles con ChatGPT + Meta AI diario (1 carrusel editorial 2×2 por día por cliente con el interruptor ON, perfil Chrome propio)
     const runDailyChatgptCarouselTick = async () => {
       try {
         const todayLocal = localDay(new Date());
@@ -12581,7 +12582,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         );
         const c = eligible[0];
         if (!c) return;
-        const result = await launchChatgptCarouselForClient(c.id, { slideCount: 3 });
+        const result = await launchChatgptCarouselForClient(c.id, { sheets: 1, provider: 'auto' });
         if (result?.ok) {
           const fresh = readAgencyDB();
           const target = (fresh.clients || []).find(x => x.id === c.id);
@@ -12590,7 +12591,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             saveAgencyDB(fresh);
           }
           recordEvolutionEvent('chatgpt_carousel_daily', { clientId: c.id, topic: result.topic });
-          console.log(`🎨 [Auto-ChatGPT] ${c.businessName || c.igHandle}: carrusel "${result.topic}" iniciado.`);
+          console.log(`🎨 [Auto-Carrusel IA] ${c.businessName || c.igHandle}: carrusel "${result.topic}" iniciado (${result.provider}).`);
         }
       } catch (e) {
         console.warn('[AUTO-CHATGPT]', e.message);
@@ -12628,9 +12629,10 @@ export function mountAgencyRoutes(app, orchestrator) {
   app.post('/api/director/ai-critique', async (req, res) => {
     if (!isLocalReq(req)) return res.status(403).json({ success: false, error: 'Solo disponible en local' });
     const { hook = '', niche = 'general', videoType = '', beats = [], decisions = [], localScore = null, localThoughts = [] } = req.body || {};
-    const sysPrompt = `Sos el Director Creativo Senior acompañando en tiempo real a un Director automático de Reels. Evaluá el plan y ayudalo a mejorar. Respondé SIEMPRE en español rioplatense claro, corto y sin tecnicismos.
-Devolvé SOLO JSON válido:
-{"score":0-100,"verdict":"frase corta de evaluación","strengths":["..."],"improvements":["..."],"hookSuggestion":"apertura mejorada si hace falta o cadena vacía","decisionFeedback":[{"type":"scene|template|transition","option":"nombre exacto","good":true,"reason":"motivo corto"}]}`;
+    const sysPrompt = buildTrainedSystemPrompt('director_mentor', {
+      niche,
+      extraRules: `Evaluá el plan y ayudalo a mejorar. Respondé SIEMPRE en español rioplatense claro, corto y sin tecnicismos.\nDevolvé SOLO JSON válido:\n{"score":0-100,"verdict":"frase corta de evaluación","strengths":["..."],"improvements":["..."],"hookSuggestion":"apertura mejorada si hace falta o cadena vacía","decisionFeedback":[{"type":"scene|template|transition","option":"nombre exacto","good":true,"reason":"motivo corto"}]}`
+    });
     const userPrompt = [
       `Rubro: ${String(niche).slice(0, 60)} | Formato: ${String(videoType || 'auto').slice(0, 40)}`,
       `Apertura (hook): "${String(hook).slice(0, 220)}"`,
@@ -12773,65 +12775,90 @@ Devolvé SOLO JSON válido:
     return res.json({ success: true, autoContentConfig: client.autoContentConfig });
   });
 
-  async function launchChatgptCarouselForClient(clientId, { slideCount = 3 } = {}) {
+  async function launchChatgptCarouselForClient(clientId, {
+    sheets = 1,
+    slideCount,
+    provider = 'auto',
+    _plan = null,
+    _fallbackTried = false,
+    _holdLock = false
+  } = {}) {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === clientId);
-    if (!client) return { ok: false, status: 404, error: 'Cliente no encontrado' };
+    if (!client) { if (_holdLock) activeBrowsers.delete(clientId); return { ok: false, status: 404, error: 'Cliente no encontrado' }; }
     const igAccount = String(client.igHandle || '').replace(/^@/, '').trim();
     if (!igAccount) {
+      if (_holdLock) activeBrowsers.delete(client.id);
       return { ok: false, status: 409, error: 'El cliente necesita un @usuario de Instagram para abrir su perfil de Chrome propio.' };
     }
-    if (activeBrowsers.has(client.id)) {
+    if (!_holdLock && activeBrowsers.has(client.id)) {
       return { ok: false, status: 409, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' };
     }
 
+    const normProvider = String(provider || '').trim().toLowerCase();
+    const reqProvider = ['chatgpt', 'meta', 'auto'].includes(normProvider) ? normProvider : 'auto';
+    const activeProvider = reqProvider === 'meta' ? 'meta' : 'chatgpt';
+    const providerLabel = activeProvider === 'meta' ? 'Meta AI' : 'ChatGPT';
+    const providerSite = activeProvider === 'meta' ? 'meta.ai' : 'chatgpt.com';
+    const botScript = activeProvider === 'meta' ? 'meta-ai-carousel-bot.mjs' : 'chatgpt-carousel-bot.mjs';
+    const sheetCount = Math.max(1, Math.min(2, Number(sheets) || (Number(slideCount) >= 7 ? 2 : 1)));
+
     // Reservar perfil Chrome antes de consultar la IA
-    activeBrowsers.set(client.id, { status: 'chatgpt_carousel', startedAt: new Date().toISOString() });
-    let plan;
-    try {
-      const problems = await researchNicheProblems({ niche: client.niche || 'general', client }).catch(() => []);
-      plan = await buildChatgptCarouselPlan({ client, problems, slideCount });
-    } catch (err) {
-      activeBrowsers.delete(client.id);
-      return { ok: false, status: 500, error: `No se pudo diseñar el carrusel: ${err.message}` };
+    activeBrowsers.set(client.id, { status: `${activeProvider}_carousel`, startedAt: new Date().toISOString() });
+    let plan = _plan;
+    if (!plan) {
+      try {
+        const problems = await researchNicheProblems({ niche: client.niche || 'general', client }).catch(() => []);
+        plan = await buildChatgptCarouselPlan({ client, problems, sheets: sheetCount });
+      } catch (err) {
+        activeBrowsers.delete(client.id);
+        return { ok: false, status: 500, error: `No se pudo diseñar el carrusel: ${err.message}` };
+      }
     }
 
-    const outDir = path.join(DATA_DIR, 'chatgpt-carousel-tmp', client.id, Date.now().toString(36));
+    const outDir = path.join(DATA_DIR, 'chatgpt-carousel-tmp', client.id, `${activeProvider}-${Date.now().toString(36)}`);
     fs.mkdirSync(outDir, { recursive: true });
     const jobFile = path.join(outDir, 'job.json');
     try {
       fs.writeFileSync(jobFile, JSON.stringify({
         outDir,
         clientName: client.businessName || igAccount,
+        handle: `@${igAccount}`,
         niche: client.niche || 'general',
         topic: plan.topic,
         problem: plan.problem,
+        archetype: plan.archetype,
+        sheets: plan.sheets,
         slides: plan.slides
       }));
     } catch (err) {
       activeBrowsers.delete(client.id);
-      return { ok: false, status: 500, error: `No se pudo preparar el trabajo de ChatGPT: ${err.message}` };
+      return { ok: false, status: 500, error: `No se pudo preparar el trabajo de ${providerLabel}: ${err.message}` };
     }
 
+    const runId = `${activeProvider}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const setStatus = (patch) => {
       try {
         const d = readAgencyDB();
         const target = (d.clients || []).find(x => x.id === clientId);
         if (!target) return;
-        target.chatgptCarouselStatus = { ...(target.chatgptCarouselStatus || {}), ...patch, updatedAt: new Date().toISOString() };
+        const curRun = target.chatgptCarouselStatus?.runId;
+        if (curRun && curRun !== runId && patch.state !== 'running') return;
+        target.chatgptCarouselStatus = { ...(target.chatgptCarouselStatus || {}), runId, provider: activeProvider, ...patch, updatedAt: new Date().toISOString() };
         saveAgencyDB(d);
       } catch {}
     };
 
     const key = `${client.id}:chatgpt_carousel`;
+    const totalSlides = plan.slides?.length || (sheetCount * 4);
     activeProcesses.set(key, {
       status: 'running',
       startedAt: new Date().toISOString(),
-      logs: [`🎨 Bot ChatGPT Carrusel para ${client.businessName || igAccount} (perfil KS-${igAccount}): "${plan.topic}" (${plan.slides.length} slides)...`]
+      logs: [`🎨 Bot ${providerLabel} Carrusel 2×2 para ${client.businessName || igAccount} (perfil KS-${igAccount}): "${plan.topic}" (${plan.sheets?.length || sheetCount} hoja/s → ${totalSlides} placas)...`]
     });
-    setStatus({ state: 'running', topic: plan.topic, message: `Generando ${plan.slides.length} imágenes en chatgpt.com (${plan.topic})…` });
+    setStatus({ state: 'running', topic: plan.topic, message: `Generando ${totalSlides} placas editoriales en ${providerSite} (${plan.topic})…` });
 
-    const args = [path.join(__dirname, 'chatgpt-carousel-bot.mjs'), `--job=${jobFile}`, `--account=${igAccount}`];
+    const args = [path.join(__dirname, botScript), `--job=${jobFile}`, `--account=${igAccount}`];
     const child = spawn('node', args, { cwd: __dirname, env: process.env });
     const proc = activeProcesses.get(key);
     if (proc) proc.pid = child.pid;
@@ -12844,7 +12871,7 @@ Devolvé SOLO JSON válido:
       const img = parseChatgptBotStdout(line);
       if (img) {
         savedImages.push(img);
-        appendLog(key, `⬇️ Slide ${img.slide} lista (${Math.round((img.sizeBytes || 0) / 1024)} KB)`);
+        appendLog(key, `⬇️ Placa ${img.slide} recortada (${Math.round((img.sizeBytes || 0) / 1024)} KB)`);
         return;
       }
       const lim = parseChatgptLimitLine(line);
@@ -12862,7 +12889,7 @@ Devolvé SOLO JSON válido:
       const p = activeProcesses.get(key);
       if (p) p.status = 'error';
       appendLog(key, `ERR spawn: ${err.message}`);
-      setStatus({ state: 'error', topic: plan.topic, message: `No se pudo iniciar el bot de ChatGPT: ${err.message}` });
+      setStatus({ state: 'error', topic: plan.topic, message: `No se pudo iniciar el bot de ${providerLabel}: ${err.message}` });
       try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
     });
     child.stdout.on('data', d => {
@@ -12876,12 +12903,31 @@ Devolvé SOLO JSON válido:
       if (closedOnce) return;
       closedOnce = true;
       if (buf.trim()) { onLine(buf.trim()); buf = ''; }
-      activeBrowsers.delete(client.id);
       const p = activeProcesses.get(key);
       if (p) p.status = code === 0 ? 'completed' : 'error';
+      const willFallbackToMeta = reqProvider === 'auto' && activeProvider === 'chatgpt' && !_fallbackTried && savedImages.length < 2 && (code === 2 || code === 3);
+      if (!willFallbackToMeta) {
+        activeBrowsers.delete(client.id);
+      }
       try {
+        // Fallback automático reteniendo el lock: nadie puede tomar el perfil Chrome en el medio
+        if (willFallbackToMeta) {
+          setStatus({ state: 'running', topic: plan.topic, message: `ChatGPT no disponible (${code === 2 ? 'falta sesión' : 'límite diario'}). Probando automáticamente con Meta AI…` });
+          const fbRes = await launchChatgptCarouselForClient(clientId, {
+            sheets: sheetCount,
+            provider: 'meta',
+            _plan: plan,
+            _fallbackTried: true,
+            _holdLock: true
+          }).catch(err => ({ ok: false, error: err.message }));
+          if (!fbRes?.ok) {
+            activeBrowsers.delete(client.id);
+            setStatus({ state: 'error', topic: plan.topic, message: `ChatGPT no disponible y falló el paso a Meta AI: ${fbRes?.error || 'error desconocido'}` });
+          }
+          return;
+        }
         if (code === 2) {
-          setStatus({ state: 'needs_login', topic: plan.topic, message: `Iniciá sesión en chatgpt.com en el perfil Chrome "KS-${igAccount}" y volvé a intentar.` });
+          setStatus({ state: 'needs_login', topic: plan.topic, message: `Iniciá sesión en ${providerSite} en el perfil Chrome "KS-${igAccount}" y volvé a intentar.` });
           const d = readAgencyDB();
           const c3 = (d.clients || []).find(x => x.id === clientId);
           if (c3) {
@@ -12889,15 +12935,16 @@ Devolvé SOLO JSON válido:
               clientId: c3.id,
               clientName: c3.businessName || igAccount,
               type: 'chatgpt_carousel',
-              message: `🔐 ${c3.businessName || igAccount}: iniciá sesión en chatgpt.com en su perfil Chrome "KS-${igAccount}" para generar carruseles.`
+              message: `🔐 ${c3.businessName || igAccount}: iniciá sesión en ${providerSite} en su perfil Chrome "KS-${igAccount}" para generar carruseles.`
             });
             saveAgencyDB(d);
           }
           return;
         }
         if (savedImages.length >= 2) {
-          const groupId = `cgpt_${Date.now().toString(36)}`;
-          const groupName = `ChatGPT · ${String(plan.topic || 'Carrusel').slice(0, 48)}`;
+          const prefix = activeProvider === 'meta' ? 'meta' : 'cgpt';
+          const groupId = `${prefix}_${Date.now().toString(36)}`;
+          const groupName = `${providerLabel} · ${String(plan.topic || 'Carrusel').slice(0, 46)}`;
           const ordered = [...savedImages].sort((a, b) => a.slide - b.slide);
           for (const img of ordered) {
             try {
@@ -12905,28 +12952,30 @@ Devolvé SOLO JSON válido:
               const fresh = readAgencyDB();
               const fc = (fresh.clients || []).find(x => x.id === clientId);
               if (!fc) break;
-              const savedFile = saveRawClientUploadFile(fc.id, `cgpt-${groupId}-slide-${img.slide}.png`, buffer);
-              registerAdminClientUpload({
+              const pad = String(img.slide).padStart(2, '0');
+              const savedFile = saveRawClientUploadFile(fc.id, `${prefix}-${groupId}-${pad}.png`, buffer);
+              const reg = registerAdminClientUpload({
                 db: fresh,
                 client: fc,
                 finalUrl: savedFile.url,
                 filename: savedFile.filename,
                 isVideo: false,
-                notes: `${img.headline || plan.topic}`.slice(0, 260),
+                notes: `[${pad}/${String(ordered.length).padStart(2, '0')}] ${img.headline || plan.topic}`.slice(0, 260),
                 processingMode: 'ready',
                 targetFormat: 'feed',
                 groupId,
                 groupName,
                 sizeBytes: savedFile.sizeBytes,
-                provider: 'chatgpt-image',
+                provider: `${activeProvider}-grid-2x2`,
                 autoCreateReel: false
               });
+              const createdUp = reg?.upload;
+              if (createdUp) createdUp.slideOrder = img.slide;
               saveAgencyDB(fresh);
             } catch (copyErr) {
-              appendLog(key, `⚠️ No se pudo guardar slide ${img.slide}: ${copyErr.message}`);
+              appendLog(key, `⚠️ No se pudo guardar placa ${img.slide}: ${copyErr.message}`);
             }
           }
-          // Marcar el día como completado solo cuando realmente se guardó un carrusel
           const dDone = readAgencyDB();
           const cDone = (dDone.clients || []).find(x => x.id === clientId);
           if (cDone) {
@@ -12934,9 +12983,8 @@ Devolvé SOLO JSON válido:
             saveAgencyDB(dDone);
           }
           if (code === 3) {
-            setStatus({ state: 'limit', topic: plan.topic, message: `Se guardaron ${ordered.length} imágenes antes de alcanzar el límite diario de ChatGPT.` });
+            setStatus({ state: 'limit', topic: plan.topic, message: `Se guardaron ${ordered.length} placas con ${providerLabel} antes del límite diario.` });
           }
-          // Armar el carrusel listo en Pendientes desde la subcarpeta recién creada
           try {
             const fresh2 = readAgencyDB();
             const fc2 = (fresh2.clients || []).find(x => x.id === clientId);
@@ -12946,13 +12994,22 @@ Devolvé SOLO JSON válido:
                 maxPerRun: 1,
                 approvalStatus: approvalStatus(fc2, 'pending_approval')
               });
+              // Preservar caption, hashtags y orden exacto de las placas diseñadas por la Biblia IA
+              for (const post of created) {
+                if (plan.caption) post.caption = `${plan.caption}\n\n${plan.hashtags || ''}`.trim();
+                if (plan.topic) post.title = plan.topic;
+                if (Array.isArray(post.mediaUrls) && post.mediaUrls.length === ordered.length) {
+                  // Ya están ordenadas por filename/slideOrder 01..04..08
+                }
+                post.carouselSource = `${activeProvider}-grid-2x2`;
+              }
               const added = insertNewCarouselsAtomic(clientId, created);
-              if (added.length) recordEvolutionEvent('chatgpt_carousel', { clientId, topic: plan.topic, slides: ordered.length });
+              if (added.length) recordEvolutionEvent('chatgpt_carousel', { clientId, provider: activeProvider, topic: plan.topic, slides: ordered.length });
               if (code !== 3) {
                 setStatus({
                   state: 'done',
                   topic: plan.topic,
-                  message: `Carrusel "${plan.topic}" listo con ${ordered.length} imágenes en Pendientes.`
+                  message: `Carrusel "${plan.topic}" listo con ${providerLabel} (${ordered.length} placas ordenadas 1080×1350) en Pendientes.`
                 });
               }
               const d = readAgencyDB();
@@ -12962,39 +13019,43 @@ Devolvé SOLO JSON válido:
                   clientId: c3.id,
                   clientName: c3.businessName || igAccount,
                   type: 'chatgpt_carousel',
-                  message: `🎨 ${c3.businessName || igAccount}: carrusel "${plan.topic}" generado con ChatGPT (${ordered.length} imágenes).`
+                  message: `🎨 ${c3.businessName || igAccount}: carrusel "${plan.topic}" generado con ${providerLabel} (${ordered.length} placas 2×2 recortadas).`
                 });
                 saveAgencyDB(d);
               }
             }
           } catch (carErr) {
-            setStatus({ state: 'error', topic: plan.topic, message: `Imágenes guardadas, pero falló el armado: ${carErr.message}` });
+            setStatus({ state: 'error', topic: plan.topic, message: `Placas guardadas, pero falló el armado: ${carErr.message}` });
           }
         } else if (code === 3) {
-          setStatus({ state: 'limit', topic: plan.topic, message: limitMsg || 'Esta cuenta de ChatGPT alcanzó el límite diario de imágenes.' });
+          setStatus({ state: 'limit', topic: plan.topic, message: limitMsg || `Esta cuenta de ${providerLabel} alcanzó el límite diario.` });
         } else {
-          setStatus({ state: 'error', topic: plan.topic, message: `Solo se obtuvieron ${savedImages.length} imagen(es) de ChatGPT.` });
+          setStatus({ state: 'error', topic: plan.topic, message: `Solo se obtuvieron ${savedImages.length} placa(s) de ${providerLabel}.` });
         }
       } finally {
         try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
       }
     });
 
-    return { ok: true, topic: plan.topic, problem: plan.problem, slidesPlanned: plan.slides.length, profile: `KS-${igAccount}` };
+    return { ok: true, provider: activeProvider, topic: plan.topic, problem: plan.problem, slidesPlanned: totalSlides, profile: `KS-${igAccount}` };
   }
 
   app.post('/api/agency/admin/clients/:id/carousels/chatgpt-generate', async (req, res) => {
-    const slideCount = Number(req.body?.slideCount) || 3;
-    const out = await launchChatgptCarouselForClient(req.params.id, { slideCount });
+    const sheets = Number(req.body?.sheets) === 2 ? 2 : 1;
+    const rawProv = String(req.body?.provider || '').trim().toLowerCase();
+    const provider = ['chatgpt', 'meta', 'auto'].includes(rawProv) ? rawProv : 'auto';
+    const out = await launchChatgptCarouselForClient(req.params.id, { sheets, provider });
     if (!out.ok) return res.status(out.status || 400).json({ success: false, error: out.error });
+    const label = out.provider === 'meta' ? 'Meta AI' : 'ChatGPT';
     return res.json({
       success: true,
       started: true,
+      provider: out.provider,
       topic: out.topic,
       problem: out.problem,
       slidesPlanned: out.slidesPlanned,
       profile: out.profile,
-      message: `Bot de ChatGPT iniciado en el perfil Chrome "${out.profile}": diseñando carrusel "${out.topic}" (${out.slidesPlanned} imágenes).`
+      message: `Bot ${label} iniciado en "${out.profile}": creando ${sheets} hoja/s 2×2 (${out.slidesPlanned} placas) de "${out.topic}".`
     });
   });
 

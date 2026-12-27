@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { searchStock, pixabayKey, pexelsKey } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -144,9 +145,10 @@ async function askAiCurator({ candidates, query, phrase, niche, need, fetchImpl,
     duration: Number(it.duration) || 0,
     vertical: isVertical(it)
   }));
-  const systemPrompt = `Sos el curador visual de una fábrica de Reels verticales. Tu trabajo es elegir SOLO videos/fotos que coincidan DE VERDAD con la frase y el rubro del reel, evitando cualquier escena fuera de tema, confusa o con doble sentido literal (ej: en trading/finanzas, "candle" = gráfico financiero candlestick, NUNCA vela de fuego ni cera; "bull/bear" = bolsa, NUNCA animal real; "stock" = mercado financiero, NUNCA cocina ni almacén).
-Devolvé SOLO JSON válido:
-{"picked":["id1","id2"],"rejectedReason":"motivo corto si descartaste varios","betterQuery":"2 a 4 palabras concretas en inglés sin ambigüedad si casi ninguno encaja, o cadena vacía"}`;
+  const systemPrompt = buildTrainedSystemPrompt('stock_curator', {
+    niche,
+    extraRules: `Evitá cualquier escena fuera de tema, confusa o con doble sentido literal (ej: en trading/finanzas, "candle" = gráfico financiero candlestick, NUNCA vela de fuego ni cera; "bull/bear" = bolsa, NUNCA animal real; "stock" = mercado financiero, NUNCA cocina ni almacén).\nDevolvé SOLO JSON válido:\n{"picked":["id1","id2"],"rejectedReason":"motivo corto si descartaste varios","betterQuery":"2 a 4 palabras concretas en inglés sin ambigüedad si casi ninguno encaja, o cadena vacía"}`
+  });
   const userPrompt = [
     `Rubro: ${String(niche || 'general').slice(0, 60)}`,
     `Búsqueda actual: "${String(query || '').slice(0, 100)}"`,

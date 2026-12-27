@@ -47,11 +47,11 @@ test('mergeConcurrent conserva aiInsights existentes si la corrida no trajo nuev
   assert.deepEqual(merged.aiInsights, { trendSummary: 'ok' });
 });
 
-test('buildChatgptCarouselPlan arma 3-4 slides sin texto roto y tiene respaldo seguro', async () => {
+test('buildChatgptCarouselPlan arma hoja 2x2 de 4 placas con texto en español y respaldo seguro', async () => {
   const plan = await buildChatgptCarouselPlan({
     client: { businessName: 'TradeShare', niche: 'trading', tone: 'directo' },
     problems: [{ problem: 'Mover el stop loss cuando el precio baja', whyItHurts: 'Convierte pérdidas chicas en desastres.', debateAngle: 'Disciplina', interactionQuestion: '¿Te pasó esto?' }],
-    slideCount: 3,
+    sheets: 1,
     llmFn: async () => ({
       parsed: {
         topic: 'La trampa del stop loss',
@@ -59,23 +59,23 @@ test('buildChatgptCarouselPlan arma 3-4 slides sin texto roto y tiene respaldo s
         caption: 'No muevas tu stop loss.',
         hashtags: '#trading #riesgo',
         slides: [
-          { slide: 1, headline: 'Dejá de mover tu stop loss', subline: 'Es el error #1', imagePrompt: 'Trader stressed looking at glowing charts in dark modern office' },
-          { slide: 2, headline: 'El plan te protege', subline: 'Antes de entrar', imagePrompt: 'Minimalist calm desk with notebook and trading monitor' },
-          { slide: 3, headline: 'Definí tu riesgo hoy', subline: '¿Lo respetás?', imagePrompt: 'Confident person closing laptop after disciplined session' }
+          { slide: 1, kicker: 'TRADING', headline: 'Dejá de mover tu stop loss', subline: 'Es el error #1' },
+          { slide: 2, kicker: 'ERROR', headline: 'Convertís pérdida chica en desastre', subline: 'Cuando no hay plan' },
+          { slide: 3, kicker: 'EL PLAN', headline: 'El riesgo se define antes', subline: 'No en medio de la vela' },
+          { slide: 4, kicker: 'DEBATE', headline: '¿Respetás tu stop loss?', subline: 'Contame abajo' }
         ]
       }
     })
   });
   assert.equal(plan.topic, 'La trampa del stop loss');
-  assert.equal(plan.slides.length, 3);
-  for (const s of plan.slides) {
-    assert.match(s.imagePrompt, /NO text/i);
-  }
+  assert.equal(plan.slides.length, 4);
+  assert.equal(plan.sheets.length, 1);
+  assert.match(plan.sheets[0].gridPrompt, /CUADRÍCULA EXACTA DE 2×2/i);
 
   const fb = await buildChatgptCarouselPlan({
     client: { businessName: 'MiNegocio', niche: 'estética' },
     problems: [],
-    slideCount: 4,
+    sheets: 1,
     llmFn: async () => { throw new Error('offline'); }
   });
   assert.equal(fb.slides.length, 4);

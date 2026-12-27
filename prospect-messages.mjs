@@ -5,6 +5,7 @@
  */
 import { SERVICES, recommendServices, classifyWebPresence, classifyBusinessModel, detectCountry } from './prospect-search-plan.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 
 export const MESSAGE_VERSION = 3;
 
@@ -426,7 +427,11 @@ export async function personalizeProspectMessageWithAI({
     prospect.bio ? `Bio: ${String(prospect.bio).replace(/\s+/g, ' ').slice(0, 180)}` : ''
   ].filter(Boolean).join(' | ');
 
-  const systemPrompt = `Sos quien escribe los primeros mensajes de Instagram para "${agencyName}". Reescribí el mensaje base para que suene 100% humano, cálido, breve (máximo 260 caracteres) y escrito en ${lang} con ${voice}. No parezcas robot ni vendedor agresivo. Usá un solo saludo distinto a los anteriores, cero markdown, cero comillas envolventes, cero placeholders entre llaves. Devolvé solo el texto final listo para enviar.`;
+  const systemPrompt = buildTrainedSystemPrompt('prospect_outreach', {
+    niche: prospect?.niche || '',
+    includeLearned: false,
+    extraRules: `Sos quien escribe los primeros mensajes de Instagram para "${agencyName}". Reescribí el mensaje base para que suene 100% humano, cálido, breve (máximo 260 caracteres) y escrito en ${lang} con ${voice}. Usá un solo saludo distinto a los anteriores, cero markdown, cero comillas envolventes, cero placeholders entre llaves. Devolvé solo el texto final listo para enviar.`
+  });
   const userPrompt = [
     `Tipo: ${isFollowUp ? 'seguimiento corto y amable' : 'primer mensaje de contacto en frío'}.`,
     ctxParts ? `Datos reales del perfil: ${ctxParts}.` : '',
