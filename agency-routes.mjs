@@ -132,6 +132,7 @@ import { recordEvolutionEvent, getEvolutionState, buildDailyExecutiveSummary } f
 import { curateStockMedia } from './stock-curator.mjs';
 import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problems.mjs';
 import { findPendingCarouselFolders, generateAutoCarouselsForClient } from './carousel-director.mjs';
+import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
   listAvailableBrowserProfiles,
@@ -3916,6 +3917,77 @@ export function mountAgencyRoutes(app, orchestrator) {
     saveAgencyDB(db);
     const count = uploads.filter(u => u.groupId === gid).length;
     res.json({ success: true, groupId: gid, groupName: nextName, count, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/uploads/bulk', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(x => String(x || '')).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ success: false, error: 'No se indicaron archivos para mover.' });
+    const idSet = new Set(ids);
+
+    const hasStatus = req.body?.status !== undefined && req.body?.status !== null && String(req.body.status).trim() !== '';
+    const nextStatus = hasStatus ? String(req.body.status).trim() : '';
+    const allowedStatuses = ['pending', 'used', 'published', 'trashed', 'archived', 'processing', 'scheduled'];
+    if (hasStatus && !allowedStatuses.includes(nextStatus)) {
+      return res.status(400).json({ success: false, error: 'Estado inválido para mover material.' });
+    }
+    const allowedFormats = ['feed', 'story', 'reel', 'logo_business', 'photo_bank'];
+    const hasFormat = req.body?.targetFormat !== undefined && req.body?.targetFormat !== null && String(req.body.targetFormat).trim() !== '';
+    const rawFormat = hasFormat ? String(req.body.targetFormat || '').trim() : '';
+    if (hasFormat && !allowedFormats.includes(rawFormat)) {
+      return res.status(400).json({ success: false, error: 'Carpeta destino inválida.' });
+    }
+    const validFormat = hasFormat ? rawFormat : '';
+    const hasGroupId = Object.prototype.hasOwnProperty.call(req.body || {}, 'groupId');
+    const nextGroupId = hasGroupId ? (req.body.groupId ? String(req.body.groupId).trim() : null) : undefined;
+    const nextGroupName = hasGroupId && nextGroupId && req.body.groupName !== undefined ? String(req.body.groupName || '').trim() : null;
+
+    let count = 0;
+    for (const up of client.uploads || []) {
+      if (!idSet.has(String(up.id))) continue;
+      count++;
+      if (hasStatus) {
+        if (nextStatus === 'trashed') {
+          if (up.status !== 'trashed') up.previousStatus = up.status || 'pending';
+          up.status = 'trashed';
+          up.trashedAt = new Date().toISOString();
+        } else {
+          const wasTrashed = up.status === 'trashed';
+          up.status = nextStatus;
+          if (wasTrashed) {
+            delete up.trashedAt;
+            delete up.previousStatus;
+          }
+          if (!wasTrashed && (nextStatus === 'used' || nextStatus === 'published')) {
+            up.usedAt = new Date().toISOString();
+            up.usageCount = (Number(up.usageCount) || 0) + 1;
+          }
+        }
+      }
+      if (validFormat) {
+        up.targetFormat = validFormat;
+        if (up.status === 'trashed' && nextStatus !== 'trashed') {
+          up.status = up.previousStatus || 'pending';
+          delete up.trashedAt;
+          delete up.previousStatus;
+        }
+      }
+      if (hasGroupId) {
+        if (nextGroupId) {
+          up.groupId = nextGroupId;
+          if (nextGroupName !== null) up.groupName = nextGroupName || up.groupName || null;
+        } else {
+          up.groupId = null;
+          up.groupName = null;
+        }
+      }
+    }
+
+    if (count > 0) saveAgencyDB(db);
+    res.json({ success: true, count, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/admin/clients/:id/uploads/:uploadId', (req, res) => {
@@ -12453,6 +12525,79 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
     setTimeout(() => runDailyAutoCarouselsTick().catch(() => {}), 4 * 60_000).unref();
     setInterval(() => runDailyAutoCarouselsTick().catch(() => {}), 6 * 60 * 60_000).unref();
+
+    // Auto-Avatar diario (1 video equilibrado por día por cliente con el interruptor ON, de a uno para no chocar perfiles Chrome)
+    const runDailyAvatarAutoTick = async () => {
+      try {
+        const todayLocal = localDay(new Date());
+        const db = readAgencyDB();
+        const eligible = (db.clients || []).filter(c =>
+          c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
+          && c.autoContentConfig?.autoAvatarDaily === true
+          && c.autoContentConfig?.lastAvatarDailyDate !== todayLocal
+          && String(c.igHandle || '').replace(/^@/, '').trim()
+          && (c.avatarConfig?.photoUrl || c.profilePicUrl)
+          && !activeBrowsers.has(c.id)
+        );
+        const c = eligible[0];
+        if (!c) return;
+        let fakeStatus = 200;
+        let fakePayload = null;
+        const fakeReq = { params: { id: c.id }, body: { kind: 'balanced', maxVideos: 1 } };
+        const fakeRes = {
+          status(code) { fakeStatus = code; return this; },
+          json(obj) { fakePayload = obj; return obj; }
+        };
+        await avatarGenerateHandler(fakeReq, fakeRes);
+        if (fakeStatus < 400 && fakePayload?.success) {
+          const fresh = readAgencyDB();
+          const target = (fresh.clients || []).find(x => x.id === c.id);
+          if (target) {
+            target.autoContentConfig = { ...(target.autoContentConfig || {}), lastAvatarDailyDate: todayLocal };
+            saveAgencyDB(fresh);
+          }
+          recordEvolutionEvent('avatar_daily', { clientId: c.id, clientName: c.businessName || c.igHandle });
+          console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: tanda iniciada.`);
+        }
+      } catch (e) {
+        console.warn('[AUTO-AVATAR]', e.message);
+      }
+    };
+    setTimeout(() => runDailyAvatarAutoTick().catch(() => {}), 5 * 60_000).unref();
+    setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 30 * 60_000).unref();
+
+    // Auto-Carruseles con ChatGPT diario (1 carrusel por día por cliente con el interruptor ON, perfil Chrome propio)
+    const runDailyChatgptCarouselTick = async () => {
+      try {
+        const todayLocal = localDay(new Date());
+        const db = readAgencyDB();
+        const eligible = (db.clients || []).filter(c =>
+          c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
+          && c.autoContentConfig?.autoChatgptCarousels === true
+          && c.autoContentConfig?.lastChatgptCarouselDate !== todayLocal
+          && c.autoContentConfig?.lastChatgptAttemptDate !== todayLocal
+          && String(c.igHandle || '').replace(/^@/, '').trim()
+          && !activeBrowsers.has(c.id)
+        );
+        const c = eligible[0];
+        if (!c) return;
+        const result = await launchChatgptCarouselForClient(c.id, { slideCount: 3 });
+        if (result?.ok) {
+          const fresh = readAgencyDB();
+          const target = (fresh.clients || []).find(x => x.id === c.id);
+          if (target) {
+            target.autoContentConfig = { ...(target.autoContentConfig || {}), lastChatgptAttemptDate: todayLocal };
+            saveAgencyDB(fresh);
+          }
+          recordEvolutionEvent('chatgpt_carousel_daily', { clientId: c.id, topic: result.topic });
+          console.log(`🎨 [Auto-ChatGPT] ${c.businessName || c.igHandle}: carrusel "${result.topic}" iniciado.`);
+        }
+      } catch (e) {
+        console.warn('[AUTO-CHATGPT]', e.message);
+      }
+    };
+    setTimeout(() => runDailyChatgptCarouselTick().catch(() => {}), 8 * 60_000).unref();
+    setInterval(() => runDailyChatgptCarouselTick().catch(() => {}), 30 * 60_000).unref();
   }
 
   // 11. Asistente IA local + Mentor del Director + Memoria Evolutiva (usa pool FreeLLMAPI)
@@ -12609,7 +12754,7 @@ Devolvé SOLO JSON válido:
     return toAdd;
   };
 
-  // Interruptores por cliente: usar carpeta Reels automáticamente + carruseles automáticos desde Feed
+  // Interruptores por cliente: Reels automáticos, Carruseles automáticos, Auto-Avatar diario y Auto-Carruseles ChatGPT
   app.put('/api/agency/admin/clients/:id/auto-content-config', (req, res) => {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === req.params.id);
@@ -12617,12 +12762,240 @@ Devolvé SOLO JSON válido:
     const prev = client.autoContentConfig && typeof client.autoContentConfig === 'object' ? client.autoContentConfig : {};
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     client.autoContentConfig = {
+      ...prev,
       useClientReelsFolder: body.useClientReelsFolder !== undefined ? Boolean(body.useClientReelsFolder) : (prev.useClientReelsFolder !== false),
       autoCarouselsFromFeed: body.autoCarouselsFromFeed !== undefined ? Boolean(body.autoCarouselsFromFeed) : Boolean(prev.autoCarouselsFromFeed),
+      autoAvatarDaily: body.autoAvatarDaily !== undefined ? Boolean(body.autoAvatarDaily) : Boolean(prev.autoAvatarDaily),
+      autoChatgptCarousels: body.autoChatgptCarousels !== undefined ? Boolean(body.autoChatgptCarousels) : Boolean(prev.autoChatgptCarousels),
       updatedAt: new Date().toISOString()
     };
     saveAgencyDB(db);
     return res.json({ success: true, autoContentConfig: client.autoContentConfig });
+  });
+
+  async function launchChatgptCarouselForClient(clientId, { slideCount = 3 } = {}) {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return { ok: false, status: 404, error: 'Cliente no encontrado' };
+    const igAccount = String(client.igHandle || '').replace(/^@/, '').trim();
+    if (!igAccount) {
+      return { ok: false, status: 409, error: 'El cliente necesita un @usuario de Instagram para abrir su perfil de Chrome propio.' };
+    }
+    if (activeBrowsers.has(client.id)) {
+      return { ok: false, status: 409, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' };
+    }
+
+    // Reservar perfil Chrome antes de consultar la IA
+    activeBrowsers.set(client.id, { status: 'chatgpt_carousel', startedAt: new Date().toISOString() });
+    let plan;
+    try {
+      const problems = await researchNicheProblems({ niche: client.niche || 'general', client }).catch(() => []);
+      plan = await buildChatgptCarouselPlan({ client, problems, slideCount });
+    } catch (err) {
+      activeBrowsers.delete(client.id);
+      return { ok: false, status: 500, error: `No se pudo diseñar el carrusel: ${err.message}` };
+    }
+
+    const outDir = path.join(DATA_DIR, 'chatgpt-carousel-tmp', client.id, Date.now().toString(36));
+    fs.mkdirSync(outDir, { recursive: true });
+    const jobFile = path.join(outDir, 'job.json');
+    try {
+      fs.writeFileSync(jobFile, JSON.stringify({
+        outDir,
+        clientName: client.businessName || igAccount,
+        niche: client.niche || 'general',
+        topic: plan.topic,
+        problem: plan.problem,
+        slides: plan.slides
+      }));
+    } catch (err) {
+      activeBrowsers.delete(client.id);
+      return { ok: false, status: 500, error: `No se pudo preparar el trabajo de ChatGPT: ${err.message}` };
+    }
+
+    const setStatus = (patch) => {
+      try {
+        const d = readAgencyDB();
+        const target = (d.clients || []).find(x => x.id === clientId);
+        if (!target) return;
+        target.chatgptCarouselStatus = { ...(target.chatgptCarouselStatus || {}), ...patch, updatedAt: new Date().toISOString() };
+        saveAgencyDB(d);
+      } catch {}
+    };
+
+    const key = `${client.id}:chatgpt_carousel`;
+    activeProcesses.set(key, {
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      logs: [`🎨 Bot ChatGPT Carrusel para ${client.businessName || igAccount} (perfil KS-${igAccount}): "${plan.topic}" (${plan.slides.length} slides)...`]
+    });
+    setStatus({ state: 'running', topic: plan.topic, message: `Generando ${plan.slides.length} imágenes en chatgpt.com (${plan.topic})…` });
+
+    const args = [path.join(__dirname, 'chatgpt-carousel-bot.mjs'), `--job=${jobFile}`, `--account=${igAccount}`];
+    const child = spawn('node', args, { cwd: __dirname, env: process.env });
+    const proc = activeProcesses.get(key);
+    if (proc) proc.pid = child.pid;
+
+    let closedOnce = false;
+    const savedImages = [];
+    let limitMsg = '';
+    let buf = '';
+    const onLine = (line) => {
+      const img = parseChatgptBotStdout(line);
+      if (img) {
+        savedImages.push(img);
+        appendLog(key, `⬇️ Slide ${img.slide} lista (${Math.round((img.sizeBytes || 0) / 1024)} KB)`);
+        return;
+      }
+      const lim = parseChatgptLimitLine(line);
+      if (lim) {
+        limitMsg = lim;
+        appendLog(key, `🛑 ${lim}`);
+        return;
+      }
+      appendLog(key, line);
+    };
+    child.on('error', err => {
+      if (closedOnce) return;
+      closedOnce = true;
+      activeBrowsers.delete(client.id);
+      const p = activeProcesses.get(key);
+      if (p) p.status = 'error';
+      appendLog(key, `ERR spawn: ${err.message}`);
+      setStatus({ state: 'error', topic: plan.topic, message: `No se pudo iniciar el bot de ChatGPT: ${err.message}` });
+      try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
+    });
+    child.stdout.on('data', d => {
+      buf += d.toString();
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      lines.map(l => l.trim()).filter(Boolean).forEach(onLine);
+    });
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', async (code) => {
+      if (closedOnce) return;
+      closedOnce = true;
+      if (buf.trim()) { onLine(buf.trim()); buf = ''; }
+      activeBrowsers.delete(client.id);
+      const p = activeProcesses.get(key);
+      if (p) p.status = code === 0 ? 'completed' : 'error';
+      try {
+        if (code === 2) {
+          setStatus({ state: 'needs_login', topic: plan.topic, message: `Iniciá sesión en chatgpt.com en el perfil Chrome "KS-${igAccount}" y volvé a intentar.` });
+          const d = readAgencyDB();
+          const c3 = (d.clients || []).find(x => x.id === clientId);
+          if (c3) {
+            addAdminNotification(d, {
+              clientId: c3.id,
+              clientName: c3.businessName || igAccount,
+              type: 'chatgpt_carousel',
+              message: `🔐 ${c3.businessName || igAccount}: iniciá sesión en chatgpt.com en su perfil Chrome "KS-${igAccount}" para generar carruseles.`
+            });
+            saveAgencyDB(d);
+          }
+          return;
+        }
+        if (savedImages.length >= 2) {
+          const groupId = `cgpt_${Date.now().toString(36)}`;
+          const groupName = `ChatGPT · ${String(plan.topic || 'Carrusel').slice(0, 48)}`;
+          const ordered = [...savedImages].sort((a, b) => a.slide - b.slide);
+          for (const img of ordered) {
+            try {
+              const buffer = fs.readFileSync(img.file);
+              const fresh = readAgencyDB();
+              const fc = (fresh.clients || []).find(x => x.id === clientId);
+              if (!fc) break;
+              const savedFile = saveRawClientUploadFile(fc.id, `cgpt-${groupId}-slide-${img.slide}.png`, buffer);
+              registerAdminClientUpload({
+                db: fresh,
+                client: fc,
+                finalUrl: savedFile.url,
+                filename: savedFile.filename,
+                isVideo: false,
+                notes: `${img.headline || plan.topic}`.slice(0, 260),
+                processingMode: 'ready',
+                targetFormat: 'feed',
+                groupId,
+                groupName,
+                sizeBytes: savedFile.sizeBytes,
+                provider: 'chatgpt-image',
+                autoCreateReel: false
+              });
+              saveAgencyDB(fresh);
+            } catch (copyErr) {
+              appendLog(key, `⚠️ No se pudo guardar slide ${img.slide}: ${copyErr.message}`);
+            }
+          }
+          // Marcar el día como completado solo cuando realmente se guardó un carrusel
+          const dDone = readAgencyDB();
+          const cDone = (dDone.clients || []).find(x => x.id === clientId);
+          if (cDone) {
+            cDone.autoContentConfig = { ...(cDone.autoContentConfig || {}), lastChatgptCarouselDate: localDay(new Date()) };
+            saveAgencyDB(dDone);
+          }
+          if (code === 3) {
+            setStatus({ state: 'limit', topic: plan.topic, message: `Se guardaron ${ordered.length} imágenes antes de alcanzar el límite diario de ChatGPT.` });
+          }
+          // Armar el carrusel listo en Pendientes desde la subcarpeta recién creada
+          try {
+            const fresh2 = readAgencyDB();
+            const fc2 = (fresh2.clients || []).find(x => x.id === clientId);
+            if (fc2) {
+              const created = await generateAutoCarouselsForClient(fc2, {
+                groupId,
+                maxPerRun: 1,
+                approvalStatus: approvalStatus(fc2, 'pending_approval')
+              });
+              const added = insertNewCarouselsAtomic(clientId, created);
+              if (added.length) recordEvolutionEvent('chatgpt_carousel', { clientId, topic: plan.topic, slides: ordered.length });
+              if (code !== 3) {
+                setStatus({
+                  state: 'done',
+                  topic: plan.topic,
+                  message: `Carrusel "${plan.topic}" listo con ${ordered.length} imágenes en Pendientes.`
+                });
+              }
+              const d = readAgencyDB();
+              const c3 = (d.clients || []).find(x => x.id === clientId);
+              if (c3) {
+                addAdminNotification(d, {
+                  clientId: c3.id,
+                  clientName: c3.businessName || igAccount,
+                  type: 'chatgpt_carousel',
+                  message: `🎨 ${c3.businessName || igAccount}: carrusel "${plan.topic}" generado con ChatGPT (${ordered.length} imágenes).`
+                });
+                saveAgencyDB(d);
+              }
+            }
+          } catch (carErr) {
+            setStatus({ state: 'error', topic: plan.topic, message: `Imágenes guardadas, pero falló el armado: ${carErr.message}` });
+          }
+        } else if (code === 3) {
+          setStatus({ state: 'limit', topic: plan.topic, message: limitMsg || 'Esta cuenta de ChatGPT alcanzó el límite diario de imágenes.' });
+        } else {
+          setStatus({ state: 'error', topic: plan.topic, message: `Solo se obtuvieron ${savedImages.length} imagen(es) de ChatGPT.` });
+        }
+      } finally {
+        try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
+      }
+    });
+
+    return { ok: true, topic: plan.topic, problem: plan.problem, slidesPlanned: plan.slides.length, profile: `KS-${igAccount}` };
+  }
+
+  app.post('/api/agency/admin/clients/:id/carousels/chatgpt-generate', async (req, res) => {
+    const slideCount = Number(req.body?.slideCount) || 3;
+    const out = await launchChatgptCarouselForClient(req.params.id, { slideCount });
+    if (!out.ok) return res.status(out.status || 400).json({ success: false, error: out.error });
+    return res.json({
+      success: true,
+      started: true,
+      topic: out.topic,
+      problem: out.problem,
+      slidesPlanned: out.slidesPlanned,
+      profile: out.profile,
+      message: `Bot de ChatGPT iniciado en el perfil Chrome "${out.profile}": diseñando carrusel "${out.topic}" (${out.slidesPlanned} imágenes).`
+    });
   });
 
   app.post('/api/agency/admin/clients/:id/carousels/auto-generate', async (req, res) => {

@@ -1597,7 +1597,10 @@
                   <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">3 frases por toma · remera blanca fija · cambio de ángulo automático</div>
                 </div>
               </div>
-              <button type="button" data-a="openFabrica" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(220,23,134,0.28);white-space:nowrap">🎬 Abrir en Fábrica</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <button type="button" data-a="toggleAutoContent" data-key="autoAvatarDaily" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${(c.autoContentConfig?.autoAvatarDaily) ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${(c.autoContentConfig?.autoAvatarDaily) ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${(c.autoContentConfig?.autoAvatarDaily) ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">${(c.autoContentConfig?.autoAvatarDaily) ? '🟢 Auto-Avatar diario: ON' : '⏸ Auto-Avatar diario: OFF'}</button>
+                <button type="button" data-a="openFabrica" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(220,23,134,0.28);white-space:nowrap">🎬 Abrir en Fábrica</button>
+              </div>
             </div>
             ${renderAvatarBalanceCard(invView)}
             <div class="ksd-grid-2">
@@ -2108,6 +2111,11 @@
       const feedCards = looseFeed.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
       const autoCfg = c.autoContentConfig || {};
       const autoCarOn = Boolean(autoCfg.autoCarouselsFromFeed);
+      const autoCgptOn = Boolean(autoCfg.autoChatgptCarousels);
+      const cgptSt = c.chatgptCarouselStatus || null;
+      const cgptNote = cgptSt?.message
+        ? `<div style="padding:8px 12px;border-radius:10px;font-size:12px;background:${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.14)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)'};border:1px solid ${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.4)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.35)' : 'rgba(16,185,129,0.35)'};color:var(--ks-text)">${cgptSt.state === 'running' ? '⏳' : cgptSt.state === 'needs_login' ? '🔐' : cgptSt.state === 'limit' ? '🛑' : cgptSt.state === 'error' ? '⚠️' : '✅'} <strong>ChatGPT:</strong> ${esc(cgptSt.message)}</div>`
+        : '';
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
@@ -2115,11 +2123,14 @@
           <span style="color:var(--ks-text-muted);font-size:13px">(${carousels.size} carrusel${carousels.size === 1 ? '' : 'es'} · ${looseFeed.length} suelta${looseFeed.length === 1 ? '' : 's'})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="autoCarouselsFromFeed" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCarOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCarOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoCarOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCarOn ? '🟢 Auto-Carruseles: ON' : '⏸ Auto-Carruseles: OFF'}</button>
+            <button type="button" data-a="toggleAutoContent" data-key="autoChatgptCarousels" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCgptOn ? 'rgba(139,92,246,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCgptOn ? 'rgba(139,92,246,0.18)' : 'transparent'};color:${autoCgptOn ? 'var(--ks-violet-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCgptOn ? '🟢 Auto-ChatGPT: ON' : '⏸ Auto-ChatGPT: OFF'}</button>
+            <button type="button" data-a="chatgptGenerateCarousel" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🎨 Carrusel con ChatGPT</button>
             <button type="button" data-a="autoGenerateCarousels" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar carruseles ahora</button>
             <button type="button" data-a="photos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🧩 + Nuevo carrusel</button>
             <button type="button" data-a="uploadToFolder" data-cat="feed" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Feed</button>
           </div>
         </div>
+        ${cgptNote}
         <div style="display:flex;flex-direction:column;gap:8px">
           <div style="font-size:13px;font-weight:700;color:var(--ks-gold-text)">🧩 Carruseles (${carousels.size}) <span style="font-weight:400;color:var(--ks-text-muted)">· Cada subcarpeta es 1 carrusel</span></div>
           ${carCards
@@ -3942,10 +3953,30 @@
         });
         if (!res?.success) throw new Error(res?.error || 'No se pudo guardar el ajuste');
         c.autoContentConfig = res.autoContentConfig;
-        const label = key === 'useClientReelsFolder' ? 'Auto-Reels con carpeta Reels' : 'Auto-Carruseles desde Feed';
-        toast(`${nextVal ? '🟢 Activado' : '⏸ Pausado'}: ${label}`);
+        const labels = {
+          useClientReelsFolder: 'Auto-Reels con carpeta Reels',
+          autoCarouselsFromFeed: 'Auto-Carruseles desde Feed',
+          autoAvatarDaily: 'Auto-Avatar diario',
+          autoChatgptCarousels: 'Auto-Carruseles con ChatGPT'
+        };
+        toast(`${nextVal ? '🟢 Activado' : '⏸ Pausado'}: ${labels[key] || key}`);
         renderScreen();
       } catch (err) { toast(String(err.message || err)); }
+    },
+    chatgptGenerateCarousel: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      if (el) { el.disabled = true; el.textContent = '⏳ Iniciando ChatGPT…'; }
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/carousels/chatgpt-generate`, {
+          method: 'POST',
+          body: JSON.stringify({ slideCount: 3 })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de ChatGPT');
+        c.chatgptCarouselStatus = { state: 'running', topic: res.topic, message: res.message };
+        toast(`🎨 ${res.message || 'Bot de ChatGPT iniciado en el perfil del cliente.'}`);
+        setTimeout(() => g('loadOverview')?.(true), 2500);
+      } catch (err) { toast(String(err.message || err)); }
+      finally { renderScreen(); }
     },
     autoGenerateCarousels: async (el) => {
       const c = clientById(S.clientId); if (!c) return;

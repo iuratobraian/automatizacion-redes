@@ -190,6 +190,20 @@
     </div>`;
   }
 
+  function insightsBox(ai) {
+    if (!ai) return '';
+    const chips = (arr, icon) => (Array.isArray(arr) && arr.length)
+      ? `<div class="vr-chips">${arr.map(x => `<span class="vr-chip">${icon} ${esc(x)}</span>`).join('')}</div>`
+      : '';
+    return `<div class="vr-box" style="border-color:rgba(139,92,246,.35);background:rgba(139,92,246,.06)">
+      <h4><span>🧠 Inteligencia diaria del nicho</span><span class="vr-note">Actualizado: ${esc(when(ai.updatedAt))}</span></h4>
+      ${ai.trendSummary ? `<p style="margin:0 0 8px;font-size:13px;line-height:1.45">${esc(ai.trendSummary)}</p>` : ''}
+      ${(ai.winningHooks || []).length ? `<div class="vr-group"><span>Ganchos que más están funcionando hoy</span>${chips(ai.winningHooks, '🔥')}</div>` : ''}
+      ${(ai.nicheProblems || []).length ? `<div class="vr-group"><span>Problemáticas reales del público</span>${chips(ai.nicheProblems, '🎯')}</div>` : ''}
+      ${(ai.learnedPatterns || []).length ? `<div class="vr-group"><span>Aprendizajes guardados por la IA</span>${chips(ai.learnedPatterns, '✨')}</div>` : ''}
+    </div>`;
+  }
+
   function paint() {
     const root = S.root;
     if (!root) return;
@@ -216,6 +230,7 @@
       ${res.success && !res.discoveryReady ? '<div class="vr-warn">⚠️ <b>Instagram todavía no está conectado</b>, así que por ahora solo trae videos de YouTube Shorts. Para leer las cuentas de Instagram, conectá Meta (Business Discovery) en 🧲 Prospectos.</div>' : ''}
       ${e || res.error ? howTo(!all.length) : ''}
       ${e ? refs(e) : ''}
+      ${e?.aiInsights ? insightsBox(e.aiInsights) : ''}
       <div class="vr-box">
         <h4><span>🎬 Virales encontrados</span>
           <select data-vc="sort" style="height:32px;padding:0 8px;width:auto;max-width:100%"><option value="score" ${S.sort === 'score' ? 'selected' : ''}>🔥 Más virales primero</option><option value="new" ${S.sort === 'new' ? 'selected' : ''}>🕒 Más nuevos primero</option></select></h4>

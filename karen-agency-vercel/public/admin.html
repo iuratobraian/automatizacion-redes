@@ -6139,14 +6139,19 @@
         });
         if (res?.success) {
           usedBulk = true;
-          okCount = Number(res.count) || ids.length;
+          okCount = res.count !== undefined && res.count !== null ? Number(res.count) : ids.length;
           ids.forEach(id => {
             selectedUploadIds.delete(id);
             selectedUploadIds.delete(String(id));
           });
         } else if (res?.error) {
-          usedBulk = true;
-          lastError = String(res.error);
+          const errMsg = String(res.error);
+          if (/api route not found|cannot post|404/i.test(errMsg) && !/cliente no encontrado|material no encontrado/i.test(errMsg)) {
+            usedBulk = false;
+          } else {
+            usedBulk = true;
+            lastError = errMsg;
+          }
         }
       } catch (err) {
         const msg = String(err?.message || '');

@@ -13,6 +13,9 @@
 import path from 'node:path';
 import { createViralStore, huntNiche, normalizeConfig, applyFeedback, nicheKey, dailyDue, emptyNiche } from './viral-hunter.mjs';
 import { discoveryConfig } from './meta-business-discovery.mjs';
+import { callFreeLlmApi } from './llm-router.mjs';
+import { researchNicheProblems } from './niche-problems.mjs';
+import { recordEvolutionEvent } from './evolution-memory.mjs';
 
 const str = (v, max = 200) => (v == null || typeof v === 'object') ? '' : String(v).trim().slice(0, max);
 
@@ -42,6 +45,93 @@ export function viralIdeaFromScript(s = {}) {
  * La corrida tarda minutos: lo que el usuario guardó mientras tanto (ajustes, ocultos, extraídos) no se pisa.
  * `ran` es la entrada que corrió, `latest` la que está guardada ahora, `startCfg` la config al arrancar (JSON).
  */
+const cleanList = (arr, max = 5) => (Array.isArray(arr) ? arr : [])
+  .map(x => (typeof x === 'object' && x ? (x.problem || x.hook || x.text || x.title || '') : x))
+  .map(x => str(x, 220))
+  .filter(Boolean)
+  .slice(0, max);
+
+/**
+ * Inteligencia diaria del nicho: analiza los virales recién encontrados + problemáticas reales
+ * para aprender qué ganchos y ángulos están funcionando hoy en ese nicho.
+ */
+export async function buildViralNicheIntelligence({
+  niche,
+  items = [],
+  prevInsights = null,
+  llmFn = callFreeLlmApi,
+  problemsFn = researchNicheProblems
+} = {}) {
+  const cleanNiche = str(niche, 120);
+  if (!cleanNiche) return null;
+
+  let problems = [];
+  try {
+    const raw = await problemsFn({ niche: cleanNiche });
+    problems = Array.isArray(raw) ? raw : [];
+  } catch {
+    problems = [];
+  }
+  const fallbackProblems = problems.map(p => str(p?.problem || p, 200)).filter(Boolean).slice(0, 5);
+  const topItems = [...(Array.isArray(items) ? items : [])]
+    .sort((a, b) => (Number(b?.viralScore) || 0) - (Number(a?.viralScore) || 0))
+    .slice(0, 10)
+    .map(i => ({
+      platform: i?.platform || '',
+      views: Number(i?.views) || 0,
+      outlier: Number(i?.outlier) || 0,
+      caption: str(i?.caption, 180)
+    }));
+
+  const prevPatterns = cleanList(prevInsights?.learnedPatterns, 5);
+  const fallback = {
+    updatedAt: new Date().toISOString(),
+    trendSummary: topItems.length
+      ? `Se detectaron ${topItems.length} piezas destacadas en "${cleanNiche}". Enfocate en responder dolores concretos con ganchos directos.`
+      : `Investigación inicial de "${cleanNiche}" lista con ${fallbackProblems.length} problemáticas frecuentes para trabajar.`,
+    winningHooks: topItems.map(t => t.caption).filter(Boolean).slice(0, 3),
+    nicheProblems: fallbackProblems,
+    learnedPatterns: prevPatterns,
+    recommendedAngles: problems.map(p => str(p?.debateAngle, 160)).filter(Boolean).slice(0, 4)
+  };
+
+  try {
+    const prompt = JSON.stringify({
+      niche: cleanNiche,
+      topVirals: topItems,
+      detectedProblems: fallbackProblems,
+      previousLearnedPatterns: prevPatterns
+    });
+    const res = await llmFn({
+      systemPrompt: 'Sos un investigador diario de tendencias virales en redes sociales en español rioplatense neutro. Devolvé SOLO JSON válido con esta estructura exacta: {"trendSummary":"resumen corto de qué está pasando hoy en este nicho (máx 2 frases)","winningHooks":["3 a 5 ideas de ganchos cortos que están ganando hoy"],"nicheProblems":["3 a 5 problemáticas reales del público de este nicho"],"learnedPatterns":["3 a 5 reglas prácticas aprendidas combinando los virales con lo previo"],"recommendedAngles":["3 a 4 ángulos de contenido para reels o carruseles"]}. No inventes cifras falsas.',
+      userPrompt: prompt,
+      profile: 'quality',
+      json: true,
+      temperature: 0.4,
+      maxTokens: 700,
+      timeoutMs: 25_000
+    });
+    let parsed = res?.parsed || null;
+    if (!parsed && res?.text) {
+      try {
+        const cleaned = String(res.text).replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
+        parsed = JSON.parse(cleaned);
+      } catch { parsed = null; }
+    }
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    return {
+      updatedAt: new Date().toISOString(),
+      trendSummary: str(parsed.trendSummary, 380) || fallback.trendSummary,
+      winningHooks: cleanList(parsed.winningHooks, 5).length ? cleanList(parsed.winningHooks, 5) : fallback.winningHooks,
+      nicheProblems: cleanList(parsed.nicheProblems, 5).length ? cleanList(parsed.nicheProblems, 5) : fallback.nicheProblems,
+      learnedPatterns: cleanList(parsed.learnedPatterns, 5).length ? cleanList(parsed.learnedPatterns, 5) : fallback.learnedPatterns,
+      recommendedAngles: cleanList(parsed.recommendedAngles, 4).length ? cleanList(parsed.recommendedAngles, 4) : fallback.recommendedAngles
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export function mergeConcurrent(ran, latest, startCfg) {
   if (!latest) return ran;
   if (JSON.stringify(latest.config) !== startCfg) {
@@ -54,6 +144,7 @@ export function mergeConcurrent(ran, latest, startCfg) {
   ran.hidden = [...hidden].slice(-300);
   const fb = new Map((latest.items || []).filter(i => i.feedback).map(i => [i.id, i.feedback]));
   ran.items = (ran.items || []).filter(i => !hidden.has(i.id)).map(i => (fb.has(i.id) ? { ...i, feedback: fb.get(i.id) } : i));
+  if (!ran.aiInsights && latest.aiInsights) ran.aiInsights = latest.aiInsights;
   return ran;
 }
 
@@ -102,7 +193,23 @@ export function mountViralHunterRoutes(app, deps) {
         discovery: discoveryConfig(readAgencyDB()),
         searchViralVideos, geminiJson, apiKey: geminiKey(), log, forceRefresh
       });
-      store.save(mergeConcurrent(entry, store.get(niche), startCfg));
+      const merged = mergeConcurrent(entry, store.get(niche), startCfg);
+      store.save(merged);
+      try {
+        const aiInsights = await buildViralNicheIntelligence({ niche, items: merged.items, prevInsights: merged.aiInsights });
+        if (aiInsights) {
+          const fresh = store.get(niche);
+          fresh.aiInsights = aiInsights;
+          store.save(fresh);
+          recordEvolutionEvent('viral_intelligence', {
+            niche,
+            hooks: (aiInsights.winningHooks || []).slice(0, 3),
+            summary: String(aiInsights.trendSummary || '').slice(0, 180)
+          });
+        }
+      } catch (aiErr) {
+        log(`🧠 Virales "${niche}": inteligencia diaria omitida (${aiErr.message})`);
+      }
       return true;
     } catch (err) {
       log(`🔥 Virales "${niche}": falló (${err.message})`);
@@ -129,7 +236,7 @@ export function mountViralHunterRoutes(app, deps) {
       discoveryReady: Boolean(discoveryConfig(readAgencyDB())),
       running: entry ? running.has(entry.key) : false,
       lastDailyRunAt: store.lastRunAt(),
-      entry: entry ? { key: entry.key, config: entry.config, items: entry.items, candidates: entry.candidates, weights, lastRunAt: entry.lastRunAt, lastError: entry.lastError, sources: entry.sources, seeded: entry.seeded, refsRefreshedAt: entry.refsRefreshedAt || null, refsLog: entry.refsLog || null, manual: entry.manual || null } : null
+      entry: entry ? { key: entry.key, config: entry.config, items: entry.items, candidates: entry.candidates, weights, lastRunAt: entry.lastRunAt, lastError: entry.lastError, sources: entry.sources, seeded: entry.seeded, refsRefreshedAt: entry.refsRefreshedAt || null, refsLog: entry.refsLog || null, manual: entry.manual || null, aiInsights: entry.aiInsights || null } : null
     });
   });
 
