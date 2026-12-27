@@ -137,7 +137,8 @@ export async function buildChatgptCarouselPlan({
   llmFn = callFreeLlmApi,
   sheets = 1,
   slideCount,
-  archetype = ''
+  archetype = '',
+  avoidTopics = []
 } = {}) {
   const sheetCount = Math.max(1, Math.min(2, Number(sheets) || (Number(slideCount) >= 7 ? 2 : 1)));
   const totalSlides = sheetCount * 4;
@@ -148,6 +149,7 @@ export async function buildChatgptCarouselPlan({
   const brandTone = str(client.tone || client.brandTone || 'directo, humano y con criterio', 120);
   const chosenArch = pickEditorialArchetype(niche, archetype);
 
+  const avoidList = (Array.isArray(avoidTopics) ? avoidTopics : []).map(t => str(t, 120).toLowerCase()).filter(Boolean).slice(0, 12);
   const problemList = (Array.isArray(problems) ? problems : [])
     .map(p => ({
       problem: str(p?.problem || p, 180),
@@ -156,8 +158,12 @@ export async function buildChatgptCarouselPlan({
       interactionQuestion: str(p?.interactionQuestion, 160)
     }))
     .filter(p => p.problem.length >= 6);
+  const freshProblems = avoidList.length
+    ? problemList.filter(p => !avoidList.some(a => p.problem.toLowerCase().includes(a.slice(0, 22)) || a.includes(p.problem.toLowerCase().slice(0, 22))))
+    : problemList;
+  const candidateProblems = freshProblems.length ? freshProblems : problemList;
 
-  const pickedProblem = problemList[Math.floor(Math.random() * problemList.length)] || {
+  const pickedProblem = candidateProblems[Math.floor(Math.random() * candidateProblems.length)] || {
     problem: `El error silencioso que frena resultados en ${niche}`,
     whyItHurts: 'Hace perder tiempo, energía y plata todos los meses sin que lo notes.',
     debateAngle: 'Lo que hace el 80% mal vs el 20% que sí funciona',
@@ -244,6 +250,7 @@ export async function buildChatgptCarouselPlan({
         niche,
         brandTone,
         chosenProblem: pickedProblem,
+        avoidTopics: avoidList.slice(0, 10),
         totalSlides,
         sheetCount
       }),
@@ -276,8 +283,12 @@ export async function buildChatgptCarouselPlan({
       };
     });
 
+    const llmTopic = str(parsed.topic, 80);
+    const repeatedTopic = llmTopic && avoidList.some(a => llmTopic.toLowerCase().includes(a.slice(0, 22)) || a.includes(llmTopic.toLowerCase().slice(0, 22)));
+    if (repeatedTopic) return fallback;
+
     return {
-      topic: str(parsed.topic, 80) || fallback.topic,
+      topic: llmTopic || fallback.topic,
       archetype: chosenArch.id,
       problem: str(parsed.problem, 200) || fallback.problem,
       caption: str(parsed.caption, 1800) || fallback.caption,

@@ -174,7 +174,7 @@ test('findPendingCarouselFolders ordena placas 01..04 aunque vengan invertidas p
       { id: '1', groupId: 'cgpt_1', groupName: 'Test', targetFormat: 'feed', type: 'image', url: '/1.png', slideOrder: 1, filename: 'cgpt-01.png' }
     ],
     posts: []
-  });
+  }, { excludeAiFolders: false });
   assert.equal(folders.length, 1);
   assert.deepEqual(folders[0].items.map(u => u.id), ['1', '2', '3', '4']);
 });

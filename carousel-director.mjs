@@ -6,9 +6,16 @@
  * el pool local de FreeLLMAPI, y genera los borradores listos para aprobar o programar.
  */
 import { callFreeLlmApi } from './llm-router.mjs';
-import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
+import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
+import { renderEditorialCarouselSlide } from './carousel-slide-renderer.mjs';
 
 const SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
+
+export function isAiGeneratedCarouselFolder(items = [], groupId = '') {
+  const gid = String(groupId || '').toLowerCase();
+  if (gid.startsWith('cgpt_') || gid.startsWith('meta_')) return true;
+  return (Array.isArray(items) ? items : []).some(u => /chatgpt|meta|grid-2x2/i.test(String(u?.provider || '')));
+}
 
 function isCarouselImage(u) {
   if (!u || u.status === 'trashed' || !u.url) return false;
@@ -25,7 +32,7 @@ function numericOrderOf(u) {
   return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
 }
 
-export function findPendingCarouselFolders(client = {}, { onlyGroupId = '' } = {}) {
+export function findPendingCarouselFolders(client = {}, { onlyGroupId = '', excludeAiFolders = true } = {}) {
   const uploads = Array.isArray(client?.uploads) ? client.uploads : [];
   const posts = Array.isArray(client?.posts) ? client.posts : [];
   const usedGroups = new Set(
@@ -52,6 +59,7 @@ export function findPendingCarouselFolders(client = {}, { onlyGroupId = '' } = {
 
   return [...grouped.values()]
     .filter(f => f.items.length >= 2)
+    .filter(f => onlyGroupId || !excludeAiFolders || !isAiGeneratedCarouselFolder(f.items, f.groupId))
     .map(f => {
       const hasExplicitOrder = f.items.some(u => Number(u?.slideOrder) > 0 || /(\d{1,3})\.(?:png|jpe?g|webp)(?:\?|$)/i.test(String(u?.filename || '')));
       if (hasExplicitOrder) {
@@ -101,10 +109,14 @@ export async function buildCarouselPlanWithAI({
     niche,
     client,
     extraRules: [
+      `Además de escribir el texto de publicación, sos el DISEÑADOR EDITORIAL que pone texto sobrio, minimalista y de alto impacto sobre las fotos reales del cliente (cero estética genérica de IA).`,
       `Respetá exactamente ${slideCount} placas ("slides"): placa 1 = portada gancho, placas del medio = desarrollo claro y concreto, última placa = cierre con pregunta real.`,
+      `- "archetype": elegí UNO entre "editorial_magazine", "contrast_80_20", "high_trust_guide", "pain_to_action".`,
+      `- "accentColor": elegí UNO sobrio entre "#D8C39E" (arena cálida), "#C6E832" (lima editorial), "#C96A4B" (terracota), "#E4E4E7" (gris claro).`,
+      `- Por cada placa incluí: "kicker" (1-2 palabras reales en español), "headline" (máx 7 palabras fuertes), "highlightWord" (1 palabra exacta del titular para destacar o ""), "subtext" (máx 15 palabras), "textPosition" ("bottom" | "center" | "top").`,
       `- "caption": 3 a 5 líneas breves + pregunta real para comentarios + 4 a 6 hashtags.`,
       `Respondé SOLO JSON válido:`,
-      `{"title":"título corto","slides":[{"index":1,"headline":"máx 8 palabras","subtext":"máx 18 palabras"}],"caption":"...","cta":"frase corta","hashtags":["#tag1","#tag2"]}`
+      `{"title":"título corto","archetype":"editorial_magazine","accentColor":"#D8C39E","slides":[{"index":1,"kicker":"CLAVE","headline":"máx 7 palabras","highlightWord":"","subtext":"máx 15 palabras","textPosition":"bottom"}],"caption":"...","cta":"frase corta","hashtags":["#tag1","#tag2"]}`
     ].join('\n')
   });
 
@@ -127,19 +139,30 @@ export async function buildCarouselPlanWithAI({
   });
 
   if (res?.json && typeof res.json.caption === 'string' && Array.isArray(res.json.slides) && res.json.slides.length >= 2) {
+    const allowedArch = ['editorial_magazine', 'contrast_80_20', 'high_trust_guide', 'pain_to_action'];
+    const allowedAccents = ['#D8C39E', '#C6E832', '#C96A4B', '#E4E4E7'];
+    const rawArch = String(res.json.archetype || '').trim();
+    const archetype = allowedArch.includes(rawArch) ? rawArch : pickEditorialArchetype(niche).id;
+    const rawAccent = String(res.json.accentColor || '').trim().toUpperCase();
+    const accentColor = allowedAccents.includes(rawAccent) ? rawAccent : '#D8C39E';
     const slides = res.json.slides.slice(0, slideCount).map((s, idx) => ({
       index: idx + 1,
+      kicker: String(s?.kicker || (idx === 0 ? niche.toUpperCase() : idx === slideCount - 1 ? 'CIERRE' : `CLAVE ${idx}`)).replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 26),
       headline: String(s?.headline || `Placa ${idx + 1}`).replace(/\s+/g, ' ').trim().slice(0, 80),
-      subtext: String(s?.subtext || '').replace(/\s+/g, ' ').trim().slice(0, 160)
+      highlightWord: String(s?.highlightWord || '').replace(/\s+/g, ' ').trim().slice(0, 28),
+      subtext: String(s?.subtext || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+      textPosition: ['bottom', 'center', 'top'].includes(String(s?.textPosition)) ? String(s.textPosition) : 'bottom'
     }));
     while (slides.length < slideCount) {
-      slides.push({ index: slides.length + 1, headline: '¿Qué opinás?', subtext: 'Contanos en comentarios.' });
+      slides.push({ index: slides.length + 1, kicker: 'DEBATE', headline: '¿Qué opinás?', highlightWord: '', subtext: 'Contanos en comentarios.', textPosition: 'bottom' });
     }
     const hashtags = Array.isArray(res.json.hashtags)
       ? res.json.hashtags.map(h => String(h || '').trim()).filter(h => /^#[\p{L}\d_]+$/u.test(h)).slice(0, 6)
       : [];
     return {
       title: String(res.json.title || folderName).trim().slice(0, 80),
+      archetype,
+      accentColor,
       slides,
       caption: String(res.json.caption || '').trim().slice(0, 1800),
       cta: String(res.json.cta || '').trim().slice(0, 140),
@@ -148,23 +171,82 @@ export async function buildCarouselPlanWithAI({
     };
   }
 
-  return deterministicCarouselPlan(client, folder);
+  const fb = deterministicCarouselPlan(client, folder);
+  return {
+    ...fb,
+    archetype: pickEditorialArchetype(niche).id,
+    accentColor: '#D8C39E',
+    slides: fb.slides.map((s, idx) => ({
+      ...s,
+      kicker: idx === 0 ? niche.toUpperCase().slice(0, 22) : idx === slideCount - 1 ? 'CIERRE' : `CLAVE ${idx}`,
+      highlightWord: '',
+      textPosition: 'bottom'
+    }))
+  };
 }
 
 export async function generateAutoCarouselsForClient(client = {}, {
   groupId = '',
   maxPerRun = 3,
   approvalStatus = 'pending_approval',
+  renderOverlays = false,
+  excludeAiFolders = true,
+  loadImageFn = null,
+  uploadImageFn = null,
   fetchImpl = fetch,
   apiKey
 } = {}) {
-  const folders = findPendingCarouselFolders(client, { onlyGroupId: groupId })
+  const folders = findPendingCarouselFolders(client, { onlyGroupId: groupId, excludeAiFolders })
     .slice(0, Math.max(1, Math.min(6, Number(maxPerRun) || 3)));
   const created = [];
   for (const folder of folders) {
     const plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
-    const urls = folder.items.map(u => u.url).filter(Boolean);
-    if (urls.length < 2) continue;
+    const rawUrls = folder.items.map(u => u.url).filter(Boolean);
+    if (rawUrls.length < 2) continue;
+
+    let finalUrls = rawUrls;
+    let editorialRendered = false;
+    const isAi = isAiGeneratedCarouselFolder(folder.items, folder.groupId);
+    if (renderOverlays && !isAi && typeof uploadImageFn === 'function') {
+      const rendered = [];
+      for (let i = 0; i < folder.items.length; i++) {
+        const up = folder.items[i];
+        const slidePlan = plan.slides[i] || { kicker: '', headline: plan.title, subtext: '', highlightWord: '', textPosition: 'bottom' };
+        try {
+          let buf = null;
+          if (typeof loadImageFn === 'function') {
+            buf = await loadImageFn(up);
+          } else if (/^https?:\/\//i.test(String(up.url || ''))) {
+            const resp = await fetchImpl(up.url, { signal: AbortSignal.timeout(20_000) });
+            if (resp.ok) buf = Buffer.from(await resp.arrayBuffer());
+          }
+          if (!buf) { rendered.push(up.url); continue; }
+          const out = await renderEditorialCarouselSlide({
+            imageBuffer: buf,
+            brandName: client?.businessName || client?.name || '',
+            handle: client?.igHandle || '',
+            kicker: slidePlan.kicker || '',
+            headline: slidePlan.headline || '',
+            subtext: slidePlan.subtext || '',
+            highlightWord: slidePlan.highlightWord || '',
+            slideIndex: i + 1,
+            totalSlides: folder.items.length,
+            archetype: plan.archetype || 'editorial_magazine',
+            accentColor: plan.accentColor || '#D8C39E',
+            textPosition: slidePlan.textPosition || 'bottom'
+          });
+          const pad = String(i + 1).padStart(2, '0');
+          const fname = `ed-${folder.groupId}-${pad}-${Date.now().toString(36)}.png`;
+          const uploadedUrl = await uploadImageFn(out.buffer, fname);
+          rendered.push(uploadedUrl || up.url);
+          if (uploadedUrl) editorialRendered = true;
+        } catch {
+          rendered.push(up.url);
+        }
+      }
+      if (rendered.length >= 2) finalUrls = rendered;
+    }
+
     const nowIso = new Date().toISOString();
     const id = `post_car_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     created.push({
@@ -175,9 +257,11 @@ export async function generateAutoCarouselsForClient(client = {}, {
       caption: plan.caption,
       cta: plan.cta,
       hashtags: plan.hashtags || [],
-      mediaUrl: urls[0],
-      mediaUrls: urls,
+      mediaUrl: finalUrls[0],
+      mediaUrls: finalUrls,
       carouselSlides: plan.slides,
+      archetype: plan.archetype || 'editorial_magazine',
+      editorialRendered,
       groupId: folder.groupId,
       groupName: folder.groupName,
       status: approvalStatus,

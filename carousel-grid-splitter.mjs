@@ -127,7 +127,8 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
   targetWidth = 1080,
   targetHeight = 1350,
   innerTrimPct = 0.018,
-  outerSafetyPct = 0.012
+  outerSafetyPct = 0.012,
+  enhanceQuality = true
 } = {}) {
   if (!inputPath || !fs.existsSync(inputPath)) {
     throw new Error(`No existe la imagen de cuadrícula: ${inputPath}`);
@@ -186,7 +187,7 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
       bg = { r: data[off] ?? 16, g: data[off + 1] ?? 16, b: data[off + 2] ?? 20, alpha: 1 };
     }
 
-    await sharp(inputPath)
+    let pipeline = sharp(inputPath)
       .extract({
         left: extractLeft,
         top: extractTop,
@@ -196,8 +197,16 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
       .resize(targetWidth, targetHeight, {
         fit: useContain ? 'contain' : 'cover',
         position: 'centre',
+        kernel: sharp.kernel.lanczos3,
         ...(useContain ? { background: bg } : {})
-      })
+      });
+    // Filtro automático de mejora de calidad (nitidez editorial y claridad sutil sin alterar colores sobrios)
+    if (enhanceQuality) {
+      pipeline = pipeline
+        .modulate({ brightness: 1.01, saturation: 1.03 })
+        .sharpen({ sigma: 1.05, m1: 1.0, m2: 2.0 });
+    }
+    await pipeline
       .png({ compressionLevel: 8 })
       .toFile(outFile);
 
@@ -209,6 +218,7 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
       width: targetWidth,
       height: targetHeight,
       fitMode: useContain ? 'contain' : 'cover',
+      enhanced: Boolean(enhanceQuality),
       sizeBytes: stat.size
     });
   }

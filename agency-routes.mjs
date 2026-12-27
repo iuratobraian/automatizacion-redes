@@ -131,7 +131,7 @@ import { callFreeLlmApi } from './llm-router.mjs';
 import { recordEvolutionEvent, getEvolutionState, buildDailyExecutiveSummary } from './evolution-memory.mjs';
 import { curateStockMedia } from './stock-curator.mjs';
 import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problems.mjs';
-import { findPendingCarouselFolders, generateAutoCarouselsForClient } from './carousel-director.mjs';
+import { findPendingCarouselFolders, generateAutoCarouselsForClient, isAiGeneratedCarouselFolder } from './carousel-director.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
@@ -12499,22 +12499,57 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 2 * 60_000).unref();
     setInterval(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 24 * 60 * 60_000).unref();
 
-    // Carruseles automáticos desde Feed / Carruseles (cada 6 h para clientes con el interruptor activo)
+    const makeCarouselMediaHooks = (clientId) => ({
+      loadImageFn: async (up) => {
+        const u = String(up?.url || '');
+        if (u.startsWith('/agency-uploads/') || u.startsWith('/uploads/')) {
+          const rel = decodeURIComponent(u.replace(/^\/(agency-)?uploads\//, '').split('?')[0]);
+          const localSrc = path.resolve(CLIENT_UPLOADS_DIR, rel);
+          if (localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) && fs.existsSync(localSrc)) {
+            return fs.readFileSync(localSrc);
+          }
+        }
+        if (/^https?:\/\//i.test(u)) {
+          const resp = await fetch(u, { signal: AbortSignal.timeout(20_000) });
+          if (resp.ok) return Buffer.from(await resp.arrayBuffer());
+        }
+        return null;
+      },
+      uploadImageFn: async (buffer, filename) => {
+        const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const cld = await uploadBase64ToCloudinary(dataUri, filename);
+            if (cld?.url) return cld.url;
+          } catch {}
+        }
+        const saved = saveRawClientUploadFile(clientId, filename, buffer);
+        return saved?.url || '';
+      }
+    });
+
+    // Auto-Carruseles desde carpetas de fotos propias del cliente (con diseño editorial automático; excluye ChatGPT/Meta AI)
     const runDailyAutoCarouselsTick = async () => {
       try {
         const db = readAgencyDB();
         const active = (db.clients || []).filter(c => c.autoContentConfig?.autoCarouselsFromFeed === true);
         for (const c of active) {
           if (autoCarouselBusy.has(c.id)) continue;
-          const pending = findPendingCarouselFolders(c);
+          const pending = findPendingCarouselFolders(c, { excludeAiFolders: true });
           if (!pending.length) continue;
           autoCarouselBusy.add(c.id);
           try {
-            const created = await generateAutoCarouselsForClient(c, { maxPerRun: 2, approvalStatus: approvalStatus(c, 'pending_approval') });
+            const created = await generateAutoCarouselsForClient(c, {
+              maxPerRun: 2,
+              approvalStatus: approvalStatus(c, 'pending_approval'),
+              renderOverlays: true,
+              excludeAiFolders: true,
+              ...makeCarouselMediaHooks(c.id)
+            });
             const added = insertNewCarouselsAtomic(c.id, created);
             if (added.length) {
               recordEvolutionEvent('carousel', { clientId: c.id, count: added.length });
-              console.log(`🧩 [Auto-Carruseles] ${c.businessName}: ${added.length} carrusel(es) creado(s).`);
+              console.log(`🧩 [Auto-Carruseles Editorial] ${c.businessName}: ${added.length} carrusel(es) diseñado(s) con texto sobre fotos propias.`);
             }
           } finally {
             autoCarouselBusy.delete(c.id);
@@ -12567,38 +12602,46 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => runDailyAvatarAutoTick().catch(() => {}), 5 * 60_000).unref();
     setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 30 * 60_000).unref();
 
-    // Auto-Carruseles con ChatGPT + Meta AI diario (1 carrusel editorial 2×2 por día por cliente con el interruptor ON, perfil Chrome propio)
+    // Auto-Carruseles IA diarios: 3 por ChatGPT + 3 por Meta AI por cada cliente con el interruptor ON (de a uno, perfil Chrome propio)
+    const DAILY_AI_TARGET_PER_PROVIDER = 3;
+    const getDailyAiCounts = (cfg = {}, today) => {
+      const prev = cfg.dailyAiCarouselCounts && cfg.dailyAiCarouselCounts.date === today ? cfg.dailyAiCarouselCounts : null;
+      return {
+        date: today,
+        chatgpt: Number(prev?.chatgpt) || 0,
+        meta: Number(prev?.meta) || 0,
+        chatgptBlockedDate: prev?.chatgptBlockedDate || '',
+        metaBlockedDate: prev?.metaBlockedDate || ''
+      };
+    };
     const runDailyChatgptCarouselTick = async () => {
       try {
         const todayLocal = localDay(new Date());
         const db = readAgencyDB();
-        const eligible = (db.clients || []).filter(c =>
-          c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
-          && c.autoContentConfig?.autoChatgptCarousels === true
-          && c.autoContentConfig?.lastChatgptCarouselDate !== todayLocal
-          && c.autoContentConfig?.lastChatgptAttemptDate !== todayLocal
-          && String(c.igHandle || '').replace(/^@/, '').trim()
-          && !activeBrowsers.has(c.id)
-        );
-        const c = eligible[0];
-        if (!c) return;
-        const result = await launchChatgptCarouselForClient(c.id, { sheets: 1, provider: 'auto' });
+        let picked = null;
+        for (const c of db.clients || []) {
+          if (!c || c.archived || c.status === 'cancelled' || c.status === 'inactive') continue;
+          if (c.autoContentConfig?.autoChatgptCarousels !== true) continue;
+          if (!String(c.igHandle || '').replace(/^@/, '').trim()) continue;
+          if (activeBrowsers.has(c.id)) continue;
+          const cnt = getDailyAiCounts(c.autoContentConfig, todayLocal);
+          const needChatgpt = cnt.chatgpt < DAILY_AI_TARGET_PER_PROVIDER && cnt.chatgptBlockedDate !== todayLocal;
+          const needMeta = cnt.meta < DAILY_AI_TARGET_PER_PROVIDER && cnt.metaBlockedDate !== todayLocal;
+          if (needChatgpt) { picked = { c, provider: 'chatgpt' }; break; }
+          if (needMeta) { picked = { c, provider: 'meta' }; break; }
+        }
+        if (!picked) return;
+        const result = await launchChatgptCarouselForClient(picked.c.id, { sheets: 1, provider: picked.provider });
         if (result?.ok) {
-          const fresh = readAgencyDB();
-          const target = (fresh.clients || []).find(x => x.id === c.id);
-          if (target) {
-            target.autoContentConfig = { ...(target.autoContentConfig || {}), lastChatgptAttemptDate: todayLocal };
-            saveAgencyDB(fresh);
-          }
-          recordEvolutionEvent('chatgpt_carousel_daily', { clientId: c.id, topic: result.topic });
-          console.log(`🎨 [Auto-Carrusel IA] ${c.businessName || c.igHandle}: carrusel "${result.topic}" iniciado (${result.provider}).`);
+          recordEvolutionEvent('chatgpt_carousel_daily', { clientId: picked.c.id, provider: picked.provider, topic: result.topic });
+          console.log(`🎨 [Auto-Carrusel IA 3+3] ${picked.c.businessName || picked.c.igHandle}: "${result.topic}" iniciado (${picked.provider}).`);
         }
       } catch (e) {
         console.warn('[AUTO-CHATGPT]', e.message);
       }
     };
-    setTimeout(() => runDailyChatgptCarouselTick().catch(() => {}), 8 * 60_000).unref();
-    setInterval(() => runDailyChatgptCarouselTick().catch(() => {}), 30 * 60_000).unref();
+    setTimeout(() => runDailyChatgptCarouselTick().catch(() => {}), 4 * 60_000).unref();
+    setInterval(() => runDailyChatgptCarouselTick().catch(() => {}), 15 * 60_000).unref();
   }
 
   // 11. Asistente IA local + Mentor del Director + Memoria Evolutiva (usa pool FreeLLMAPI)
@@ -12808,8 +12851,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     let plan = _plan;
     if (!plan) {
       try {
+        const avoidTopics = (client.posts || [])
+          .filter(p => p && p.type === 'carousel' && p.title)
+          .slice(0, 12)
+          .map(p => String(p.title).trim());
         const problems = await researchNicheProblems({ niche: client.niche || 'general', client }).catch(() => []);
-        plan = await buildChatgptCarouselPlan({ client, problems, sheets: sheetCount });
+        plan = await buildChatgptCarouselPlan({ client, problems, sheets: sheetCount, avoidTopics });
       } catch (err) {
         activeBrowsers.delete(client.id);
         return { ok: false, status: 500, error: `No se pudo diseñar el carrusel: ${err.message}` };
@@ -12912,6 +12959,19 @@ export function mountAgencyRoutes(app, orchestrator) {
       try {
         // Fallback automático reteniendo el lock: nadie puede tomar el perfil Chrome en el medio
         if (willFallbackToMeta) {
+          const dBlk = readAgencyDB();
+          const cBlk = (dBlk.clients || []).find(x => x.id === clientId);
+          if (cBlk) {
+            const today = localDay(new Date());
+            const prev = cBlk.autoContentConfig?.dailyAiCarouselCounts?.date === today
+              ? cBlk.autoContentConfig.dailyAiCarouselCounts
+              : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
+            cBlk.autoContentConfig = {
+              ...(cBlk.autoContentConfig || {}),
+              dailyAiCarouselCounts: { ...prev, [`${activeProvider}BlockedDate`]: today }
+            };
+            saveAgencyDB(dBlk);
+          }
           setStatus({ state: 'running', topic: plan.topic, message: `ChatGPT no disponible (${code === 2 ? 'falta sesión' : 'límite diario'}). Probando automáticamente con Meta AI…` });
           const fbRes = await launchChatgptCarouselForClient(clientId, {
             sheets: sheetCount,
@@ -12927,6 +12987,17 @@ export function mountAgencyRoutes(app, orchestrator) {
           return;
         }
         if (code === 2) {
+          const dBlk = readAgencyDB();
+          const cBlk = (dBlk.clients || []).find(x => x.id === clientId);
+          if (cBlk) {
+            const today = localDay(new Date());
+            const prev = cBlk.autoContentConfig?.dailyAiCarouselCounts?.date === today ? cBlk.autoContentConfig.dailyAiCarouselCounts : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
+            cBlk.autoContentConfig = {
+              ...(cBlk.autoContentConfig || {}),
+              dailyAiCarouselCounts: { ...prev, [`${activeProvider}BlockedDate`]: today }
+            };
+            saveAgencyDB(dBlk);
+          }
           setStatus({ state: 'needs_login', topic: plan.topic, message: `Iniciá sesión en ${providerSite} en el perfil Chrome "KS-${igAccount}" y volvé a intentar.` });
           const d = readAgencyDB();
           const c3 = (d.clients || []).find(x => x.id === clientId);
@@ -12977,6 +13048,7 @@ export function mountAgencyRoutes(app, orchestrator) {
                 groupName,
                 sizeBytes: savedFile.sizeBytes,
                 provider: `${activeProvider}-grid-2x2`,
+                photoEnhancement: { enhanced: true, filter: 'hd_clarity', processedAt: new Date().toISOString() },
                 autoCreateReel: false
               });
               const createdUp = reg?.upload;
@@ -12989,7 +13061,20 @@ export function mountAgencyRoutes(app, orchestrator) {
           const dDone = readAgencyDB();
           const cDone = (dDone.clients || []).find(x => x.id === clientId);
           if (cDone) {
-            cDone.autoContentConfig = { ...(cDone.autoContentConfig || {}), lastChatgptCarouselDate: localDay(new Date()) };
+            const today = localDay(new Date());
+            const prev = cDone.autoContentConfig?.dailyAiCarouselCounts?.date === today
+              ? cDone.autoContentConfig.dailyAiCarouselCounts
+              : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
+            const nextCounts = {
+              ...prev,
+              [activeProvider]: (Number(prev[activeProvider]) || 0) + 1,
+              ...(code === 3 ? { [`${activeProvider}BlockedDate`]: today } : {})
+            };
+            cDone.autoContentConfig = {
+              ...(cDone.autoContentConfig || {}),
+              lastChatgptCarouselDate: today,
+              dailyAiCarouselCounts: nextCounts
+            };
             saveAgencyDB(dDone);
           }
           if (code === 3) {
@@ -13038,6 +13123,17 @@ export function mountAgencyRoutes(app, orchestrator) {
             setStatus({ state: 'error', topic: plan.topic, message: `Placas guardadas, pero falló el armado: ${carErr.message}` });
           }
         } else if (code === 3) {
+          const dLim = readAgencyDB();
+          const cLim = (dLim.clients || []).find(x => x.id === clientId);
+          if (cLim) {
+            const today = localDay(new Date());
+            const prev = cLim.autoContentConfig?.dailyAiCarouselCounts?.date === today ? cLim.autoContentConfig.dailyAiCarouselCounts : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
+            cLim.autoContentConfig = {
+              ...(cLim.autoContentConfig || {}),
+              dailyAiCarouselCounts: { ...prev, [`${activeProvider}BlockedDate`]: today }
+            };
+            saveAgencyDB(dLim);
+          }
           setStatus({ state: 'limit', topic: plan.topic, message: limitMsg || `Esta cuenta de ${providerLabel} alcanzó el límite diario.` });
         } else {
           setStatus({ state: 'error', topic: plan.topic, message: `Solo se obtuvieron ${savedImages.length} placa(s) de ${providerLabel}.` });
@@ -13081,25 +13177,47 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
       const groupId = String(req.body?.groupId || '').trim();
       const maxPerRun = Number(req.body?.maxPerRun) || 3;
+      const isAiGroup = groupId && isAiGeneratedCarouselFolder([], groupId);
+      const hooks = isAiGroup ? {} : {
+        loadImageFn: async (up) => {
+          const u = String(up?.url || '');
+          if (u.startsWith('/agency-uploads/') || u.startsWith('/uploads/')) {
+            const rel = decodeURIComponent(u.replace(/^\/(agency-)?uploads\//, '').split('?')[0]);
+            const localSrc = path.resolve(CLIENT_UPLOADS_DIR, rel);
+            if (localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) && fs.existsSync(localSrc)) {
+              return fs.readFileSync(localSrc);
+            }
+          }
+          if (/^https?:\/\//i.test(u)) {
+            const resp = await fetch(u, { signal: AbortSignal.timeout(20_000) });
+            if (resp.ok) return Buffer.from(await resp.arrayBuffer());
+          }
+          return null;
+        },
+        uploadImageFn: async (buffer, filename) => {
+          const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const cld = await uploadBase64ToCloudinary(dataUri, filename);
+              if (cld?.url) return cld.url;
+            } catch {}
+          }
+          const saved = saveRawClientUploadFile(clientId, filename, buffer);
+          return saved?.url || '';
+        }
+      };
       const created = await generateAutoCarouselsForClient(client, {
         groupId,
         maxPerRun,
-        approvalStatus: approvalStatus(client, 'pending_approval')
+        approvalStatus: approvalStatus(client, 'pending_approval'),
+        renderOverlays: !isAiGroup,
+        excludeAiFolders: !groupId,
+        ...hooks
       });
       if (!created.length) {
         return res.json({ success: true, createdCount: 0, posts: [], message: 'No hay subcarpetas pendientes en Feed con al menos 2 fotos.' });
       }
-      const added = groupId
-        ? (() => {
-            const fresh = readAgencyDB();
-            const target = (fresh.clients || []).find(x => x.id === clientId);
-            if (!target) return [];
-            target.posts = Array.isArray(target.posts) ? target.posts : [];
-            target.posts.unshift(...created);
-            saveAgencyDB(fresh);
-            return created;
-          })()
-        : insertNewCarouselsAtomic(clientId, created);
+      const added = insertNewCarouselsAtomic(clientId, created);
       if (added.length) recordEvolutionEvent('carousel', { clientId: client.id, count: added.length });
       return res.json({ success: true, createdCount: added.length, posts: added });
     } catch (err) {
