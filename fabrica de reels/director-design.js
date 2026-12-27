@@ -139,6 +139,18 @@
     if (/(no hagas|error|errores|evitá|evita|dejá de|nunca|peligro|cuidado|riesgo|perd[eé]s|p[eé]rdida|quem)/.test(t)) {
       add(0, 'ms-error-dialog', { title: firstWords(src, 7), subtitle: '', badge: /riesgo|perd|p[eé]rdida|quem/.test(t) ? 'Riesgo' : 'Error común', value: 'Corregirlo' });
     }
+    if (/(drawdown|consistencia|cuenta.*cerrada|no pod[eé]s cobrar|l[ií]mite.*p[eé]rdida|fondeo|propfirm)/.test(t)) {
+      add(0, 'ms-gauge', { title: firstWords(src, 5) || 'Límite real', value: pct ? pct[1] : '80', subtitle: 'Atención al límite' });
+      add(1, 'ms-error-dialog', { title: firstWords(src, 7), subtitle: '', badge: 'Regla clave', value: 'Revisar' });
+    }
+    if (/(buena decisi[oó]n|mala decisi[oó]n|no operaste|cumplir tu plan|cumpl[ií] mi plan)/.test(t)) {
+      add(0, 'ms-versus', { title: 'Buena decisión', badge: 'Mala decisión', subtitle: 'Respetar el plan', value: 'Operar por impulso' });
+      add(1, 'ms-checklist', { title: 'Tu regla de hoy', subtitle: 'Escribir 1 regla | Esperar setup | Evaluar plan' });
+    }
+    if (/(ballena|wyckoff|liquidez|spring|upthrust|canal bajista|rango)/.test(t)) {
+      add(0, 'ms-steps', { title: 'Cómo acumulan', subtitle: 'Canal bajista | Rango | Spring | Suba' });
+      add(1, 'ms-highlighter', { title: src, value: kw || 'liquidez' }, true);
+    }
     if (pct && Number(pct[1]) <= 100) {
       add(0, 'ms-progress-ring', { title: firstWords(src.replace(pct[0], ''), 3) || 'Resultado', value: pct[1], subtitle: '' });
       add(1, 'ms-gauge', { title: firstWords(src.replace(pct[0], ''), 4) || 'Nivel', value: pct[1], subtitle: '' });
@@ -168,7 +180,7 @@
     add(3, 'ms-quote', { title: src, badge: 'CLAVE' }, true);
     if (kw) add(3, 'ms-highlighter', { title: src, value: kw }, true);
     add(3, 'ms-tip-bulb', { title: firstWords(src, 8), value: '1', badge: 'IDEA CLAVE' }, true);
-    add(3, 'ms-qa-card', { title: firstWords(src, 7), subtitle: firstWords(src, 10), badge: 'ANÁLISIS' });
+    add(3, 'ms-qa-card', { title: firstWords(src, 6), subtitle: 'Idea clave', badge: 'ANÁLISIS' });
     if (kw) add(4, 'ms-slot-word', { title: firstWords(src, 6), value: kw.toUpperCase(), badge: 'FOCO' });
     add(4, 'ms-loading-bar', { title: firstWords(src, 7), value: '100%', subtitle: '' });
     add(4, 'ms-search-bar', { title: firstWords(src, 6).toLowerCase(), subtitle: '' });
@@ -217,29 +229,36 @@
     let side = r() < 0.5 ? 0 : 1;
     const id = (p, k) => `dir-av-${p}-${index}-${k}`;
     const seenBlockScene = new Set();
+    const hasVoiceSubs = Boolean(row?.cfg?.lastDirectorStyle === 'asistente' || row?.directorPlan?.style === 'asistente' || (Array.isArray(row?.subtitles) && row.subtitles.length > 0 && window.StudioAudio?.subtitlesOn?.() !== false));
+    // En videos con subtítulos hablados, SOLO widgets visuales de datos/pasos (nunca tarjetas que repitan toda la frase)
+    const VISUAL_ONLY_IDS = new Set(['ms-progress-ring', 'ms-gauge', 'ms-counter', 'ms-versus', 'ms-checklist', 'ms-steps', 'ms-loading-bar', 'ms-streak-grid', 'calendar-flip']);
+    const isTrading = /trading|cripto|propfirm|fondeo|finanza|forex|nasdaq/i.test(`${row?.topicId || ''} ${row?.topic || ''} ${row?.niche || ''} ${window.__reelsClientTopic || ''}`);
+    const stepSfx = isTrading ? ['data-tick', 'soft-whoosh-dark', 'check-crystal', 'riser-hit-dark'] : ['soft-whoosh-dark', 'ui-click', 'data-tick', 'check-crystal'];
+    const ctaSfx = isTrading ? ['check-crystal', 'riser-hit-dark', 'stamp-slam'] : ['check-crystal', 'ding-bright', 'soft-whoosh-dark'];
     beats.forEach((b, k) => {
-      if (b.kind === 'broll' && b.text && b.dur >= 1.2 && DX?.createEffect) {
+      if (b.kind === 'broll' && b.text && b.dur >= 1.5 && DX?.createEffect) {
         const blockKey = b.block !== undefined ? `b:${b.block}` : `k:${k}`;
         if (seenBlockScene.has(blockKey)) return;
         seenBlockScene.add(blockKey);
         const scene = pickScene(b.text, usedScenes, r, Object.assign(brain, { position: b.start / total }));
-        if (scene) {
-          fx.push(DX.createEffect(scene.id, { start: b.start + 0.1, duration: Math.max(1.2, Math.min(3.4, b.dur - 0.1)), x: 0.5, y: 0.34, scale: scene.full ? 1.0 : 0.96,
+        const allowScene = scene && (!hasVoiceSubs || VISUAL_ONLY_IDS.has(scene.id));
+        if (allowScene) {
+          // Zona segura SUPERIOR (y=0.20): nunca tapa la cara, el pecho ni los subtítulos de abajo (0.64–0.80)
+          fx.push(DX.createEffect(scene.id, { start: b.start + 0.12, duration: Math.max(1.3, Math.min(3.2, b.dur - 0.18)), x: 0.5, y: hasVoiceSubs ? 0.20 : 0.28, scale: hasVoiceSubs ? 0.84 : 0.92,
             theme: 'dark', auto: true, autoDirector: true, ...scene.props }));
-          sfx.push({ id: id('sfx', k), preset: pick(['pop', 'ui-click', 'ding-bright', 'whoosh-fast'], r), time: b.start + 0.1, auto: true, autoDirector: true });
+          sfx.push({ id: id('sfx', k), preset: pick(stepSfx, r), time: b.start + 0.1, auto: true, autoDirector: true });
         } else {
-          const live = pick(LIVE_FALLBACK, r);
-          const ms = window.MotionStickers?.byId?.[live];
-          if (ms) { side = 1 - side; stickers.push({ id: id('live', k), motionPreset: live, emoji: ms.emoji, anim: ms.anim, x: side ? 0.84 : 0.16, y: 0.42, scale: 0.62, start: b.start + 0.3, duration: Math.max(0.8, b.dur - 0.5), transition: pick(['pop', 'bounce', 'zoom'], r), autoDirector: true }); }
+          // Solo aire sutil al cambiar de tramo: sin cartel repetido encima de la cara ni de los subtítulos
+          sfx.push({ id: id('sfx', k), preset: 'soft-whoosh-dark', time: b.start + 0.05, auto: true, autoDirector: true });
         }
       } else if (b.kind === 'cta') {
-        stickers.push({ id: id('tap', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.68, scale: 0.7, start: b.start + 0.6, duration: Math.max(0.8, b.dur - 0.7), transition: 'pop', autoDirector: true });
+        stickers.push({ id: id('tap', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.68, scale: 0.68, start: b.start + 0.6, duration: Math.max(0.8, b.dur - 0.7), transition: 'pop', autoDirector: true });
         if (DX?.createEffect && DX.byId?.['save-this']) fx.push(DX.createEffect(keyword && DX.byId['ms-keyword-cta'] ? 'ms-keyword-cta' : 'save-this',
-          { start: b.start + 0.35, duration: Math.max(0.8, b.dur - 0.35), x: 0.5, y: 0.22, scale: 0.9, theme: 'dark', auto: true, autoDirector: true,
+          { start: b.start + 0.35, duration: Math.max(0.8, b.dur - 0.35), x: 0.5, y: 0.22, scale: 0.88, theme: 'dark', auto: true, autoDirector: true,
             ...(keyword ? { title: 'Comentá', value: String(keyword).toUpperCase().slice(0, 14), subtitle: 'y te lo mando por mensaje' } : {}) }));
-        sfx.push({ id: id('sfx', k), preset: pick(['pop-triple', 'sparkle-rise', 'ding-bright'], r), time: b.start + 0.05, auto: true, autoDirector: true });
+        sfx.push({ id: id('sfx', k), preset: pick(ctaSfx, r), time: b.start + 0.05, auto: true, autoDirector: true });
       } else if (b.kind === 'template') {
-        sfx.push({ id: id('sfx', k), preset: pick(['whoosh-fast', 'whoosh-deep', 'pop'], r), time: b.start + 0.02, auto: true, autoDirector: true });
+        sfx.push({ id: id('sfx', k), preset: 'soft-whoosh-dark', time: b.start + 0.02, auto: true, autoDirector: true });
       }
     });
     return { fx, stickers, sfx };
@@ -273,9 +292,10 @@
     plan.beats.forEach((b, k) => {
       const end = b.start + b.dur;
       if (b.kind === 'hook') {
-        sfx.push({ id: id('sfx', k), preset: 'whoosh-deep', time: Math.max(0.02, b.start), auto: true, autoDirector: true });
-        const hookStk = pick([['eyes-look', '👀'], ['mind-blown', '🤯'], ['hand-wave', '👋'], ['comic-burst', '💥'], ['think-tilt', '🤔']], r);
-        stickers.push({ id: id('stk', k), motionPreset: hookStk[0], emoji: hookStk[1], text: hookStk[0] === 'comic-burst' ? pick(['WOW!', 'OJO!', 'BOOM!'], r) : undefined, x: 0.85, y: 0.105, scale: 0.62, start: b.start + 0.5, duration: Math.max(1, b.dur - 0.6), transition: 'pop', autoDirector: true });
+        sfx.push({ id: id('sfx', k), preset: 'sub-drop', time: Math.max(0.02, b.start), auto: true, autoDirector: true });
+        // El sticker acompaña lo que dice el gancho (pregunta → 🤔, error → ⚠️, número → 🤯); si no pide nada, va limpio
+        const hookStk = window.PhraseIntent?.hookStickerFor?.(b.text) || null;
+        if (hookStk) stickers.push({ id: id('stk', k), motionPreset: hookStk[0], emoji: hookStk[1], x: 0.85, y: 0.105, scale: 0.62, start: b.start + 0.5, duration: Math.max(1, b.dur - 0.6), transition: 'pop', autoDirector: true });
         return;
       }
       if (b.kind === 'close') {
@@ -289,7 +309,7 @@
           dyn.push({ id: id('dyn', k), kind: 'phrase', emoji: '🗳️', text: b.text, start: b.start + 0.05, dur: b.dur + 0.4, inAnim: 'zoom-punch', outAnim: 'fade-slide', align: 'center', zone: 4, variant: 0, skin: 'card-poll', tilt: 0, rain: false, scale: SCALE, maxTextW: 240 });
           dyn.push({ id: id('btn', k), kind: 'cta', emoji: '💬', text: 'Te leo en comentarios', start: b.start + 0.6, dur: b.dur - 0.2, inAnim: 'bounce-up', outAnim: 'fade-slide', align: 'center', zone: 6, variant: 0, skin: pick(['btn-ig', 'btn-outline', 'btn-glow'], r), tilt: 0, rain: false, scale: SCALE, maxTextW: 240 });
         }
-        sfx.push({ id: id('sfx', k), preset: pick(['pop-triple', 'ding-bright', 'sparkle-rise'], r), time: b.start + 0.05, auto: true, autoDirector: true });
+        sfx.push({ id: id('sfx', k), preset: pick(['check-crystal', 'riser-hit-dark', 'data-tick'], r), time: b.start + 0.05, auto: true, autoDirector: true });
         return;
       }
       if (b.kind === 'screen') {
@@ -334,9 +354,8 @@
           start: b.start + 0.45, dur: b.dur - 0.5, inAnim: 'bounce-up', outAnim: 'fade-slide', align: 'center', zone: 5, variant: 0,
           skin: pick(['btn-ig', 'btn-3d', 'btn-glow'], r), tilt: 0, rain: false, scale: SCALE, maxTextW: 240
         });
+        // Tarjeta + botón + manito: un solo foco (antes sumaba un cuarto sticker decorativo que competía con el botón)
         stickers.push({ id: id('stk', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.74, y: 0.71, scale: 0.75, start: b.start + 0.8, duration: b.dur - 0.9, transition: 'pop', autoDirector: true });
-        const giftStk = pick([['sparkle-burst', '✨'], ['party-tada', '🎉'], ['star-twinkle', '⭐']], r);
-        stickers.push({ id: id('stk2', k), motionPreset: giftStk[0], emoji: giftStk[1], x: 0.14, y: 0.3, scale: 0.6, start: b.start + 0.2, duration: b.dur - 0.4, transition: 'pop', autoDirector: true });
         sfx.push({ id: id('sfx', k), preset: 'ding-bright', time: b.start + 0.05, auto: true, autoDirector: true });
         return;
       }
@@ -346,9 +365,10 @@
         start: b.start + 0.05, dur: b.dur + 0.6, inAnim: 'bounce-up', outAnim: 'fade-slide', align: 'center', zone: 4, variant: 0,
         skin: pick(CLOSE_BUTTONS, r), tilt: 0, rain: false, scale: SCALE, maxTextW: 240
       });
+      // Un solo pedido por pantalla: botón + flecha a la descripción (antes sumaba «Guardá este video» arriba,
+      // dos acciones distintas a la vez y ninguna se hacía)
       stickers.push({ id: id('stk', k), motionPreset: 'arrow-down', emoji: '⬇️', x: 0.5, y: 0.73, scale: 0.75, start: b.start + 0.35, duration: b.dur + 0.3, transition: 'pop', autoDirector: true });
-      if (DX?.createEffect) fx.push(DX.createEffect('save-this', { start: b.start + 0.4, duration: b.dur + 0.2, x: 0.5, y: 0.27, scale: 1.05, theme: 'dark', auto: true }));
-      sfx.push({ id: id('sfx', k), preset: 'pop-triple', time: b.start + 0.05, auto: true, autoDirector: true });
+      sfx.push({ id: id('sfx', k), preset: 'check-crystal', time: b.start + 0.05, auto: true, autoDirector: true });
     });
 
     return { dyn, fx, stickers, sfx, transitions: transitionSequence(r, 8) };

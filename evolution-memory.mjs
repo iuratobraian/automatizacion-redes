@@ -18,12 +18,14 @@ const PROJECT_ROOT = fs.existsSync(path.join(ROOT_CANDIDATE, '.agent'))
 
 export const DEFAULT_EVOLUTION_PATH = path.join(PROJECT_ROOT, '.agent', 'evolution-memory.json');
 const MAX_EVENTS = 60;
+const MAX_BRAIN_RULES = 30;
 
 function emptyState() {
   return {
-    version: 1,
+    version: 2,
     updatedAt: null,
     events: [],
+    brainRules: [],
     lastSummary: null
   };
 }
@@ -42,9 +44,10 @@ export function getEvolutionState({ filePath = DEFAULT_EVOLUTION_PATH } = {}) {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     if (!raw || typeof raw !== 'object') return emptyState();
     return {
-      version: 1,
+      version: 2,
       updatedAt: raw.updatedAt || null,
       events: Array.isArray(raw.events) ? raw.events.slice(0, MAX_EVENTS) : [],
+      brainRules: Array.isArray(raw.brainRules) ? raw.brainRules.slice(0, MAX_BRAIN_RULES) : [],
       lastSummary: raw.lastSummary || null
     };
   } catch {
@@ -69,6 +72,54 @@ export function recordEvolutionEvent(kind, payload = {}, { filePath = DEFAULT_EV
     writeAtomic(filePath, state);
   } catch {}
   return entry;
+}
+
+export function recordBrainRule({
+  rule = '',
+  niche = '',
+  area = 'general',
+  supervisedBy = 'Gemini + Claude',
+  source = 'supervision'
+} = {}, { filePath = DEFAULT_EVOLUTION_PATH } = {}) {
+  const clean = String(rule || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  if (!clean || clean.length < 12) return null;
+  const state = getEvolutionState({ filePath });
+  const now = new Date().toISOString();
+  const norm = clean.toLowerCase();
+  // Evitar duplicar exactamente la misma regla; si ya existe, actualizar fecha
+  const existingIdx = state.brainRules.findIndex(r => String(r?.rule || '').toLowerCase() === norm);
+  if (existingIdx >= 0) {
+    state.brainRules[existingIdx].updatedAt = now;
+    state.brainRules[existingIdx].hits = (Number(state.brainRules[existingIdx].hits) || 1) + 1;
+    state.updatedAt = now;
+    try { writeAtomic(filePath, state); } catch {}
+    return state.brainRules[existingIdx];
+  }
+  const entry = {
+    id: `br_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    rule: clean,
+    niche: String(niche || '').trim().slice(0, 80),
+    area: String(area || 'general').trim().slice(0, 40),
+    supervisedBy: String(supervisedBy || 'Gemini + Claude').slice(0, 60),
+    source: String(source || 'supervision').slice(0, 40),
+    hits: 1,
+    createdAt: now,
+    updatedAt: now
+  };
+  state.brainRules = [entry, ...state.brainRules].slice(0, MAX_BRAIN_RULES);
+  state.updatedAt = now;
+  try { writeAtomic(filePath, state); } catch {}
+  return entry;
+}
+
+export function getActiveBrainRules({ niche = '', limit = 8, filePath = DEFAULT_EVOLUTION_PATH } = {}) {
+  const state = getEvolutionState({ filePath });
+  const target = String(niche || '').trim().toLowerCase();
+  const all = Array.isArray(state.brainRules) ? state.brainRules : [];
+  const filtered = target
+    ? all.filter(r => !r?.niche || r.niche.toLowerCase().includes(target) || target.includes(r.niche.toLowerCase()))
+    : all;
+  return filtered.slice(0, Math.max(1, Math.min(MAX_BRAIN_RULES, Number(limit) || 8)));
 }
 
 export function saveDailySummary(summaryObj, { filePath = DEFAULT_EVOLUTION_PATH } = {}) {
@@ -185,7 +236,7 @@ export async function buildDailyExecutiveSummary({
   const pooled = await callFreeLlmApi({
     systemPrompt: 'Sos el asistente ejecutivo de la agencia. Respondé siempre en español rioplatense claro, directo y sin jerga técnica.',
     userPrompt: prompt,
-    profile: 'quality',
+    profile: 'viral',
     temperature: 0.45,
     maxTokens: 450,
     timeoutMs: 30_000,

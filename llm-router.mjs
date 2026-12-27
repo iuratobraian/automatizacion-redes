@@ -8,13 +8,51 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const execFileAsync = promisify(execFile);
 
 export const FREELLMAPI_BASE_URL = process.env.FREELLMAPI_BASE_URL || 'http://127.0.0.1:31415/v1';
 export const DEFAULT_FREELLMAPI_DB_PATH = path.join(os.homedir(), '.config', 'FreeLLMAPI', 'freeapi.db');
+export const OPENCODE_BIN = process.env.OPENCODE_BIN || path.join(os.homedir(), '.opencode', 'bin', 'opencode');
+export const OPENCODE_USAGE_PATH = process.env.OPENCODE_USAGE_PATH || path.join(process.cwd(), '.agent', 'opencode-usage.json');
+export const OPENCODE_FREE_MODELS = [
+  'opencode/deepseek-v4.1-flash-free',
+  'opencode/nemotron-3.5-lightning-free',
+  'opencode/flint-v1.1-free'
+];
 
 export const LLM_PROFILES = {
-  fast: ['qwen3.8-27b', 'gpt-oss-120b', 'gpt-oss-20b', 'gemini-3.5-flash-lite', 'auto'],
-  quality: ['qwen3.8-27b', 'gpt-oss-120b', 'gemini-3.5-flash', 'gemma-4-31b-it', 'gemini-3.8-flash', 'auto']
+  // Perfiles balanceados y verificados en vivo (latencia real 260ms–1.3s, costo $0):
+  // Reparten la carga real entre Groq (13.500+/día), Google Gemma 4 (7.000+/día),
+  // OpenRouter (1.800+/día) y cuidan Gemini Flash (140/día/modelo).
+  fast: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-lightning', 'gemma-4-31b-it', 'auto'],
+  quality: ['gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'qwen3.8-27b', 'gemini-3.5-flash-lite', 'auto'],
+  // Sofía Mendoza · Dirección creativa y revisión ejecutiva (OpenRouter 120B + Gemma 4 + Groq 120B)
+  creative: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'auto'],
+  // Valentina Ríos · Guiones de reels (Gemma 4 7.450/día primero → cuida Gemini Flash)
+  script: ['gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'auto'],
+  // Camila Duarte · Textos editoriales de carruseles
+  design_copy: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'auto'],
+  // Martín Pereyra · Tendencias, virales y dolores del público
+  viral: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-lightning', 'auto'],
+  // Nicolás Vega · Primer contacto e investigación de prospectos
+  prospects: ['nemotron-3.5-lightning', 'gpt-oss-20b', 'gemma-4-31b-it', 'qwen3.8-27b', 'auto'],
+  // Lucía Navarro · Consultora de marketing comercial (Groq 120B rápido 0.45s)
+  marketing: ['gpt-oss-120b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'qwen3.8-27b', 'auto'],
+  // Mateo Álvarez · Estrategia y guiones para anuncios Meta
+  ads: ['gpt-oss-120b', 'nemotron-3.5-super-vl', 'gemma-4-31b-it', 'auto'],
+  // Julieta Morales · Atención al cliente / DMs humanos (Groq Qwen 0.26s)
+  support: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-lightning', 'gemma-4-31b-it', 'auto'],
+  // Bruno Acosta · Juez de calidad y análisis de métricas
+  quality_judge: ['gpt-oss-120b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'auto'],
+  // Renata Silva · Curaduría visual de stock (Groq rápido + Gemma 4)
+  visual_curator: ['qwen3.8-27b', 'gemma-4-31b-it', 'nemotron-3.5-lightning', 'auto'],
+  // Lucas Cabrera · Auditoría diaria y mejoras del sistema
+  auditor: ['gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'auto'],
+  // Escudo anti-inyección / seguridad de mensajes entrantes (86.400/día gratis en Groq)
+  security_guard: ['llama-prompt-guard-2-86m', 'gpt-oss-safeguard-20b', 'qwen3.8-27b']
 };
 
 const keyCache = new Map();
@@ -216,4 +254,154 @@ export async function callFreeLlmApi({
   }
 
   return null;
+}
+
+function arDayKey(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+export function readOpenCodeUsage({ usagePath = OPENCODE_USAGE_PATH } = {}) {
+  const day = arDayKey();
+  try {
+    if (!fs.existsSync(usagePath)) return { day, todayRequests: 0, monthRequests: 0, lastModel: null, lastAt: null, available: fs.existsSync(OPENCODE_BIN) };
+    const raw = JSON.parse(fs.readFileSync(usagePath, 'utf8'));
+    const curMonth = day.slice(0, 7);
+    const todayRequests = Number(raw?.byDay?.[day]) || 0;
+    const monthRequests = Number(raw?.byMonth?.[curMonth]) || 0;
+    return {
+      day,
+      todayRequests,
+      monthRequests,
+      lastModel: raw?.lastModel || null,
+      lastAt: raw?.lastAt || null,
+      available: fs.existsSync(OPENCODE_BIN)
+    };
+  } catch {
+    return { day, todayRequests: 0, monthRequests: 0, lastModel: null, lastAt: null, available: fs.existsSync(OPENCODE_BIN) };
+  }
+}
+
+function recordOpenCodeUsage(model, { usagePath = OPENCODE_USAGE_PATH } = {}) {
+  try {
+    const day = arDayKey();
+    const curMonth = day.slice(0, 7);
+    let data = { byDay: {}, byMonth: {}, lastModel: null, lastAt: null };
+    if (fs.existsSync(usagePath)) {
+      try { data = { ...data, ...(JSON.parse(fs.readFileSync(usagePath, 'utf8')) || {}) }; } catch {}
+    }
+    data.byDay = data.byDay && typeof data.byDay === 'object' ? data.byDay : {};
+    data.byMonth = data.byMonth && typeof data.byMonth === 'object' ? data.byMonth : {};
+    data.byDay[day] = (Number(data.byDay[day]) || 0) + 1;
+    data.byMonth[curMonth] = (Number(data.byMonth[curMonth]) || 0) + 1;
+    data.lastModel = model;
+    data.lastAt = new Date().toISOString();
+    fs.mkdirSync(path.dirname(usagePath), { recursive: true });
+    const tmp = `${usagePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, usagePath);
+  } catch {}
+}
+
+function cleanOpenCodeOutput(raw = '') {
+  return String(raw || '')
+    .replace(/\u001b\[[0-9;]*m/g, '')
+    .split(/\r?\n/)
+    .filter(line => !/^\s*>\s*(plan|build)\s*·/.test(line))
+    .join('\n')
+    .trim();
+}
+
+/**
+ * Conecta directamente con los modelos gratuitos de OpenCode instalados localmente
+ * (modo solo lectura / plan, sin shell). Costo: $0.
+ */
+export async function callOpenCodeCli({
+  systemPrompt = '',
+  userPrompt = '',
+  models = OPENCODE_FREE_MODELS,
+  json = false,
+  timeoutMs = 25_000,
+  usagePath = OPENCODE_USAGE_PATH
+} = {}) {
+  if (String(process.env.DISABLE_OPENCODE || '') === '1') return null;
+  if (!fs.existsSync(OPENCODE_BIN)) return null;
+  const fullPrompt = [systemPrompt, userPrompt].map(s => String(s || '').trim()).filter(Boolean).join('\n\n');
+  if (!fullPrompt) return null;
+
+  for (const model of models) {
+    try {
+      const { stdout } = await execFileAsync(
+        OPENCODE_BIN,
+        ['run', '--model', model, '--agent', 'plan', '--auto', '--archived', fullPrompt],
+        { timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024 }
+      );
+      const text = cleanOpenCodeOutput(stdout);
+      if (!text || /usage limit|rate limit|quota/i.test(text)) continue;
+      let parsedJson = null;
+      if (json) {
+        try { parsedJson = extractJsonFromText(text); } catch { continue; }
+      }
+      recordOpenCodeUsage(model, { usagePath });
+      return { text, json: parsedJson, model, requestedModel: model, engine: 'opencode-cli' };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * Escudo anti-inyección en tiempo real con Groq Llama Prompt Guard 2 86M (~86.400/día gratis).
+ * Devuelve { blocked, score, checked, model }. Si no hay red o pool, deja pasar sin trabar la app.
+ */
+export async function checkPromptInjectionWithGuard(text, {
+  threshold = 0.85,
+  timeoutMs = 4_000,
+  fetchImpl = fetch,
+  env = process.env,
+  baseUrl,
+  apiKey
+} = {}) {
+  const sample = String(text || '').trim().slice(0, 1200);
+  if (sample.length < 12) return { blocked: false, score: 0, checked: false, model: null };
+  if (String(env?.DISABLE_FREELLMAPI || '') === '1') return { blocked: false, score: 0, checked: false, model: null };
+
+  const resolvedKey = apiKey !== undefined
+    ? (String(apiKey || '').trim() || null)
+    : await resolveFreeLlmApiKey({ env });
+  if (!resolvedKey) return { blocked: false, score: 0, checked: false, model: null };
+
+  const rootUrl = String(baseUrl || env?.FREELLMAPI_BASE_URL || FREELLMAPI_BASE_URL).replace(/\/+$/, '');
+  try {
+    const res = await fetchImpl(`${rootUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${resolvedKey}` },
+      body: JSON.stringify({
+        model: 'llama-prompt-guard-2-86m',
+        messages: [{ role: 'user', content: sample }],
+        max_tokens: 16
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res?.ok) return { blocked: false, score: 0, checked: false, model: null };
+    const data = await res.json().catch(() => null);
+    const raw = String(data?.choices?.[0]?.message?.content ?? '').trim();
+    const score = Number.parseFloat(raw);
+    if (!Number.isFinite(score)) return { blocked: false, score: 0, checked: false, model: null };
+    return {
+      blocked: score >= threshold,
+      score: Math.round(score * 1000) / 1000,
+      checked: true,
+      model: data?.model || 'llama-prompt-guard-2-86m'
+    };
+  } catch {
+    return { blocked: false, score: 0, checked: false, model: null };
+  }
 }

@@ -156,7 +156,8 @@
     // Pequeño bonus si el clip pertenece al kit del nicho (favorece recorridos coherentes abre → giro → cierra)
     const kitBonus = x => (x.avatarFn && /^(abre|giro|cierra)_/.test(String(x.avatarFn)) ? 0.35 : 0);
     // Balance entre encaje con el guion y usos previos para no repetir siempre la misma frase
-    const score = x => (Number(uses[x.url]) || 0) * 12 + rnd() * 2.5 - (fitOf(x)?.score || 0) * 20 - kitBonus(x);
+    // Encajar mejor vale como mucho 2 usos (fit ≤ 2 × 12): la frase favorita no vuelve en cada reel
+    const score = x => (Number(uses[x.url]) || 0) * 12 + rnd() * 2.5 - Math.min(2, fitOf(x)?.score || 0) * 12 - kitBonus(x);
     // Tampoco se repite la misma frase dicha en dos clips distintos
     const phraseKey = x => keyOf(x.avatarPhrase || x.clonePhrase || x.url);
     // Solo clips con UNA frase (o el gesto de cierre marcado): un video de avatar entero sin frase dura demasiado
@@ -642,8 +643,8 @@
     // Diseño limpio: sin badges «CLAVE N» ni líneas brillantes encimadas sobre el título y los subtítulos
     const autoKs = [];
     row.cfg = {
-      // beatsOn: false → sin los carteles automáticos de reel largo («⚡ Paso clave»…), que pisaban «Paso N de M»
-      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1, beatsOn: false, beats: [],
+      // beatsOn: false y templateSegments: [] → sin carteles viejos ni pantallas blancas/rosas vacías encima de la voz y subtítulos
+      ...(row.cfg || {}), director: true, interleaveTemplate: false, templateSegments: [], speed: 1, beatsOn: false, beats: [],
       dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...safeFx],
       ksElements: [...(row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector), ...autoKs],
       stickers: [...(row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector), ...safeStickers],
@@ -674,10 +675,10 @@
       }).catch(() => {});
     } catch {}
     b.autoMusic?.(row.topicId || row.topic || '');
-    // Botón de acción visible durante el cierre (arriba de los subtítulos, y≈0.64) — siempre presente aunque no haya clip closer
+    // Botón de acción limpio al cierre en zona inferior segura (arriba de la descripción, sin tapar la cara)
     const closerBeat = tl.beats.filter(x => x.kind === 'avatar' && x.role === 'closer').pop();
-    const btnStart = closerBeat ? closerBeat.start : Math.max(1, Number((tl.total - 4.2).toFixed(2)));
-    try { window.KSLayer?.autoAccents?.(row, tl.total, { badge: false, buttonY: 0.64, buttonStart: btnStart }); } catch (_) {}
+    const btnStart = closerBeat ? closerBeat.start : Math.max(1, Number((tl.total - 3.8).toFixed(2)));
+    try { window.KSLayer?.autoAccents?.(row, tl.total, { badge: false, buttonY: 0.72, buttonStart: btnStart }); } catch (_) {}
     b.refresh(i);
     return { ok: true, total: tl.total, style: 'asistente', wordTimings };
   }

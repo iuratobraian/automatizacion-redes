@@ -713,7 +713,10 @@
         return !guion || !AA.avatarPhraseFit || (said.length > 0 && said.every(p => AA.avatarPhraseFit(p, guion).fits));
       };
       const pool = avatarMediaCache.filter(fitsAll);
-      const it = pool.find(x => !used.client.has(x.url)) || pool[0];
+      // El menos usado (conteo guardado entre sesiones), no el primero de la lista: antes cada sesión nueva
+      // arrancaba con el mismo video porque `used.client` se vacía al recargar
+      const timesUsed = x => (Number(uses[x.url]) || 0) + (used.client.has(x.url) ? 50 : 0);
+      const it = [...pool].sort((a, b2) => timesUsed(a) - timesUsed(b2))[0];
       group = it ? [it] : [];
       if (!group.length && avatarMediaCache.length) log?.('🧑 Ningún video del avatar encaja con este guion: no se usa el avatar en este reel');
     }
@@ -891,7 +894,7 @@
     let j = 0;
     for (const s of slots) {
       const src = screens[j++] || null;
-      if (s.kind === 'broll') { s.clip.__text = src?.text || ''; s.clip.__sub = src?.sub || ''; continue; }
+      if (s.kind === 'broll') { s.clip.__text = src?.text || ''; s.clip.__textForTx = src?.text || ''; s.clip.__sub = src?.sub || ''; continue; }
       const text = src?.text || '';
       tplAfter.set(s.after, text);
       segments.push({ id: `between-${s.after}`, enabled: true, duration: TPL_GAP, transition: 'crossfade', styleId: templateFor(text) || undefined,
@@ -900,8 +903,20 @@
     // Las demás pausas quedan apagadas (si no, la línea de tiempo las prende solas)
     for (let k = 0; k < clips.length - 1; k++) if (!tplAfter.has(k)) segments.push({ id: `between-${k}`, enabled: false, duration: TPL_GAP, transition: 'crossfade' });
     // Cierre: pantalla de CTA sobre plantilla de fondo (antes el reel terminaba cortado en el último avatar)
-    const ctaHook = closing?.kind === 'gift' && plan.keyword ? `Comentá «${plan.keyword}»` : (closing?.text || 'Seguime para más ideas como esta');
-    const ctaReveal = closing?.kind === 'gift' ? String(closing.text || '').replace(/^🎁\s*/, '') : (closing?.sub || 'Guardá este video para tenerlo a mano 📌');
+    let ctaHook = closing?.kind === 'gift' && plan.keyword ? `Comentá «${plan.keyword}»` : (closing?.text || 'Seguime para más ideas como esta');
+    let ctaReveal = closing?.kind === 'gift' ? String(closing.text || '').replace(/^🎁\s*/, '') : (closing?.sub || 'Guardá este video para tenerlo a mano 📌');
+    // Si el avatar cierra pidiendo algo («Guardalo», «Comentá…», «Seguime»), la pantalla final pide LO MISMO
+    // (antes podía decir «Seguime» y la pantalla «Comentá X»: el Director no escuchaba al avatar)
+    // Texto que dice un tramo de avatar: el clip guarda el número de frase (1, 2, 3) del video «a | b | c»
+    const saidBy = c => {
+      const v = b.videos()[c.mediaIndex] || {};
+      const parts = String(v.avatarPhrase || v.avatarHook || '').split(/\s*\|\s*/).filter(Boolean);
+      return parts.length > 1 ? (parts[(Number(c.avatarPhrase) || 1) - 1] || '') : (parts[0] || '');
+    };
+    const lastAvatar = [...clips].reverse().find(c => c.avatar);
+    const closerSaid = lastAvatar ? saidBy(lastAvatar) : '';
+    const fromCloser = closing?.kind === 'gift' ? null : window.PhraseIntent?.ctaFromCloser?.(closerSaid, plan.keyword);
+    if (fromCloser) { ctaHook = fromCloser.hook; ctaReveal = fromCloser.reveal; }
     segments.push({ id: 'tail', enabled: true, duration: CTA_DUR, transition: 'crossfade', styleId: window.ReelPresets?.templateById?.['tarjeta-story-cta'] ? 'tarjeta-story-cta' : undefined,
       hook: ctaHook.slice(0, 120), reveal: ctaReveal.slice(0, 220) });
 
@@ -920,17 +935,36 @@
     t += CTA_DUR;
     // Escenas 3D, emojis vivos, botón y sonidos en los apoyos y el CTA (sobre el avatar no va nada)
     const art = window.DirectorDesign?.buildBroll?.(row, beats, i, { keyword: plan.keyword }) || { fx: [], stickers: [], sfx: [] };
-    // Transiciones: el avatar aparece y desaparece (zoom, círculo, barrido…) en vez de cortes secos
-    const AV_TX = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up', 'whip-pan', 'light-leak'];
+    // Transiciones con motivo (phrase-intent.js): el avatar entra con corte seco (se ve entero y quieto) y el apoyo
+    // entra según lo que dice el avatar antes o el texto que lleva (giro → barrido, número → zoom…), espaciadas ≥ 3 s.
+    // La red del Director solo puede cambiarla por otra del MISMO motivo, nunca poner efectos sin razón.
+    const AV_TX = ['zoom-in', 'zoom-blur', 'crossfade', 'slide-up', 'slide-left', 'whip-pan', 'glitch-cut', 'shake-cut', 'wipe-diagonal'];
+    const PI = window.PhraseIntent;
+    const phraseOfClip = c => (c.avatar ? saidBy(c) : String(c.__textForTx || ''));
+    let clipAt = 0;
+    const cuts = clips.map((c, n) => {
+      const at = clipAt;
+      clipAt += c.type === 'image' ? Number(c.duration) || 2.5 : (c.trimEnd - c.trimStart);
+      if (tplAfter.has(n)) clipAt += TPL_GAP;
+      // Lo que «pide» el apoyo: su propio texto o, si no tiene, lo que el avatar acaba de decir para presentarlo
+      const text = c.avatar ? '' : (phraseOfClip(c) || (n > 0 && clips[n - 1].avatar ? phraseOfClip(clips[n - 1]) : ''));
+      return { toAvatar: Boolean(c.avatar), text, at };
+    });
+    const motivated = PI?.planTransitions ? PI.planTransitions(cuts, AV_TX) : clips.map((c, n) => (n && !c.avatar ? 'crossfade' : 'none'));
     clips.forEach((c, n) => {
+      delete c.__textForTx;
       if (n === 0) return;
+      const ruled = motivated[n] || 'none';
       const B = window.DirectorBrain;
-      const ruled = AV_TX[(n + i) % AV_TX.length];
-      c.transition = B ? B.choose('transition', AV_TX.map(t => ({ id: t, prior: t === ruled ? 0.6 : 0.4 })),
-        { niche: brainNiche, style: 'avatar', prev: n > 1 ? clips[n - 1].transition : '', position: n / clips.length, text: c.avatar ? 'avatar' : 'apoyo' },
-        { reel: brainReel, avoid: n > 1 ? [clips[n - 1].transition] : [], explore: 0.3 }) || ruled : ruled;
-      c.sfx = 'auto';
-      c.allowAvatarTransition = true;
+      const family = PI?.intentOf ? PI.intentOf(cuts[n].text) : 'neutral';
+      // Con motivo, la red elige entre transiciones de esa misma intención (aprende cuál prefiere el usuario)
+      const options = ruled === 'none' ? [] : [...new Set([ruled, ...AV_TX.filter(t => t !== ruled && PI?.transitionFor?.({ text: cuts[n].text, allowed: [t], index: n }) === t)])];
+      c.transition = B && options.length > 1
+        ? B.choose('transition', options.map(t => ({ id: t, prior: t === ruled ? 0.7 : 0.4 })),
+          { niche: brainNiche, style: 'avatar', prev: n > 1 ? clips[n - 1].transition : '', position: n / clips.length, text: family },
+          { reel: brainReel, avoid: n > 1 ? [clips[n - 1].transition] : [], explore: 0.2 }) || ruled
+        : ruled;
+      c.sfx = c.transition === 'none' ? 'none' : 'auto';
     });
     row.clips = clips;
     row.avatarMode = true;
@@ -958,15 +992,21 @@
     const beat = plan.beats.find(x => t >= x.start && t < x.start + x.dur) || plan.beats[plan.beats.length - 1];
     if (!beat) return;
     let text = beat.text, sub = beat.sub;
+    const row = opts.row || {};
+    const subsOn = window.StudioAudio?.subtitlesOn?.() !== false;
+    const hasKaraokeSubs = Array.isArray(row.subtitles) && row.subtitles.length > 0;
     if (beat.kind === 'avatar') {
-      const subsOn = window.StudioAudio?.subtitlesOn?.() !== false;
       const srcT = beat.src + (t - beat.start);
       const c = subsOn && (plan.subs?.[beat.mediaIndex] || []).find(x => srcT >= x.start && srcT < x.end + 0.12);
       text = c ? c.text : '';
       sub = '';
+    } else if (beat.kind === 'template') {
+      return;
+    } else if (plan.style === 'asistente' && beat.kind === 'broll' && subsOn && hasKaraokeSubs) {
+      // Los subtítulos palabra por palabra ya muestran lo que se dice: no dibujar un segundo cartel repetido encima
+      return;
     }
     if (!text) return;
-    const row = opts.row || {};
     const ov = overrideOf(row, 'subtitle');
     const top = plan.style === 'asistente' && beat.kind === 'broll';
     const y0 = top ? H * 0.12 : H * 0.64;

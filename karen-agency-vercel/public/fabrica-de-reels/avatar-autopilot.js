@@ -227,11 +227,13 @@
       if (!single.length) return [];
     }
     // Retención medida en Meta (frase → índice; 1 = lo normal de la cuenta): las que retienen suben, las flojas bajan.
-    // Pesa como hasta 2 usos: nunca le gana al encaje con el guion (× 100).
+    // Pesa como hasta 2 usos.
     const ret = new Map(Object.entries(retention || {}).map(([k, v]) => [phraseKey(k), Number(v)]).filter(([, v]) => Number.isFinite(v)));
     const retBonus = x => { const v = ret.get(phraseKey(x.avatarPhrase)); return v ? Math.max(-2, Math.min(2, (v - 1) * 4)) : 0; };
-    // El que mejor encaja con el guion va primero (el encaje × 100 pesa más que los usos)
-    const scored = single.map(x => ({ x, score: (Number(uses[x.url]) || 0) + (sessionUsed && sessionUsed.has(x.url) ? 50 : 0) + rnd() * 0.9 - (fit.get(x)?.score || 0) * 100 - retBonus(x) }))
+    // El encaje con el guion ya es un filtro (las que no encajan no entran). Entre las que encajan, encajar mejor vale
+    // como mucho 3 usos: antes valía × 100 y la misma frase ganaba siempre aunque se hubiera usado 50 veces.
+    const FIT_WEIGHT = 1.5;
+    const scored = single.map(x => ({ x, score: (Number(uses[x.url]) || 0) + (sessionUsed && sessionUsed.has(x.url) ? 50 : 0) + rnd() * 0.9 - Math.min(2, fit.get(x)?.score || 0) * FIT_WEIGHT - retBonus(x) }))
       .sort((a, b) => a.score - b.score).map(s => s.x);
     const picked = [];
     const phrases = new Set();
