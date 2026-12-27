@@ -22,6 +22,7 @@
       .ksd-pill-input:focus { border-color: #DC1786; }
       .ksd-select-box { width: 100%; height: 38px; padding: 0 28px 0 12px; border-radius: 12px; border: 1px solid rgba(var(--ks-ink-rgb), 0.14); background: var(--ks-navy); color: var(--ks-text); font-size: 12px; font-weight: 600; box-sizing: border-box; }
       .ksd-h-serif { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-weight: 700; color: var(--ks-text); line-height: 1.2; }
+      @media (max-width: 640px) { .ksd-mat { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
     `;
     document.head?.appendChild(st);
   }
@@ -58,7 +59,7 @@
     section: 'inicio', clientId: '', tab: 'todo',
     search: '', matFilter: 'available', matFolder: '', avatarLook: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
-    draft: null, menuOpen: false,
+    draft: null, menuOpen: false, ajustesSub: 'config',
     pendingSel: new Set(),
     dossierGroup: 'base', dossierShowAll: false, dossierEditing: {}
   };
@@ -395,7 +396,7 @@
 
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
-  const TABS = [['todo', 'Todo'], ['estrategia', 'Estrategia & Biblia'], ['contenido', 'Contenido'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['virales', '🔥 Virales'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
+  const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['avatar', '🧑 Mi Avatar'], ['miclon', '🧬 Mi Clon'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['virales', '🔥 Virales'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
   const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda'];
   const ymNow = () => new Date().toISOString().slice(0, 7);
   const publishedThisMonth = (c) => (c.posts || []).filter(p => p.status === 'published' && String(p.publishedAt || '').slice(0, 7) === ymNow());
@@ -1721,7 +1722,7 @@
         </div>
         ${locsBar}
         ${errBox}
-        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards.map(card).join('')}</div>
+        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${cards.map(card).join('')}</div>
       </div>`;
     }
     const items = sortAvatarClips(open.items);
@@ -1749,7 +1750,7 @@
       ${real ? '' : `<div style="font-size:12px;color:var(--ks-text-muted)">Estos clips todavía no tienen look. Tocá «← Looks» y «🔄 Ordenar looks», o elegilos y movelos a mano.</div>`}
       ${locsBar}
       ${errBox}
-      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${items.map((u, i) => lookClipBox(u, i, sel, c)).join('')}</div>
+      <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${items.map((u, i) => lookClipBox(u, i, sel, c)).join('')}</div>
     </div>`;
   }
 
@@ -2062,7 +2063,7 @@
         ${saySection}
       </div>
       ${cloneItems.length
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
         : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «✨ Grabar próximas 6 palabras» para empezar con la foto del Avatar.</div>`}`;
   }
 
@@ -2083,6 +2084,15 @@
     let moreCount = 0;
 
     const folderItems = S.matFolder ? all.filter(u => u.groupId === S.matFolder && u.status !== 'trashed') : [];
+    if (folderItems.length > 1 && folderItems.some(u => Number(u?.slideOrder) > 0 || /(\d{1,3})\.(?:png|jpe?g|webp)(?:\?|$)/i.test(String(u?.filename || '')))) {
+      const orderOf = (u) => {
+        const so = Number(u?.slideOrder);
+        if (Number.isFinite(so) && so > 0) return so;
+        const m = String(u?.filename || u?.url || '').match(/(\d{1,3})\.(?:png|jpe?g|webp)(?:\?|$)/i);
+        return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
+      };
+      folderItems.sort((a, b) => orderOf(a) - orderOf(b));
+    }
     let visibleGalleryItems = [];
     let visibleGalleryTitle = 'Material del cliente';
     const rawGalleryPool = all.filter(u => u.status !== 'trashed');
@@ -2135,13 +2145,13 @@
         <div style="display:flex;flex-direction:column;gap:8px">
           <div style="font-size:13px;font-weight:700;color:var(--ks-gold-text)">🧩 Carruseles (${carousels.size}) <span style="font-weight:400;color:var(--ks-text-muted)">· Cada subcarpeta es 1 carrusel</span></div>
           ${carCards
-            ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${carCards}</div>`
+            ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${carCards}</div>`
             : `<div style="padding:18px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.32);border-radius:12px;color:var(--ks-text-muted);font-size:13px">Todavía no hay subcarpetas de carruseles. Tocá «🧩 + Nuevo carrusel» o agrupá fotos.</div>`}
         </div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <div style="font-size:13px;font-weight:700;color:var(--ks-text-soft)">📷 Fotos y piezas de Feed (${looseFeed.length})</div>
           ${feedCards
-            ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${feedCards}</div>`
+            ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${feedCards}</div>`
             : `<div style="padding:20px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.14);border-radius:12px;color:var(--ks-text-muted);font-size:13px">No hay fotos sueltas en Feed todavía. Tocá «↑ Subir a Feed».</div>`}
         </div>`;
     } else if (S.matFolder === 'folder_story') {
@@ -2158,7 +2168,7 @@
           </div>
         </div>
         ${stCards
-          ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${stCards}</div>`
+          ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${stCards}</div>`
           : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(236,72,153,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay material en Historias. Subí fotos o videos exclusivos para historias con «↑ Subir a Historias».</div>`}`;
     } else if (S.matFolder === 'folder_reel') {
       visibleGalleryItems = reelAll;
@@ -2176,7 +2186,7 @@
           </div>
         </div>
         ${rlCards
-          ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${rlCards}</div>`
+          ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${rlCards}</div>`
           : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(16,185,129,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay videos en Reels. Subí material exclusivo para reels con «↑ Subir a Reels».</div>`}`;
     } else if (S.matFolder && folderItems.length) {
       const fName = folderItems[0].groupName || `Carrusel ${folderItems.length} fotos`;
@@ -2195,7 +2205,7 @@
             <button type="button" data-a="carPublish" data-gid="${esc(S.matFolder)}" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">${fInfo.state === 'available' ? '🚀 Publicar / Programar' : '🚀 Volver a usar'}</button>
           </div>
         </div>
-        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${folderItems.map((u, i) => matCell(u, i, sel, true, stateOf(u))).join('')}</div>`;
+        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${folderItems.map((u, i) => matCell(u, i, sel, true, stateOf(u))).join('')}</div>`;
     } else {
       if (S.matFolder) S.matFolder = '';
       const folders = new Map();
@@ -2246,20 +2256,20 @@
         </div>` : '';
       const fixedCatCard = (gid, icon, title, subtitle, count, rgb) => S.matFilter === 'available' ? `
         <div data-a="openFolder" data-gid="${gid}" style="border-radius:14px;background:linear-gradient(135deg,rgba(${rgb},0.16),var(--ks-card));border:1px solid rgba(${rgb},0.45);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
-          <div style="aspect-ratio:1/1;background:rgba(${rgb},0.12);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
-            <span style="font-size:46px">${icon}</span>
-            <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-text);font-size:11px;font-weight:700;z-index:2">${icon} ${title} · ${count}</span>
+          <div style="aspect-ratio:4/3;background:rgba(${rgb},0.12);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
+            <span style="font-size:32px">${icon}</span>
+            <span style="position:absolute;top:7px;left:7px;padding:2px 7px;border-radius:7px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-text);font-size:10.5px;font-weight:700;z-index:2">${icon} ${title} · ${count}</span>
           </div>
-          <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
-            <div style="font-size:12px;font-weight:700;color:var(--ks-text)">${subtitle}</div>
+          <div style="padding:7px 9px;display:flex;align-items:center;justify-content:space-between;gap:4px">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ks-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${subtitle}</div>
             <span style="font-size:11px;color:var(--ks-text-soft)">→</span>
           </div>
         </div>` : '';
       const feedFolderCard = fixedCatCard('folder_feed', '⊞', 'Feed', 'Fotos y Carruseles', feedCount, '59,130,246');
       const storyFolderCard = fixedCatCard('folder_story', '◎', 'Historias', 'Material de historias', storyCount, '236,72,153');
       const reelFolderCard = fixedCatCard('folder_reel', '▶', 'Reels', 'Videos para reels', reelCount, '16,185,129');
-      bodyHtml = (avatarFolderCard || cloneFolderCard || feedFolderCard || storyFolderCard || reelFolderCard || folderCards || looseCards)
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${feedFolderCard}${storyFolderCard}${reelFolderCard}${avatarFolderCard}${cloneFolderCard}${folderCards}${looseCards}</div>`
+      bodyHtml = (feedFolderCard || storyFolderCard || reelFolderCard || folderCards || looseCards)
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${feedFolderCard}${storyFolderCard}${reelFolderCard}${folderCards}${looseCards}</div>`
         : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.12);border-radius:14px;color:var(--ks-text-muted)">${emptyMsg}</div>`;
     }
     S.visibleGalleryItems = visibleGalleryItems;
@@ -2283,7 +2293,7 @@
       <section aria-label="Material" style="width:100%;min-width:0;display:flex;flex-direction:column;gap:16px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
           <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.1);padding:4px;box-shadow:0 2px 8px rgba(11,28,48,0.06);max-width:100%">
-            ${navChip('available', 'Material', counts.available)}${folderPill('folder_feed', `Feed · ${feedCount}`, '59,130,246')}${folderPill('folder_story', `Historias · ${storyCount}`, '236,72,153')}${folderPill('folder_reel', `Reels · ${reelCount}`, '16,185,129')}${navChip('photo', 'Fotos')}${navChip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${pillBase}${avOn ? 'background:rgba(245,185,66,0.28);border:1px solid rgba(245,185,66,0.5);color:var(--ks-gold-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="${pillBase}${clOn ? 'background:rgba(139,92,246,0.24);border:1px solid rgba(139,92,246,0.5);color:var(--ks-violet-text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.08)' : 'background:transparent;color:var(--ks-text-soft)'}">Mi clon · ${cloneCount}</button>${navChip('scheduled', 'Programados', counts.scheduled)}${navChip('published', 'Publicados', counts.published)}${navChip('trashed', 'Papelera', counts.trashed)}
+            ${navChip('available', 'Material', counts.available)}${folderPill('folder_feed', `Feed · ${feedCount}`, '59,130,246')}${folderPill('folder_story', `Historias · ${storyCount}`, '236,72,153')}${folderPill('folder_reel', `Reels · ${reelCount}`, '16,185,129')}${navChip('photo', 'Fotos')}${navChip('video', 'Videos')}${navChip('scheduled', 'Programados', counts.scheduled)}${navChip('published', 'Publicados', counts.published)}${navChip('trashed', 'Papelera', counts.trashed)}
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex:0 0 auto">
             <button type="button" data-a="openGallery" ${S.visibleGalleryAll.length ? '' : 'disabled'} title="Vista Galería" aria-label="Vista Galería" style="${iconCircle};${S.visibleGalleryAll.length ? '' : 'opacity:.45;cursor:not-allowed'}">⊞</button>
@@ -2512,7 +2522,17 @@
 
     const hasTools = Boolean(socialTools.trim() || aiTools.trim());
 
+    const subNav = `<div style="display:inline-flex;align-items:center;gap:4px;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.12);padding:4px;margin-bottom:14px">
+      <button type="button" data-a="ajustesSub" data-k="config" style="height:32px;padding:0 14px;border-radius:999px;border:0;font-size:12.5px;font-weight:700;cursor:pointer;${S.ajustesSub !== 'estrategia' ? 'background:rgba(245,185,66,0.22);color:var(--ks-gold-text)' : 'background:transparent;color:var(--ks-text-soft)'}">⚙️ Configuración</button>
+      <button type="button" data-a="ajustesSub" data-k="estrategia" style="height:32px;padding:0 14px;border-radius:999px;border:0;font-size:12.5px;font-weight:700;cursor:pointer;${S.ajustesSub === 'estrategia' ? 'background:rgba(245,185,66,0.22);color:var(--ks-gold-text)' : 'background:transparent;color:var(--ks-text-soft)'}">📖 Estrategia & Biblia</button>
+    </div>`;
+    if (S.ajustesSub === 'estrategia') {
+      const inner = String(renderEstrategia(c) || '').replace(/^<main[^>]*>/i, '').replace(/<\/main>\s*$/i, '');
+      return `<main class="ksd-main ksx-main ks-cfg-main">${subNav}${inner}</main>`;
+    }
+
     return `<main class="ksd-main ksx-main ks-cfg-main">
+      ${subNav}
       <div class="ks-cfg-topbar">
         <div>
           <h2 class="ks-cfg-title">Configuración de la cuenta</h2>
@@ -2863,10 +2883,29 @@
     const c = S.clientId ? clientById(S.clientId) : null;
     let html = '';
     if (S.clientId && c) {
+      if (S.tab === 'estrategia') { S.tab = 'ajustes'; S.ajustesSub = 'estrategia'; }
       html = fichaHead(c);
       if (S.tab === 'todo') html += renderTodoSummary(c);
       else if (S.tab === 'contenido') html += renderContenido(c);
-      else if (S.tab === 'estrategia') html += renderEstrategia(c);
+      else if (S.tab === 'avatar') {
+        S.matFolder = 'folder_avatar';
+        const { all, sel } = matList(c);
+        S.visibleGalleryItems = all.filter(u => isAvatarUpload(u) && u.status !== 'trashed');
+        S.visibleGalleryAll = S.visibleGalleryItems;
+        S.visibleGalleryTitle = 'Mi Avatar';
+        S.visibleGalleryInFolder = true;
+        html += `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 24px 28px;display:flex;flex-direction:column;gap:16px">${renderAvatarFolderPanel(c, all, sel)}</main>`;
+      }
+      else if (S.tab === 'miclon') {
+        S.matFolder = 'folder_mi_clon';
+        const { all, sel } = matList(c);
+        S.visibleGalleryItems = all.filter(isCloneUpload);
+        S.visibleGalleryAll = S.visibleGalleryItems;
+        S.visibleGalleryTitle = 'Mi Clon';
+        S.visibleGalleryInFolder = true;
+        html += `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 24px 28px;display:flex;flex-direction:column;gap:16px">${renderMiClonFolderPanel(c, all, sel)}</main>`;
+      }
+      else if (S.tab === 'estrategia') { S.tab = 'ajustes'; S.ajustesSub = 'estrategia'; html += renderAjustes(c); }
       else if (S.tab === 'publicados') html += renderPublicados(c);
       else if (S.tab === 'calendario') html += renderCalendario(c);
       else if (S.tab === 'ajustes') html += renderAjustes(c);
@@ -2912,7 +2951,7 @@
   // ── Navegación ────────────────────────────────────────────────────────────
   let inside = false; // evita que nuestras llamadas a las funciones viejas vuelvan a pasar por los enganches
   function callOrig(fn, ...args) { inside = true; try { return fn(...args); } finally { inside = false; } }
-  const TAB_MAP = { material: 'contenido', ig: 'contenido', pending: 'calendario', calendar: 'calendario', dms: 'mensajes', comments: 'mensajes', tiendacloud: 'tienda', stats: 'estadisticas', recommendations: 'estadisticas', all: 'todo' };
+  const TAB_MAP = { material: 'contenido', ig: 'contenido', pending: 'calendario', calendar: 'calendario', dms: 'mensajes', comments: 'mensajes', tiendacloud: 'tienda', stats: 'estadisticas', recommendations: 'estadisticas', all: 'todo', estrategia: 'estrategia' };
   const mapTab = (t) => TAB_MAP[t] || (TABS.some(x => x[0] === t) ? t : 'todo');
 
   function go(section) {
@@ -2926,8 +2965,13 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function openClient(id, tab) {
+    const rawTab = mapTab(tab);
     S.menuOpen = false;
-    S.section = 'clientes'; S.clientId = id; S.tab = mapTab(tab); S.matLimit = 40; S.draft = null; S.calDay = '';
+    S.section = 'clientes'; S.clientId = id;
+    if (rawTab === 'estrategia') { S.tab = 'ajustes'; S.ajustesSub = 'estrategia'; }
+    else { S.tab = rawTab; S.ajustesSub = 'config'; }
+    S.matFolder = rawTab === 'avatar' ? 'folder_avatar' : rawTab === 'miclon' ? 'folder_mi_clon' : '';
+    S.matLimit = 40; S.draft = null; S.calDay = '';
     S.avatarLoc = '';
     S.dossierGroup = 'base'; S.dossierShowAll = false; S.dossierEditing = {};
     const now = new Date(); S.calY = now.getFullYear(); S.calM = now.getMonth();
@@ -2937,7 +2981,18 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function setTab(k) {
-    S.tab = mapTab(k); S.menuOpen = false;
+    const next = mapTab(k);
+    if (next === 'estrategia') {
+      S.tab = 'ajustes';
+      S.ajustesSub = 'estrategia';
+    } else {
+      S.tab = next;
+      if (next === 'ajustes') S.ajustesSub = 'config';
+      if (next === 'avatar') S.matFolder = 'folder_avatar';
+      else if (next === 'miclon') S.matFolder = 'folder_mi_clon';
+      else if (S.matFolder === 'folder_avatar' || S.matFolder === 'folder_mi_clon') S.matFolder = '';
+    }
+    S.menuOpen = false;
     if (S.tab === 'ajustes') S.draft = null;
     renderAll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3008,8 +3063,17 @@
     tech: () => { techOpen = true; $id('botMonitorDialog')?.classList.remove('hidden'); },
     matFilter: (el) => { S.matFilter = el.dataset.k; S.matFolder = ''; S.matLimit = 40; renderScreen(); },
     matMore: () => { S.matLimit += 40; renderScreen(); },
-    openFolder: (el) => { S.matFolder = el.dataset.gid || ''; S.avatarLook = ''; renderScreen(); },
-    closeFolder: () => { S.matFolder = ''; S.avatarLook = ''; renderScreen(); },
+    ajustesSub: (el) => { S.ajustesSub = el.dataset.k === 'estrategia' ? 'estrategia' : 'config'; renderScreen(); },
+    openFolder: (el) => {
+      const gid = el.dataset.gid || '';
+      if (gid === 'folder_avatar') { S.avatarLook = ''; return setTab('avatar'); }
+      if (gid === 'folder_mi_clon') { S.avatarLook = ''; return setTab('miclon'); }
+      S.matFolder = gid; S.avatarLook = ''; renderScreen();
+    },
+    closeFolder: () => {
+      if (S.tab === 'avatar' || S.tab === 'miclon') return setTab('contenido');
+      S.matFolder = ''; S.avatarLook = ''; renderScreen();
+    },
     avatarLookOpen: (el) => { S.avatarLook = el.dataset.id || ''; g('selectedUploadIds')?.clear?.(); renderScreen(); },
     avatarLookBack: () => { S.avatarLook = ''; g('selectedUploadIds')?.clear?.(); renderScreen(); },
     avatarLooksClassify: async () => {

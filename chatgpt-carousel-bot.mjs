@@ -112,12 +112,15 @@ export function buildGridSheetPrompt({
 
   return [
     `Generá UNA sola imagen en alta resolución diseñada como una CUADRÍCULA EXACTA DE 2×2 (2 columnas × 2 filas = 4 placas verticales independientes 4:5 para carrusel de Instagram, todas del mismo tamaño exacto).`,
-    `ESTILO EDITORIAL: ${arch.name} — ${arch.visualDirection}`,
+    `ESTILO VISUAL (SIMPLE, LIMPIO Y NO GENÉRICO DE IA): ${arch.name} — ${arch.visualDirection}`,
+    `PALETA OBLIGATORIA: Sobria y minimalista, como diseñada a mano en Figma por un diseñador editorial. Usá MÁXIMO 2 a 3 colores apagados (por ejemplo: carbón mate #141416 o papel crema #F5F2EC + texto negro/blanco limpio + UN solo color de acento sutil).`,
+    `ESTRICTAMENTE PROHIBIDO: luces neón, resplandores cyan/magenta/violeta/fucsia, estética cyberpunk, íconos 3D flotando, símbolos de signos de pregunta brillantes, bordes luminosos, abanicos de billetes, exceso de colores saturados o sobrecarga visual.`,
+    `MARGEN DE SEGURIDAD: Dejá al menos 12% de margen vacío limpio en los 4 lados (arriba, abajo, izquierda y derecha) de CADA una de las 4 placas para que ningún titular ni pie quede cortado.`,
     `MARCA: ${businessName || handle || niche} ${handle ? `(${handle})` : ''} · NICHO: ${niche}.`,
     sheetIndex > 1
-      ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE la misma paleta de colores, tipografías, estilo visual y atmósfera editorial que la hoja anterior.`
-      : `JERARQUÍA VISUAL: Estilo revista premium / diseño gráfico profesional de Instagram. Tipografía en español perfecta, sin errores de ortografía, enorme contraste entre texto y fondo, margen interno seguro para que nada quede cortado.`,
-    `SEPARACIÓN LIMPIA: Las 4 placas están separadas únicamente por una línea divisoria recta muy fina y uniforme en cruz (+ en el centro). No agregues marcos gruesos, ni sombras externas, ni fondos alrededor de la grilla.`,
+      ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE la misma paleta sobria, tipografías y estilo minimalista que la hoja anterior.`
+      : `JERARQUÍA: Tipografía limpia en español perfecta, sin errores ortográficos, mucho espacio negativo (aire) y una sola idea protagonista por placa.`,
+    `SEPARACIÓN LIMPIA: Las 4 placas están separadas únicamente por una línea divisoria recta muy fina y uniforme en cruz (+ en el centro). No agregues marcos gruesos ni sombras externas.`,
     `NO agregues marcas de agua, NO pongas texto en inglés, NO inventes párrafos largos adicionales.`,
     '',
     panels

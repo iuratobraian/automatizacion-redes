@@ -23,7 +23,7 @@ import { splitCarouselGridSheet } from './carousel-grid-splitter.mjs';
 export const META_CAROUSEL_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
 const META_URL = process.env.META_AI_URL || 'https://www.meta.ai/';
 const IMAGE_TIMEOUT_MS = Number(process.env.META_IMAGE_TIMEOUT_MS) || 3 * 60_000;
-const LOGIN_WAIT_MS = Number(process.env.META_LOGIN_WAIT_MS) || 3 * 60_000;
+const LOGIN_WAIT_MS = Number(process.env.META_LOGIN_WAIT_MS) || 5 * 60_000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
@@ -44,13 +44,40 @@ function parseArgs(argv = process.argv.slice(2)) {
   return out;
 }
 
-const COMPOSER_SEL = 'textarea, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]';
+const COMPOSER_SEL = 'textarea[placeholder*="Pregunta" i], textarea[placeholder*="Ask" i], textarea[placeholder*="Imagin" i], textarea, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]';
+const LOGIN_BTN_SEL = 'header a:has-text("Iniciar sesión"), header button:has-text("Iniciar sesión"), header a:has-text("Log in"), header button:has-text("Log in"), nav a:has-text("Iniciar sesión"), nav button:has-text("Iniciar sesión"), nav a:has-text("Log in"), nav button:has-text("Log in"), [role="dialog"] button:has-text("Iniciar sesión"), [role="dialog"] button:has-text("Log in")';
+
+async function findVisibleComposer(page, timeoutMs = 15_000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const loc = page.locator(COMPOSER_SEL);
+    const n = await loc.count().catch(() => 0);
+    for (let i = 0; i < n; i++) {
+      const el = loc.nth(i);
+      const vis = await el.isVisible().catch(() => false);
+      if (vis) return el;
+    }
+    await sleep(300);
+  }
+  return null;
+}
+
+async function anyVisible(loc) {
+  const n = await loc.count().catch(() => 0);
+  for (let i = 0; i < n; i++) {
+    if (await loc.nth(i).isVisible().catch(() => false)) return true;
+  }
+  return false;
+}
 
 async function isLoggedIn(page) {
-  const composerVisible = await page.locator(COMPOSER_SEL).first().isVisible().catch(() => false);
-  if (!composerVisible) return false;
-  const loginVisible = await page.locator('a:has-text("Iniciar sesión"), button:has-text("Iniciar sesión"), a:has-text("Log in"), button:has-text("Log in")').first().isVisible().catch(() => false);
-  return !loginVisible;
+  const box = await findVisibleComposer(page, 2000);
+  if (!box) return false;
+  const loginVisible = await anyVisible(page.locator(LOGIN_BTN_SEL));
+  if (!loginVisible) return true;
+  // Si hay botón/avatar de perfil visible en header/nav, ya está logueado
+  const hasProfile = await anyVisible(page.locator('[aria-label*="Perfil" i], [aria-label*="Profile" i], [aria-label*="Cuenta" i], [aria-label*="Account" i], [title*="Perfil" i], [title*="Profile" i], header img, nav img'));
+  return hasProfile;
 }
 
 async function detectChallenge(page) {
@@ -86,19 +113,50 @@ async function listGeneratedImagesAfter(page, snippet = '') {
 }
 
 async function sendMessage(page, text) {
-  const box = page.locator(COMPOSER_SEL).last();
-  await box.waitFor({ state: 'visible', timeout: 25_000 });
-  await box.click();
-  await page.keyboard.press('Control+A').catch(() => {});
-  await page.keyboard.press('Backspace').catch(() => {});
-  await page.keyboard.insertText(text);
-  await sleep(450);
-  const send = page.locator('[aria-label="Enviar"], [aria-label="Send"], [aria-label*="Enviar mensaje"], button[type="submit"]').last();
+  const box = await findVisibleComposer(page, 25_000);
+  if (!box) throw new Error('No encontré el cuadro de texto visible en meta.ai.');
+  await box.scrollIntoViewIfNeeded().catch(() => {});
+  await box.click({ timeout: 5000 }).catch(() => {});
+  await box.focus().catch(() => {});
+  await sleep(250);
+  const isTextarea = await box.evaluate(el => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT').catch(() => false);
+  if (isTextarea) {
+    await box.fill(text, { timeout: 8000 }).catch(async () => {
+      await page.keyboard.press('Control+A').catch(() => {});
+      await page.keyboard.press('Backspace').catch(() => {});
+      await page.keyboard.insertText(text);
+    });
+  } else {
+    await page.keyboard.press('Control+A').catch(() => {});
+    await page.keyboard.press('Backspace').catch(() => {});
+    await page.keyboard.insertText(text);
+  }
+  await sleep(350);
+  // Confirmar que el texto completo entró antes de enviar; si falló, limpiar y reintentar sin truncar
+  const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const targetNorm = norm(text);
+  let typed = norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => ''));
+  if (typed.length < Math.floor(targetNorm.length * 0.85)) {
+    await box.click({ timeout: 5000 }).catch(() => {});
+    if (isTextarea) await box.fill('').catch(() => {});
+    else {
+      await page.keyboard.press('Control+A').catch(() => {});
+      await page.keyboard.press('Backspace').catch(() => {});
+    }
+    await page.keyboard.insertText(text);
+    await sleep(400);
+    typed = norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => ''));
+    if (typed.length < Math.min(20, targetNorm.length)) {
+      throw new Error('No se pudo escribir el prompt completo en el cuadro de meta.ai.');
+    }
+  }
+  const send = page.locator('button[aria-label="Enviar"], button[aria-label="Send"], button[aria-label*="Enviar mensaje" i], button[aria-label*="Send message" i], button[type="submit"]').last();
   if (await send.isVisible().catch(() => false) && await send.isEnabled().catch(() => false)) {
     await send.click();
   } else {
     await page.keyboard.press('Enter');
   }
+  await sleep(800);
 }
 
 async function waitForNewImage(page, seen, sentText = '') {
@@ -223,8 +281,17 @@ export async function runMetaAiCarouselBot(opts = {}) {
       const until = Date.now() + LOGIN_WAIT_MS;
       let ready = false;
       while (Date.now() < until) {
-        await sleep(5000);
-        if (!(await detectChallenge(page)) && await isLoggedIn(page)) { ready = true; break; }
+        await sleep(3500);
+        // Buscar la pestaña activa de meta.ai por si el login abrió popup o redirigió
+        const metaPages = context.pages().filter(p => /meta\.ai/i.test(String(p.url() || '')));
+        for (const mp of metaPages) {
+          if (!(await detectChallenge(mp)) && await isLoggedIn(mp)) {
+            page = mp;
+            ready = true;
+            break;
+          }
+        }
+        if (ready) break;
       }
       if (!ready) {
         keepLoginTab = page;

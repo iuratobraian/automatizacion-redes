@@ -27,7 +27,7 @@ export const EDITORIAL_CAROUSEL_ARCHETYPES = [
     name: 'Revista Editorial',
     whenToUse: 'Autoridad, sistemas, casos reales, aprendizajes concretos y ahorro de tiempo o plata.',
     coverFormula: 'Titular grande y elegante en serif (máx 7 palabras) con UNA palabra clave destacada en cursiva o color acento + subtítulo de 1 línea con prueba concreta + "Deslizá →".',
-    visualDirection: 'Portada oscura de alto contraste editorial (negro/grafito/azul profundo o foto oscurecida). Placas internas limpias en crema/marfil o grafito con tipografía protagonista, jerarquía impecable, mucho aire y número de página discreto (01/04..04/04).',
+    visualDirection: 'Diseño editorial minimalista hecho por diseñador humano (cero estética IA): máximo 2 a 3 colores sobrios (carbón mate o crema papel + tipografía limpia blanco/negro + UN solo acento apagado opcional). Fondo simple con muchísimo aire y 12% de margen seguro en los 4 bordes para que ningún texto se corte. Número de página discreto (01/04..04/04).',
     slideRhythm: [
       'Placa 1 (Portada gancho): afirmación provocadora o pregunta directa que promete un resultado concreto.',
       'Placa 2 (El problema real): qué hace mal la mayoría hoy y por qué le cuesta tiempo, plata o paz mental.',
@@ -40,7 +40,7 @@ export const EDITORIAL_CAROUSEL_ARCHETYPES = [
     name: 'Contraste Brutal 80/20',
     whenToUse: 'Trading, productividad, fitness, disciplina, errores caros y verdades incómodas.',
     coverFormula: 'Doble panel o contraste visual directo con DOS cifras o ideas opuestas gigantes (ej: "80% esperando / 20% operando" o "90% improvisando / 10% con plan").',
-    visualDirection: 'Alto impacto visual tipo split superior/inferior o comparación clara, tipografía sans-serif extra bold en blanco con sombra sutil sobre escenas reales oscuras, contraste inmediato legible en 0.5 segundos desde el celular.',
+    visualDirection: 'Diseño simple y directo de alto contraste (máximo 2 tonos base: negro/carbón mate o gris muy oscuro + texto blanco limpio + un solo acento discreto opcional). Nada de luces neón, brillos cyan/violeta, íconos 3D flotando ni billetes. Tipografía sans-serif firme y legible con 12% de margen seguro en los 4 bordes.',
     slideRhythm: [
       'Placa 1 (Portada contraste): proporción o contraste brutal que frena el scroll al instante.',
       'Placa 2 (Qué es el 80% que falla): error cotidiano contado en lenguaje real de la calle.',
@@ -53,7 +53,7 @@ export const EDITORIAL_CAROUSEL_ARCHETYPES = [
     name: 'Guía Real de Alto Valor',
     whenToUse: 'Guías prácticas, errores frecuentes, mitos vs realidad y procesos paso a paso.',
     coverFormula: 'Etiqueta superior chica en mayúsculas y color acento (ej: "TRADING · GESTIÓN DE RIESGO") + titular en primera persona o beneficio medible (máx 8 palabras) + subtítulo de valor real + "Deslizá →".',
-    visualDirection: 'Fotografía realista atmosférica con degradado oscuro inferior para que el texto blanco resalte con nitidez absoluta. Etiqueta superior en amarillo cálido o color acento de marca, tipografía limpia moderna sans bold.',
+    visualDirection: 'Fotografía real sobria y natural (o fondo limpio monocromo mate) con degradado oscuro suave para lectura impecable. Máximo 2 a 3 colores contenidos: blanco limpio + un solo tono acento sutil para la etiqueta superior. Cero saturación exagerada, cero efectos neón, 12% de margen seguro en los 4 bordes.',
     slideRhythm: [
       'Placa 1 (Portada promesa): categoría + situación real + beneficio concreto que vale guardar.',
       'Placa 2 (Primer punto clave): el error o requisito que nadie te avisa al empezar.',
@@ -66,7 +66,7 @@ export const EDITORIAL_CAROUSEL_ARCHETYPES = [
     name: 'Dolor → Acción Hoy',
     whenToUse: 'Debates, frustraciones diarias del cliente ideal y objeciones comunes antes de comprar.',
     coverFormula: 'Escena cotidiana exacta con la que el lector dice "ese soy yo" (sin exageraciones ni promesas falsas).',
-    visualDirection: 'Estética editorial contemporánea de alto contraste, tipografía bold limpia + acento de color puntual en la palabra más tensa, composición ordenada con margen seguro y texto perfectamente legible.',
+    visualDirection: 'Estética editorial minimalista y serena: fondo plano limpio (crema suave, gris piedra o carbón mate), tipografía protagonista con excelente aire alrededor, máximo 2 colores principales y 1 acento discreto. Margen interno seguro del 12% en los 4 bordes. Parece diseñado a mano, nunca generado por IA.',
     slideRhythm: [
       'Placa 1 (Dolor exacto): frase corta que nombra el problema que hoy le quita el sueño.',
       'Placa 2 (Por qué no se arregla solo): la trampa mental o hábito invisible detrás del problema.',
@@ -81,7 +81,8 @@ export const BANNED_PATTERNS_BLOCK = [
   '- NUNCA arranques con saludos corporativos ("Hola a todos", "Bienvenidos", "Hoy te traemos", "En este post te vamos a contar").',
   '- NUNCA uses frases motivacionales vacías ni humo ("cree en vos mismo", "el éxito depende de vos", "fórmula mágica", "resultados garantizados", "esto te va a cambiar la vida").',
   '- NUNCA pongas títulos genéricos que no dicen nada ("Tips importantes", "Consejos útiles", "Aprendé más", "Todo sobre el tema").',
-  '- NUNCA diseñes imágenes decorativas vacías sin idea clara: cada placa tiene que atrapar en menos de 1 segundo con un mensaje real.',
+  '- NUNCA diseñes imágenes decorativas vacías ni con estética genérica de IA: PROHIBIDO luces neón, brillos cyan/magenta/violeta, estilos cyberpunk, íconos 3D flotando, marcos brillantes, abanicos de billetes ni exceso de colores saturados.',
+  '- SIEMPRE estilo editorial minimalista humano: máximo 2 a 3 colores sobrios, fondo simple con mucho aire y márgenes amplios (12%) para que ninguna letra toque el borde.',
   '- NUNCA inventes cifras, estudios ni testimonios falsos.'
 ].join('\n');
 

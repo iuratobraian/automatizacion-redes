@@ -12953,11 +12953,21 @@ export function mountAgencyRoutes(app, orchestrator) {
               const fc = (fresh.clients || []).find(x => x.id === clientId);
               if (!fc) break;
               const pad = String(img.slide).padStart(2, '0');
-              const savedFile = saveRawClientUploadFile(fc.id, `${prefix}-${groupId}-${pad}.png`, buffer);
+              const fname = `${prefix}-${groupId}-${pad}.png`;
+              let finalUrl = '';
+              const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+              for (let attempt = 0; attempt < 2 && !finalUrl; attempt++) {
+                try {
+                  const cld = await uploadBase64ToCloudinary(dataUri, fname);
+                  if (cld?.url) finalUrl = cld.url;
+                } catch {}
+              }
+              const savedFile = saveRawClientUploadFile(fc.id, fname, buffer);
+              if (!finalUrl) finalUrl = savedFile.url;
               const reg = registerAdminClientUpload({
                 db: fresh,
                 client: fc,
-                finalUrl: savedFile.url,
+                finalUrl,
                 filename: savedFile.filename,
                 isVideo: false,
                 notes: `[${pad}/${String(ordered.length).padStart(2, '0')}] ${img.headline || plan.topic}`.slice(0, 260),
