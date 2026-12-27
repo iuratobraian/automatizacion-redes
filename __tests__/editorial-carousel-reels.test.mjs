@@ -61,8 +61,8 @@ test('computeSlidePhase alterna entrada -> lectura -> salida -> respiro con vide
   assert.equal(ECS.computeSlidePhase(slide, 0.1).phase, 'enter');
   assert.equal(ECS.computeSlidePhase(slide, 1.5).phase, 'hold');
   assert.equal(ECS.computeSlidePhase(slide, 1.5).visible, true);
-  assert.equal(ECS.computeSlidePhase(slide, 3.05).phase, 'exit');
-  const br = ECS.computeSlidePhase(slide, 4.6);
+  assert.equal(ECS.computeSlidePhase(slide, 2.85).phase, 'exit');
+  const br = ECS.computeSlidePhase(slide, 3.15);
   assert.equal(br.phase, 'breathe');
   assert.equal(br.visible, false);
 
@@ -251,4 +251,131 @@ test('copia en karen-agency-vercel/public/fabrica-de-reels está sincronizada y 
     const b = fs.readFileSync(new URL(`../karen-agency-vercel/public/fabrica-de-reels/${name}`, import.meta.url), 'utf8');
     assert.equal(a, b, `archivo ${name} debe coincidir entre fabrica de reels y vercel public`);
   }
+});
+
+test('scheduleMotionInBreatheWindows programa hasta 3 Motion 3D sin encimar texto, CTA ni repetir ventana', () => {
+  const slides = [
+    { index: 1, kind: 'hook', start: 0, dur: 4.0, isLast: false },
+    { index: 2, kind: 'screen', start: 4.0, dur: 4.0, isLast: false },
+    { index: 3, kind: 'screen', start: 8.0, dur: 4.0, isLast: false },
+    { index: 4, kind: 'cta', start: 12.0, dur: 4.0, isLast: true }
+  ];
+  const fxList = [
+    { id: 'fx1', modelId: 'growth-curve', scale: 1.1 },
+    { id: 'fx2', modelId: 'glass-metric', scale: 0.9 },
+    { id: 'fx3', modelId: 'ms-versus', scale: 0.85 },
+    { id: 'fx4', modelId: 'ms-steps', scale: 0.85 }
+  ];
+  const placed = ECS.scheduleMotionInBreatheWindows(slides, fxList, { maxCount: 3, breatheEnabled: true, holdRatio: 0.60 });
+  assert.equal(placed.length, 3);
+  const starts = new Set(placed.map(x => x.start));
+  assert.equal(starts.size, 3, 'cada Motion 3D debe ir en su propia ventana de respiro');
+  for (const fx of placed) {
+    assert.equal(fx.editorialMotion, true);
+    assert.ok(fx.scale <= 0.95);
+    assert.ok(fx.start + fx.duration <= 12.05, 'no debe invadir la placa final CTA');
+    const hostSlide = slides.find(s => fx.start >= s.start && fx.start < s.start + s.dur);
+    assert.ok(hostSlide && !hostSlide.isLast);
+    assert.equal(ECS.computeSlidePhase(hostSlide, fx.start + 0.05, { breatheEnabled: true, holdRatio: 0.60 }).phase, 'breathe', 'debe arrancar recién cuando la placa salió');
+  }
+
+  // Si hay más efectos que ventanas libres, NO apila dos en la misma ventana
+  const oneWin = ECS.scheduleMotionInBreatheWindows([slides[0], slides[3]], fxList, { maxCount: 3, breatheEnabled: true, holdRatio: 0.60 });
+  assert.equal(oneWin.length, 1);
+
+  // Si el respiro está desactivado, no encimará Motion 3D sobre las placas
+  assert.equal(ECS.scheduleMotionInBreatheWindows(slides, fxList, { breatheEnabled: false }).length, 0);
+});
+
+test('matchCloneWordSequence arma frases reales palabra por palabra normalizando tildes y fallando limpio si falta una', () => {
+  const clips = [
+    { clonePhrase: 'Hola', url: 'https://cdn/hola.mp4' },
+    { clonePhrase: '¿Cómo estás?', url: 'https://cdn/como-estas.mp4' },
+    { clonePhrase: 'Gracias', url: 'https://cdn/gracias.mp4' },
+    { clonePhrase: 'por', url: 'https://cdn/por.mp4' },
+    { clonePhrase: 'quedarte', url: 'https://cdn/quedarte.mp4' },
+    { clonePhrase: 'hasta', url: 'https://cdn/hasta.mp4' },
+    { clonePhrase: 'él', url: 'https://cdn/el.mp4' },
+    { clonePhrase: 'final', url: 'https://cdn/final.mp4' }
+  ];
+  const open = ECS.matchCloneWordSequence('Hola como estas', clips);
+  assert.equal(open.length, 2);
+  assert.deepEqual(open.map(c => c.clonePhrase), ['Hola', '¿Cómo estás?']);
+
+  const close = ECS.matchCloneWordSequence('Gracias por quedarte hasta el final', clips);
+  assert.equal(close.length, 6);
+  assert.equal(close[4].clonePhrase, 'él');
+
+  assert.deepEqual(ECS.matchCloneWordSequence('Gracias por mirar hoy', clips), []);
+});
+
+test('computeSlidePhase usa ritmo ágil y el selector ofrece clone_editorial como opción separada', () => {
+  const brisk = { start: 0, dur: 3.0, isLast: false };
+  assert.equal(ECS.computeSlidePhase(brisk, 2.5).phase, 'breathe', 'una placa de 3s debe dejar ver el video/Motion 3D limpio');
+  const html = fs.readFileSync(new URL('../fabrica de reels/index.html', import.meta.url), 'utf8');
+  const matches = html.match(/value="clone_editorial"/g) || [];
+  assert.ok(matches.length >= 2, 'clone_editorial debe estar disponible en ambos selectores de estilo');
+});
+
+test('conectores de Mi Clon priorizan mismo look y continuidad, recortan bordes y evitan subtítulos duplicados', () => {
+  const clips = [
+    { id: 'c1', url: 'https://cdn/gracias.mp4', cloneUnit: 'palabra', clonePhrase: 'Gracias', avatarLookId: 'look_a', duration: 1.2 },
+    { id: 'c2', url: 'https://cdn/por.mp4', cloneUnit: 'palabra', clonePhrase: 'por', avatarLookId: 'look_a', duration: 0.9 },
+    { id: 'c3', url: 'https://cdn/quedarte.mp4', cloneUnit: 'palabra', clonePhrase: 'quedarte', avatarLookId: 'look_a', duration: 1.1 },
+    { id: 'c4', url: 'https://cdn/playa.mp4', cloneUnit: 'palabra', clonePhrase: 'Hola', avatarLookId: 'look_playa', duration: 1.0 }
+  ];
+  const graph = ECS.buildCloneConnectorGraph(clips);
+  assert.equal(graph.nodes, 4);
+  assert.ok(graph.totalEdges >= 2);
+  assert.ok(ECS.scoreCloneTransition(clips[0], clips[1]) > ECS.scoreCloneTransition(clips[0], clips[3]), 'mismo look y secuencia real debe superar otro look');
+  assert.equal(ECS.scoreCloneTransition(clips[0], clips[0]), -100, 'nunca debe repetir el mismo clip');
+
+  const edge = ECS.computeWordClipTrim(clips[0], 1.2);
+  assert.ok(edge.trimStart > 0 && edge.trimEnd < 1.2 && edge.dur >= 0.28 && edge.dur <= 1.05, 'debe recortar bordes muertos del clip de palabra');
+
+  // drawFrame sobre clip de palabra Mi Clon NO debe dibujar subtítulo duplicado
+  const row = {
+    handle: '@braianiurato',
+    businessName: 'tradeshare',
+    directorPlan: {
+      style: 'clone_editorial',
+      editorialMode: true,
+      beats: [{ kind: 'avatar', role: 'opener', isCloneWord: true, skipAutoSubs: true, start: 0, dur: 0.8, src: 0.1, mediaIndex: 0 }],
+      subs: { 0: [{ start: 0, end: 1.2, text: 'Gracias' }] }
+    }
+  };
+  const c = makeMockCtx();
+  ECS.drawFrame(c, row, row.directorPlan, 0.3, 1080, 1920, { handle: '@braianiurato', businessName: 'tradeshare' });
+  const texts = c.ops.filter(o => o[0] === 'fillText').map(o => o[1]);
+  assert.ok(!texts.some(t => t.includes('Gracias')), 'no debe duplicar el subtítulo quemado del video de Mi Clon');
+});
+
+test('drawFrame registra hitBoxes editables en la vista previa para cada texto de la placa', () => {
+  const row = {
+    hook: '80% ocultan costos',
+    pillar: 'CONTRATOS',
+    businessName: 'Karen',
+    handle: '@agenciaKSmarketing',
+    directorPlan: {
+      style: 'editorial',
+      keyword: 'PLAN',
+      beats: [
+        { kind: 'hook', start: 0, dur: 4.5, text: '80% ocultan costos', sub: 'La mayoría deja cargos ocultos.' },
+        { kind: 'cta', start: 4.5, dur: 4.0, text: 'Comentá', sub: 'Te leo.' }
+      ]
+    }
+  };
+  ECS.attachToPlan(row, { preferredTheme: 'deep_navy_guide' });
+  const hb = {};
+  const c = makeMockCtx();
+  ECS.drawFrame(c, row, row.directorPlan, 1.0, 540, 960, { handle: '@agenciaKSmarketing', hitBoxes: hb });
+  assert.ok(hb['edslide:1:headline'], 'headline debe ser editable en vista previa');
+  assert.ok(hb['edslide:1:kicker'], 'kicker debe ser editable en vista previa');
+  assert.ok(hb['edslide:1:subline'], 'subline debe ser editable en vista previa');
+});
+
+test('copia sincronizada incluye reel-renderer.js también', () => {
+  const a = fs.readFileSync(new URL('../fabrica de reels/reel-renderer.js', import.meta.url), 'utf8');
+  const b = fs.readFileSync(new URL('../karen-agency-vercel/public/fabrica-de-reels/reel-renderer.js', import.meta.url), 'utf8');
+  assert.equal(a, b, 'reel-renderer.js debe coincidir entre fabrica de reels y vercel public');
 });

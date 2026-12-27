@@ -23,7 +23,17 @@ import {
   parseSilences,
   phraseSegmentsFromSilences
 } from './avatar-split.mjs';
-import { findAvatarAngle, angleInstruction } from './avatar-scenes.mjs';
+import {
+  findAvatarAngle,
+  angleInstruction,
+  AVATAR_REF_LINE,
+  AVATAR_FAITHFUL_LOOK_LINE,
+  AVATAR_NO_TEXT_LINE,
+  AVATAR_FRAMING_LINE,
+  AVATAR_CLONE_FRAMING_LINE
+} from './avatar-scenes.mjs';
+import { planClipsFraming, buildCropFilter } from './avatar-framing.mjs';
+export { AVATAR_FAITHFUL_LOOK_LINE, AVATAR_NO_TEXT_LINE, AVATAR_FRAMING_LINE, AVATAR_CLONE_FRAMING_LINE };
 import { ffmpegBin } from './video-compat.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -412,7 +422,7 @@ function cloneScriptInstruction(list, lang, unit = 'frase') {
   if (unit === 'palabra' && n > 1) {
     // Palabras sueltas que después se unen en cualquier orden: tono parejo y misma postura en cada corte.
     return [
-      `La persona dice exactamente estas ${n} palabras o expresiones cortas, una por vez y en orden, en ${lang}:`,
+      `La persona pronuncia en voz alta (solo en el audio, nunca escritas en pantalla) exactamente estas ${n} palabras o expresiones cortas, una por vez y en orden, en ${lang}:`,
       list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
       'Cada una se dice clara, a ritmo de charla, con entonación neutra y pareja, como si estuviera en medio de una oración (sin bajar el tono como al terminar una frase; solo las que tienen signos de pregunta van con tono de pregunta), sin alargarla ni agregarle nada.',
       'Regla clave para cortar: entre una y otra la persona cierra la boca, vuelve a la misma postura neutra inicial (mirando fijo a cámara, cabeza quieta, hombros relajados) y hace una pausa en silencio de alrededor de 0.7 segundos.'
@@ -420,12 +430,12 @@ function cloneScriptInstruction(list, lang, unit = 'frase') {
   }
   return n > 1
     ? [
-      `La persona dice exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
+      `La persona pronuncia en voz alta (solo en el audio, nunca escritas en pantalla) exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
       list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
       'Regla clave de continuidad: al empezar y al terminar cada frase, la persona vuelve a la misma postura neutra inicial (mirando fijo a cámara, hombros relajados, boca suavemente cerrada) y hace una pausa silenciosa clara de alrededor de 0.7 segundos entre frase y frase para poder cortar justo en esas pausas.'
     ].join(' ')
     : [
-      `La persona dice exactamente esta frase en ${lang}, sin sobreactuar: "${list[0]}".`,
+      `La persona pronuncia en voz alta (solo en el audio, nunca escrita en pantalla) exactamente esta frase en ${lang}, sin sobreactuar: "${list[0]}".`,
       'Al empezar y al terminar la frase, la persona mantiene la misma postura neutra inicial (mirando fijo a cámara, hombros relajados, boca suavemente cerrada).'
     ].join(' ');
 }
@@ -456,9 +466,12 @@ export function buildCloneVideoPrompt({
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const approxSec = unit === 'palabra' && n > 3 ? '10 segundos' : n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
   const avatarLook = look === 'avatar';
-  const refLine = 'Animá la escena a partir de la imagen adjunta, manteniendo el estilo visual y una expresión natural y cercana.';
+  const refLine = AVATAR_REF_LINE;
+  const faithfulLine = AVATAR_FAITHFUL_LOOK_LINE;
+  const noTextLine = AVATAR_NO_TEXT_LINE;
   const wardrobeLine = matchAvatarWardrobe ? AVATAR_WARDROBE_LINE : '';
 
+  const framingLine = unit === 'palabra' || !avatarLook ? AVATAR_CLONE_FRAMING_LINE : AVATAR_FRAMING_LINE;
   if (avatarLook) {
     // Las tomas de una charla se unen: mismo fondo y luz de la foto en todas (sin cambiar de lugar) y la remera del Avatar.
     const bg = matchAvatarWardrobe
@@ -466,14 +479,16 @@ export function buildCloneVideoPrompt({
       : 'manteniendo el mismo fondo, la misma luz y la misma ropa de la imagen adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).';
     return [
       refLine,
+      faithfulLine,
+      noTextLine,
       cam
         ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bg} ${angleInstruction(cam)}`
-        : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bg}`,
+        : `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bg} ${framingLine}`,
       wardrobeLine,
       cloneScriptInstruction(list, lang),
       'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
       voiceLine,
-      'Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.'
+      'Labios bien sincronizados, audio limpio, sin música de fondo. Imagen completamente limpia: sin subtítulos, sin letras, sin texto en pantalla ni texto superpuesto, sin marcas de agua. Estética natural de video grabado con celular.'
     ].filter(Boolean).join(' ');
   }
 
@@ -493,16 +508,18 @@ export function buildCloneVideoPrompt({
 
   return [
     refLine,
+    faithfulLine,
+    noTextLine,
     cam
       ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bgInstruction} ${angleInstruction(cam)}`
-      : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bgInstruction}`,
+      : `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bgInstruction} ${framingLine}`,
     wardrobeLine,
     scriptInstruction,
     unit === 'palabra'
       ? 'Mientras habla mueve apenas la cabeza (casi quieta, sin gestos de manos) para que los cortes entre palabras no se noten. No agregues otras palabras, saludos ni frases entre medio.'
       : 'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
     voiceLine,
-    `Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.${extraTone}`
+    `Labios bien sincronizados, audio limpio, sin música de fondo. Imagen completamente limpia: sin subtítulos, sin letras, sin texto en pantalla ni texto superpuesto, sin marcas de agua. Estética natural de video grabado con celular.${extraTone}`
   ].filter(Boolean).join(' ');
 }
 
@@ -700,10 +717,8 @@ export async function splitCloneVideoToClips({ file, phrases = [], outDir, minSe
   return out;
 }
 
-async function normalizeClip(src, dst, width, height, zoom = 1.0, hasAudio = true) {
-  const vf = zoom > 1.001
-    ? `scale=${Math.round(width * zoom)}:${Math.round(height * zoom)}:force_original_aspect_ratio=increase,crop=${width}:${height}:(iw-${width})/2:(ih-${height})*0.28,fps=30,format=yuv420p`
-    : `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p`;
+async function normalizeClip(src, dst, width, height, zoom = 1.0, hasAudio = true, framing = null) {
+  const vf = buildCropFilter(width, height, framing, zoom);
 
   const args = hasAudio
     ? ['-y', '-v', 'error', '-i', src, '-vf', vf, '-af', 'aresample=48000:async=1']
@@ -764,8 +779,25 @@ async function joinWithCrossfade(normFiles, outFile, xfadeSec = 0.06) {
 /**
  * Normaliza y une una lista ordenada de archivos de clip en un único video continuo.
  */
-export async function joinCloneClipFiles({ clipFiles = [], outFile, joinMode = 'dinamico', workDir = '' } = {}) {
-  const validFiles = (Array.isArray(clipFiles) ? clipFiles : []).filter(f => f && fs.existsSync(f));
+export async function joinCloneClipFiles({
+  clipFiles = [],
+  outFile,
+  joinMode = 'dinamico',
+  workDir = '',
+  apiKey = '',
+  autoFrame = true,
+  maxZoom = 1.45,
+  takeKeys = null,
+  cachedFramings = null
+} = {}) {
+  const validEntries = (Array.isArray(clipFiles) ? clipFiles : [])
+    .map((f, i) => ({
+      file: f,
+      takeKey: Array.isArray(takeKeys) ? takeKeys[i] : '',
+      cachedFraming: Array.isArray(cachedFramings) ? cachedFramings[i] : null
+    }))
+    .filter(e => e.file && fs.existsSync(e.file));
+  const validFiles = validEntries.map(e => e.file);
   if (!validFiles.length) throw new Error('No hay clips válidos para unir.');
   if (!outFile) throw new Error('Falta outFile.');
 
@@ -780,19 +812,50 @@ export async function joinCloneClipFiles({ clipFiles = [], outFile, joinMode = '
     const targetW = firstMeta.width % 2 === 0 ? firstMeta.width : firstMeta.width - 1;
     const targetH = firstMeta.height % 2 === 0 ? firstMeta.height : firstMeta.height - 1;
 
+    // Antes de unir: si vienen de tomas distintas, mide/reusa el encuadre por toma para igualar cabeza y ojos.
+    const framingPlan = autoFrame && validFiles.length >= 2
+      ? await planClipsFraming(validFiles, {
+        apiKey,
+        workDir: tmpDir,
+        maxZoom,
+        takeKeys: Array.isArray(takeKeys) ? validEntries.map(e => e.takeKey) : null,
+        cachedFramings: Array.isArray(cachedFramings) ? validEntries.map(e => e.cachedFraming) : null
+      })
+      : null;
+
     const normFiles = [];
     for (let i = 0; i < validFiles.length; i++) {
       const dst = path.join(tmpDir, `norm-${i}.mp4`);
-      const zoom = mode === 'dinamico' && i % 2 === 1 ? 1.06 : 1.0;
+      const clipFraming = framingPlan?.clips?.[i] || null;
+      // Si ya igualamos el encuadre, el modo dinámico usa un pulso más sutil (1.04) para no romper la continuidad.
+      const extraZoom = mode === 'dinamico' && i % 2 === 1
+        ? (framingPlan?.active ? 1.04 : 1.06)
+        : 1.0;
       const clipMeta = await getDimensions(validFiles[i]).catch(() => ({ hasAudio: false }));
-      await normalizeClip(validFiles[i], dst, targetW, targetH, zoom, clipMeta.hasAudio);
+      await normalizeClip(validFiles[i], dst, targetW, targetH, extraZoom, clipMeta.hasAudio, clipFraming);
       normFiles.push(dst);
     }
 
     await joinWithCrossfade(normFiles, outFile, 0.06);
     const durationSec = Number((await getDuration(outFile)).toFixed(2));
     const sizeBytes = fs.statSync(outFile).size;
-    return { outFile, clipCount: validFiles.length, durationSec, sizeBytes, joinMode: mode };
+    return {
+      outFile,
+      clipCount: validFiles.length,
+      durationSec,
+      sizeBytes,
+      joinMode: mode,
+      framing: framingPlan
+        ? {
+          active: Boolean(framingPlan.active),
+          skippedReason: framingPlan.skippedReason || null,
+          targetFaceHeight: framingPlan.targetFaceHeight,
+          targetEyeY: framingPlan.targetEyeY,
+          zooms: framingPlan.clips.map(c => c.zoom),
+          measurementsByTake: framingPlan.measurementsByTake || {}
+        }
+        : null
+    };
   } finally {
     if (ownTmp) {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}

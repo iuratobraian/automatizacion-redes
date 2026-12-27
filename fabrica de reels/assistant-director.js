@@ -16,16 +16,16 @@
   // cues: cuántas veces como máximo aparece el avatar/clon (apertura + pies entre explicaciones + cierre).
   // Antes el corto lo mostraba una sola vez (y sin frase de cierre, ni siquiera cerraba).
   const LENGTHS = {
-    corto: { blocks: 4, mid: true, cues: 4, label: 'Corto (30–45 s)' },
-    largo: { blocks: 6, mid: true, cues: 5, label: 'Largo (50–75 s)' }
+    corto: { blocks: 4, mid: true, cues: 4, label: 'Corto (22–32 s)' },
+    largo: { blocks: 6, mid: true, cues: 5, label: 'Largo (40–60 s)' }
   };
-  const BLOCK_MIN_WORDS = 12;   // una explicación de menos de esto no llega a desarrollar nada
-  const BLOCK_MAX_WORDS = 42;
+  const BLOCK_MIN_WORDS = 10;   // una explicación concisa pero completa
+  const BLOCK_MAX_WORDS = 26;   // evitar bloques largos que vuelven lento el video
   const lengthOf = row => (row?.cfg?.reelLength === 'largo' ? 'largo' : 'corto');
   const ASSISTANT_VOICE = 'Kore'; // voz gratis femenina (es-AR Elena) — pedido del usuario 27/12
-  const CUT_EVERY = 3.4;          // un corte de apoyo cada ~3 s mantiene el ritmo
-  const VOICE_LEAD = 0.15;        // la asistente entra apenas después del corte
-  const BLOCK_PAD = 0.35;         // respiro entre explicaciones
+  const CUT_EVERY = 2.1;          // cortes ágiles cada ~2 s para sostener retención
+  const VOICE_LEAD = 0.08;        // la voz arranca casi enseguida tras el corte
+  const BLOCK_PAD = 0.18;         // transición ágil sin silencios muertos
   const MAX_PLAYERS = 8;          // hasta 8 videos de apoyo únicos secuenciales (app.js reproduce solo uno a la vez y pausa los inactivos)
 
   const clean = s => String(s || '').replace(/\s+/g, ' ').replace(/[📩👇✅❌💾📤🚀🎁]/gu, '').trim();
@@ -499,11 +499,11 @@
           const ndShots = window.NarrativeDirector.shotsFromWords(
             [{ stage: 'BROLL', start: 0, end: span, dur: span }],
             shiftedWords,
-            { profile: { shot: [1.4, 3.8] }, seed: k }
+            { profile: { shot: [1.1, 2.4] }, seed: k }
           );
           if (Array.isArray(ndShots) && ndShots.length) targets = ndShots.map(s => r2(s.dur)).filter(d => d > 0.05);
         }
-        if (!targets || !targets.length) targets = pauseCutsFromWords(shiftedWords, span, { min: 1.4, max: 3.8 });
+        if (!targets || !targets.length) targets = pauseCutsFromWords(shiftedWords, span, { min: 1.1, max: 2.4 });
       }
       let first = true;
       let blockFiller = null;

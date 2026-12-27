@@ -404,30 +404,190 @@
    *  - exit: transición de salida (0..1) — revela el video de fondo limpio
    *  - breathe: 100 % video de fondo limpio (sin velo ni texto) hasta la siguiente placa
    */
-  function computeSlidePhase(slide, t, { breatheEnabled = true, holdRatio = 0.64 } = {}) {
+  function slideShowEnd(slide, holdRatio = 0.60) {
+    const dur = Math.max(0.2, Number(slide?.dur) || 3);
+    const enterDur = Math.min(0.26, dur * 0.14);
+    const exitDur = Math.min(0.28, dur * 0.12);
+    const ratio = clamp(Number(holdRatio) || 0.60, 0.45, 0.90);
+    // Lectura ágil (mín. 1.7 s) y respiro real para ver el video / Motion 3D (mín. 0.85 s)
+    const showEnd = clamp(dur * ratio, Math.min(dur - 0.85, Math.max(1.7, enterDur + exitDur + 0.6)), Math.max(enterDur + exitDur + 0.35, dur - 0.85));
+    return { enterDur, exitDur, showEnd, exitStart: Math.max(enterDur + 0.4, showEnd - exitDur) };
+  }
+
+  function computeSlidePhase(slide, t, { breatheEnabled = true, holdRatio = 0.60 } = {}) {
     const start = Number(slide.start) || 0;
     const dur = Math.max(0.2, Number(slide.dur) || 3);
     const local = Math.max(0, t - start);
-    const enterDur = Math.min(0.36, dur * 0.16);
-    const canBreathe = Boolean(breatheEnabled && !slide.isLast && dur >= 3.0);
+    const enterDur = Math.min(0.26, dur * 0.14);
+    const canBreathe = Boolean(breatheEnabled && !slide.isLast && dur >= 2.8);
 
     if (!canBreathe) {
-      const exitDur = slide.isLast ? 0 : Math.min(0.22, dur * 0.10);
+      const exitDur = slide.isLast ? 0 : Math.min(0.18, dur * 0.09);
       if (local < enterDur) return { phase: 'enter', p: clamp(local / Math.max(0.01, enterDur), 0, 1), visible: true };
       if (!slide.isLast && local > dur - exitDur) return { phase: 'exit', p: clamp((local - (dur - exitDur)) / Math.max(0.01, exitDur), 0, 1), visible: true };
       return { phase: 'hold', p: 1, visible: true };
     }
 
-    const exitDur = Math.min(0.38, dur * 0.14);
-    const ratio = clamp(Number(holdRatio) || 0.64, 0.45, 0.90);
-    // Garantizar al menos 1.9 s de lectura y al menos 0.85 s de video limpio respirando
-    const showEnd = clamp(dur * ratio, Math.min(dur - 0.85, Math.max(1.9, enterDur + exitDur + 0.8)), Math.max(enterDur + exitDur + 0.4, dur - 0.85));
-    const exitStart = Math.max(enterDur + 0.5, showEnd - exitDur);
+    const { showEnd, exitStart } = slideShowEnd(slide, holdRatio);
 
     if (local < enterDur) return { phase: 'enter', p: clamp(local / Math.max(0.01, enterDur), 0, 1), visible: true };
     if (local < exitStart) return { phase: 'hold', p: 1, visible: true };
     if (local < showEnd) return { phase: 'exit', p: clamp((local - exitStart) / Math.max(0.01, showEnd - exitStart), 0, 1), visible: true };
     return { phase: 'breathe', p: 0, visible: false };
+  }
+
+  /**
+   * Programa escenas Motion 3D editoriales limpias en las ventanas de respiro (cuando el texto de la
+   * placa ya salió y se ve el video limpio), evitando encimar jamás el titular, otro Motion 3D o la cara del avatar.
+   */
+  function scheduleMotionInBreatheWindows(slides = [], fxList = [], { maxCount = 3, breatheEnabled = true, holdRatio = 0.60 } = {}) {
+    const out = [];
+    const usable = (Array.isArray(fxList) ? fxList : []).filter(Boolean);
+    if (!usable.length || !Array.isArray(slides) || !slides.length || !breatheEnabled) return out;
+    const windows = [];
+    for (const s of slides) {
+      if (s.isLast || s.kind === 'cta' || s.kind === 'close' || s.kind === 'avatar') continue;
+      const start = Number(s.start) || 0;
+      const dur = Number(s.dur) || 0;
+      if (dur < 2.8) continue;
+      const { showEnd } = slideShowEnd(s, holdRatio);
+      const wStart = start + showEnd;
+      const wDur = (start + dur) - wStart;
+      if (wDur >= 0.85) windows.push({ start: Number(wStart.toFixed(2)), dur: Number(wDur.toFixed(2)), slide: s });
+    }
+    const count = Math.min(maxCount, usable.length, windows.length);
+    if (!count) return out;
+    for (let idx = 0; idx < count; idx++) {
+      const fx = usable[idx];
+      const winIdx = count === 1 ? Math.floor(windows.length / 2) : Math.floor(idx * (windows.length - 1) / (count - 1));
+      const win = windows[winIdx];
+      out.push({
+        ...fx,
+        start: win.start,
+        duration: Number(clamp(win.dur, 0.85, 2.6).toFixed(2)),
+        x: 0.5,
+        y: 0.48,
+        scale: Math.min(0.95, Number(fx.scale) || 0.90),
+        editorialMotion: true,
+        auto: true,
+        autoDirector: true
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Arma una frase real usando clips sueltos palabra por palabra de MI clon (`unit: 'palabra'`).
+   * Busca primero la expresión más larga que coincida con el banco grabado del cliente.
+   */
+  function matchCloneWordSequence(targetPhrase = '', wordClips = []) {
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const map = new Map();
+    for (const c of (Array.isArray(wordClips) ? wordClips : [])) {
+      const k = norm(c?.clonePhrase || c?.avatarPhrase || '');
+      if (!k || !c?.url) continue;
+      if (!map.has(k)) map.set(k, c);
+    }
+    const targetWords = norm(targetPhrase).split(' ').filter(Boolean);
+    const seq = [];
+    let i = 0;
+    while (i < targetWords.length) {
+      let matched = null;
+      let matchedLen = 0;
+      for (let len = Math.min(4, targetWords.length - i); len >= 1; len--) {
+        const key = targetWords.slice(i, i + len).join(' ');
+        if (map.has(key)) { matched = map.get(key); matchedLen = len; break; }
+      }
+      if (!matched) return [];
+      seq.push(matched);
+      i += matchedLen;
+    }
+    return seq;
+  }
+
+  /**
+   * Calcula el recorte limpio de entrada y salida de un clip de palabra/frase de Mi Clon
+   * para evitar pausas muertas o boca congelada al unir dos videos seguidos.
+   */
+  function computeWordClipTrim(clip = {}, rawDuration = 0.85) {
+    const raw = Math.max(0.35, Number(rawDuration) || Number(clip?.duration) || 0.85);
+    const hasSpeechBounds = Number.isFinite(Number(clip?.speechStart)) && Number.isFinite(Number(clip?.speechEnd)) && Number(clip.speechEnd) > Number(clip.speechStart) + 0.15;
+    if (hasSpeechBounds) {
+      const s = clamp(Number(clip.speechStart) - 0.04, 0, Math.max(0, raw - 0.25));
+      const e = clamp(Number(clip.speechEnd) + 0.08, s + 0.25, raw);
+      return { trimStart: Number(s.toFixed(2)), trimEnd: Number(e.toFixed(2)), dur: Number((e - s).toFixed(2)) };
+    }
+    const lead = Number.isFinite(Number(clip?.leadTrim)) ? Math.max(0, Number(clip.leadTrim)) : (raw > 0.7 ? 0.10 : 0.04);
+    const tail = Number.isFinite(Number(clip?.tailTrim)) ? Math.max(0, Number(clip.tailTrim)) : (raw > 0.9 ? 0.16 : 0.05);
+    const trimStart = clamp(lead, 0, Math.max(0, raw - 0.30));
+    const trimEnd = clamp(raw - tail, trimStart + 0.28, raw);
+    const dur = Math.min(1.05, Math.max(0.28, trimEnd - trimStart));
+    return {
+      trimStart: Number(trimStart.toFixed(2)),
+      trimEnd: Number((trimStart + dur).toFixed(2)),
+      dur: Number(dur.toFixed(2))
+    };
+  }
+
+  const CLONE_FLOW_PAIRS = new Set([
+    'hola>como estas', 'hola>buen dia', 'hola>buenas', 'buenas>como estas', 'buen dia>como estas',
+    'gracias>por', 'por>quedarte', 'quedarte>hasta', 'hasta>el', 'el>final',
+    'por>ver', 'ver>el', 'ver>este', 'si>te', 'no>te', 'en>este', 'te>voy'
+  ]);
+
+  /**
+   * Evalúa qué tan natural queda unir dos clips de Mi Clon (misma ropa/look, rol compatible,
+   * continuidad de frase y cero repetición).
+   */
+  function scoreCloneTransition(prevClip, nextClip) {
+    if (!prevClip || !nextClip) return 0;
+    const prevId = String(prevClip.id || prevClip.url || prevClip.filename || '');
+    const nextId = String(nextClip.id || nextClip.url || nextClip.filename || '');
+    if (prevId && nextId && prevId === nextId) return -100;
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    let score = 0;
+    const lookA = prevClip.avatarLookId || prevClip.lookId || prevClip.look || '';
+    const lookB = nextClip.avatarLookId || nextClip.lookId || nextClip.look || '';
+    if (lookA && lookB) score += (lookA === lookB ? 40 : -30);
+    const phraseA = norm(prevClip.clonePhrase || prevClip.avatarPhrase || '');
+    const phraseB = norm(nextClip.clonePhrase || nextClip.avatarPhrase || '');
+    if (phraseA && phraseB && CLONE_FLOW_PAIRS.has(`${phraseA}>${phraseB}`)) score += 35;
+    if (prevClip.cloneUnit === 'palabra' && nextClip.cloneUnit === 'palabra') score += 15;
+    const roleA = String(prevClip.avatarRole || '');
+    const roleB = String(nextClip.avatarRole || '');
+    if (roleA && roleB) {
+      if ((roleA === 'hook' && roleB === 'body') || (roleA === 'body' && roleB === 'connector') || (roleA === 'connector' && roleB === 'closer')) score += 18;
+      else if (roleA === 'closer' && roleB === 'hook') score -= 12;
+    }
+    if (prevClip.bgGroup && nextClip.bgGroup) score += (prevClip.bgGroup === nextClip.bgGroup ? 20 : -15);
+    return score;
+  }
+
+  /**
+   * Construye el mapa de conectores precalculados entre todos los videos del clon del cliente
+   * para que la IA elija uniones limpias y consistentes sin cortes bruscos.
+   */
+  function buildCloneConnectorGraph(cloneClips = []) {
+    const list = (Array.isArray(cloneClips) ? cloneClips : []).filter(c => c && c.url);
+    const edges = {};
+    let totalEdges = 0;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      const key = String(a.id || a.filename || a.url || i);
+      const nexts = [];
+      for (let j = 0; j < list.length; j++) {
+        if (i === j) continue;
+        const b = list[j];
+        const sc = scoreCloneTransition(a, b);
+        if (sc >= 15) {
+          nexts.push({ id: String(b.id || b.filename || b.url || j), phrase: b.clonePhrase || b.avatarPhrase || '', score: sc });
+          totalEdges++;
+        }
+      }
+      nexts.sort((x, y) => y.score - x.score);
+      edges[key] = nexts.slice(0, 8);
+    }
+    return { nodes: list.length, totalEdges, edges };
   }
 
   function applySlideOverrides(slides = [], overrides = {}) {
@@ -498,10 +658,10 @@
     return applySlideOverrides(varied, row?.cfg?.editorialOverrides);
   }
 
-  function readingDuration(text = '', sub = '', min = 3.2, max = 6.2) {
+  function readingDuration(text = '', sub = '', min = 2.8, max = 4.8) {
     const wc = words(`${text} ${sub}`).length;
-    // Incluye ~1 s extra para que la placa pueda retirarse y dejar respirar el video de fondo
-    return Number(clamp(2.4 + wc * 0.26, min, max).toFixed(2));
+    // Ritmo ágil de reel (lectura cómoda + breve respiro para video / Motion 3D)
+    return Number(clamp(1.7 + wc * 0.21, min, max).toFixed(2));
   }
 
   function buildEditorialPlanBeats(row = {}, plan = {}) {
@@ -519,16 +679,16 @@
     const items = [];
     const hook = cleanText(row.hook || 'Esto cambia tu resultado');
     const hookSub = cleanText(row.bridge || row.hook2 || '');
-    items.push({ kind: 'hook', text: hook, sub: hookSub, dur: readingDuration(hook, hookSub, 3.6, 5.8) });
+    items.push({ kind: 'hook', text: hook, sub: hookSub, dur: readingDuration(hook, hookSub, 2.8, 4.6) });
     [row.problem, row.development, row.delivery || row.value]
       .map(cleanText).filter(Boolean).slice(0, 3)
-      .forEach(text => items.push({ kind: 'screen', text, dur: readingDuration(text, '', 3.6, 6.2) }));
+      .forEach(text => items.push({ kind: 'screen', text, dur: readingDuration(text, '', 2.8, 4.8) }));
     const closeText = cleanText(row.cta || row.question || '¿Qué harías en tu caso?');
     const closeSub = cleanText(row.reveal || 'Te leo abajo en comentarios.');
     items.push({
       kind: 'close',
       variant: row.commentKeyword ? 'pregunta' : (row.question ? 'pregunta' : 'guardar'),
-      text: closeText, sub: closeSub, dur: readingDuration(closeText, closeSub, 3.6, 5.8)
+      text: closeText, sub: closeSub, dur: readingDuration(closeText, closeSub, 2.8, 4.6)
     });
     let t = 0;
     return items.map(it => { const start = Number(t.toFixed(2)); t += it.dur; return { ...it, start }; });
@@ -770,8 +930,9 @@
     // 1) Avatar hablando a pantalla completa: cara 100 % limpia + subtítulos editoriales abajo
     if (curBeat?.kind === 'avatar' || (!curBeat && overlayLayout === 'full-avatar')) {
       const subsOn = root.StudioAudio?.subtitlesOn?.() !== false;
+      const skipCloneSub = Boolean(curBeat?.isCloneWord || curBeat?.skipAutoSubs);
       let text = '';
-      if (subsOn && curBeat?.kind === 'avatar') {
+      if (subsOn && !skipCloneSub && curBeat?.kind === 'avatar') {
         const srcT = (Number(curBeat.src) || 0) + (t - (Number(curBeat.start) || 0));
         const cue = (plan.subs?.[curBeat.mediaIndex] || []).find(x => srcT >= x.start && srcT < x.end + 0.14);
         text = cue ? cue.text : '';
@@ -964,12 +1125,18 @@
 
     ctx.font = `${theme.headlineWeight} ${headSize}px ${theme.headlineFont}`;
     ctx.textBaseline = 'top';
+    const hb = opts && opts.hitBoxes ? opts.hitBoxes : null;
+    const headTopY = y;
     if (theme.mode === 'dark') { ctx.shadowColor = 'rgba(0,0,0,0.32)'; ctx.shadowBlur = 12; }
     lines.forEach((ln, li) => {
       drawHeadlineLine(ctx, ln, isCentered ? W / 2 : left, y + li * lineH, hlSet, theme, isCentered ? 'center' : 'left');
     });
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
+    if (hb) {
+      hb[`edslide:${slide.index}:headline`] = { x: Math.max(0, left - 12), y: Math.max(0, headTopY - 8), w: Math.min(W, maxW + 24), h: headBlockH + 16 };
+      hb[`edslide:${slide.index}:kicker`] = { x: Math.max(0, left - 10), y: Math.max(0, (isBottomCard ? H * 0.515 : H * 0.095) - 10), w: Math.min(W * 0.55, maxW), h: Math.round(W * 0.085) };
+    }
     y += headBlockH;
 
     if (subLines.length) {
@@ -978,18 +1145,25 @@
       ctx.fillStyle = theme.rule;
       ctx.fillRect(isCentered ? W / 2 - ruleW / 2 : left, y, ruleW, Math.max(2, W * 0.0028));
       y += subGap;
+      const subTopY = y;
       ctx.font = `400 ${subSize}px ${theme.subFont}`;
       ctx.fillStyle = theme.subtext;
       ctx.textAlign = isCentered ? 'center' : 'left';
       subLines.forEach((sln, si) => {
         ctx.fillText(sln, isCentered ? W / 2 : left, y + si * subLineH);
       });
+      if (hb) {
+        hb[`edslide:${slide.index}:subline`] = { x: Math.max(0, left - 12), y: Math.max(0, subTopY - 8), w: Math.min(W, maxW + 24), h: subLines.length * subLineH + 16 };
+      }
       y += subLines.length * subLineH;
     }
 
     if (slide.pill && !isSplitBottom) {
       y += W * 0.048;
-      drawPill(ctx, theme, slide.pill, left, y, maxW, W, isCentered);
+      const drawnPillH = drawPill(ctx, theme, slide.pill, left, y, maxW, W, isCentered);
+      if (hb) {
+        hb[`edslide:${slide.index}:pill`] = { x: Math.max(0, left - 10), y: Math.max(0, y - 6), w: Math.min(W, maxW * 0.85), h: (drawnPillH || pillH) + 12 };
+      }
     }
 
     // Firma editorial inferior
@@ -1183,10 +1357,16 @@
     buildSlidesFromBeats,
     buildEditorialPlanBeats,
     computeSlidePhase,
+    scheduleMotionInBreatheWindows,
+    matchCloneWordSequence,
+    computeWordClipTrim,
+    scoreCloneTransition,
+    buildCloneConnectorGraph,
     applySlideOverrides,
     activeAvatarOverlayLayout,
     drawFrame,
     attachToPlan,
+    rebuildAndRedraw,
     resolveBrand,
     openEditor
   });

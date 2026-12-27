@@ -1302,11 +1302,12 @@
         ? `✦ ${ksObj.kind === 'brandBlock' ? 'Marca' : ksObj.kind === 'button' ? 'Botón' : ksObj.kind === 'badge' ? 'Etiqueta' : ksObj.kind === 'photo' ? 'Foto' : 'Diseño KS+'}`
         : freeItem
           ? window.StudioItems.NAMES[freeItem.kind]
+          : state.selectedElement.startsWith('edslide:') ? 'Placa editorial'
           : state.selectedElement.startsWith('feed:') ? feedBlockLabel(state.selectedElement)
           : names[state.selectedElement] || state.selectedElement;
       $('selDelete').hidden = !freeItem;
       // Fuente / efecto / transición son del reel: en un bloque de la lámina de feed no aplican
-      selBar.querySelector('.sel-quick-row').hidden = Boolean(freeItem) || state.selectedElement === 'subtitle' || state.selectedElement.startsWith('feed:');
+      selBar.querySelector('.sel-quick-row').hidden = Boolean(freeItem) || state.selectedElement === 'subtitle' || state.selectedElement.startsWith('feed:') || state.selectedElement.startsWith('edslide:');
       const ov = state.rows[state.current]?.cfg?.layoutOverrides?.[state.selectedElement] || {};
       const tpl = P.templateById[value(i, 'style')] || P.templates[0];
       const fallbackColor = state.selectedElement === 'reveal' ? (tpl?.secondary || '#dcdcdc')
@@ -1706,6 +1707,8 @@
     });
   }
 
+  const isPlaceholderRow = r => Boolean(r && (r.isPlaceholder || /^(escribe aqu[ií] una frase|tu t[ií]tulo aqu[ií]|desarrolla aqu[ií] la idea)/i.test(String(r.hook || '').trim())) && !String(r.problem || r.development || r.voiceover || '').trim());
+
   function addBlankReel() {
     const n = state.rows.length + 1;
     state.rows.push({
@@ -1715,6 +1718,7 @@
       reveal: 'Desarrolla aquí la idea clave, el ejemplo o el cierre editorial.',
       description: '',
       hashtags: '#reels #contenido',
+      isPlaceholder: true,
       cfg: {}
     });
     state.current = state.rows.length - 1;
@@ -2678,9 +2682,9 @@
       isImage: clip.type === 'image',
       clipCameraMotion: avatarNow ? (clip.cameraMotion || (clipIndex % 2 === 0 ? 'zoom-in-slow' : 'zoom-out-slow')) : (clip.cameraMotion || ''),
       clipColorGrade: avatarNow ? 'none' : (clip.colorGrade || ''),
-      clipZoomBias: avatarNow ? 1 : (Number(clip.zoomBias) || 1),
-      clipPanBiasX: avatarNow ? 0 : (Number(clip.panBiasX) || 0),
-      clipPanBiasY: avatarNow ? 0 : (Number(clip.panBiasY) || 0),
+      clipZoomBias: Number(clip.zoomBias) || 1,
+      clipPanBiasX: Number(clip.panBiasX) || 0,
+      clipPanBiasY: Number(clip.panBiasY) || 0,
       isAvatar: avatarNow,
       overlayMedia: overlay ? {
         type: overlay.type,
@@ -5771,8 +5775,8 @@
           if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
         });
       } else {
-        // En estilo Editorial Carrusel solo respetar piezas agregadas manualmente (cero ruido automático encima)
-        (row.cfg.dynamicFx || []).filter(fx => fx && !fx.auto && !fx.autoDirector).forEach(fx => {
+        // En estilo Editorial Carrusel solo dibujar piezas manuales o Motion 3D editoriales programados en ventanas libres
+        (row.cfg.dynamicFx || []).filter(fx => fx && ((!fx.auto && !fx.autoDirector) || fx.editorialMotion === true)).forEach(fx => {
           try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
         });
         (row.cfg.stickers || []).filter(stk => stk && !stk.auto && !stk.autoDirector).forEach((stk, sIdx) => {
@@ -6533,6 +6537,9 @@
         return clean;
       });
     }
+    // Descartar filas de ejemplo («Escribe aquí una frase…») si llegan guiones reales
+    const realRows = rows.filter(r => !isPlaceholderRow(r));
+    if (realRows.length) rows = realRows;
     state.rows = rows.map((r, i) => ({
       id: String(r.id ?? i + 1),
       badge: String(r.badge ?? r.etiqueta ?? ''),
@@ -6853,6 +6860,7 @@
       return Boolean(obj && ['text', 'button', 'badge', 'brandBlock'].includes(obj.kind));
     }
     if (elKey.startsWith('dynamicfx:')) return Boolean(state.rows[state.current]?.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey));
+    if (elKey.startsWith('edslide:')) return true;
     if (elKey.startsWith('feed:')) return Boolean(window.FeedEditor?.isEditable?.(elKey));
     return false;
   }
@@ -6860,6 +6868,12 @@
   function getEditableText(elKey) {
     const row = state.rows[state.current];
     if (!row || !elKey) return '';
+    if (elKey.startsWith('edslide:')) {
+      const [, sIdx, field] = elKey.split(':');
+      const ov = row.cfg?.editorialOverrides?.[sIdx] || {};
+      const sl = (row.directorPlan?.editorialSlides || []).find(s => String(s.index) === String(sIdx));
+      return ov[field] !== undefined ? String(ov[field]) : String(sl?.[field] || '');
+    }
     if (['hook', 'reveal', 'badge'].includes(elKey)) return row[elKey] || '';
     if (elKey === 'watermark') return state.handle || '';
     if (elKey.startsWith('extra:') || elKey.startsWith('beat:')) {
@@ -6907,6 +6921,18 @@
       const obj = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
       if (!obj) return false;
       obj.title = val;
+      return true;
+    }
+    if (elKey.startsWith('edslide:')) {
+      const [, sIdx, field] = elKey.split(':');
+      row.cfg = row.cfg || {};
+      row.cfg.editorialOverrides = row.cfg.editorialOverrides || {};
+      row.cfg.editorialOverrides[sIdx] = row.cfg.editorialOverrides[sIdx] || {};
+      row.cfg.editorialOverrides[sIdx][field] = val;
+      if (field === 'headline' && String(sIdx) === '1') { row.hook = val; delete row.isPlaceholder; }
+      window.EditorialCarouselStyle?.rebuildAndRedraw?.(row, state.current);
+      syncEditorFields();
+      renderList();
       return true;
     }
     if (elKey.startsWith('feed:')) {
@@ -6983,15 +7009,16 @@
       closeInlineTextEditor();
 
       const pt = canvasLogicalPoint(e);
-      // 1) Comprobar si agarró una esquina de redimensionado del elemento seleccionado
-      if (state.selectedElement && state.selectedElement !== 'media') {
-        const selBox = state.lastHitBoxes[state.selectedElement];
-        const corner = hitTestCorner(pt, selBox);
+    if (state.selectedElement) {
+      const selBox = state.lastHitBoxes[state.selectedElement];
+      const isMediaSel = state.selectedElement === 'media';
+      const boxForCorners = isMediaSel ? { x: 10, y: 10, w: R.W - 20, h: R.H - 20 } : selBox;
+      const corner = hitTestCorner(pt, boxForCorners);
         if (corner) {
           dragMode = 'resize';
           dragKey = state.selectedElement;
           startPt = pt;
-          startBox = { ...selBox };
+          startBox = { ...boxForCorners };
           const ov = getOrInitOverride(dragKey);
           startOv = { ...ov };
           canvas.classList.add('resizing');
@@ -7035,6 +7062,7 @@
       if (!ov) return;
 
       if (dragMode === 'move') {
+        if (dragKey.startsWith('edslide:')) return;
         let nextDx = startOv.dx + (pt.x - startPt.x);
         let nextDy = startOv.dy + (pt.y - startPt.y);
 
@@ -9854,7 +9882,7 @@
             saveToDb: false,
             targetDuration: AD.lengthOf(row) === 'largo' ? 'largo' : 'medio',
             brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing}${fixNote}`.slice(0, 900),
-            useAvatar: Boolean(state.directorMode && ['auto', 'editorial', 'avatar', 'asistente'].includes(row.cfg?.directorStyle || 'auto')),
+            useAvatar: Boolean(state.directorMode && ['auto', 'editorial', 'clone_editorial', 'avatar', 'asistente'].includes(row.cfg?.directorStyle || 'auto')),
             learnedHints: window.ReelBrain?.promptHints?.() || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
           })
@@ -10070,9 +10098,16 @@
         const swapped = replaceScriptsForClient();
         window.DirectorTeamLog?.push?.('Sofía Mendoza', 'Dirección', `Detecté ${offBefore.length} guion(es) que NO eran de ${activeLabel}. Los reemplacé por ${swapped} guion(es) del rubro del cliente.`, 'warn');
       }
+      // Quitar filas vacías o de ejemplo («Escribe aquí una frase…») antes de armar para evitar voz desfasada
+      const cleanedRows = state.rows.filter(r => !isPlaceholderRow(r));
+      if (cleanedRows.length && cleanedRows.length !== state.rows.length) {
+        state.rows = cleanedRows;
+        if (state.current >= state.rows.length) state.current = 0;
+        renderList();
+      }
       const getTodo = () => state.rows.map((r, i) => i).filter(i => {
         const r = state.rows[i];
-        if (!r || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion no hay nada que armar
+        if (!r || isPlaceholderRow(r) || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion real no hay nada que armar
         // Lo ya armado no se rehace (solo con «Armar todos»); tampoco lo que está grabado
         if (r.production?.stage === 'entregado' && !force) return false;
         return force || !r.directorPlan?.beats?.length;
@@ -10157,7 +10192,8 @@
           batchProgress.reelDone(n + 1);
           if (i === state.current) await loadVideo(i).then(() => drawCurrent(state.scrubT || 0));
           renderList();
-          await new Promise(r => setTimeout(r, 80)); // respiro corto para mantener fluida la interfaz y repartir carga
+          // Armado fluido por partes: libera el navegador entre cada reel para no saturar memoria ni video
+          await new Promise(r => requestAnimationFrame(() => setTimeout(r, 140)));
         }
       } finally {
         if (runId === activeBatchRunId) state._batchRunning = false;

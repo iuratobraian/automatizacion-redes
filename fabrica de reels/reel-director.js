@@ -1098,6 +1098,9 @@
     const b = bridge();
     const row = b?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
+    if (isPlaceholderText(row.hook) && !String(row.problem || row.development || row.voiceover || '').trim()) {
+      return { ok: false, reason: 'Este reel tiene solo el texto de ejemplo («Escribe aquí…»). Cargá un guion real primero.' };
+    }
     // Cada nuevo armado rota la semilla para no repetir siempre el mismo video, página ni corte
     row.__buildNonce = (Number(row.__buildNonce) || 0) + 1;
     // Antes de rehacerlo: si cambiaste algo de lo que eligió, lo aprende. Después, las elecciones viejas sin premio se olvidan
@@ -1126,16 +1129,41 @@
     else row.cfg = { reelFormat: selectedFormat };
     log?.(`🎯 Formato editorial elegido: ${REEL_FORMATS[selectedFormat].label}`);
     // ¿Aplicar el estilo «Editorial Carrusel» (misma estética que los carruseles + avatar si tiene)?
-    const wantsEditorial = Boolean(window.EditorialCarouselStyle && (style === 'editorial' || style === 'auto'));
+    const wantsEditorial = Boolean(window.EditorialCarouselStyle && (style === 'editorial' || style === 'clone_editorial' || style === 'auto'));
+    // Helper: adapta los bloques editoriales (hook/screen/body/broll) para pedir Motion 3D contextual a DirectorDesign sin duplicar CTA
+    const buildEditorialMotionCandidates = (targetBeats = [], keyword = '') => {
+      if (!window.DirectorDesign?.buildBroll) return [];
+      const adapted = (Array.isArray(targetBeats) ? targetBeats : [])
+        .filter(bt => bt && bt.kind !== 'avatar' && bt.kind !== 'template' && bt.kind !== 'cta' && bt.kind !== 'close' && (bt.text || bt.sub))
+        .map(bt => ({ ...bt, kind: 'broll', dur: Math.max(2.0, Number(bt.dur) || 3.0), text: String(bt.text || bt.sub || '').trim() }));
+      if (!adapted.length) return [];
+      const built = window.DirectorDesign.buildBroll(row, adapted, i, { keyword });
+      return (built?.fx || []).filter(Boolean);
+    };
     const finalizeEditorial = (res, { allowSilent = false } = {}) => {
       if (!res?.ok || !wantsEditorial || !row.directorPlan) return res;
       const ECS = window.EditorialCarouselStyle;
       const attached = ECS.attachToPlan(row);
       if (attached?.theme) {
+        // Generar hasta 3 escenas Motion 3D editoriales limpias en las ventanas de respiro (nunca encimadas al texto ni al avatar)
+        const existingAutoFx = (row.cfg?.dynamicFx || []).filter(f => {
+          if (!f || !f.auto || !f.modelId) return false;
+          const clean = window.DirectorDesign?.CLEAN_EDITORIAL_FX;
+          return clean ? clean.has(f.modelId) : !/(save-this|follow|comment|dm|cta)/i.test(String(f.modelId || f.preset || ''));
+        });
+        let candidateFx = existingAutoFx;
+        if (!candidateFx.length) {
+          candidateFx = buildEditorialMotionCandidates(row.directorPlan.beats || [], row.directorPlan.keyword);
+        }
+        const breatheFx = ECS.scheduleMotionInBreatheWindows(attached.slides || [], candidateFx, {
+          maxCount: 3,
+          breatheEnabled: row.cfg?.editorialBreathe !== false,
+          holdRatio: Number(row.cfg?.editorialHoldRatio) || 0.60
+        });
         row.cfg = {
           ...(row.cfg || {}),
-          // Limpiar widgets/stickers/botones automáticos para mantener la estética limpia de revista
-          dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+          // Solo escenas Motion 3D editoriales limpias en ventanas libres + lo agregado manualmente por el usuario
+          dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...breatheFx],
           stickers: (row.cfg?.stickers || []).filter(s => s && !s.auto && !s.autoDirector),
           ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
           interleaveTemplate: false,
@@ -1144,10 +1172,16 @@
           beats: []
         };
         if (allowSilent) row.directorPlan.allowSilent = true;
-        log?.(`📰 Estilo editorial aplicado: «${attached.theme.name}» (${attached.slides.length} placas)`);
+        log?.(`📰 Estilo editorial aplicado: «${attached.theme.name}» (${attached.slides.length} placas${breatheFx.length ? ` + ${breatheFx.length} Motion 3D` : ''})`);
       }
       return res;
     };
+    // Modo OPCIONAL «Editorial + Mi Clon (armar frases)»: arma apertura/cierre con clips palabra por palabra + AVATAR en el cuerpo
+    if (style === 'clone_editorial') {
+      const clRes = await prepareCloneEditorial(i, row, plan, log, { finalizeEditorial }).catch(err => ({ ok: false, reason: err.message }));
+      if (clRes?.ok) return clRes;
+      log?.(`${clRes?.reason || 'Sin palabras de Mi Clon'} → sigo con Editorial Carrusel normal`);
+    }
     // Si eligió «editorial» explícitamente, verificar si el cliente tiene avatar/clon para integrarlo
     const editorialHasAvatar = style === 'editorial' && row.avatarMode !== false && (ownAvatar || row.avatarMode === true || await hasAvatarClone());
     // Avatar + asistente: el avatar/clon abre y cierra, la asistente (voz gratis) explica sobre el apoyo
@@ -1408,7 +1442,7 @@
         try {
           const buf = await decodeBuf(f);
           voiceParts.push({ buf, dur: buf.duration });
-          beats[k].dur = Number(clamp(buf.duration + 0.55, 2.4, 8.5).toFixed(2));
+          beats[k].dur = Number(Math.max(2.4, buf.duration + 0.35).toFixed(2));
         } catch {
           voiceOkAll = false;
           break;
@@ -1488,6 +1522,18 @@
       total: clips.length ? Number(clips.reduce((a, c) => a + (c.trimEnd - c.trimStart), 0).toFixed(2)) : total
     };
     const attached = ECS.attachToPlan(row);
+    // Agregar automáticamente hasta 3 escenas Motion 3D editoriales en las ventanas de respiro entre placas
+    const motionAdaptedBeats = beats
+      .filter(bt => bt && bt.kind !== 'avatar' && bt.kind !== 'template' && bt.kind !== 'cta' && bt.kind !== 'close' && (bt.text || bt.sub))
+      .map(bt => ({ ...bt, kind: 'broll', dur: Math.max(2.0, Number(bt.dur) || 3.0), text: String(bt.text || bt.sub || '').trim() }));
+    const builtArt = motionAdaptedBeats.length
+      ? (window.DirectorDesign?.buildBroll?.(row, motionAdaptedBeats, i, { keyword: plan.keyword }) || { fx: [] })
+      : { fx: [] };
+    const breatheFx = ECS.scheduleMotionInBreatheWindows(attached?.slides || [], builtArt.fx || [], {
+      maxCount: 3,
+      breatheEnabled: row.cfg?.editorialBreathe !== false,
+      holdRatio: Number(row.cfg?.editorialHoldRatio) || 0.60
+    });
     attachNarrativePlan(row, { style: 'editorial', beats, total: row.directorPlan.total, hasOwnVideo: false });
     row.cfg = {
       ...(row.cfg || {}),
@@ -1496,7 +1542,7 @@
       templateSegments: [],
       beatsOn: false,
       beats: [],
-      dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+      dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...breatheFx],
       stickers: (row.cfg?.stickers || []).filter(s => s && !s.auto && !s.autoDirector),
       ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
       extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
@@ -1518,6 +1564,175 @@
     b.refresh(i);
     log?.(`📰 Reel editorial armado con «${attached?.theme?.name || 'Editorial'}» (${attached?.slides?.length || beats.length} placas${allowSilent ? ', música' : ', voz + música'})`);
     return { ok: true, total: row.directorPlan.total, style: 'editorial' };
+  }
+
+  /**
+   * Modo OPCIONAL «Editorial + Mi Clon (armar frases)»:
+   * Busca clips palabra por palabra grabados en Mi Clon, arma un saludo inicial y/o el cierre
+   * («Gracias por quedarte hasta el final») uniendo los clips reales del cliente, y en el medio
+   * reproduce el reel Editorial Carrusel ágil con Motion 3D y voz femenina.
+   */
+  const isPlaceholderText = t => /^(escribe aqu[ií] una frase|tu t[ií]tulo aqu[ií]|desarrolla aqu[ií] la idea)/i.test(String(t || '').trim());
+
+  async function prepareCloneEditorial(i, row, plan, log, { finalizeEditorial } = {}) {
+    const b = bridge();
+    const ECS = window.EditorialCarouselStyle;
+    const id = b.clientId?.();
+    if (!ECS || !id) return { ok: false, reason: 'Sin cliente para armar frases con Mi Clon' };
+    const allMedia = await fetchClientMedia(id).catch(() => []);
+    const allCloneClips = allMedia.filter(x => x && x.kind === 'video' && (x.category === 'mi_clon' || x.groupId === 'folder_mi_clon' || x.isCloneVideo) && x.url);
+    const wordClips = allCloneClips.filter(x => x.cloneUnit === 'palabra');
+    if (!wordClips.length) return { ok: false, reason: 'No hay palabras sueltas grabadas en Mi Clon' };
+
+    // Precalcular mapa de conectores entre todos los videos del clon del cliente
+    const cloneGraph = ECS.buildCloneConnectorGraph(allCloneClips);
+    log?.(`🧬 Conectores de Mi Clon listos (${cloneGraph.nodes} clips · ${cloneGraph.totalEdges} uniones válidas)`);
+
+    const greetingOptions = ['Hola como estas', 'Buen dia', 'Buenas', 'Hola'];
+    const closingOptions = ['Gracias por quedarte hasta el final', 'Gracias'];
+    const openSeq = greetingOptions.map(p => ECS.matchCloneWordSequence(p, wordClips)).find(s => s.length) || [];
+    const closeSeq = closingOptions.map(p => ECS.matchCloneWordSequence(p, wordClips)).find(s => s.length) || [];
+    if (!openSeq.length && !closeSeq.length) {
+      return { ok: false, reason: 'Las palabras grabadas en Mi Clon todavía no alcanzan para armar una frase' };
+    }
+
+    // Armar primero el cuerpo usando el AVATAR del cliente si está disponible (sino Editorial Carrusel ágil)
+    let edRes = null;
+    if (window.AssistantDirector && row.avatarMode !== false) {
+      try {
+        const avRes = await window.AssistantDirector.prepare(i, row, plan, log, assistantCtx());
+        if (avRes?.ok) {
+          attachNarrativePlan(row, { style: 'asistente', beats: row.directorPlan?.beats || [], total: avRes.total || row.directorPlan?.total || 0, wordTimings: (Array.isArray(avRes.wordTimings) && avRes.wordTimings.length ? avRes.wordTimings : row.voiceWordTimings) || [], hasOwnVideo: false });
+          if (typeof finalizeEditorial === 'function') finalizeEditorial(avRes);
+          edRes = avRes;
+          log?.('🧑‍💼 Cuerpo de «Editorial + Mi Clon» armado CON tu avatar + placas + Motion 3D');
+        }
+      } catch {}
+    }
+    if (!edRes?.ok) {
+      edRes = await prepareEditorial(i, row, plan, log);
+    }
+    if (!edRes?.ok) return edRes;
+
+    const loadSeq = async (seq, tag) => {
+      const files = [];
+      const meta = [];
+      for (const c of seq) {
+        try {
+          const blob = await blobFrom(c.url, '/api/agency/admin/media-proxy');
+          files.push(new File([blob], `clon-${tag}-${String(c.filename || 'w.mp4').replace(/^clon-/i, '')}`, { type: 'video/mp4' }));
+          meta.push(c);
+        } catch {}
+      }
+      if (!files.length) return [];
+      const ixs = await b.addVideos(files);
+      return ixs.map((ix, k) => {
+        const v = b.videos()[ix];
+        const srcMeta = meta[k] || {};
+        if (v) { v.isAvatar = true; v.singlePhrase = true; v.avatarPhrase = srcMeta.clonePhrase || srcMeta.avatarPhrase || ''; }
+        const edge = ECS.computeWordClipTrim(srcMeta, Number(v?.duration) || 0.85);
+        return {
+          mediaIndex: ix,
+          trimStart: edge.trimStart,
+          trimEnd: edge.trimEnd,
+          dur: edge.dur,
+          text: srcMeta.clonePhrase || srcMeta.avatarPhrase || '',
+          id: srcMeta.id || srcMeta.filename || ''
+        };
+      });
+    };
+
+    const openLoaded = openSeq.length ? await loadSeq(openSeq, 'open') : [];
+    const closeLoaded = closeSeq.length ? await loadSeq(closeSeq, 'close') : [];
+    if (!openLoaded.length && !closeLoaded.length) return edRes;
+
+    const newClips = [];
+    const newBeats = [];
+    const subs = { ...(row.directorPlan?.subs || {}) };
+    let t = 0;
+    const pushWordClips = (arr, role) => {
+      for (const item of arr) {
+        newClips.push({
+          type: 'video',
+          mediaIndex: item.mediaIndex,
+          trimStart: item.trimStart,
+          trimEnd: item.trimEnd,
+          avatar: true,
+          avatarPhrase: 1,
+          isCloneWord: true,
+          transition: 'none',
+          sfx: 'none'
+        });
+        newBeats.push({
+          kind: 'avatar',
+          role,
+          isCloneWord: true,
+          skipAutoSubs: true,
+          start: Number(t.toFixed(2)),
+          dur: item.dur,
+          src: item.trimStart,
+          mediaIndex: item.mediaIndex,
+          text: '',
+          sub: ''
+        });
+        // No cargar subs duplicados en clips de palabra de Mi Clon (ya traen texto quemado en el video)
+        delete subs[item.mediaIndex];
+        t += item.dur;
+      }
+    };
+
+    pushWordClips(openLoaded, 'opener');
+    const shift = Number(t.toFixed(2));
+    for (const c of (row.clips || [])) newClips.push(c);
+    for (const bt of (row.directorPlan?.beats || [])) {
+      newBeats.push({ ...bt, start: Number(((Number(bt.start) || 0) + shift).toFixed(2)) });
+    }
+    const clipsBodyDur = (row.clips || []).reduce((a, c) => a + Math.max(0.2, (Number(c.trimEnd) || Number(c.duration) || 0) - (Number(c.trimStart) || 0)), 0);
+    const beatsBodyEnd = newBeats.reduce((m, x) => Math.max(m, (Number(x.start) || 0) + (Number(x.dur) || 0)), shift);
+    t = Math.max(beatsBodyEnd, shift + clipsBodyDur);
+    pushWordClips(closeLoaded, 'closer');
+
+    const exactClipsTotal = newClips.reduce((a, c) => a + Math.max(0.2, (Number(c.trimEnd) || Number(c.duration) || 0) - (Number(c.trimStart) || 0)), 0);
+    const finalTotal = Number(Math.max(t, exactClipsTotal).toFixed(2));
+
+    row.clips = newClips;
+    row.avatarMode = true;
+    row.directorPlan = {
+      ...row.directorPlan,
+      style: 'clone_editorial',
+      editorialMode: true,
+      beats: newBeats,
+      subs,
+      total: finalTotal,
+      cloneConnectorGraph: { nodes: cloneGraph.nodes, totalEdges: cloneGraph.totalEdges },
+      voiceSpans: Array.isArray(row.directorPlan?.voiceSpans)
+        ? row.directorPlan.voiceSpans.map(vs => ({ ...vs, at: Number(((Number(vs.at) || 0) + shift).toFixed(2)) }))
+        : undefined,
+      clonePhrasesBuilt: [
+        ...(openLoaded.length ? [openLoaded.map(x => x.text).join(' ')] : []),
+        ...(closeLoaded.length ? [closeLoaded.map(x => x.text).join(' ')] : [])
+      ]
+    };
+    const attached = ECS.attachToPlan(row);
+    // Desplazar también el Motion 3D y SFX al nuevo reloj con la apertura de Mi Clon
+    row.cfg.dynamicFx = (row.cfg.dynamicFx || []).map(f => f?.editorialMotion ? { ...f, start: Number(((Number(f.start) || 0) + shift).toFixed(2)) } : f);
+    row.cfg.customSfx = (row.cfg.customSfx || []).map(s => s?.autoDirector ? { ...s, time: Number(((Number(s.time) || 0) + shift).toFixed(2)) } : s);
+    row.cfg.duration = finalTotal;
+    if (shift > 0 && row.voice) {
+      row.voiceClips = Array.isArray(row.voiceClips) && row.voiceClips.length
+        ? row.voiceClips.map(vc => ({ ...vc, start: Number(((Number(vc.start) || 0) + shift).toFixed(2)) }))
+        : [{ start: shift, srcIn: 0, dur: null }];
+    }
+    if (shift > 0 && Array.isArray(row.subtitles) && row.subtitles.length) {
+      row.subtitles = row.subtitles.map(sb => ({
+        ...sb,
+        start: Number(((Number(sb.start) || 0) + shift).toFixed(2)),
+        end: Number(((Number(sb.end) || 0) + shift).toFixed(2))
+      }));
+    }
+    log?.(`🧪 Mi Clon armó frases reales: ${row.directorPlan.clonePhrasesBuilt.map(p => `"${p}"`).join(' · ')} (${attached?.slides?.length || 0} placas · ${finalTotal}s)`);
+    b.refresh(i);
+    return { ok: true, total: finalTotal, style: 'clone_editorial' };
   }
 
   function draw(ctx, row, t, W, H, opts = {}) {
@@ -1740,7 +1955,7 @@
     if (freshChk) freshChk.checked = allBuilt;
     // La voz solo importa cuando el video lleva avatar
     const syncVoice = () => {
-      const show = ['editorial', 'auto', 'avatar', 'asistente'].includes(style?.value);
+      const show = ['editorial', 'clone_editorial', 'auto', 'avatar', 'asistente'].includes(style?.value);
       if ($('directorStartVoiceWrap')) $('directorStartVoiceWrap').hidden = !show;
       if ($('directorStartVoiceNote')) $('directorStartVoiceNote').hidden = !show;
     };
@@ -1782,7 +1997,7 @@
     for (let i = 0; b?.row(i); i++) {
       const row = b.row(i);
       const cfg = { ...(row.cfg || {}), directorStyle: style, reelLength: length };
-      if (voice === 'avatar') { delete cfg.assistantVoiceProvider; if (style === 'auto' || style === 'editorial') cfg.avatarOnlyVoice = true; else delete cfg.avatarOnlyVoice; }
+      if (voice === 'avatar') { delete cfg.assistantVoiceProvider; if (style === 'auto' || style === 'editorial' || style === 'clone_editorial') cfg.avatarOnlyVoice = true; else delete cfg.avatarOnlyVoice; }
       else { cfg.assistantVoiceProvider = voice; delete cfg.avatarOnlyVoice; }
       row.cfg = cfg;
       // La voz que había grabado la asistente no puede quedar sonando encima del avatar

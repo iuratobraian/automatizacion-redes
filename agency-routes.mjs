@@ -26,7 +26,7 @@ import {
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas, pickTalkOpener, normalizeTalkLook, isAvatarTalkClip, clipPhraseText, CLONE_SPEECH_MAX_UNITS, migrateLegacyCloneUploads } from './clone-talks.mjs';
 import { CLONE_WORDS_PER_TAKE, CLONE_WORD_GROUPS, cloneActiveWords, planCloneSpeech, recordedCloneUnits, isCloneWordUnit, speechTokens } from './clone-words.mjs';
-import { normalizeLooks, findLook, ensureWhiteLook, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo, disabledLookIds } from './avatar-looks.mjs';
+import { normalizeLooks, findLook, ensureWhiteLook, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo, disabledLookIds, takeKeyOf } from './avatar-looks.mjs';
 import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS, buildSilentPresencePrompt } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, reviewAutoTalk, buildAutoTalkPrompt, buildAutoTalkReviewPrompt, bankAutoTalk, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR, usesAgencyTalkBank } from './clone-auto-talks.mjs';
 import {
@@ -4908,7 +4908,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         clipFiles,
         outFile,
         joinMode,
-        workDir: path.join(tmpDir, 'work')
+        workDir: path.join(tmpDir, 'work'),
+        apiKey: geminiKey(),
+        takeKeys: selected.map(u => takeKeyOf(u)),
+        cachedFramings: selected.map(u => u.framing || null)
       });
 
       const buffer = fs.readFileSync(joined.outFile);
@@ -4946,6 +4949,14 @@ export function mountAgencyRoutes(app, orchestrator) {
         up.durationSec = joined.durationSec;
         up.prejoinCount = joined.clipCount;
         up.prejoinSourceIds = selected.map(u => u.id);
+      }
+      // Guarda el encuadre medido una sola vez por toma para todos sus clips hermanos.
+      const freshPrejoinFraming = joined.framing?.measurementsByTake || {};
+      if (Object.keys(freshPrejoinFraming).length) {
+        for (const u of fc.uploads || []) {
+          const tk = takeKeyOf(u);
+          if (tk && freshPrejoinFraming[tk] && !u.framing) u.framing = freshPrejoinFraming[tk];
+        }
       }
       saveAgencyDbChanges(baseFresh, fresh);
       res.json({
@@ -11162,7 +11173,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         clipFiles,
         outFile,
         joinMode,
-        workDir: path.join(tmpDir, 'work')
+        workDir: path.join(tmpDir, 'work'),
+        apiKey: geminiKey(),
+        takeKeys: selected.map(u => takeKeyOf(u)),
+        cachedFramings: selected.map(u => u.framing || null)
       });
 
       const buffer = fs.readFileSync(joined.outFile);
@@ -11198,6 +11212,14 @@ export function mountAgencyRoutes(app, orchestrator) {
       const db2 = readAgencyDB();
       const c2 = (db2.clients || []).find(c => c.id === client.id);
       const up = (c2?.uploads || []).find(u => u.id === result.upload.id);
+      // Guarda el encuadre medido una sola vez por toma para todos sus clips hermanos.
+      const freshComposeFraming = joined.framing?.measurementsByTake || {};
+      if (c2 && Object.keys(freshComposeFraming).length) {
+        for (const u of c2.uploads || []) {
+          const tk = takeKeyOf(u);
+          if (tk && freshComposeFraming[tk] && !u.framing) u.framing = freshComposeFraming[tk];
+        }
+      }
       if (up) {
         if (toAvatar) {
           // Video largo terminado: está en la carpeta Avatar pero no es una frase suelta (sin avatarPhrase ni isAvatarHook).

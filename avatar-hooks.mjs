@@ -6,7 +6,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { avatarKitForNiche, avatarKitPhrases, avatarPhraseFunction } from './avatar-phrase-kit.mjs';
-import { findAvatarAngle, angleInstruction, closersInstruction, findAvatarLocation, findAvatarMood, findCloserByPhrase, locationInstruction, moodInstruction } from './avatar-scenes.mjs';
+import {
+  findAvatarAngle,
+  angleInstruction,
+  closersInstruction,
+  findAvatarLocation,
+  findAvatarMood,
+  findCloserByPhrase,
+  locationInstruction,
+  moodInstruction,
+  AVATAR_REF_LINE,
+  AVATAR_FAITHFUL_LOOK_LINE,
+  AVATAR_WARDROBE_LINE,
+  AVATAR_KEEP_OUTFIT_LINE,
+  AVATAR_NO_TEXT_LINE,
+  AVATAR_FRAMING_LINE
+} from './avatar-scenes.mjs';
+export { AVATAR_REF_LINE, AVATAR_FAITHFUL_LOOK_LINE, AVATAR_WARDROBE_LINE, AVATAR_KEEP_OUTFIT_LINE, AVATAR_NO_TEXT_LINE, AVATAR_FRAMING_LINE };
 
 export const AVATAR_HOOKS_BY_NICHE = {
   trading: [
@@ -437,16 +453,6 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
   return groups;
 }
 
-/**
- * Ropa fija en todos los videos del avatar (ganchos, conectores y cierres): siempre remera blanca lisa, sea cual
- * sea el lugar, para que las frases de videos distintos se puedan intercalar en un mismo reel sin que cambie la
- * ropa. Antes copiaba la ropa de la foto y salían tomas con remera gris, negra o con cadena.
- */
-export const AVATAR_WARDROBE_LINE = 'Vestimenta: lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, estampas ni textos en la tela, prolija y bien puesta, con peinado cuidado. Sin prendas encima ni accesorios llamativos. Mantiene esta misma remera blanca durante todo el video para que los clips se puedan unir con continuidad.';
-
-/** Para sumar videos a un look viejo (otra ropa): se mantiene la ropa de la foto en vez de la remera blanca. */
-export const AVATAR_KEEP_OUTFIT_LINE = 'Vestimenta: mantiene la misma ropa, colores y accesorios que se ven en la imagen adjunta durante todo el video, sin cambios, para dar continuidad con los demás clips.';
-
 export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [], roles = null, keepOutfit = false, keepPhoto = false } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
     .map(h => String(h || '').trim()).filter(Boolean);
@@ -468,13 +474,15 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
       phrases.map((p, i) => `${i + 1}) "${p}"`).join(' '),
       `Al terminar cada frase, hace una pausa breve (alrededor de medio segundo a un segundo) en silencio, mirando a cámara con la boca cerrada y en postura calma, y recién después empieza la siguiente, para poder cortar los clips justo en esas pausas. Cada frase dura unos 3 segundos y se entiende sola. No agregues otras palabras, saludos ni frases entre medio.`
     ].join(' ')
-    : `Es ${hasMixedRoles ? 'una frase corta' : 'un gancho de entrada'} para armar reels con texto después: dice la frase "${phrases[0]}"${brand}.`;
+    : `Es ${hasMixedRoles ? 'una frase corta' : 'un gancho de entrada'} para apertura de video: pronuncia en voz alta (solo en el audio, sin escribirla en pantalla) la frase "${phrases[0]}"${brand}.`;
   return [
-    'Animá la escena a partir de la imagen adjunta, manteniendo el estilo visual y una expresión natural y cercana.',
+    AVATAR_REF_LINE,
+    AVATAR_FAITHFUL_LOOK_LINE,
+    AVATAR_NO_TEXT_LINE,
     (keepOutfit || keepPhoto) ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
     cam
       ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Dejá espacio en el encuadre para que las manos entren en cuadro al gesticular.`
-      : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos visibles en cuadro).`,
+      : `Creá un video vertical 9:16 ${total}. ${AVATAR_FRAMING_LINE} Dejá espacio en el encuadre para que las manos entren en cuadro al gesticular.`,
     'Habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala suavemente hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos, medidos y expresivos. En cada pausa entre frases baja las manos y se queda en calma.',
     keepPhoto
       ? 'Mantené el mismo lugar, fondo, iluminación y ambiente de la imagen adjunta durante todo el video.'
@@ -486,7 +494,7 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
     closing,
     `Mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con labios bien sincronizados y audio limpio, sin música de fondo.`,
     voiceLine,
-    `Sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.${extraStyle}`
+    `Imagen completamente limpia: sin subtítulos, sin letras, sin texto en pantalla ni texto superpuesto, sin marcas de agua. Estética natural de video grabado con celular.${extraStyle}`
   ].filter(Boolean).join(' ');
 }
 

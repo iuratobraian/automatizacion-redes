@@ -4346,7 +4346,7 @@
       ctx.strokeRect(isMedia ? 6 : b.x, isMedia ? 6 : b.y, isMedia ? W - 12 : b.w, isMedia ? H - 12 : b.h);
 
       // Etiqueta de elemento seleccionado
-      const lbl = labels[selected] || { beat: 'Mensaje', extra: 'Texto', emoji: 'Emoji' }[selected.split(':')[0]] || selected;
+      const lbl = labels[selected] || { beat: 'Mensaje', extra: 'Texto', emoji: 'Emoji', edslide: 'Placa editorial' }[selected.split(':')[0]] || selected;
       setFont(ctx, 10, 700, 'plus-jakarta');
       const lw = ctx.measureText(lbl).width + 14;
       const lx = isMedia ? 14 : clamp(b.x, 8, W - lw - 8);
@@ -4360,24 +4360,19 @@
       ctx.textBaseline = 'middle';
       ctx.fillText(lbl, lx + 7, ly + 9.5);
 
-      // 4 esquinas para redimensionar arrastrando
-      if (!isMedia) {
-        const corners = [
-          [b.x, b.y],
-          [b.x + b.w, b.y],
-          [b.x, b.y + b.h],
-          [b.x + b.w, b.y + b.h]
-        ];
-        corners.forEach(([cx, cy]) => {
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = '#a9db72';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        });
-      }
+      // 4 esquinas para redimensionar arrastrando (también en videos/avatar para agrandar o achicar libremente)
+      const corners = isMedia
+        ? [[10, 10], [W - 10, 10], [10, H - 10], [W - 10, H - 10]]
+        : [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]];
+      corners.forEach(([cx, cy]) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = isMedia ? '#5eead4' : '#a9db72';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
     }
     ctx.restore();
   }

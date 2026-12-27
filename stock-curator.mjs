@@ -24,6 +24,11 @@ const TRADING_STRICT_RE = /(trading|forex|crypto|cripto|bolsa|nasdaq|wall street
 const NATURE_HEALTH_FOOD_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat|gastro|cocina|comida|restaur|turismo|travel|viaj|fitness|gym|evento|boda|wedding|decor|hogar|jardin|flor)/i;
 const FINANCE_BIZ_BLOCK_RE = /\b(flame|flames|wick|wax|candlelight|burning|campfire|birthday|cake|flower|flowers|floral|bouquet|animal|dog|cat|horse|bird|fish|insect|wedding|bride|baby|kitchen|cooking|fruit|vegetable|waterfall|yoga|beach|ocean|sea|island|mountain|forest|hiking|trail|dirt road|highway|suspension bridge|bridge|hospital|doctor|surgery|candle holder|scented candle|tea light|shirtless|bare chest|towel|mirror|naked|nsfw|bikini|lingerie|nigeria|africa|street market|vendor|headscarf|market stall|traditional|back of head)\b/i;
 const TRADING_POSITIVE_RE = /\b(stock market|stock chart|stock exchange|stocks|candlestick|trading|forex|crypto|cryptocurrency|bitcoin|btc|eth|finance|financial|money|dollar|dollars|cash|currency|economy|economic|investor|investment|wall street|nasdaq|bank|banking|analytics|graph|graphs|chart|charts|portfolio|ticker|broker)\b/i;
+const ESTETICA_STRICT_RE = /(estet|beauty|skincare|skin care|facial|cosmet|spa|manicur|nail|maquill|makeup|peluquer|hair|cejas|pesta|depilac|dermat|karenisilva)/i;
+const ESTETICA_BLOCK_RE = /\b(trading|forex|crypto|bitcoin|stock market|candlestick|wall street|nasdaq|cash|dollar|dollars|bank|casino|gambling|construction|excavator|mechanic|truck|highway|bridge|factory|industrial|warehouse|coding|programming|source code|hacker|weapon|gun|army|soldier|war|violence|blood|surgery|dentist|dog|cat|horse|cow|pig|fish|football|soccer|basketball|boxing|gym|barbell|shirtless|nigeria|africa|street market|vendor|burger|pizza|bbq|steak|beer|alcohol|cigarette|smoking)\b/i;
+const ESTETICA_POSITIVE_RE = /\b(skincare|skin care|skin|facial|face|serum|cream|lotion|moisturizer|beauty|salon|spa|massage|manicure|pedicure|nail|nails|makeup|cosmetic|cosmetics|lipstick|eyebrow|eyelash|eyelashes|perfume|hair|haircut|hairstyle|shampoo|glow|glowing|aesthetic|wellness|mirror|bathroom|bath|robe|towel|woman|self care|selfcare|mask|sheet mask|dermatology|botox|clinic|treatment)\b/i;
+const MARKETING_STRICT_RE = /(marketing|publicidad|ventas|agencia|social media|redes|contenido|branding|ks-disenos)/i;
+const MARKETING_POSITIVE_RE = /\b(marketing|digital|laptop|computer|office|workspace|desk|team|meeting|strategy|analytics|chart|graph|dashboard|social media|smartphone|phone|content|creator|camera|filming|studio|creative|design|brand|branding|advertising|business|entrepreneur|notebook|planning|presentation|writing)\b/i;
 const WORKSPACE_RE = /\b(laptop|computer|monitor|office|workspace|desk|calculator|notebook|screen)\b/i;
 const BIZ_CONTEXT_RE = /\b(business|work|data|market|chart|finance|money|trade|analysis|trading|plan|strategy|economy|investing|growth|report)\b/i;
 
@@ -41,13 +46,20 @@ export function isRelevantStockItem(it, niche = '') {
     const hasDeskContext = WORKSPACE_RE.test(tags) && BIZ_CONTEXT_RE.test(tags);
     if (!hasFinanceAnchor && !hasDeskContext) return false;
   }
+  if (ESTETICA_STRICT_RE.test(n)) {
+    if (ESTETICA_BLOCK_RE.test(tags)) return false;
+    if (!ESTETICA_POSITIVE_RE.test(tags)) return false;
+  } else if (MARKETING_STRICT_RE.test(n) && !NATURE_HEALTH_FOOD_RE.test(n)) {
+    if (!MARKETING_POSITIVE_RE.test(tags)) return false;
+  }
   return true;
 }
 
 const CORE_FALLBACK_QUERIES = {
   trading: ['stock market chart', 'candlestick chart monitor', 'financial analysis desk', 'forex trading screen'],
   finanzas: ['financial chart laptop', 'stock market screen', 'business finance desk', 'money analytics monitor'],
-  marketing: ['digital marketing laptop', 'social media strategy desk', 'analytics dashboard screen'],
+  marketing: ['digital marketing laptop', 'social media strategy desk', 'analytics dashboard screen', 'content creator studio'],
+  estetica: ['skincare facial serum', 'beauty salon facial treatment', 'luxury spa wellness', 'cosmetic bottles aesthetic'],
   default: ['business laptop workspace', 'modern office analysis']
 };
 
@@ -55,7 +67,8 @@ function coreFallbacksFor(niche = '') {
   const n = String(niche || '').toLowerCase();
   if (/trading|forex|crypto|cripto|fondeo|bolsa/.test(n)) return CORE_FALLBACK_QUERIES.trading;
   if (/finanz|dinero|invers|econom/.test(n)) return CORE_FALLBACK_QUERIES.finanzas;
-  if (/marketing|ventas|redes/.test(n)) return CORE_FALLBACK_QUERIES.marketing;
+  if (ESTETICA_STRICT_RE.test(n)) return CORE_FALLBACK_QUERIES.estetica;
+  if (/marketing|ventas|redes|agencia/.test(n)) return CORE_FALLBACK_QUERIES.marketing;
   return CORE_FALLBACK_QUERIES.default;
 }
 

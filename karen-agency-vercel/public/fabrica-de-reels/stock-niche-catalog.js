@@ -439,7 +439,7 @@
         'glowing skin portrait',
         'cosmetic bottles aesthetic',
         'silk robe morning',
-        'candles spa relaxing',
+        'minimalist skincare flatlay',
         'mirror beauty routine',
         'rose petals water',
         'minimalist bathroom luxury'
@@ -1382,7 +1382,7 @@
     return unique(list).slice(0, 6);
   }
 
-  const STRICT_CORE_NICHES = new Set(['trading', 'finanzas', 'dinero', 'legal-contable', 'salud', 'educacion']);
+  const STRICT_CORE_NICHES = new Set(['trading', 'finanzas', 'dinero', 'legal-contable', 'salud', 'educacion', 'estetica', 'marketing']);
 
   function queriesForReel(nicheRaw, row = {}, count = 6) {
     const niche = resolveNiche(nicheRaw || row.topicId || row.topic || '');

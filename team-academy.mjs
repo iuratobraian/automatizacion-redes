@@ -91,11 +91,14 @@ export const ROLE_CRAFT = {
     'No repetir la misma transición ni el mismo efecto en golpes seguidos; máximo 1 efecto fuerte cada 3–4 s o el ojo se cansa.',
     'El apoyo visual ilustra la palabra que se está diciendo EN ESE MOMENTO (si dice "gráfico", se ve un gráfico); si no hay relación, mejor el avatar solo.',
     'Alternar planos: avatar → apoyo → avatar con otro encuadre/look. Dos clips de avatar idénticos seguidos se sienten como error.',
+    'Continuidad de tomas del clon/Avatar: las palabras o frases salidas de una MISMA toma ya comparten distancia, luz y orientación; encadenalas directas sin zoom innecesario.',
+    'Al enlazar clips de tomas DISTINTAS, verificá antes tamaño de cabeza y línea de ojos: igualá los más lejanos con zoom suave anclado en los ojos (tope ~1.45×) y preferí tomas compatibles antes de mezclar. Si un clip está demasiado lejos o espejado respecto al anterior, cubrí ese corte con un apoyo visual.',
     'El botón o CTA aparece cuando la frase lo pide (cierre, "comentá", "guardá"), dura lo suficiente para leerse (≥1,5 s) y no tapa la cara ni los subtítulos.',
     'Los primeros 2 s llevan el cambio visual más fuerte; después el ritmo baja un poco y vuelve a subir antes del cierre.'
   ],
   voice_director: [
     'Locución profesional: frases con caída natural, pausa breve (0,2–0,4 s) entre ideas y énfasis en UNA palabra por frase.',
+    'Enlace de palabras del clon: preferí expresiones completas y palabras de una misma toma antes que coser tomas distintas; al cruzar tomas cuidá ritmo, entonación neutra y postura en el corte.',
     'Subtítulos de 2 a 4 palabras, cortados por sentido (nunca separar artículo del sustantivo), sincronizados al inicio de la palabra.',
     'La palabra clave del subtítulo puede ir resaltada; no resaltar más de una por línea.',
     'Volumen parejo (-14 a -15 LUFS) y la música 12–18 dB debajo de la voz mientras se habla.'
@@ -104,6 +107,7 @@ export const ROLE_CRAFT = {
     'Evaluá como el público: ¿en 2 s entiendo de qué va y por qué me importa? Si no, el gancho falla aunque lo demás esté bien.',
     'Revisá coherencia habla-imagen: cada apoyo, efecto y botón tiene que corresponder a lo que se dice en ese momento.',
     'Variedad: mismo clip de avatar repetido, misma transición seguida o el mismo efecto 3 veces = baja de puntaje automática.',
+    'Continuidad del clon/Avatar: penalizá saltos de distancia/tamaño de cabeza o imagen espejada al unir tomas distintas sin igualación de zoom ni apoyo visual intermedio, y penalizá clips que traigan subtítulos pegados desde el generador.',
     'Cada baja de puntaje lleva una corrección concreta para un rol concreto ("Tomás: cambiar zoom del segundo 4 por corte seco").',
     'Separá fallas técnicas (cortes, audio, texto tapado) de fallas creativas (gancho, idea); se corrigen en roles distintos.'
   ],

@@ -15,7 +15,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DirectorMind = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
-  const CURRICULUM_VERSION = 4;
+  const CURRICULUM_VERSION = 5;
   const brain = () => root.DirectorBrain;
 
   // Perfiles de audio aprendidos de las referencias favoritas (-14.5 LUFS, sin pausas muertas >0.4s)
@@ -129,13 +129,25 @@
     'Una pérdida respetando tu plan sigue siendo una buena decisión en trading',
     '¿El trading es una estafa? Estas son las 3 mentiras más comunes sobre el trading',
     'Paso 1 escucha, paso 2 entiende, paso 3 agenda, paso 4 reporta',
-    '66 días seguidos: tu cerebro se vuelve bueno en lo que repetís'
+    '66 días seguidos: tu cerebro se vuelve bueno en lo que repetís',
+    // Pack Estética / Belleza / Skincare (karenisilva) + escenas 3D de Motion editorial
+    'Mito: usar más sérum te da resultados más rápido en la piel',
+    'Rutina de skincare de mañana vs rutina de noche en 3 pasos',
+    'El 80% de las manchas en la piel se evitan con protector solar diario',
+    '4 errores al limpiar tu rostro que arruinan tu barrera cutánea',
+    'Hidratación, protección solar, constancia: la base de una piel luminosa',
+    'Antes usaba cremas al azar, después armé una rutina estética simple',
+    '¿Tu piel se siente tirante después de lavarla? Estás fallando en este paso',
+    'Resultados de cabina facial en 28 días con seguimiento constante',
+    'Paso 1 limpiador suave, paso 2 sérum hidratante, paso 3 protector solar',
+    'Comparación real: operación impulsiva vs entrada con confirmación y plan'
   ];
 
   function nicheOfExample(text) {
     const s = String(text || '').toLowerCase();
     if (/trading|stop|apalancamiento|lote|mercado|gr[aá]fico|operaci[oó]n|capital|ratio|fondeo|drawdown|consistencia|liquidez|ballena|spring|wyckoff|estafa|propfirm/.test(s)) return 'trading';
     if (/marketing|reels?|seguidores|campa[ñn]a|anuncio|oferta|marca personal|gancho|publicar/.test(s)) return 'marketing';
+    if (/skincare|piel|facial|s[eé]rum|cremas?|est[eé]tica|cabina|protector solar|manchas|barrera cut[aá]nea|limpiador/.test(s)) return 'estetica';
     if (/mentalidad|disciplina|frenando|avanz[aá]s|foco|h[aá]bito|constancia|motivaci/.test(s)) return 'coaching';
     return '';
   }
@@ -357,6 +369,12 @@
     if (hasCtaBeat && !hasInteraction && !seenCodes.has('cta-sin-interaccion')) {
       structure -= 0.15;
       thoughts.push('El cierre/CTA no tiene disparador de interacción (pregunta, palabra clave o acción concreta).');
+    }
+    // Verificar repetición de escenas 3D Motion editoriales (cada escena debe aportar un recurso visual distinto)
+    const autoFxModels = (row.cfg?.dynamicFx || []).filter(f => f && (f.auto || f.editorialMotion) && f.modelId).map(f => f.modelId);
+    if (autoFxModels.length >= 2 && new Set(autoFxModels).size < autoFxModels.length) {
+      structure -= 0.14;
+      thoughts.push('Repetí la misma escena 3D de Motion dos veces: conviene alternar gráficos distintos (comparación, pasos, métrica, mito).');
     }
     const choiceAvg = notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : 0.6;
     const rawScore = Math.max(0, Math.min(1, choiceAvg * 0.6 + Math.max(0, structure) * 0.4));

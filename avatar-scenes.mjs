@@ -298,8 +298,14 @@ export function moodInstruction(md) {
   return m ? `Cómo es el video: la persona ${m.prompt}. Sin cambiar la voz fija ni sobreactuar.` : '';
 }
 
-// Copia local exacta de AVATAR_WARDROBE_LINE (avatar-hooks.mjs importa avatar-scenes.mjs; evitar ciclo ESM).
-const AVATAR_WARDROBE_LINE = 'Vestimenta: lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, estampas ni textos en la tela, prolija y bien puesta, con peinado cuidado. Sin prendas encima ni accesorios llamativos. Mantiene esta misma remera blanca durante todo el video para que los clips se puedan unir con continuidad.';
+// Fuente única de estas reglas (avatar-hooks.mjs y clone-video.mjs las importan desde acá; evita ciclo ESM y desfasajes).
+export const AVATAR_REF_LINE = 'Animá la escena a partir de la imagen adjunta, manteniendo con fidelidad el aspecto del sujeto, el estilo visual y una expresión natural y cercana.';
+export const AVATAR_FAITHFUL_LOOK_LINE = 'Fidelidad visual: mantené la apariencia exacta de la imagen adjunta, sin agregar ni inventar nada que no esté ahí y sin espejar ni invertir horizontalmente la imagen. Conservá tal cual el nivel exacto de vello facial (si está afeitado o con sombra mínima, dejalo así: no agregues, no oscurezcas ni engroses barba ni bigote; si tiene barba, conservá exactamente la misma), la forma de la cara, las cejas, los ojos, el tono de piel, la edad aparente y el mismo corte, color y largo de pelo. No agregues anteojos, gorras, cadenas, accesorios, marcas ni detalles nuevos.';
+export const AVATAR_WARDROBE_LINE = 'Vestimenta: el único cambio respecto a la imagen adjunta es la prenda superior, que lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, estampas ni textos en la tela, prolija y bien puesta. Sin prendas encima ni accesorios llamativos, conservando el mismo peinado y aspecto natural de la imagen adjunta. Mantiene esta misma remera blanca durante todo el video para que los clips se puedan unir con continuidad.';
+export const AVATAR_KEEP_OUTFIT_LINE = 'Vestimenta: mantiene la misma ropa, colores y accesorios que se ven en la imagen adjunta durante todo el video, sin cambios ni agregados, para dar continuidad con los demás clips.';
+export const AVATAR_NO_TEXT_LINE = 'Imagen completamente limpia y sin texto: no agregues subtítulos, leyendas, palabras escritas, letras, rótulos, carteles, marcas de agua ni ningún texto superpuesto en ningún momento del video (ni siquiera las palabras que se pronuncian). Todo lo hablado va únicamente en el audio, nunca escrito en pantalla.';
+export const AVATAR_FRAMING_LINE = 'Encuadre fijo y parejo: plano medio corto (desde la altura de los pectorales/abajo del pecho hasta dejar un margen chico de 8 a 10% arriba de la cabeza), persona centrada, hombros ocupando cerca del 70% del ancho, cabeza ocupando alrededor de un tercio del alto y ojos en el tercio superior. Cámara fija a la altura de los ojos, sin acercarse ni alejarse durante todo el video.';
+export const AVATAR_CLONE_FRAMING_LINE = 'Encuadre exacto y fijo: cámara a la altura de los ojos a unos 85 cm, persona centrada mirando de frente. El borde inferior del cuadro corta justo debajo del pecho (mitad superior de la remera, sin mostrar cintura ni codos). Los hombros ocupan cerca del 75 al 85% del ancho del video. Arriba de la cabeza queda un margen chico y parejo (8 a 10% del alto). La cabeza ocupa aproximadamente un tercio del alto del cuadro y los ojos quedan en el tercio superior. Prohibido hacer zoom, acercarse o alejarse en toda la toma.';
 
 /**
  * Prompt para clip reutilizable de presencia silenciosa (~10 s, boca cerrada):
@@ -311,23 +317,23 @@ export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const pos = position === 'top' ? 'top' : position === 'center' ? 'center' : 'bottom';
   const gestureLine = pos === 'bottom'
-    ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y cada tanto señala con el dedo índice hacia ARRIBA (como indicando el contenido o el texto que se explica arriba en pantalla), alternando con gestos suaves y medidos con las manos.'
+    ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y cada tanto señala con el dedo índice hacia ARRIBA (hacia el espacio libre superior), alternando con gestos suaves y medidos con las manos.'
     : pos === 'top'
-      ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y cada tanto señala con el dedo índice hacia ABAJO (como indicando el contenido o el texto que se explica abajo en pantalla), alternando con gestos suaves y medidos con las manos.'
-      : 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y hace gestos suaves y medidos con las manos, ideal para mostrar mientras se explica una idea con texto o voz en off.';
+      ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y cada tanto señala con el dedo índice hacia ABAJO (hacia el espacio libre inferior), alternando con gestos suaves y medidos con las manos.'
+      : 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y hace gestos suaves y medidos con las manos, ideal para acompañar una voz en off.';
   return [
-    'Animá la escena a partir de la imagen adjunta, manteniendo el estilo visual y una expresión serena y natural.',
-    keepPhoto
-      ? 'Mantené la misma ropa y accesorios de la imagen adjunta durante todo el video.'
-      : AVATAR_WARDROBE_LINE,
+    AVATAR_REF_LINE,
+    AVATAR_FAITHFUL_LOOK_LINE,
+    AVATAR_NO_TEXT_LINE,
+    keepPhoto ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
     cam
       ? `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${angleInstruction(cam)}`
-      : 'Creá un video vertical 9:16 de aproximadamente 10 segundos en plano medio (pecho y hombros, con manos visibles cuando acompañan suavemente), encuadre fijo.',
+      : `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${AVATAR_FRAMING_LINE}`,
     keepPhoto
       ? 'Mantené el mismo lugar, fondo, iluminación y ambiente de la imagen adjunta durante todo el video.'
       : 'Fondo interior moderno, limpio y suavemente difuminado (bokeh suave) con luz suave y pareja durante todo el video.',
     'SIN HABLAR: la persona mantiene la boca cerrada durante todo el video, sin diálogo, sin murmullos ni audio hablado.',
     gestureLine,
-    'Sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.'
+    'Sin música de fondo. Imagen completamente limpia: sin subtítulos, sin letras, sin texto en pantalla, sin marcas de agua, estética natural de video grabado con celular.'
   ].filter(Boolean).join(' ');
 }

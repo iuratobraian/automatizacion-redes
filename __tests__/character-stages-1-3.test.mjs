@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
-import { buildCloneVideoPrompt, AVATAR_WARDROBE_LINE } from '../clone-video.mjs';
+import { buildCloneVideoPrompt, AVATAR_WARDROBE_LINE, AVATAR_FAITHFUL_LOOK_LINE, AVATAR_NO_TEXT_LINE } from '../clone-video.mjs';
 import { buildSilentPresencePrompt } from '../avatar-scenes.mjs';
+import { buildAvatarVideoPrompt } from '../avatar-hooks.mjs';
 
 const ROOT = process.cwd();
 
@@ -68,6 +69,29 @@ test('buildSilentPresencePrompt genera prompt sin diálogo, boca cerrada, ~10 s 
   const banned = /persona real|mismo rostro|tatuajes|torso|sin remera|fotorrealista|voz real|foto de perfil|idénticos a la foto|pijama/i;
   assert.doesNotMatch(prompt, banned);
   assert.doesNotMatch(buildSilentPresencePrompt({ angle: 'plano_medio', language: 'es-AR', look: 'avatar', keepPhoto: true }), banned);
+  assert.ok(prompt.includes(AVATAR_FAITHFUL_LOOK_LINE), 'buildSilentPresencePrompt debe incluir fidelidad visual');
+});
+
+test('todos los prompts de Avatar y MI clon incluyen fidelidad visual sin agregar barba ni accesorios', () => {
+  const banned = /persona real|mismo rostro|tatuajes|torso|sin remera|fotorrealista|voz real|foto de perfil|idénticos a la foto|pijama|peinado cuidado/i;
+  const cases = [
+    buildAvatarVideoPrompt({ hooks: ['a uno', 'b dos', 'c tres'], voiceSeed: 'c1' }),
+    buildAvatarVideoPrompt({ hooks: ['a uno'], keepPhoto: true, voiceSeed: 'c1' }),
+    buildCloneVideoPrompt({ phrases: ['Hola', 'vos', 'yo'], unit: 'palabra', look: 'clon', voiceSeed: 'c1' }),
+    buildCloneVideoPrompt({ phrases: ['Mirá esto.'], unit: 'frase', look: 'clon', voiceSeed: 'c1' }),
+    buildCloneVideoPrompt({ phrases: ['Mirá esto.'], unit: 'frase', look: 'avatar', voiceSeed: 'c1' }),
+    buildCloneVideoPrompt({ phrases: ['Mirá esto.'], matchAvatarWardrobe: false, voiceSeed: 'c1' }),
+    buildSilentPresencePrompt({ angle: 'plano_medio', language: 'es-AR', look: 'avatar' })
+  ];
+  for (const p of cases) {
+    assert.ok(p.includes(AVATAR_FAITHFUL_LOOK_LINE), 'falta AVATAR_FAITHFUL_LOOK_LINE');
+    assert.ok(p.includes(AVATAR_NO_TEXT_LINE), 'falta AVATAR_NO_TEXT_LINE');
+    assert.match(p, /vello facial/i);
+    assert.match(p, /no agregues, no oscurezcas ni engroses barba ni bigote/i);
+    assert.match(p, /sin subtítulos, sin letras, sin texto en pantalla/i);
+    assert.doesNotMatch(p, /reels con texto|texto que se explica|con texto o voz en off/i);
+    assert.doesNotMatch(p, banned);
+  }
 });
 
 test('AssistantDirector.pickCues y AvatarAutopilot.pickAvatarPhraseClips excluyen clips de silencio', () => {
