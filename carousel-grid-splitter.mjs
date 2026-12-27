@@ -4,11 +4,13 @@
  *   1 = arriba-izquierda · 2 = arriba-derecha · 3 = abajo-izquierda · 4 = abajo-derecha.
  *
  * Detecta automáticamente:
- * - Cualquier marco blanco/uniforme exterior alrededor de la grilla (hasta 5% por lado).
- * - La posición real de la cruz divisoria central (±4% alrededor del centro), por si la IA
- *   no partió la imagen al píxel exacto.
- * Luego recorta un pequeño margen en los lados internos y externos para que jamás quede
- * una línea divisoria blanca/negra pegada a ningún borde, sin tocar titulares ni pies.
+ * - Un marco exterior uniforme real (blanco, gris claro o negro) distinto al fondo del diseño
+ *   (sin confundir el fondo sólido propio de las placas ni comerse letras cercanas al borde).
+ * - La posición y grosor reales de la cruz divisoria central (±6% alrededor del centro),
+ *   priorizando líneas de contraste (blancas/grises/oscuras) frente a márgenes vacíos adyacentes.
+ * Luego recorta un pequeño margen en los lados internos (y un mínimo de suavizado solo en lados
+ * donde sí se detectó un marco exterior) para que jamás quede una línea divisoria pegada al borde,
+ * sin tocar titulares, logos ni pies.
  */
 import fs from 'fs';
 import path from 'path';
@@ -48,24 +50,58 @@ function colorDist(a, b) {
   return (Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b)) / 3;
 }
 
+function edgeMatchFraction(data, w, h, ch, isRow, pos, refColor, tol = 22) {
+  const limit = isRow ? w : h;
+  if (limit <= 0) return 0;
+  let match = 0;
+  for (let i = 0; i < limit; i++) {
+    const x = isRow ? i : pos;
+    const y = isRow ? pos : i;
+    const off = (y * w + x) * ch;
+    const dist = (
+      Math.abs(data[off] - refColor.r) +
+      Math.abs(data[off + 1] - refColor.g) +
+      Math.abs(data[off + 2] - refColor.b)
+    ) / 3;
+    if (dist <= tol) match++;
+  }
+  return match / limit;
+}
+
+function medianColor(samples) {
+  if (!samples.length) return { r: 16, g: 16, b: 20 };
+  const rs = samples.map(s => s.r).sort((a, b) => a - b);
+  const gs = samples.map(s => s.g).sort((a, b) => a - b);
+  const bs = samples.map(s => s.b).sort((a, b) => a - b);
+  const mid = Math.floor(samples.length / 2);
+  return { r: rs[mid], g: gs[mid], b: bs[mid] };
+}
+
+function averageStats(arr) {
+  if (!arr.length) return null;
+  let sr = 0, sg = 0, sb = 0, sd = 0;
+  for (const s of arr) {
+    sr += s.r; sg += s.g; sb += s.b; sd += s.dev;
+  }
+  const n = arr.length;
+  return { r: sr / n, g: sg / n, b: sb / n, dev: sd / n };
+}
+
 /**
- * Detecta un marco exterior uniforme (blanco, gris claro o negro) distinto al interior.
+ * Detecta un marco exterior uniforme REAL (blanco, gris claro o negro) distinto al fondo del interior.
+ * Evita confundir el fondo plano de una placa oscura/clara (con texto cerca del borde) con un marco.
  */
 export function detectUniformOuterFrame(data, w, h, ch, maxPct = 0.05) {
   const maxX = Math.max(4, Math.floor(w * maxPct));
   const maxY = Math.max(4, Math.floor(h * maxPct));
 
   const scanEdge = (isRow, fromStart) => {
+    const len = isRow ? h : w;
     const maxSteps = isRow ? maxY : maxX;
-    const edgePos = fromStart ? 0 : (isRow ? h - 1 : w - 1);
+    const edgePos = fromStart ? 0 : len - 1;
     const edge = lineStats(data, w, h, ch, isRow, edgePos);
     // El borde debe ser prácticamente uniforme para considerarse marco
     if (edge.dev > 14) return 0;
-
-    // Verificar que hacia adentro haya un cambio real (para no comerse un fondo plano legítimo del diseño)
-    const refPos = fromStart ? Math.min((isRow ? h : w) - 1, maxSteps + 6) : Math.max(0, edgePos - maxSteps - 6);
-    const ref = lineStats(data, w, h, ch, isRow, refPos);
-    if (colorDist(edge, ref) < 18) return 0;
 
     let trim = 0;
     for (let step = 0; step < maxSteps; step++) {
@@ -74,6 +110,31 @@ export function detectUniformOuterFrame(data, w, h, ch, maxPct = 0.05) {
       if (st.dev <= 16 && colorDist(st, edge) <= 20) trim = step + 1;
       else break;
     }
+
+    // Si no hubo transición real antes de maxSteps, no es un marco acotado sino el fondo del diseño
+    if (trim === 0 || trim >= maxSteps) return 0;
+
+    // Verificar en la franja inmediatamente posterior que realmente CAMBIÓ el fondo de la placa.
+    // Si la mayoría de los píxeles siguen siendo del color del borde (ej.: fondo azul/negro con
+    // letras blancas cerca del margen), entonces NO es un marco exterior.
+    const probeCount = Math.min(10, Math.max(4, Math.floor(maxSteps * 0.25)));
+    const probeLines = [];
+    let matchSum = 0;
+    let probed = 0;
+    for (let k = 2; k < 2 + probeCount; k++) {
+      const p = fromStart ? trim + k : edgePos - trim - k;
+      if (p < 0 || p >= len) continue;
+      probeLines.push(lineStats(data, w, h, ch, isRow, p));
+      matchSum += edgeMatchFraction(data, w, h, ch, isRow, p, edge, 22);
+      probed++;
+    }
+    if (!probed) return 0;
+    const avgMatch = matchSum / probed;
+    if (avgMatch > 0.35) return 0;
+
+    const after = averageStats(probeLines);
+    if (!after || colorDist(edge, after) < 18) return 0;
+
     return trim;
   };
 
@@ -93,33 +154,125 @@ export function detectUniformOuterFrame(data, w, h, ch, maxPct = 0.05) {
 }
 
 /**
- * Encuentra la cruz divisoria central real (±4% alrededor del centro geométrico).
+ * Encuentra la cruz divisoria central real (±6% alrededor del centro geométrico) y su semigrosor.
+ * Prioriza una franja uniforme que contraste contra AMBOS lados adyacentes (ej.: línea blanca/gris
+ * sobre placas oscuras, o negra sobre placas claras) para jamás confundirla con un margen vacío.
  */
 export function detectCenterSplit(data, w, h, ch, frame) {
   const midX = frame.left + Math.floor(frame.width / 2);
   const midY = frame.top + Math.floor(frame.height / 2);
-  const spanX = Math.max(4, Math.floor(frame.width * 0.04));
-  const spanY = Math.max(4, Math.floor(frame.height * 0.04));
+  const spanX = Math.max(6, Math.floor(frame.width * 0.06));
+  const spanY = Math.max(6, Math.floor(frame.height * 0.06));
 
   const findSplit = (isRow, center, span, start, end) => {
-    const midStats = lineStats(data, w, h, ch, isRow, center, start, end);
+    const dim = isRow ? h : w;
+    const lo = Math.max(1, center - span);
+    const hi = Math.min(dim - 2, center + span);
+    const stats = new Map();
+    for (let p = lo; p <= hi; p++) {
+      stats.set(p, lineStats(data, w, h, ch, isRow, p, start, end));
+    }
+    const getStat = (p) => {
+      if (p < 0 || p >= dim) return null;
+      if (!stats.has(p)) stats.set(p, lineStats(data, w, h, ch, isRow, p, start, end));
+      return stats.get(p);
+    };
+
+    const sideOffset = Math.max(10, Math.round(dim * 0.015));
+    const sideWidth = 10;
+    const sideAvg = (from, to) => {
+      const arr = [];
+      for (let q = from; q <= to; q++) {
+        const s = getStat(q);
+        if (s) arr.push(s);
+      }
+      return averageStats(arr);
+    };
+
+    let bestRidge = null;
+    for (let p = lo; p <= hi; p++) {
+      const st = stats.get(p);
+      if (!st || st.dev > 18) continue;
+      const before = sideAvg(p - sideOffset - sideWidth, p - sideOffset);
+      const after = sideAvg(p + sideOffset, p + sideOffset + sideWidth);
+      if (!before || !after) continue;
+      const sideContrast = Math.min(colorDist(st, before), colorDist(st, after));
+      if (sideContrast < 16) continue;
+      // Score prioriza alto contraste frente a ambos lados, penalizando desviación interna y lejanía al centro
+      const distPenalty = Math.abs(p - center) / Math.max(1, span);
+      const score = sideContrast - st.dev * 1.2 - distPenalty * 4;
+      if (!bestRidge || score > bestRidge.score) {
+        bestRidge = { pos: p, st, sideContrast, score };
+      }
+    }
+
+    if (bestRidge) {
+      let bandStart = bestRidge.pos;
+      let bandEnd = bestRidge.pos;
+      while (bandStart > lo) {
+        const s = stats.get(bandStart - 1);
+        if (s && s.dev <= 20 && colorDist(s, bestRidge.st) <= 24) bandStart--;
+        else break;
+      }
+      while (bandEnd < hi) {
+        const s = stats.get(bandEnd + 1);
+        if (s && s.dev <= 20 && colorDist(s, bestRidge.st) <= 24) bandEnd++;
+        else break;
+      }
+      return {
+        pos: Math.round((bandStart + bandEnd) / 2),
+        halfWidth: Math.ceil((bandEnd - bandStart + 1) / 2),
+        detected: true
+      };
+    }
+
+    // Respaldo: si no hay contraste bilateral claro (ej.: bordes muy dispares), solo mover
+    // si existe una línea claramente más uniforme que el resto alrededor del centro.
+    const midStats = stats.get(center) || lineStats(data, w, h, ch, isRow, center, start, end);
     let bestPos = center;
     let bestDev = midStats.dev;
     let worstDev = midStats.dev;
-    for (let p = center - span; p <= center + span; p++) {
-      if (p <= 0 || p >= (isRow ? h : w) - 1) continue;
-      const st = lineStats(data, w, h, ch, isRow, p, start, end);
+    for (let p = lo; p <= hi; p++) {
+      const st = stats.get(p);
+      if (!st) continue;
       if (st.dev < bestDev) { bestDev = st.dev; bestPos = p; }
       if (st.dev > worstDev) worstDev = st.dev;
     }
-    // Solo desplazamos el centro si realmente hay una línea divisoria más uniforme que el resto
-    if (bestDev < 14 && (worstDev - bestDev) > 6) return bestPos;
-    return center;
+    if (bestDev < 14 && (worstDev - bestDev) > 6) {
+      return { pos: bestPos, halfWidth: 2, detected: true };
+    }
+    return { pos: center, halfWidth: 0, detected: false };
   };
 
-  const splitX = findSplit(false, midX, spanX, frame.top, frame.top + frame.height);
-  const splitY = findSplit(true, midY, spanY, frame.left, frame.left + frame.width);
-  return { splitX, splitY };
+  const sx = findSplit(false, midX, spanX, frame.top, frame.top + frame.height);
+  const sy = findSplit(true, midY, spanY, frame.left, frame.left + frame.width);
+  return {
+    splitX: sx.pos,
+    splitY: sy.pos,
+    splitXHalfWidth: sx.halfWidth,
+    splitYHalfWidth: sy.halfWidth
+  };
+}
+
+function sampleContainBackground(data, srcW, srcH, ch, left, top, width, height) {
+  const right = Math.min(srcW - 1, left + width - 1);
+  const bottom = Math.min(srcH - 1, top + height - 1);
+  const dx = Math.min(4, Math.max(0, Math.floor(width / 10)));
+  const dy = Math.min(4, Math.max(0, Math.floor(height / 10)));
+  const pts = [
+    [left + dx, top + dy],
+    [right - dx, top + dy],
+    [left + dx, bottom - dy],
+    [right - dx, bottom - dy]
+  ];
+  const samples = pts.map(([x, y]) => {
+    const cx = Math.max(0, Math.min(srcW - 1, x));
+    const cy = Math.max(0, Math.min(srcH - 1, y));
+    const off = (cy * srcW + cx) * ch;
+    return { r: data[off] ?? 16, g: data[off + 1] ?? 16, b: data[off + 2] ?? 20 };
+  });
+  const m = medianColor(samples);
+  return { r: m.r, g: m.g, b: m.b, alpha: 1 };
 }
 
 export async function splitCarouselGridSheet(inputPath, outDir, {
@@ -127,7 +280,7 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
   targetWidth = 1080,
   targetHeight = 1350,
   innerTrimPct = 0.018,
-  outerSafetyPct = 0.012,
+  outerSafetyPct = 0,
   enhanceQuality = true
 } = {}) {
   if (!inputPath || !fs.existsSync(inputPath)) {
@@ -144,14 +297,21 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
   }
 
   const frame = detectUniformOuterFrame(data, srcW, srcH, ch, 0.05);
-  const { splitX, splitY } = detectCenterSplit(data, srcW, srcH, ch, frame);
+  const { splitX, splitY, splitXHalfWidth, splitYHalfWidth } = detectCenterSplit(data, srcW, srcH, ch, frame);
 
   const halfW = Math.floor(frame.width / 2);
   const halfH = Math.floor(frame.height / 2);
-  const innerTrimX = Math.max(2, Math.round(halfW * Math.min(0.06, Math.max(0, innerTrimPct))));
-  const innerTrimY = Math.max(2, Math.round(halfH * Math.min(0.06, Math.max(0, innerTrimPct))));
-  const outerTrimX = Math.max(0, Math.round(halfW * Math.min(0.03, Math.max(0, outerSafetyPct))));
-  const outerTrimY = Math.max(0, Math.round(halfH * Math.min(0.03, Math.max(0, outerSafetyPct))));
+  const maxInnerTrimX = Math.max(2, Math.round(halfW * 0.06));
+  const maxInnerTrimY = Math.max(2, Math.round(halfH * 0.06));
+  const baseInnerTrimX = Math.max(2, Math.round(halfW * Math.min(0.06, Math.max(0, innerTrimPct))));
+  const baseInnerTrimY = Math.max(2, Math.round(halfH * Math.min(0.06, Math.max(0, innerTrimPct))));
+  const innerTrimX = Math.min(maxInnerTrimX, Math.max(baseInnerTrimX, splitXHalfWidth > 0 ? splitXHalfWidth + 4 : 0));
+  const innerTrimY = Math.min(maxInnerTrimY, Math.max(baseInnerTrimY, splitYHalfWidth > 0 ? splitYHalfWidth + 4 : 0));
+
+  const outerBaseX = Math.max(0, Math.round(halfW * Math.min(0.03, Math.max(0, outerSafetyPct))));
+  const outerBaseY = Math.max(0, Math.round(halfH * Math.min(0.03, Math.max(0, outerSafetyPct))));
+  const frameSafetyX = Math.max(2, Math.round(halfW * 0.003));
+  const frameSafetyY = Math.max(2, Math.round(halfH * 0.003));
 
   const rightEdge = frame.left + frame.width;
   const bottomEdge = frame.top + frame.height;
@@ -163,10 +323,15 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
     const rawTop = q.row === 0 ? frame.top : splitY;
     const rawBottom = q.row === 0 ? splitY : bottomEdge;
 
-    const trimLeft = q.col === 1 ? innerTrimX : outerTrimX;
-    const trimRight = q.col === 0 ? innerTrimX : outerTrimX;
-    const trimTop = q.row === 1 ? innerTrimY : outerTrimY;
-    const trimBottom = q.row === 0 ? innerTrimY : outerTrimY;
+    const outerTrimLeft = frame.left > 0 ? Math.max(outerBaseX, frameSafetyX) : outerBaseX;
+    const outerTrimRight = frame.right > 0 ? Math.max(outerBaseX, frameSafetyX) : outerBaseX;
+    const outerTrimTop = frame.top > 0 ? Math.max(outerBaseY, frameSafetyY) : outerBaseY;
+    const outerTrimBottom = frame.bottom > 0 ? Math.max(outerBaseY, frameSafetyY) : outerBaseY;
+
+    const trimLeft = q.col === 1 ? innerTrimX : outerTrimLeft;
+    const trimRight = q.col === 0 ? innerTrimX : outerTrimRight;
+    const trimTop = q.row === 1 ? innerTrimY : outerTrimTop;
+    const trimBottom = q.row === 0 ? innerTrimY : outerTrimBottom;
 
     const extractLeft = Math.max(0, Math.min(srcW - 100, rawLeft + trimLeft));
     const extractTop = Math.max(0, Math.min(srcH - 100, rawTop + trimTop));
@@ -181,11 +346,9 @@ export async function splitCarouselGridSheet(inputPath, outDir, {
     // Si el cuadrante está cerca de 4:5 (±5%), llenamos limpio; si es más cuadrado/ancho, usamos contain para NO cortar letras
     const useContain = Math.abs(ratio - targetRatio) > 0.05;
 
-    let bg = { r: 16, g: 16, b: 20, alpha: 1 };
-    if (useContain) {
-      const off = (extractTop * srcW + extractLeft) * ch;
-      bg = { r: data[off] ?? 16, g: data[off + 1] ?? 16, b: data[off + 2] ?? 20, alpha: 1 };
-    }
+    const bg = useContain
+      ? sampleContainBackground(data, srcW, srcH, ch, extractLeft, extractTop, extractWidth, extractHeight)
+      : { r: 16, g: 16, b: 20, alpha: 1 };
 
     let pipeline = sharp(inputPath)
       .extract({

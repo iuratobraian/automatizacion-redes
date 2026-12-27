@@ -12,6 +12,9 @@ import { chromium as coreChromium } from '@xmorse/playwright-core';
 import {
   getPlaywriterCdpUrl,
   ensurePlaywriterReady,
+  extensionIdFromCdpUrl,
+  wasOpenedByBot,
+  minimizeChromeWindow,
   trackOpenedTabs,
   acquireChromeTurn
 } from './playwriter-helper.mjs';
@@ -132,12 +135,16 @@ async function run() {
   let tracker = null;
   try {
     const cdpUrl = await getPlaywriterCdpUrl({ account: expectedOwner, log });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await coreChromium.connectOverCDP(cdpUrl);
     const context = browser.contexts()[0];
     if (!context) throw new Error('No se encontró contexto de Chrome en Playwriter.');
     tracker = trackOpenedTabs(context);
 
     const page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page, { log });
+    }
     const rolesUrl = `https://developers.facebook.com/apps/${encodeURIComponent(appId)}/roles/roles/${businessId ? `?business_id=${encodeURIComponent(businessId)}` : ''}`;
     log(`Abriendo ${rolesUrl}`);
     await page.goto(rolesUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -145,6 +152,15 @@ async function run() {
 
     const currentUrl = page.url();
     if (/loginpage|login\.php|twofac|checkpoint/i.test(currentUrl)) {
+      try {
+        const { notifyBotHelp } = await import('./chrome-profiles.mjs');
+        notifyBotHelp({
+          account: expectedOwner,
+          bot: 'Meta Developers',
+          reason: 'login_required',
+          message: `El perfil de Chrome de @${expectedOwner} necesita iniciar sesión en Meta for Developers (o confirmar 2FA) para invitar a @${cleanHandle}.`
+        });
+      } catch {}
       throw new Error('Tu Chrome no tiene sesión activa en Meta for Developers (o pide 2FA). Iniciá sesión en Meta en Chrome y reintentá.');
     }
 

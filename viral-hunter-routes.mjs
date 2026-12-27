@@ -17,6 +17,7 @@ import { callFreeLlmApi } from './llm-router.mjs';
 import { researchNicheProblems } from './niche-problems.mjs';
 import { recordEvolutionEvent } from './evolution-memory.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
+import { postTeamMessage } from './team-chat-bus.mjs';
 
 const str = (v, max = 200) => (v == null || typeof v === 'object') ? '' : String(v).trim().slice(0, max);
 
@@ -109,7 +110,7 @@ export async function buildViralNicheIntelligence({
         extraRules: 'Devolvé SOLO JSON válido con esta estructura exacta: {"trendSummary":"resumen corto de qué está pasando hoy en este nicho (máx 2 frases)","winningHooks":["3 a 5 ideas de ganchos cortos que están ganando hoy"],"nicheProblems":["3 a 5 problemáticas reales del público de este nicho"],"learnedPatterns":["3 a 5 reglas prácticas aprendidas combinando los virales con lo previo"],"recommendedAngles":["3 a 4 ángulos de contenido para reels o carruseles"]}.'
       }),
       userPrompt: prompt,
-      profile: 'quality',
+      profile: 'viral',
       json: true,
       temperature: 0.4,
       maxTokens: 700,
@@ -162,8 +163,9 @@ export function pickFreeVideo(client, { isReserved = () => false, isMaterial = (
 }
 
 export function mountViralHunterRoutes(app, deps) {
-  const { readAgencyDB, DATA_DIR, contentQueue, nicheOf, isMaterial, searchViralVideos, geminiJson, geminiKey, log = m => console.log(m) } = deps;
+  const { readAgencyDB, DATA_DIR, contentQueue, nicheOf, isMaterial, searchViralVideos, geminiJson, geminiKey, log = m => console.log(m), postChatFn = postTeamMessage } = deps;
   const store = createViralStore(path.join(DATA_DIR, 'virales.json'));
+  const chatFilePath = path.join(DATA_DIR, 'team-chat-history.json');
   const running = new Set();
 
   const findClient = id => (readAgencyDB().clients || []).find(c => c.id === id) || null;
@@ -210,6 +212,11 @@ export function mountViralHunterRoutes(app, deps) {
             hooks: (aiInsights.winningHooks || []).slice(0, 3),
             summary: String(aiInsights.trendSummary || '').slice(0, 180)
           });
+          try {
+            const topHook = (aiInsights.winningHooks || [])[0] || '';
+            const chatMsg = `Hallazgos virales nuevos en "${niche}": ${String(aiInsights.trendSummary || '').slice(0, 240)}${topHook ? ` · Gancho fuerte: "${String(topHook).slice(0, 140)}"` : ''}`;
+            postChatFn?.({ from: 'martin-pereyra', text: chatMsg, tag: 'viral', filePath: chatFilePath });
+          } catch {}
         }
       } catch (aiErr) {
         log(`🧠 Virales "${niche}": inteligencia diaria omitida (${aiErr.message})`);

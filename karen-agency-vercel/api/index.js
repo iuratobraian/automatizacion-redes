@@ -24,6 +24,15 @@ import {
   applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
+import {
+  buildSignedUploadParams,
+  deleteCloudinaryAssetIfConfigured,
+  getCloudinaryAccounts,
+  getOrderedCloudinaryAccounts,
+  getPublicCloudinaryConfig,
+  hasAnyCloudinaryDestroyCredentials,
+  uploadBase64ToCloudinaryShared
+} from './_shared/cloudinary.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
 import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas, polishReelScripts } from './_shared/reel-scripts.mjs';
@@ -71,6 +80,26 @@ for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
 }
 const approvalStatus = (client, fallback = 'scheduled') => client?.requireApproval === true ? 'pending_approval' : fallback;
 const adminLoginAttempts = new Map();
+const ipRateBuckets = new Map();
+function getClientIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
+}
+function checkIpRateLimit(req, res, bucketKey, maxHits = 10, windowMs = 10 * 60 * 1000) {
+  const now = Date.now();
+  const key = `${bucketKey}:${getClientIp(req)}`;
+  if (ipRateBuckets.size > 5000) {
+    for (const [k, v] of ipRateBuckets) if (v.resetAt <= now) ipRateBuckets.delete(k);
+  }
+  const cur = ipRateBuckets.get(key);
+  const entry = cur && cur.resetAt > now ? cur : { count: 0, resetAt: now + windowMs };
+  if (entry.count >= maxHits) {
+    res.status(429).json({ success: false, error: 'Demasiadas solicitudes seguidas. Esperá unos minutos e intentá de nuevo.' });
+    return false;
+  }
+  entry.count += 1;
+  ipRateBuckets.set(key, entry);
+  return true;
+}
 const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:3000,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
 app.use(cors({
@@ -87,8 +116,11 @@ app.use((err, req, res, next) => {
 });
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=()');
+  res.setHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
   next();
 });
 app.use(express.json({ limit: '25mb' }));
@@ -182,24 +214,19 @@ export const EXTRAS_CATALOG = [
 
 async function uploadBase64ToCloudinary(base64Data, filename = 'asset.jpg', explicitType = '') {
   try {
-    const isVideo = explicitType === 'video' || /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(filename) || String(base64Data).startsWith('data:video/');
-    const dataUri = String(base64Data).startsWith('data:')
-      ? base64Data
-      : `data:${isVideo ? 'video/mp4' : 'image/jpeg'};base64,${base64Data}`;
-
-    const fd = new FormData();
-    fd.append('file', dataUri);
-    fd.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-    fd.append('folder', 'karen-studio');
-
-    const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${isVideo ? 'video' : 'image'}/upload`;
-    const res = await fetch(endpoint, { method: 'POST', body: fd });
-    const data = await res.json().catch(() => ({}));
-    if (data?.secure_url) {
-      return { url: data.secure_url, provider: 'cloudinary' };
+    const result = await uploadBase64ToCloudinaryShared(base64Data, filename, explicitType, { folder: 'karen-studio' });
+    if (result?.url) {
+      return {
+        url: result.url,
+        publicId: result.publicId,
+        cloudName: result.cloudName,
+        accountId: result.accountId,
+        usedBackup: Boolean(result.usedBackup),
+        provider: 'cloudinary'
+      };
     }
-    if (data?.error?.message) {
-      return { url: null, error: data.error.message };
+    if (result?.error) {
+      return { url: null, error: result.error };
     }
   } catch (err) {
     return { url: null, error: err?.message || 'Error conectando con Cloudinary' };
@@ -289,10 +316,14 @@ export function computeClientBotConfig(client = {}) {
   const commentsDefault = explicit.comments !== undefined
     ? Boolean(explicit.comments)
     : Boolean(isPaid && plan.communityManagement);
+  const tiktokDefault = bc.tiktokPublisher !== undefined
+    ? Boolean(bc.tiktokPublisher)
+    : Boolean(client.socialAccounts?.tiktok?.connected);
   return {
     autoPublisher: bc.autoPublisher !== undefined ? Boolean(bc.autoPublisher) : true,
     dmRound: bc.dmRound !== undefined ? Boolean(bc.dmRound) : (client.dmAutoSchedule !== false),
-    commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : commentsDefault
+    commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : commentsDefault,
+    tiktokPublisher: tiktokDefault
   };
 }
 
@@ -369,7 +400,7 @@ export function unlockPanelsForService(client, serviceId) {
 // Cantidad del plan: respeta el 0 (0 reels o 0 historias es una elección válida); solo usa el valor por defecto si no vino.
 export function planCount(value, fallback) {
   const n = Number(value);
-  return value === undefined || value === null || value === '' || !Number.isFinite(n) ? fallback : n;
+  return value === undefined || value === null || value === '' || !Number.isFinite(n) || n < 0 ? fallback : Math.trunc(n);
 }
 
 export function calculateQuotePrice(params = {}, pricingOverride = null) {
@@ -1275,6 +1306,7 @@ app.post('/api/agency/quotes/calculate', async (req, res) => {
 });
 
 app.post('/api/agency/quotes', async (req, res) => {
+  if (!checkIpRateLimit(req, res, 'quotes', 8)) return;
   const payload = req.body || {};
   if (!payload.email || !payload.businessName || String(payload.password || '').length < 12) {
     return res.status(400).json({ success: false, error: 'Email, businessName y una contraseña de al menos 12 caracteres son requeridos.' });
@@ -1400,6 +1432,7 @@ app.post('/api/agency/quotes', async (req, res) => {
 });
 
 app.post('/api/agency/auth/login', async (req, res) => {
+  if (!checkIpRateLimit(req, res, 'client_login', 10)) return;
   try {
     const { email, password } = req.body || {};
     const db = await readDB();
@@ -1439,8 +1472,15 @@ app.put('/api/agency/client/account', async (req, res) => {
 
   const { igHandle, niche, category, accountType, brandTone, targetAudience, aiContentBrief, accessNotes, storyAutoOverlays } = req.body || {};
   if (igHandle) {
-    client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
-    client.sessionFile = `instagram_auth_${client.igHandle}.json`;
+    const cleanHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
+    if (cleanHandle) {
+      client.igHandle = cleanHandle;
+      client.sessionFile = `instagram_auth_${cleanHandle}.json`;
+      if (client.socialAccounts?.instagram) {
+        client.socialAccounts.instagram = { ...client.socialAccounts.instagram, handle: cleanHandle };
+      }
+      client.socialAccountsUpdatedAt = new Date().toISOString();
+    }
   }
   if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
   if (category !== undefined) client.category = String(category).trim().slice(0, 80);
@@ -1449,7 +1489,10 @@ app.put('/api/agency/client/account', async (req, res) => {
   if (targetAudience !== undefined) client.targetAudience = String(targetAudience).trim().slice(0, 240);
   if (aiContentBrief !== undefined) client.aiContentBrief = String(aiContentBrief).trim().slice(0, 1000);
   if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
-  if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
+  if (typeof storyAutoOverlays === 'boolean') {
+    client.storyAutoOverlays = storyAutoOverlays;
+    client.socialAccountsUpdatedAt = new Date().toISOString();
+  }
 
   db.notifications.unshift({
     id: generateId('notif'),
@@ -2881,6 +2924,7 @@ app.get('/api/agency/theme', async (req, res) => {
 });
 
 app.post('/api/agency/demo-access', async (req, res) => {
+  if (!checkIpRateLimit(req, res, 'demo_access', 10)) return;
   const email = String(req.body?.email || '').trim().toLowerCase();
   const whatsapp = String(req.body?.whatsapp || '').trim();
   if (!email || !email.includes('@') || !whatsapp || whatsapp.length < 6) {
@@ -3025,6 +3069,7 @@ app.post('/api/agency/client/recommendations/:recId/ack', async (req, res) => {
 });
 
 app.post('/api/agency/support/tickets', async (req, res) => {
+  if (!checkIpRateLimit(req, res, 'support_tickets', 8)) return;
   const { name, email, whatsapp, category, subject, message, priority } = req.body || {};
   if (!message || String(message).trim().length < 5) {
     return res.status(400).json({ success: false, error: 'Contanos brevemente tu consulta o inconveniente.' });
@@ -4705,8 +4750,10 @@ app.put('/api/agency/admin/clients/:id/panels', async (req, res) => {
     client.botConfig = {
       autoPublisher: botConfig.autoPublisher !== undefined ? Boolean(botConfig.autoPublisher) : cur.autoPublisher,
       dmRound: botConfig.dmRound !== undefined ? Boolean(botConfig.dmRound) : cur.dmRound,
-      commentsRound: botConfig.commentsRound !== undefined ? Boolean(botConfig.commentsRound) : cur.commentsRound
+      commentsRound: botConfig.commentsRound !== undefined ? Boolean(botConfig.commentsRound) : cur.commentsRound,
+      tiktokPublisher: botConfig.tiktokPublisher !== undefined ? Boolean(botConfig.tiktokPublisher) : cur.tiktokPublisher
     };
+    client.botConfigUpdatedAt = new Date().toISOString();
     client.dmAutoSchedule = client.botConfig.dmRound;
   }
   if (serviceConfigs && typeof serviceConfigs === 'object') {
@@ -4730,9 +4777,11 @@ app.put('/api/agency/admin/clients/:id/bots', async (req, res) => {
   const next = {
     autoPublisher: src.autoPublisher !== undefined ? Boolean(src.autoPublisher) : cur.autoPublisher,
     dmRound: src.dmRound !== undefined ? Boolean(src.dmRound) : cur.dmRound,
-    commentsRound: src.commentsRound !== undefined ? Boolean(src.commentsRound) : cur.commentsRound
+    commentsRound: src.commentsRound !== undefined ? Boolean(src.commentsRound) : cur.commentsRound,
+    tiktokPublisher: src.tiktokPublisher !== undefined ? Boolean(src.tiktokPublisher) : cur.tiktokPublisher
   };
   client.botConfig = next;
+  client.botConfigUpdatedAt = new Date().toISOString();
   client.dmAutoSchedule = next.dmRound;
   if (src.commentsRound !== undefined) {
     client.enabledPanels = { ...(client.enabledPanels || {}), comments: next.commentsRound };
@@ -5423,7 +5472,12 @@ app.post('/api/agency/client/payment-proof', async (req, res) => {
     serviceTitle: first && first.months > 1 ? `Plan de redes · ${first.months} meses por adelantado` : 'Mensualidad / Plan Activo',
     method: String(method).toLowerCase(),
     network: network || 'ERC20',
-    amountUSD: first ? first.amountUSD : (Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0),
+    amountUSD: (() => {
+      if (first) return first.amountUSD;
+      const parsed = Number(amountUSD);
+      const fallback = Number(client.billing?.amountDueUSD ?? client.plan?.monthlyPriceUSD ?? 0);
+      return Number.isFinite(parsed) && parsed > 0 && parsed <= 1_000_000 ? parsed : (Number.isFinite(fallback) && fallback > 0 ? fallback : 0);
+    })(),
     ...(first && first.advanceMonths ? { advanceMonths: first.advanceMonths } : {}),
     reference: cleanRef || 'Comprobante adjunto',
     receiptImage: cleanImg,
@@ -5452,9 +5506,22 @@ app.put('/api/agency/admin/clients/:id/social-accounts', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const prevHandle = String(client.igHandle || '').replace(/^@/, '').trim();
   if (req.body?.igHandle !== undefined) client.igHandle = String(req.body.igHandle).replace(/^@/, '').trim();
   if (typeof req.body?.storyAutoOverlays === 'boolean') client.storyAutoOverlays = req.body.storyAutoOverlays;
-  if (req.body?.socialAccounts) client.socialAccounts = { ...(client.socialAccounts || {}), ...req.body.socialAccounts };
+  if (req.body?.socialAccounts && typeof req.body.socialAccounts === 'object') {
+    client.socialAccounts = { ...(client.socialAccounts || {}), ...req.body.socialAccounts };
+    if (req.body.igHandle === undefined && req.body.socialAccounts.instagram?.handle !== undefined) {
+      client.igHandle = String(req.body.socialAccounts.instagram.handle).replace(/^@/, '').trim();
+    }
+    if (client.socialAccounts.instagram && typeof client.socialAccounts.instagram === 'object') {
+      client.socialAccounts.instagram = { ...client.socialAccounts.instagram, handle: client.igHandle || '' };
+    }
+  }
+  if (client.igHandle && client.igHandle !== prevHandle) {
+    client.sessionFile = `instagram_auth_${client.igHandle}.json`;
+  }
+  client.socialAccountsUpdatedAt = new Date().toISOString();
   await saveDB(db);
   res.json({ success: true, client: sanitizeClientForPublic(client) });
 });
@@ -6224,16 +6291,35 @@ app.post('/api/agency/sync/import', async (req, res) => {
     const metaCandidates = [prev?.metaInstagram, c.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
     const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (c.metaInstagram || prev?.metaInstagram || null);
     const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
+    const socTs = (x) => Date.parse(x?.socialAccountsUpdatedAt || 0) || 0;
+    const keepPrevSoc = Boolean(prev) && socTs(prev) > socTs(c);
+    const socWinner = keepPrevSoc ? prev : c;
+    const socUpdatedAt = [prev?.socialAccountsUpdatedAt, c.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
     const merged = {
       ...prev,
       ...c,
       ...(keptDossier ? { nicheDossier: keptDossier } : {}),
       ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
+      ...(socUpdatedAt ? {
+        igHandle: socWinner.igHandle,
+        ...(socWinner.socialAccounts ? { socialAccounts: { ...socWinner.socialAccounts } } : {}),
+        ...(socWinner.storyAutoOverlays !== undefined ? { storyAutoOverlays: socWinner.storyAutoOverlays } : {}),
+        ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
+        socialAccountsUpdatedAt: socUpdatedAt
+      } : {}),
       billing: mergeBilling(prev?.billing, c.billing),
       ...(prev?.ads || c.ads ? { ads: mergeAds(prev?.ads, c.ads) } : {}),
       token: c.token || prev?.token,
       passwordHash: c.passwordHash || prev?.passwordHash
     };
+    if (prev && socUpdatedAt && merged.socialAccounts) {
+      const pTt = prev.socialAccounts?.tiktok;
+      const cTt = c.socialAccounts?.tiktok;
+      const bestTt = String(pTt?.checkedAt || '') >= String(cTt?.checkedAt || '') ? pTt : cTt;
+      if (bestTt?.checkedAt) {
+        merged.socialAccounts.tiktok = { ...(merged.socialAccounts.tiktok || {}), connected: bestTt.connected, checkedAt: bestTt.checkedAt };
+      }
+    }
     if (metaExplicitlyDisconnected) {
       delete merged.metaInstagram;
       merged.metaInstagramConnected = false;
@@ -6414,11 +6500,38 @@ app.get('/api/agency/admin/clients/:id/reels-factory/videos', async (req, res) =
 });
 
 app.get('/api/agency/cloudinary-config', (req, res) => {
-  res.json({
-    success: true,
-    cloudName: CLOUDINARY_CLOUD_NAME,
-    uploadPreset: CLOUDINARY_UPLOAD_PRESET
-  });
+  const excludeRaw = String(req.query.exclude || '').trim();
+  const excludeClouds = excludeRaw ? excludeRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  res.json(getPublicCloudinaryConfig(process.env, { excludeClouds }));
+});
+
+app.post('/api/agency/cloudinary-sign', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const isAdmin = isValidAdminToken(token);
+  let isClient = false;
+  if (!isAdmin && token) {
+    const db = await readDB().catch(() => ({ clients: [] }));
+    isClient = (db.clients || []).some(c => c.token === token);
+  }
+  if (!isAdmin && !isClient) {
+    return res.status(401).json({ success: false, error: 'Se requiere iniciar sesión para subir archivos.' });
+  }
+  const wantCloud = String(req.body?.cloudName || '').trim();
+  const wantId = String(req.body?.accountId || '').trim();
+  const folder = String(req.body?.folder || '').trim();
+  const all = getCloudinaryAccounts(process.env);
+  const ordered = getOrderedCloudinaryAccounts(process.env);
+  const account = (wantCloud ? all.find(a => a.cloudName === wantCloud) : null)
+    || (wantId ? all.find(a => a.id === wantId) : null)
+    || ordered.find(a => a.apiKey && a.apiSecret);
+  if (!account) {
+    return res.status(404).json({ success: false, error: 'No hay cuenta de Cloudinary disponible para firma.' });
+  }
+  const signed = buildSignedUploadParams(account, { folder });
+  if (!signed) {
+    return res.status(400).json({ success: false, error: 'Esa cuenta no tiene clave configurada para subida firmada.' });
+  }
+  res.json({ success: true, ...signed });
 });
 
 function computeNextReelScheduleIso(client, publishNow = false) {
@@ -6451,29 +6564,7 @@ function extractCloudinaryPublicId(url) {
 }
 
 async function deleteCloudinaryVideoIfConfigured(url) {
-  const apiKey = process.env.CLOUDINARY_API_KEY || '';
-  const apiSecret = process.env.CLOUDINARY_API_SECRET || '';
-  const publicId = extractCloudinaryPublicId(url);
-  if (!apiKey || !apiSecret || !publicId) return false;
-  try {
-    const crypto = await import('node:crypto');
-    const timestamp = Math.floor(Date.now() / 1000);
-    const sigBase = `public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
-    const signature = crypto.createHash('sha1').update(sigBase).digest('hex');
-    const fd = new URLSearchParams();
-    fd.set('public_id', publicId);
-    fd.set('timestamp', String(timestamp));
-    fd.set('api_key', apiKey);
-    fd.set('signature', signature);
-    const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/destroy`, {
-      method: 'POST',
-      body: fd
-    });
-    const data = await r.json();
-    return data?.result === 'ok' || data?.result === 'not found';
-  } catch {
-    return false;
-  }
+  return deleteCloudinaryAssetIfConfigured(url, { env: process.env });
 }
 
 app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
@@ -6668,7 +6759,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/cleanup-published', async 
       success: true,
       cleanedCount,
       cloudinaryDeletedCount,
-      cloudinaryDestroyConfigured: Boolean(process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+      cloudinaryDestroyConfigured: hasAnyCloudinaryDestroyCredentials(process.env)
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

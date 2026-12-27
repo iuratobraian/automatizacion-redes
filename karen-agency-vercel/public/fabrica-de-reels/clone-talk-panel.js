@@ -613,7 +613,7 @@
         <div style="display:grid;grid-template-columns:${showOverlay ? 'minmax(140px,1fr) minmax(160px,1.4fr)' : '1fr'};gap:6px;margin-top:6px">
           <select data-block-idx="${i}" data-block-field="mode" style="${inputStyle}">
             <option value="normal"${b.mode === 'normal' || !b.mode ? ' selected' : ''}>Modo: Normal (pantalla completa)</option>
-            <option value="split"${b.mode === 'split' ? ' selected' : ''}>Modo: Split 50/50</option>
+            <option value="split"${b.mode === 'split' ? ' selected' : ''}>Modo: Split 50/50 (recomendado)</option>
             <option value="pip"${b.mode === 'pip' ? ' selected' : ''}>Modo: PiP burbuja</option>
             <option value="broll"${b.mode === 'broll' ? ' selected' : ''}>Modo: B-roll sobre voz</option>
           </select>

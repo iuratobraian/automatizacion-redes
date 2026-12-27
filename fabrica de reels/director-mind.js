@@ -15,9 +15,43 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DirectorMind = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
-  const CURRICULUM_VERSION = 2;
+  const CURRICULUM_VERSION = 4;
   const brain = () => root.DirectorBrain;
 
+  // Perfiles de audio aprendidos de las referencias favoritas (-14.5 LUFS, sin pausas muertas >0.4s)
+  const REFERENCE_SOUND_PROFILES = Object.freeze({
+    dark_gold_data: { music: 'dark-pulse-finance', openingSfx: 'sub-drop', stepSfx: 'data-tick', transitionSfx: 'soft-whoosh-dark', twistSfx: 'stamp-slam', positiveSfx: 'check-crystal', riserSfx: 'riser-hit-dark', targetLufs: -14.5 },
+    cinematic_story_dialogue: { music: 'cinema-tension-doc', openingSfx: 'deep-braam', stepSfx: 'sonar-ping', transitionSfx: 'soft-whoosh-dark', twistSfx: 'stamp-slam', positiveSfx: 'riser-hit-dark', riserSfx: 'riser-hit-dark', targetLufs: -14.6 },
+    minimal_dark_infographic: { music: 'minimal-tech', openingSfx: 'sub-drop', stepSfx: 'data-tick', transitionSfx: 'soft-whoosh-dark', twistSfx: 'stamp-slam', positiveSfx: 'check-crystal', riserSfx: 'riser-hit-dark', targetLufs: -14.5 },
+    paper_chart_guide: { music: 'corporativo-limpio', openingSfx: 'ui-click', stepSfx: 'data-tick', transitionSfx: 'soft-whoosh-dark', twistSfx: 'ui-click', positiveSfx: 'check-crystal', riserSfx: 'whoosh-fast', targetLufs: -14.5 },
+    myth_stamp_cards: { music: 'suspenso-oscuro', openingSfx: 'sub-drop', stepSfx: 'card-flip', transitionSfx: 'soft-whoosh-dark', twistSfx: 'stamp-slam', positiveSfx: 'check-crystal', riserSfx: 'riser-hit-dark', targetLufs: -14.5 },
+    live_flow_step: { music: 'minimal-tech', openingSfx: 'ui-click', stepSfx: 'notification', transitionSfx: 'soft-whoosh-dark', twistSfx: 'pop', positiveSfx: 'check-crystal', riserSfx: 'whoosh-fast', targetLufs: -14.5 },
+    good_vs_bad_live: { music: 'corporativo-limpio', openingSfx: 'ui-click', stepSfx: 'pop', transitionSfx: 'soft-whoosh-dark', twistSfx: 'stamp-slam', positiveSfx: 'check-crystal', riserSfx: 'whoosh-fast', targetLufs: -14.5 }
+  });
+
+  function soundProfileFor(styleId = '', niche = '') {
+    const s = String(styleId || '').toLowerCase();
+    if (REFERENCE_SOUND_PROFILES[s]) return REFERENCE_SOUND_PROFILES[s];
+    const n = String(niche || '').toLowerCase();
+    if (/trading|cripto|propfirm|fondeo|forex|nasdaq|wyckoff/.test(n)) return REFERENCE_SOUND_PROFILES.dark_gold_data;
+    if (/finanza|dinero|invers/.test(n)) return REFERENCE_SOUND_PROFILES.paper_chart_guide;
+    return REFERENCE_SOUND_PROFILES.minimal_dark_infographic;
+  }
+
+  // Cuándo usar avatar hablado sin sonido bajo voz en off vs pantalla completa limpia (aprendido del usuario)
+  const VISUAL_MODES = ['full_video', 'muted_avatar_pip', 'muted_avatar_split_side', 'muted_avatar_split_focus', 'spoken_avatar'];
+  const VISUAL_MODE_FOR = {
+    comparacion: 'muted_avatar_split_side',
+    mito: 'muted_avatar_split_side',
+    pregunta: 'muted_avatar_pip',
+    tip: 'muted_avatar_pip',
+    error: 'muted_avatar_split_focus',
+    secreto: 'muted_avatar_split_focus',
+    porcentaje: 'full_video',
+    numero: 'full_video',
+    lista: 'full_video',
+    cta: 'spoken_avatar'
+  };
   const AV_TX = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up', 'whip-pan', 'light-leak'];
   // Qué tan bien queda cada transición al ENTRAR el avatar (cara a cámara) o al pasar a un apoyo
   const TX_INTO_AVATAR = { 'zoom-in': 0.85, 'circle-reveal': 0.85, crossfade: 0.8, 'slide-up': 0.65, 'whip-pan': 0.4, 'light-leak': 0.45 };
@@ -81,12 +115,26 @@
     'Guardalo para revisar antes de tu próxima operación',
     'La constancia gana siempre cuando tenés un método',
     'Esto cambia tu forma de trabajar desde hoy',
-    'Escuchá esto si sentís que te cuesta sostener el foco'
+    'Escuchá esto si sentís que te cuesta sostener el foco',
+    // Pack entrenado desde referencias reales: trading, propfirms, liquidez, disciplina y decisiones
+    'Nadie ve los días en que no operaste: eso también es disciplina',
+    'Antes de abrir el gráfico escribí una sola regla y cumplila',
+    'Tu cuenta de fondeo de 50.000 no es de 50.000: tu cuenta real es tu pérdida máxima',
+    'Dividí tu pérdida máxima entre 20 para calcular el riesgo por operación',
+    'Trailing drawdown: ibas ganando y te cerraron la cuenta en un retroceso',
+    'Regla de consistencia: ganaste 3.000 y no podés cobrar por tu mejor día',
+    'Liquidez institucional: la ballena acumula semanas mientras vos querés entrar hoy',
+    'Canal bajista, pánico, rango y spring: cómo acumulan las instituciones en trading',
+    'Buena decisión vs mala decisión: una ganancia puede esconder un error grave',
+    'Una pérdida respetando tu plan sigue siendo una buena decisión en trading',
+    '¿El trading es una estafa? Estas son las 3 mentiras más comunes sobre el trading',
+    'Paso 1 escucha, paso 2 entiende, paso 3 agenda, paso 4 reporta',
+    '66 días seguidos: tu cerebro se vuelve bueno en lo que repetís'
   ];
 
   function nicheOfExample(text) {
     const s = String(text || '').toLowerCase();
-    if (/trading|stop|apalancamiento|lote|mercado|gr[aá]fico|operaci[oó]n|capital|ratio/.test(s)) return 'trading';
+    if (/trading|stop|apalancamiento|lote|mercado|gr[aá]fico|operaci[oó]n|capital|ratio|fondeo|drawdown|consistencia|liquidez|ballena|spring|wyckoff|estafa|propfirm/.test(s)) return 'trading';
     if (/marketing|reels?|seguidores|campa[ñn]a|anuncio|oferta|marca personal|gancho|publicar/.test(s)) return 'marketing';
     if (/mentalidad|disciplina|frenando|avanz[aá]s|foco|h[aá]bito|constancia|motivaci/.test(s)) return 'coaching';
     return '';
@@ -149,6 +197,18 @@
             add('transition', id, { text: kind, style: 'avatar', niche: 'general', position, prev }, Math.min(0.95, v));
           }
         }
+      }
+    }
+    // Modo visual (avatar sin sonido moderado vs apoyo editorial limpio a pantalla completa)
+    for (const text of EXAMPLES) {
+      const its = intentsOf(text);
+      const preferred = its.map(it => VISUAL_MODE_FOR[it]).filter(Boolean);
+      const specNiche = nicheOfExample(text);
+      for (const vm of VISUAL_MODES) {
+        const isPref = preferred.includes(vm);
+        const val = isPref ? 0.90 : (vm === 'full_video' ? 0.65 : 0.28);
+        add('visual_mode', vm, { text, niche: 'general', style: 'editorial' }, val);
+        if (specNiche) add('visual_mode', vm, { text, niche: specNiche, style: 'editorial' }, val);
       }
     }
     // Varias pasadas en orden mezclado (siempre el mismo, para que sea reproducible)
@@ -244,6 +304,17 @@
     if (brollRepeats > 0) {
       structure -= Math.min(0.25, brollRepeats * 0.1);
       thoughts.push(`Repetí ${brollRepeats} clip(s) de apoyo en el mismo reel: cada video o imagen debe mostrarse una sola vez.`);
+    }
+    // 1b. Control de fatiga del avatar sin sonido: máx. ~40% de los bloques y nunca repetir el mismo clip
+    const mutedOvClips = nonAvatar.filter(c => c.overlayMedia?.role === 'silent-avatar' && c.overlayMedia?.mediaIndex != null);
+    const mutedUnique = new Set(mutedOvClips.map(c => c.overlayMedia.mediaIndex)).size;
+    if (mutedOvClips.length > mutedUnique) {
+      structure -= 0.18;
+      thoughts.push('Repetí el mismo video del avatar en silencio dentro del reel: conviene alternar con distintos clips hablados sin sonido.');
+    }
+    if (nonAvatar.length >= 3 && mutedOvClips.length / nonAvatar.length > 0.45) {
+      structure -= 0.15;
+      thoughts.push('El avatar en silencio aparece demasiadas veces: conviene dejar más respiro con videos de apoyo y placas limpias.');
     }
     // 2. Cobertura de escenas 3D en tramos de apoyo
     const brollBlocks = new Set(beats.filter(b => b.kind === 'broll').map(b => b.block ?? b.start)).size;
@@ -402,11 +473,15 @@
           text: String(d.why?.text || '').slice(0, 80)
         }))
       };
-      const res = await fetch('/api/director/ai-critique', {
+      const reqInit = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      });
+      };
+      const localFetch = root.__reelsLocalApiFetch;
+      const res = typeof localFetch === 'function'
+        ? (await localFetch('/api/director/ai-critique', reqInit)).res
+        : await fetch('/api/director/ai-critique', reqInit);
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success || !data.critique) return null;
       const c = data.critique;
@@ -458,5 +533,5 @@
     if (document.readyState === 'complete') boot(); else root.addEventListener('load', boot, { once: true });
   }
 
-  return Object.freeze({ CURRICULUM_VERSION, pretrain, critique, critiqueWithAI, snapshot, learnFromEdits });
+  return Object.freeze({ CURRICULUM_VERSION, REFERENCE_SOUND_PROFILES, soundProfileFor, pretrain, critique, critiqueWithAI, snapshot, learnFromEdits });
 });

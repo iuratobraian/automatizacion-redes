@@ -116,17 +116,15 @@
         'bitcoin crypto screen'
       ],
       lifestyle: [
-        'luxury sports car',
-        'yacht sailing ocean',
-        'luxury mansion pool',
-        'millionaire lifestyle',
+        'stock market monitor',
+        'financial analysis laptop',
+        'modern office workspace',
         'wall street exchange',
-        'jet ski ocean',
-        'fine dining restaurant',
-        'luxury watch close up',
-        'private jet luxury',
-        'luxury hotel city night',
-        'penthouse city view'
+        'trader analyzing chart',
+        'business planning desk',
+        'financial news screen',
+        'notebook pen desk',
+        'stock exchange ticker'
       ],
       pain: [
         'stressed trader screen',

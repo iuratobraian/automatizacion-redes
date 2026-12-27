@@ -314,7 +314,7 @@ export async function runGeminiAvatarBot(opts) {
     return GEMINI_EXIT.ERROR;
   }
   const { chromium } = await import('@xmorse/playwright-core');
-  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
+  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
   await ensurePlaywriterReady({ log, account });
   const releaseTurn = await acquireChromeTurn(`gemini-avatar @${account}`, { log });
   let browser = null;
@@ -324,11 +324,15 @@ export async function runGeminiAvatarBot(opts) {
   let page;
   try {
     const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     context = browser.contexts()[0];
     if (!context) throw new Error('No encontré la ventana de Chrome del perfil del cliente.');
     tracker = trackOpenedTabs(context);
     page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page, { log });
+    }
     log(`🪟 Usando el perfil de Chrome del cliente (KS-${account}) para Gemini.`);
   } catch (err) {
     if (browser) await browser.close().catch(() => {});
@@ -340,7 +344,12 @@ export async function runGeminiAvatarBot(opts) {
   try {
     await openNewChat(page);
     if (!(await isLoggedIn(page))) {
-      log(`🔐 El perfil KS-${account} no tiene sesión en Gemini. Iniciá sesión con la cuenta de Google del cliente en la pestaña de Gemini que abrí en esa ventana de Chrome (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`);
+      const msg = `El perfil KS-${account} necesita iniciar sesión en Gemini con la cuenta de Google del cliente (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`;
+      log(`🔐 ${msg}`);
+      try {
+        const { notifyBotHelp } = await import('./chrome-profiles.mjs');
+        notifyBotHelp({ account, bot: 'Gemini', reason: 'login_required', message: msg });
+      } catch {}
       await page.bringToFront().catch(() => {});
       const until = Date.now() + LOGIN_WAIT_MS;
       let logged = false;
@@ -353,6 +362,10 @@ export async function runGeminiAvatarBot(opts) {
         log(`🔐 No se inició sesión a tiempo. Dejé la pestaña de Gemini abierta en KS-${account}: iniciá sesión ahí y volvé a generar.`);
         return GEMINI_EXIT.NEEDS_LOGIN;
       }
+      try {
+        const { resolveBotHelp } = await import('./chrome-profiles.mjs');
+        resolveBotHelp({ account, bot: 'Gemini' });
+      } catch {}
       log('✅ Sesión de Gemini iniciada: queda guardada en el perfil del cliente.');
       await openNewChat(page);
     }

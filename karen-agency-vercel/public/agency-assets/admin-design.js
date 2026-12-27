@@ -54,7 +54,7 @@
   const toast = (m) => g('showToast')?.(m);
 
   // ── Estado de la pantalla ─────────────────────────────────────────────────
-  const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
+  const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['sala', 'Sala de Trabajo'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
     search: '', matFilter: 'available', matFolder: '', avatarLook: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
@@ -2739,6 +2739,7 @@
   function renderPage(k) {
     const p = PAGES[k];
     if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div></main>`;
+    if (k === 'sala') return `<main class="ksd-main ksx-main"><div id="ksSalaMount"></div></main>`;
     if (k === 'publicidad') return `<main class="ksd-main ksx-main"><div id="ksAdsMount"></div></main>`;
     if (k === 'agencia') {
       const icons = { newClientDialog: 'person_add', openGlobalConfigBtn: 'language', portalMusicDialog: 'music_note', quickNotesDialog: 'edit_note', '': 'visibility' };
@@ -2918,6 +2919,7 @@
     const hadFocus = document.activeElement?.id === 'ksdSearch';
     el.innerHTML = html;
     if (!S.clientId && S.section === 'prospectos') window.KSProspects?.mount($id('ksProspectsMount'));
+    if (!S.clientId && S.section === 'sala') window.KSSalaTrabajo?.mount($id('ksSalaMount'));
     if (S.clientId && S.tab === 'virales') window.KSVirales?.mount($id('ksViralesMount'), S.clientId);
     if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
     if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }

@@ -238,6 +238,32 @@
     }
   }
 
+  /** Encuadre tipo cover anclado al rostro (ideal para mitades 50/50 donde el recorte centrado cortaría la cabeza). */
+  function drawFaceAnchoredCover(ctx, src, rx, ry, rw, rh, zoom = 1, panX = 0, panY = 0, rot = 0) {
+    if (!isMediaReady(src)) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const { w: vw, h: vh } = mediaDimensions(src);
+    const s = Math.max(rw / vw, rh / vh) * Math.max(1, zoom);
+    const dw = vw * s;
+    const dh = vh * s;
+    const faceAnchorY = vh > vw ? 0.30 : 0.38;
+    const desiredTop = ry + rh * 0.42 - dh * faceAnchorY;
+    const minTop = ry + rh - dh;
+    const maxTop = ry;
+    const dx = rx + (rw - dw) / 2 + panX;
+    const dy = clamp(desiredTop + panY, minTop, maxTop);
+    if (rot) {
+      ctx.save();
+      ctx.translate(rx + rw / 2, ry + rh / 2);
+      ctx.rotate(rot);
+      ctx.drawImage(src, dx - (rx + rw / 2), dy - (ry + rh / 2), dw, dh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(src, dx, dy, dw, dh);
+    }
+  }
+
   function drawVideoCover(ctx, mediaInput, rx, ry, rw, rh, zoom = 1, panX = 0, panY = 0, rot = 0) {
     // Soporte directo para elemento HTMLVideoElement / HTMLImageElement
     if (!mediaInput || mediaInput.tagName) {
@@ -1401,26 +1427,118 @@
         const ov = mediaState.overlayMedia;
         if (ov && isMediaReady(ov.src)) {
           if (ov.mode === 'split') {
-            const halfH = Math.round(H * 0.5);
-            // Mitad superior: apoyo (overlayMedia)
+            const splitRatio = clamp(Number(ov.splitRatio) || 0.5, 0.35, 0.72);
+            const splitY = Math.round(H * splitRatio);
+            const ovIsAvatar = ov.role === 'silent-avatar';
+            const topSrc = ovIsAvatar ? video : ov.src;
+            const bottomSrc = ovIsAvatar ? ov.src : video;
+            // Mitad/zona superior: video de apoyo / escena principal
             ctx.save();
             ctx.beginPath();
-            ctx.rect(0, 0, W, halfH);
+            ctx.rect(0, 0, W, splitY);
             ctx.clip();
-            drawVideoCover(ctx, ov.src, 0, 0, W, halfH, 1, 0, 0, 0);
+            if (ovIsAvatar) {
+              drawVideoCover(ctx, topSrc, 0, 0, W, splitY, cam.zoom, cam.panX, cam.panY, cam.rot);
+            } else {
+              drawVideoCover(ctx, topSrc, 0, 0, W, splitY, 1, 0, 0, 0);
+            }
             ctx.restore();
-            // Mitad inferior: Avatar / Clon (clip base)
+            // Mitad/zona inferior: Avatar / Clon encuadrado en el rostro (sin cortar la cabeza)
             ctx.save();
             ctx.beginPath();
-            ctx.rect(0, halfH, W, H - halfH);
+            ctx.rect(0, splitY, W, H - splitY);
             ctx.clip();
-            drawVideoCover(ctx, video, 0, halfH, W, H - halfH, cam.zoom, cam.panX, cam.panY, cam.rot);
+            if (ovIsAvatar) {
+              drawFaceAnchoredCover(ctx, bottomSrc, 0, splitY, W, H - splitY, 1.0, 0, 0, 0);
+            } else {
+              drawFaceAnchoredCover(ctx, bottomSrc, 0, splitY, W, H - splitY, cam.zoom, cam.panX, cam.panY, cam.rot);
+            }
             ctx.restore();
-            // Línea divisoria horizontal sutil
+            // Sombra sutil y línea divisoria horizontal limpia para un corte editorial
             ctx.save();
             ctx.filter = 'none';
-            ctx.fillStyle = 'rgba(255,255,255,0.28)';
-            ctx.fillRect(0, halfH - 1.5, W, 3);
+            const sepGrad = ctx.createLinearGradient(0, splitY - 22, 0, splitY + 22);
+            sepGrad.addColorStop(0, 'rgba(0,0,0,0)');
+            sepGrad.addColorStop(0.5, 'rgba(0,0,0,0.42)');
+            sepGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = sepGrad;
+            ctx.fillRect(0, splitY - 22, W, 44);
+            ctx.fillStyle = 'rgba(255,255,255,0.48)';
+            ctx.fillRect(0, splitY - 1.5, W, 3);
+            ctx.restore();
+          } else if (ov.mode === 'split-side') {
+            // Pantalla dividida lado a lado vertical: apoyo a la izquierda, avatar a la derecha
+            const halfW = Math.round(W * 0.5);
+            const ovIsAvatar = ov.role === 'silent-avatar';
+            const leftSrc = ovIsAvatar ? video : ov.src;
+            const rightSrc = ovIsAvatar ? ov.src : video;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, halfW, H);
+            ctx.clip();
+            if (ovIsAvatar) {
+              drawVideoCover(ctx, leftSrc, 0, 0, halfW, H, cam.zoom, cam.panX, cam.panY, cam.rot);
+            } else {
+              drawVideoCover(ctx, leftSrc, 0, 0, halfW, H, 1, 0, 0, 0);
+            }
+            ctx.restore();
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(halfW, 0, W - halfW, H);
+            ctx.clip();
+            if (ovIsAvatar) {
+              drawFaceAnchoredCover(ctx, rightSrc, halfW, 0, W - halfW, H, 1.0, 0, 0, 0);
+            } else {
+              drawFaceAnchoredCover(ctx, rightSrc, halfW, 0, W - halfW, H, cam.zoom, cam.panX, cam.panY, cam.rot);
+            }
+            ctx.restore();
+            ctx.save();
+            ctx.filter = 'none';
+            const sepGradV = ctx.createLinearGradient(halfW - 18, 0, halfW + 18, 0);
+            sepGradV.addColorStop(0, 'rgba(0,0,0,0)');
+            sepGradV.addColorStop(0.5, 'rgba(0,0,0,0.36)');
+            sepGradV.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = sepGradV;
+            ctx.fillRect(halfW - 18, 0, 36, H);
+            ctx.fillStyle = 'rgba(255,255,255,0.42)';
+            ctx.fillRect(halfW - 1, 0, 2, H);
+            ctx.restore();
+          } else if (ov.mode === 'pip-editorial') {
+            // Apoyo a pantalla completa + recuadro editorial rectangular sobrio con avatar en esquina segura
+            const ovIsAvatar = ov.role === 'silent-avatar';
+            const mainSrc = ovIsAvatar ? video : ov.src;
+            const pipSrc = ovIsAvatar ? ov.src : video;
+            drawVideoCover(ctx, mainSrc, 0, 0, W, H, ovIsAvatar ? cam.zoom : 1, ovIsAvatar ? cam.panX : 0, ovIsAvatar ? cam.panY : 0, ovIsAvatar ? cam.rot : 0);
+            const pipW = Math.round(W * 0.27);
+            const pipH = Math.round(pipW * (4 / 3));
+            const marginRight = Math.round(W * 0.045);
+            const marginBottom = Math.round(H * 0.14);
+            const pipX = W - pipW - marginRight;
+            const pipY = H - pipH - marginBottom;
+            const pipR = 14;
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.shadowColor = 'rgba(0,0,0,0.38)';
+            ctx.shadowBlur = 16;
+            ctx.shadowOffsetY = 6;
+            ctx.fillStyle = '#0d0d10';
+            ctx.beginPath();
+            ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
+            ctx.fill();
+            ctx.restore();
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
+            ctx.clip();
+            drawFaceAnchoredCover(ctx, pipSrc, pipX, pipY, pipW, pipH, 1.0, 0, 0, 0);
+            ctx.restore();
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(pipX, pipY, pipW, pipH, pipR);
+            ctx.stroke();
             ctx.restore();
           } else if (ov.mode === 'pip') {
             // Apoyo a pantalla completa + Avatar / Clon en recuadro redondeado (28% ancho, 9:16) abajo a la derecha

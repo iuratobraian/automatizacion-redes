@@ -157,13 +157,60 @@
     return `${mind}${mentor}${head}${interHtml}<table class="fb-table"><thead><tr><th>Etapa</th><th>Tiempo</th><th>Emoción</th><th>Intensidad</th><th>Plano</th><th>En pantalla</th></tr></thead><tbody>${rows}</tbody></table>${variants}${qcHtml}${ai}`;
   }
 
+  let lastMirrorAt = 0;
+  let lastMirrorMsg = '';
+  const cleanFactoryChatText = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    // Traducir avisos ruidosos o técnicos a mensajes claros y cortos para la sala «Fábrica de Reels»
+    if (/asistente grabando la explicaci[oó]n\s*(\d+)\/(\d+)/i.test(s)) {
+      const m = s.match(/(\d+)\/(\d+)/);
+      return m && m[1] === '1' ? 'Empezando a grabar la voz y los subtítulos del reel.' : '';
+    }
+    if (/pixabay por frase|pexels por frase|buscando en pixabay|buscando en pexels/i.test(s)) {
+      return 'Buscando clips visuales de apoyo acordes al rubro.';
+    }
+    if (/apoyo humano silencioso|avatar-presencia-silenciosa|\.(mp4|mov|webm|mp3|wav)/i.test(s)) {
+      return 'Sumando clip real de presencia del cliente.';
+    }
+    return s.replace(/[\w-]+\.(mp4|mov|webm|jpg|jpeg|png|webp|mp3|wav)/gi, '').replace(/\s+/g, ' ').trim();
+  };
+  function logTeam(agent, role, msg, kind = 'info') {
+    const rawMsg = String(msg || '').trim();
+    const cleanMsg = cleanFactoryChatText(rawMsg);
+    if (!cleanMsg) return;
+    const entry = {
+      at: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      agent: String(agent || 'Director'),
+      role: String(role || ''),
+      msg: cleanMsg,
+      kind
+    };
+    window.__directorTeamFeed = [entry, ...(window.__directorTeamFeed || [])].slice(0, 20);
+    // Enviar hitos limpios a la sala dedicada «Fábrica de Reels» del chat flotante (sin repetir el mismo aviso)
+    const nowMs = Date.now();
+    const isImportant = kind === 'ok' || kind === 'warn' || /arrancamos|calificado|reemplac|guion|lote|no pude|error|buscando clips|sumando clip|empezando a grabar/i.test(cleanMsg);
+    if (window.KSTeamChat?.post && isImportant && (cleanMsg !== lastMirrorMsg || nowMs - lastMirrorAt > 12000)) {
+      lastMirrorMsg = cleanMsg;
+      lastMirrorAt = nowMs;
+      const tag = kind === 'warn' ? 'alerta' : /guion/i.test(cleanMsg) ? 'guiones' : /calificado|calidad/i.test(cleanMsg) ? 'calidad' : 'fábrica';
+      window.KSTeamChat.post(entry.agent, cleanMsg, tag, 'fabrica');
+    }
+    if (typeof window.__reelsNotifyProduction === 'function') {
+      try { window.__reelsNotifyProduction(); } catch (_) {}
+    } else {
+      try { render(); } catch (_) {}
+    }
+  }
+  window.DirectorTeamLog = { push: logTeam, clear: () => { window.__directorTeamFeed = []; render(); }, list: () => (window.__directorTeamFeed || []) };
+
   function render() {
     const box = $('factoryBoard');
     const s = studio()?.state;
     if (!box || !s || !PQ()) return;
     const rows = s.rows || [];
-    box.hidden = !rows.length;
-    if (!rows.length) return;
+    // SIEMPRE visible (haya guiones cargados o no) para que el botón «Armar con el Director» nunca desaparezca
+    box.hidden = false;
     ensureShell(box);
     const sum = PQ().summary(rows);
     busy = retrying || sum.active > 0 || Boolean(s.exporting);
@@ -175,14 +222,16 @@
     box.classList.toggle('is-ticker-paused', tickerPaused);
     box.classList.toggle('has-warning', hasWarn);
 
-    const icon = !on ? '⏸' : armed ? '🟢' : '⏸';
+    const icon = !on ? '⏸' : armed ? '🟢' : '🎬';
     const titleEl = box.querySelector('.fb-compact-title');
     if (titleEl) {
-      titleEl.textContent = `${icon} Director · ${sum.done}/${sum.total}${sum.failed ? ` · ⚠️${sum.failed}` : ''}`;
+      titleEl.textContent = rows.length
+        ? `${icon} Director · ${sum.done}/${sum.total}${sum.failed ? ` · ⚠️${sum.failed}` : ''}`
+        : `🎬 Director listo · sin guiones todavía`;
     }
     box.querySelectorAll('[data-fb-toggle]').forEach(btn => {
       btn.setAttribute('aria-expanded', String(expanded));
-      if (btn.classList.contains('fb-expand-btn')) btn.textContent = expanded ? 'Ocultar ▴' : 'Ver ▾';
+      if (btn.classList.contains('fb-expand-btn')) btn.textContent = expanded ? 'Ocultar ▴' : 'Ver IAs ▾';
     });
     const toggleIcon = box.querySelector('.fb-toggle-icon');
     if (toggleIcon) toggleIcon.textContent = expanded ? '▾' : '▸';
@@ -195,19 +244,30 @@
 
     const quickBtns = box.querySelector('.fb-quick-btns');
     if (quickBtns) {
-      if (!expanded) {
-        const startBtn = !armed && !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar</button>' : '';
-        const retryBtn = failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 ${failed.length}</button>` : '';
-        quickBtns.innerHTML = `${startBtn}${retryBtn}`;
-      } else {
-        quickBtns.innerHTML = '';
-      }
+      const startBtn = !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar reels con el Director</button>' : '';
+      const retryBtn = failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 ${failed.length}</button>` : '';
+      quickBtns.innerHTML = `${startBtn}${retryBtn}`;
     }
 
     const bodyEl = box.querySelector('.fb-body');
     if (!bodyEl) return;
     bodyEl.hidden = !expanded;
     if (!expanded) return;
+
+    const latest = (window.__directorTeamFeed || [])[0];
+    const feedHtml = `<div class="fb-team-bar" style="margin:8px 0;padding:8px 12px;border:1px solid rgba(253,186,84,.28);border-radius:10px;background:rgba(12,19,34,.72);color:#DCE2F7;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <span style="font-size:12px;line-height:1.35;min-width:0;flex:1;">
+        ${latest
+          ? `<strong style="color:${latest.kind === 'warn' ? '#FBBF24' : latest.kind === 'ok' ? '#34D399' : '#93CCFF'};">${esc(latest.agent)}:</strong> ${esc(latest.msg)}`
+          : `<span style="opacity:.82;">💬 Toda la charla del equipo se guarda en la sala <b>Fábrica de Reels</b> del chat flotante.</span>`}
+      </span>
+      <button type="button" class="mini-btn accent-mini" data-fb-open-chat style="font-size:11.5px;white-space:nowrap;">💬 Ver sala Fábrica de Reels</button>
+    </div>`;
+
+    if (!rows.length) {
+      bodyEl.innerHTML = `${directorPanel(rows, busy)}${feedHtml}<p class="fb-empty">No hay guiones cargados todavía. Tocá <b>«Armar reels con el Director»</b> y el equipo prepara guiones del rubro del cliente automáticamente.</p>`;
+      return;
+    }
 
     const chips = Object.entries(sum.counts).filter(([, n]) => n > 0)
       .map(([k, n]) => `<span class="fb-chip fb-${k}">${PQ().STAGES[k].icon} ${esc(PQ().STAGES[k].label)}: <b>${n}</b></span>`).join('');
@@ -226,7 +286,7 @@
         ${open.has(i) ? `<div class="fb-story">${storyboard(r)}</div>` : ''}
       </li>`;
     }).join('');
-    bodyEl.innerHTML = `${directorPanel(rows, busy)}<div class="fb-head"><strong>🏭 AI Video Factory · producción del lote</strong>
+    bodyEl.innerHTML = `${directorPanel(rows, busy)}${feedHtml}<div class="fb-head"><strong>🏭 AI Video Factory · producción del lote</strong>
         <span class="fb-progress">${sum.done}/${sum.total} listos${sum.failed ? ` · ${sum.failed} para revisar` : ''}</span>
         ${failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 Reintentar ${failed.length} fallido(s)</button>` : ''}</div>
       <div class="fb-chips">${chips}</div>
@@ -272,7 +332,7 @@
       + `${B.best.length ? `<p class="fb-meta">Le funciona: ${B.best.map(fmt).join(', ')}${B.worst.length ? ` · evita: ${B.worst.map(fmt).join(', ')}` : ''}</p>` : ''}`
       + `${rbLine}`
       + `${lessons.length ? `<p class="fb-meta">${lessons.map(esc).join(' ')}</p>` : ''}` : '';
-    const startBtn = !armed && !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar con el Director</button>' : '';
+    const startBtn = !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar reels con el Director</button>' : '';
     return `<div class="fb-director"><div class="fb-head"><strong>🎬 Director${client ? ` · ${esc(client)}` : ''} · rubro ${esc(topicLabel)}</strong><span class="fb-progress">${state}</span>${startBtn}</div>
       ${on ? `<p class="fb-meta">Estilo <b>${esc(STYLE_LABEL[style] || style)}</b> · duración <b>${len}</b>${voice ? ` · ${esc(VOICE_LABEL[voice] || voice)}` : ''}</p>` : ''}
       ${nowLine}${offLine}${brain}</div>`;
@@ -294,6 +354,8 @@
       const t = e.target.closest('button');
       if (!t) return;
       if (t.dataset.fbToggle != null) { setExpanded(!expanded); render(); }
+      else if (t.dataset.fbOpenChat != null) { window.KSTeamChat?.open?.('fabrica'); }
+      else if (t.dataset.fbClearFeed != null) { window.DirectorTeamLog?.clear?.(); }
       else if (t.dataset.fbTickerPause != null) { tickerPaused = !tickerPaused; render(); }
       else if (t.dataset.fbBoard != null) { const i = Number(t.dataset.fbBoard); open.has(i) ? open.delete(i) : open.add(i); render(); }
       else if (t.dataset.fbMentor != null) {
@@ -308,7 +370,7 @@
         }
       }
       else if (t.dataset.fbRetry != null) retry([Number(t.dataset.fbRetry)]);
-      else if (t.dataset.fbStart != null) Promise.resolve(window.ReelDirector?.start?.()).then(render);
+      else if (t.dataset.fbStart != null) { setExpanded(true); render(); Promise.resolve(window.ReelDirector?.start?.()).then(render); }
       else if (t.dataset.fbTopic != null) {
         const n = window.__reelsFactory?.replaceScriptsForClient?.();
         if (n) studio()?.toast?.(`🔄 ${n} guion(es) nuevos del rubro del cliente`);
@@ -330,8 +392,14 @@
     window.addEventListener('reels:project-change', schedule);
     window.addEventListener('ks:strategy', schedule); // cambió el cliente o su rubro
     ['directorModeToggle', 'directorStyleSelect', 'directorLengthSelect'].forEach(id => $(id)?.addEventListener('change', schedule));
-    // Mientras la fábrica trabaja, el paso actual del Director se actualiza solo
-    setInterval(() => { if (busy) schedule(); }, 1500);
+    // Mientras la fábrica trabaja, actualiza sin gastar recursos si la pestaña está oculta
+    let tickStep = 0;
+    setInterval(() => {
+      if (!busy || document.hidden) return;
+      tickStep++;
+      if (!expanded && tickStep % 2 !== 0) return;
+      schedule();
+    }, 1500);
     // Acompañamiento automático del Mentor IA para reels ya listos (tope por sesión para no spamear lotes grandes)
     const mentorRequested = new WeakSet();
     let autoMentorCount = 0;

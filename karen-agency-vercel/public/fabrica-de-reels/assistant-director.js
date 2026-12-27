@@ -22,7 +22,7 @@
   const BLOCK_MIN_WORDS = 12;   // una explicación de menos de esto no llega a desarrollar nada
   const BLOCK_MAX_WORDS = 42;
   const lengthOf = row => (row?.cfg?.reelLength === 'largo' ? 'largo' : 'corto');
-  const ASSISTANT_VOICE = 'Kore'; // voz gratis de la asistente (es-AR Elena): distinta a la del avatar
+  const ASSISTANT_VOICE = 'Kore'; // voz gratis femenina (es-AR Elena) — pedido del usuario 27/12
   const CUT_EVERY = 3.4;          // un corte de apoyo cada ~3 s mantiene el ritmo
   const VOICE_LEAD = 0.15;        // la asistente entra apenas después del corte
   const BLOCK_PAD = 0.35;         // respiro entre explicaciones
@@ -114,12 +114,17 @@
   };
   function classifyCue(item = {}) {
     if (item.avatarRole === 'closer' || item.avatarCloser) return 'cierre';
+    if (item.avatarRole === 'muted_broll') return 'muted_broll';
     if (item.avatarRole === 'connector') return 'pie';
+    if (item.avatarRole === 'hook') return 'gancho';
+    if (item.avatarRole === 'body') return 'pie';
     // Frase del kit del nicho (el servidor manda su función en avatarFn): manda la función, no cómo empieza la frase
     const fnRole = kitRole(item.avatarFn);
     if (fnRole) return fnRole;
     const text = String(item.avatarPhrase || item.clonePhrase || '').trim();
     if (!text || text.includes(' | ')) return 'otro';
+    // Fragmentos incompletos («Pasa que...», «Encima...») van mejor como video hablado sin sonido bajo voz en off
+    if (/\.\.\.\s*$/.test(text)) return 'muted_broll';
     // El avatar aparece también ENTRE explicaciones diciendo un conector (antes toda frase del avatar era gancho)
     if (item.avatarPhrase && AVATAR_CONNECTOR_RE.test(text)) return 'pie';
     if (item.avatarPhrase || item.isAvatarHook) return 'gancho';
@@ -161,8 +166,14 @@
     // Tampoco se repite la misma frase dicha en dos clips distintos
     const phraseKey = x => keyOf(x.avatarPhrase || x.clonePhrase || x.url);
     // Solo clips con UNA frase (o el gesto de cierre marcado): un video de avatar entero sin frase dura demasiado
-    // Una toma sin cortar («a | b | c») dura de más y deja «|» en los subtítulos: solo si es el gesto de cierre
-    const spoken = x => { if (x.avatarRole === 'silent' || x.spokenRole === 'silencio') return false; const t = String(x.avatarPhrase || x.clonePhrase || '').trim(); return (Boolean(t) && !t.includes(' | ')) || x.avatarRole === 'closer' || x.avatarCloser; };
+    // Una toma sin cortar («a | b | c») dura de más y deja «|» en los subtítulos: solo si es el gesto de cierre.
+    // Los fragmentos terminados en "..." (muted_broll) se reservan para superpuestos sin sonido bajo voz en off.
+    const spoken = x => {
+      if (x.avatarRole === 'silent' || x.spokenRole === 'silencio' || x.avatarRole === 'muted_broll') return false;
+      const t = String(x.avatarPhrase || x.clonePhrase || '').trim();
+      if (/\.\.\.\s*$/.test(t) && !x.avatarCloser && x.avatarRole !== 'closer') return false;
+      return (Boolean(t) && !t.includes(' | ')) || x.avatarRole === 'closer' || x.avatarCloser;
+    };
     const best = (roles, taken, targetLook = '', extraAvoid = null) => {
       let pool = usable.filter(x => spoken(x) && roles.includes(classifyCue(x)) && !taken.has(x.url) && !taken.has(phraseKey(x)));
       if (extraAvoid && extraAvoid.size) {
@@ -247,12 +258,159 @@
   }
 
   /**
+   * Elige hasta `count` clips NATURALES del avatar/clon para usarlos SIN SONIDO bajo la voz en off:
+   *  - Prioriza clips hablados reales del MISMO look (que NO se estén usando con su audio en este reel).
+   *  - Prioriza fragmentos cortos (`muted_broll` / terminados en "...") y clips menos usados para rotar miles de combinaciones.
+   *  - Evita los clips silenciosos viejos de gestos con las manos (`silent` / `avatarSilentDiscouraged`): solo los usa si no hay ningún otro.
+   */
+  function pickMutedAvatarClips(items = [], { targetLook = '', excludeUrls = new Set(), excludePhraseKeys = new Set(), uses = {}, count = 2, rnd = Math.random } = {}) {
+    const blocked = new Set(excludeUrls);
+    const blockedPhrases = new Set(excludePhraseKeys);
+    const base = (Array.isArray(items) ? items : []).filter(x =>
+      x && x.url && !x.lookDisabled && x.status !== 'trashed' && x.cloneType !== 'complete'
+      && x.cloneUnit !== 'palabra' && !blocked.has(x.url)
+    );
+    const sameLook = targetLook ? base.filter(x => lookOf(x) === targetLook) : base;
+    const pool = sameLook.length ? sameLook : (targetLook && (targetLook.startsWith('look:') || targetLook.startsWith('scene:')) ? [] : base);
+    if (!pool.length) return [];
+
+    const isOldSilent = x => x.avatarRole === 'silent' || x.spokenRole === 'silencio' || Boolean(x.avatarSilentDiscouraged);
+    const natural = pool.filter(x => !isOldSilent(x) && x.avatarMutedBroll !== false);
+    const candidates = natural.length ? natural : pool;
+
+    const score = x => {
+      const u = Number(uses[x.url]) || 0;
+      const isFrag = x.avatarRole === 'muted_broll' || /\.\.\.\s*$/.test(String(x.avatarPhrase || x.clonePhrase || ''));
+      const isBody = x.avatarRole === 'body' || x.avatarRole === 'connector';
+      // Menor puntaje = mejor: menos usados primero, fragmentos cortos/body antes, gestos viejos al final
+      return u * 4 + rnd() * 2.4 - (isFrag ? 3.2 : 0) - (isBody ? 1.0 : 0) + (isOldSilent(x) ? 40 : 0);
+    };
+    const sorted = [...candidates].sort((a, b) => score(a) - score(b));
+    const picked = [];
+    const seenPhrase = new Set(blockedPhrases);
+    for (const x of sorted) {
+      if (picked.length >= count) break;
+      const pk = keyOf(x.avatarPhrase || x.clonePhrase || '');
+      if (pk && seenPhrase.has(pk)) continue;
+      if (pk) seenPhrase.add(pk);
+      picked.push(x);
+    }
+    return picked;
+  }
+
+  /**
+   * Decide de forma editorial qué encuadre le conviene a un bloque según lo que dice:
+   * - Comparación / mito / antes-y-después → `split-side`
+   * - Pregunta / tip directo / énfasis personal → `pip-editorial`
+   * - Error / historia / realidad / emoción → `split-video-focus`
+   * - Dato numérico / lista / paso técnico / neutro → `full-video` (sin avatar interrumpiendo)
+   */
+  function layoutForBlockText(text = '') {
+    const s = String(text || '').toLowerCase();
+    if (/\b(vs\.?|versus|antes\s+y\s+despu[eé]s|compar|mito|diferencia|en vez de|en lugar de)\b/.test(s)) return 'split-side';
+    if (/[?¿]|\b(mir[aá]|ojo|fijate|tip|consejo|clave|secreto|te digo|acordate)\b/.test(s)) return 'pip-editorial';
+    if (/\b(error|miedo|perder|pierd|historia|realidad|verdad|problema|cuesta|duele|frustr)\b/.test(s)) return 'split-video-focus';
+    if (/\d+\s*%|\b(paso|pasos|lista|regla|reglas|checklist|n[uú]mero|porcentaje)\b/.test(s)) return 'full-video';
+    return 'full-video';
+  }
+
+  /**
+   * Plan de aparición del avatar sin sonido por bloque de explicación (moderado y natural):
+   *  - Corto (≤4 bloques): como máximo 1 aparición (nunca en el bloque 0 si ya abrió el avatar hablando).
+   *  - Largo (5+ bloques): como máximo 2 apariciones, nunca dos bloques seguidos.
+   *  - Siempre deja la mayoría de los bloques como `full-video` (video de apoyo / placa editorial limpia).
+   */
+  function planMutedAvatarBlocks(blocks = [], { maxMuted = null, hasOpener = true, preferSide = false, seed = 0 } = {}) {
+    const n = Array.isArray(blocks) ? blocks.length : 0;
+    if (!n) return [];
+    const cap = maxMuted == null ? (n >= 5 ? 2 : 1) : Math.max(0, Number(maxMuted) || 0);
+    const out = new Array(n).fill('full-video');
+    if (cap === 0) return out;
+
+    const scored = blocks.map((b, idx) => {
+      const txt = `${b?.title || ''} ${b?.voice || ''}`;
+      let layout = layoutForBlockText(txt);
+      if (preferSide && layout === 'full-video' && idx > 0) layout = 'split-side';
+      let rank = 0;
+      if (layout === 'split-side') rank = 3.2;
+      else if (layout === 'pip-editorial') rank = 2.8;
+      else if (layout === 'split-video-focus') rank = 2.5;
+      else rank = 0.8;
+      // Evitar saturar el bloque 0 justo después de que el avatar abrió hablando
+      if (hasOpener && idx === 0 && n >= 2) rank -= 2.2;
+      // Evitar el último bloque si es CTA / cierre directo
+      if (idx === n - 1 && n >= 3) rank -= 0.6;
+      // Pequeña variación por semilla para que cada reel explore distintas combinaciones
+      rank += ((Math.abs(seed * 31 + idx * 17) % 100) / 100) * 0.7;
+      return { idx, layout: layout === 'full-video' ? ['pip-editorial', 'split-video-focus', 'split-side'][(Math.abs(seed + idx) % 3)] : layout, rank };
+    }).sort((a, b) => b.rank - a.rank);
+
+    const chosen = [];
+    for (const c of scored) {
+      if (chosen.length >= cap) break;
+      if (chosen.some(p => Math.abs(p - c.idx) <= 1)) continue; // nunca dos bloques seguidos
+      // Evitar repetir el mismo encuadre si ya hay otro elegido
+      const prevLayouts = new Set(chosen.map(p => out[p]));
+      let lay = c.layout;
+      if (prevLayouts.has(lay)) {
+        lay = ['pip-editorial', 'split-side', 'split-video-focus'].find(x => !prevLayouts.has(x)) || lay;
+      }
+      out[c.idx] = lay;
+      chosen.push(c.idx);
+    }
+    return out;
+  }
+
+  /** 5 encuadres editoriales sobrios para el avatar en silencio (alternan sin repetir dos seguidos). */
+  const SILENT_AVATAR_LAYOUTS = Object.freeze(['split-50', 'split-video-focus', 'split-side', 'full-video', 'pip-editorial']);
+
+  function pickSilentAvatarLayouts(count = 0, { preferSide = false, seed = 0 } = {}) {
+    const n = Math.max(0, Number(count) || 0);
+    if (!n) return [];
+    const order = preferSide
+      ? ['split-side', 'full-video', 'split-video-focus', 'pip-editorial', 'split-50']
+      : ['split-50', 'split-video-focus', 'full-video', 'pip-editorial', 'split-side'];
+    const offset = Math.abs(Math.floor(Number(seed) || 0)) % order.length;
+    const rotated = order.slice(offset).concat(order.slice(0, offset));
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      let pick = rotated[k % rotated.length];
+      if (out.length && pick === out[out.length - 1]) {
+        pick = rotated[(k + 1) % rotated.length];
+      }
+      out.push(pick);
+    }
+    // Garantizar al menos un tramo de respiro a pantalla completa (sin avatar) en reels con >= 3 apoyos
+    if (n >= 3 && !out.includes('full-video')) {
+      const idx = Math.floor(n / 2);
+      out[idx] = 'full-video';
+    }
+    return out;
+  }
+
+  function overlayForSilentLayout(layout, silentMediaIndex, { mutedTalking = false } = {}) {
+    if (!(silentMediaIndex >= 0) || layout === 'full-video') return {};
+    const extra = mutedTalking ? { mutedTalking: true, muted: true } : {};
+    if (layout === 'split-video-focus') {
+      return { overlayMedia: { type: 'video', mediaIndex: silentMediaIndex, mode: 'split', splitRatio: 0.65, position: 'bottom', role: 'silent-avatar', layout: 'split-video-focus', ...extra } };
+    }
+    if (layout === 'split-side') {
+      return { overlayMedia: { type: 'video', mediaIndex: silentMediaIndex, mode: 'split-side', position: 'right', role: 'silent-avatar', layout: 'split-side', ...extra } };
+    }
+    if (layout === 'pip-editorial') {
+      return { overlayMedia: { type: 'video', mediaIndex: silentMediaIndex, mode: 'pip-editorial', position: 'bottom-right', role: 'silent-avatar', layout: 'pip-editorial', ...extra } };
+    }
+    return { overlayMedia: { type: 'video', mediaIndex: silentMediaIndex, mode: 'split', splitRatio: 0.5, position: 'bottom', role: 'silent-avatar', layout: 'split-50', ...extra } };
+  }
+
+  /**
    * Arma la línea de tiempo. Entrada en segundos:
    *  cues: { opener:{mediaIndex,dur,text}, mid?, closer? } · blocks: [{title, dur, wordTimings?}] · fillers: [{mediaIndex, duration}]
+   *  mutedAvatarPool: [{ mediaIndex, isSilent? }] (cada bloque elegido usa un clip DISTINTO, sin repetir el mismo video).
    * Devuelve { clips, beats, voiceAt: [inicio de la voz de cada bloque], total }.
    */
-  const AVATAR_IN = ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up'];
-  function planTimeline({ cues, blocks = [], fillers: fillerList = [], length = 'corto', transitions = [], onExhausted = null, silentMediaIndex = -1 } = {}) {
+  const AVATAR_IN = ['none', 'crossfade', 'slide-up'];
+  function planTimeline({ cues, blocks = [], fillers: fillerList = [], length = 'corto', transitions = [], onExhausted = null, silentMediaIndex = -1, mutedAvatarPool = [], preferSide = false, layoutSeed = 0, blockLayouts = null } = {}) {
     const fillers = [...fillerList];
     const clips = [];
     const beats = [];
@@ -260,13 +418,31 @@
     const used = new Map();
     let t = 0;
     let fi = 0;
+    const pool = Array.isArray(mutedAvatarPool) && mutedAvatarPool.length
+      ? mutedAvatarPool.filter(x => x && Number.isInteger(Number(x.mediaIndex)) && Number(x.mediaIndex) >= 0)
+      : (silentMediaIndex >= 0 ? [{ mediaIndex: silentMediaIndex, isSilent: true }] : []);
+    const plannedBlockLayouts = Array.isArray(blockLayouts) && blockLayouts.length === blocks.length
+      ? blockLayouts
+      : (pool.length ? planMutedAvatarBlocks(blocks, {
+          maxMuted: Math.min(pool.length, blocks.length >= 5 ? 2 : 1),
+          hasOpener: Boolean(cues?.opener),
+          preferSide,
+          seed: layoutSeed
+        }) : new Array(blocks.length).fill('full-video'));
+    const mutedForBlock = new Map();
+    let poolCursor = 0;
+    plannedBlockLayouts.forEach((lay, bi) => {
+      if (lay && lay !== 'full-video' && poolCursor < pool.length) {
+        mutedForBlock.set(bi, { layout: lay, item: pool[poolCursor++] });
+      }
+    });
     const r2 = v => Math.round(v * 100) / 100;
     const addCue = (cue, role) => {
       if (!cue) return;
       const dur = Math.max(0.6, Number(cue.dur) || 2.5);
-      // El avatar entra con transición (menos el primero, que abre el video)
+      // Entrada sobria del avatar: corte seco o transición suave
       const tr = clips.length && transitions.length ? AVATAR_IN[clips.length % AVATAR_IN.length] : 'none';
-      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: 0, trimEnd: r2(dur), avatar: true, avatarPhrase: 1, transition: tr, sfx: tr === 'none' ? 'none' : 'auto', allowAvatarTransition: tr !== 'none' });
+      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: 0, trimEnd: r2(dur), avatar: true, avatarPhrase: 1, transition: tr, sfx: 'none', allowAvatarTransition: tr !== 'none' });
       beats.push({ kind: 'avatar', role, start: r2(t), dur: r2(dur), src: 0, mediaIndex: cue.mediaIndex, text: '', sub: '' });
       t += dur;
     };
@@ -352,16 +528,18 @@
         const f = nextFiller(want);
         if (!f) break;
         if (first) blockFiller = f;
-        const transition = first && afterCue && silentMediaIndex >= 0
-          ? 'circle-reveal'
+        const blockMuted = mutedForBlock.get(k) || null;
+        const transition = first && afterCue && blockMuted
+          ? 'none'
           : (first && transitions.length ? transitions[tx++ % transitions.length] : 'none');
-        const silentOv = (silentMediaIndex >= 0 && f.mediaIndex !== silentMediaIndex)
-          ? { overlayMedia: { type: 'video', mediaIndex: silentMediaIndex, mode: 'pip-circle', position: 'bottom' } }
-          : {};
+        let silentOv = {};
+        if (first && blockMuted && f.mediaIndex !== blockMuted.item.mediaIndex) {
+          silentOv = overlayForSilentLayout(blockMuted.layout, blockMuted.item.mediaIndex, { mutedTalking: !blockMuted.item.isSilent });
+        }
         if (isImg(f)) {
           const d = Math.max(0.5, Math.min(want, Number(f.duration) || want));
           clips.push({ type: 'image', mediaIndex: f.mediaIndex, duration: r2(d), transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue, ...silentOv });
-          beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: 0, mediaIndex: f.mediaIndex, text: b.title, sub: '' });
+          beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: 0, mediaIndex: f.mediaIndex, text: b.title, sub: b.sub || '', voice: b.voice || '' });
           t += d;
           span -= d;
           if (targets && targets.length) { targets[0] -= d; if (targets[0] <= 0.05) targets.shift(); }
@@ -371,7 +549,7 @@
           const d = Math.max(0.5, Math.min(want, left(f) || want));
           used.set(f.mediaIndex, from + d);
           clips.push({ type: 'video', mediaIndex: f.mediaIndex, trimStart: r2(from), trimEnd: r2(from + d), muted: true, transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue, ...silentOv });
-          beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: r2(from), mediaIndex: f.mediaIndex, text: b.title, sub: '' });
+          beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: r2(from), mediaIndex: f.mediaIndex, text: b.title, sub: b.sub || '', voice: b.voice || '' });
           t += d;
           span -= d;
           if (targets && targets.length) { targets[0] -= d; if (targets[0] <= 0.05) targets.shift(); }
@@ -536,35 +714,41 @@
     // Solo imágenes que el usuario haya puesto explícitamente en ESTE reel (no arrastrar fotos sueltas de otros reels)
     (Array.isArray(row.clips) ? row.clips : []).forEach(c => { if (c?.type === 'image') pushImgFiller(c.mediaIndex); });
 
-    // Pedir suficientes videos únicos para cubrir cada bloque sin repetir clips dentro del mismo reel
+    // Apoyo en silencio NATURAL: en lugar de repetir siempre el mismo clip con gestos de manos,
+    // se eligen hasta 1 (corto) o 2 (largo) clips HABLADOS DISTINTOS del mismo look, silenciados
+    // bajo la voz en off. Solo se cae al clip `silent` viejo si no hay ningún otro video en el look.
+    const maxMutedWanted = spec.blocks >= 5 ? 2 : 1;
+    const allClientMedia = typeof ctx.listAllMedia === 'function' ? await ctx.listAllMedia(clientId).catch(() => items) : items;
+    const targetLook = picked?.opener ? lookOf(picked.opener) : '';
+    const usedCueUrls = new Set(cueItems.map(c => c.url).filter(Boolean));
+    const usedCuePhrases = new Set(cueItems.map(c => keyOf(c.avatarPhrase || c.clonePhrase || '')).filter(Boolean));
+    const mutedAvatarItems = pickMutedAvatarClips(allClientMedia, {
+      targetLook,
+      excludeUrls: usedCueUrls,
+      excludePhraseKeys: usedCuePhrases,
+      uses,
+      count: maxMutedWanted
+    });
+    const mutedAvatarPool = [];
+    for (const mItem of mutedAvatarItems) {
+      try {
+        const blob = await ctx.blobFrom(mItem.url, '/api/agency/admin/media-proxy');
+        const fname = `avatar-muted-${String(mItem.filename || 'clip.mp4').replace(/^avatar-/i, '')}`;
+        const [mIx] = await b.addVideos([new File([blob], fname, { type: 'video/mp4' })]);
+        if (Number.isInteger(mIx) && b.videos()[mIx]) {
+          const mv = b.videos()[mIx];
+          const isOldSilent = mItem.avatarRole === 'silent' || mItem.spokenRole === 'silencio';
+          mv.isAvatar = true;
+          mv.mutedTalking = !isOldSilent;
+          if (isOldSilent) { mv.avatarRole = 'silent'; mv.spokenRole = 'silencio'; }
+          mutedAvatarPool.push({ mediaIndex: mIx, url: mItem.url, item: mItem, isSilent: isOldSilent });
+          log?.(`🧑 Video de apoyo del avatar (sin sonido, distinto): "${mItem.avatarPhrase || mItem.filename || 'clip'}"`);
+        }
+      } catch (_) {}
+    }
     const maxVideoFill = Math.max(blocks.length, Math.min(blocks.length + 2, MAX_PLAYERS));
     const targetFillers = Math.max(4, Math.min(blocks.length, 6));
     let fillIdx = ctx.ownVideoIndexes(row).filter(ix => !window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
-    const silentFillIdx = new Set();
-    if (fillIdx.length < maxVideoFill) {
-      const allClientMedia = typeof ctx.listAllMedia === 'function' ? await ctx.listAllMedia(clientId).catch(() => items) : items;
-      const silentCandidates = (Array.isArray(allClientMedia) ? allClientMedia : [])
-        .filter(x => x && x.url && x.status !== 'trashed' && (x.kind === 'video' || !x.kind)
-          && (x.avatarRole === 'silent' || x.spokenRole === 'silencio')
-          && !cueItems.some(c => c.url === x.url));
-      if (silentCandidates.length) {
-        silentCandidates.sort((a, b2) => (Number(uses[a.url]) || 0) - (Number(uses[b2.url]) || 0));
-        const pick = silentCandidates[0];
-        try {
-          const blob = await ctx.blobFrom(pick.url, '/api/agency/admin/media-proxy');
-          const file = new File([blob], `apoyo-${String(pick.filename || 'silent.mp4').replace(/^avatar-/i, '')}`, { type: 'video/mp4' });
-          const [sIx] = await b.addVideos([file]);
-          if (Number.isInteger(sIx) && b.videos()[sIx]) {
-            const sv = b.videos()[sIx];
-            sv.avatarRole = pick.avatarRole || 'silent';
-            sv.spokenRole = pick.spokenRole || 'silencio';
-            fillIdx.push(sIx);
-            silentFillIdx.add(sIx);
-            log?.(`🧑 Apoyo humano silencioso: ${pick.filename || 'clip silent'}`);
-          }
-        } catch (_) {}
-      }
-    }
     const phrases = blocks.map(x => x.title || x.voice);
     const missingVideos = Math.max(0, maxVideoFill - fillIdx.length);
     if (missingVideos > 0) {
@@ -574,8 +758,7 @@
     const videoFillers = fillIdx.slice(0, maxVideoFill).map(ix => ({
       type: 'video',
       mediaIndex: ix,
-      duration: Number(b.videos()[ix]?.duration) || 6,
-      ...(silentFillIdx.has(ix) ? { muted: true } : {})
+      duration: Number(b.videos()[ix]?.duration) || 6
     }));
     const fillers = [...imageFillers, ...videoFillers];
     if (!fillers.length) return { ok: false, reason: 'Sin video de apoyo para las explicaciones' };
@@ -600,7 +783,8 @@
     const cues = { opener: cueOf(picked.opener), mids: picked.mids.map(cueOf).filter(Boolean), closer: cueOf(picked.closer) };
     log?.(`🧑 El avatar aparece ${cueItems.length} ${cueItems.length === 1 ? 'vez' : 'veces'} entre ${blocks.length} explicaciones`);
 
-    const transitions = ['zoom-in', 'slide-up', 'light-leak', 'whip-pan', 'circle-reveal', 'crossfade'];
+    // Corte seco por defecto; transición editorial suave ocasional
+    const transitions = ['none', 'crossfade', 'slide-up'];
     let copies = 0;
     const onExhausted = fillers.length < 2
       ? (f => {
@@ -611,8 +795,18 @@
           return { mediaIndex: ix, duration: Number(b.videos()[ix]?.duration) || f.duration };
         })
       : null;
-    const silentMediaIndex = silentFillIdx.size ? [...silentFillIdx][0] : -1;
-    const tl = planTimeline({ cues, blocks: blocks.map((bl, k) => ({ title: bl.title, dur: voiced[k].dur, wordTimings: voiced[k].wordTimings })), fillers, length, transitions, onExhausted, silentMediaIndex });
+    const preferSide = /\b(vs\.?|versus|antes\s+y\s+despu[eé]s|compar)/i.test(`${row.hook || ''} ${row.problem || ''} ${row.development || ''}`);
+    const tl = planTimeline({
+      cues,
+      blocks: blocks.map((bl, k) => ({ title: bl.title, voice: bl.voice, dur: voiced[k].dur, wordTimings: voiced[k].wordTimings })),
+      fillers,
+      length,
+      transitions,
+      onExhausted,
+      mutedAvatarPool,
+      preferSide,
+      layoutSeed: i + (Number(row.__buildNonce) || 0)
+    });
     const parts = voiced.map((v, k) => ({ buffer: v.buffer, at: tl.voiceAt[k], wordTimings: v.wordTimings }));
     const voiceFile = mixVoice(parts, tl.total);
     const wordTimings = shiftWordTimings(parts);
@@ -633,12 +827,12 @@
       const e0 = s0 + Math.max(0.1, Number(dur) || 0.1);
       return avatarRanges.some(([as, ae]) => s0 < ae - 0.02 && e0 > as + 0.02);
     };
-    const safeFx = (brollArt.fx || []).filter(f => f && !overAvatar(f.start, f.duration ?? f.dur ?? 2.5));
-    const safeStickers = (brollArt.stickers || []).filter(st => st && !overAvatar(st.start, st.duration ?? st.dur ?? 1.8)).slice(0, 3);
+    const safeFx = (brollArt.fx || []).filter(f => f && !overAvatar(f.start, f.duration ?? f.dur ?? 2.5)).slice(0, 2);
+    const safeStickers = [];
     const spacedSfx = [];
     for (const sf of [...(brollArt.sfx || [])].sort((a, b2) => (Number(a?.time) || 0) - (Number(b2?.time) || 0))) {
-      if (!sf) continue;
-      if (!spacedSfx.length || (Number(sf.time) || 0) - (Number(spacedSfx[spacedSfx.length - 1].time) || 0) >= 0.45) spacedSfx.push(sf);
+      if (!sf || spacedSfx.length >= 3) continue;
+      if (!spacedSfx.length || (Number(sf.time) || 0) - (Number(spacedSfx[spacedSfx.length - 1].time) || 0) >= 3.5) spacedSfx.push(sf);
     }
     // Diseño limpio: sin badges «CLAVE N» ni líneas brillantes encimadas sobre el título y los subtítulos
     const autoKs = [];
@@ -662,7 +856,8 @@
       return { ok: false, reason: 'No pude cargar la voz de la asistente en el reel' };
     }
     row.voiceWordTimings = wordTimings;
-    cueItems.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
+    const usedAllAvatarItems = [...cueItems, ...mutedAvatarPool.map(m => m.item).filter(Boolean)];
+    usedAllAvatarItems.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
     try { localStorage.setItem(usesKey, JSON.stringify(uses)); } catch {}
     // Registrar uso en servidor (una sola verdad entre PCs y la Fábrica) sin bloquear el render
     try {
@@ -671,7 +866,7 @@
       fetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/media/usage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
-        body: JSON.stringify({ uploadIds: cueItems.map(x => x.id).filter(Boolean), urls: cueItems.map(x => x.url).filter(Boolean) })
+        body: JSON.stringify({ uploadIds: usedAllAvatarItems.map(x => x.id).filter(Boolean), urls: usedAllAvatarItems.map(x => x.url).filter(Boolean) })
       }).catch(() => {});
     } catch {}
     b.autoMusic?.(row.topicId || row.topic || '');
@@ -683,7 +878,7 @@
     return { ok: true, total: tl.total, style: 'asistente', wordTimings };
   }
 
-  const api = { LENGTHS, lengthOf, narrationBlocks, classifyCue, isAvatarConnector, pickCues, pauseCutsFromWords, planTimeline, shiftWordTimings, encodeWav, prepare };
+  const api = { LENGTHS, SILENT_AVATAR_LAYOUTS, lengthOf, narrationBlocks, classifyCue, isAvatarConnector, pickCues, pickMutedAvatarClips, layoutForBlockText, planMutedAvatarBlocks, pickSilentAvatarLayouts, overlayForSilentLayout, pauseCutsFromWords, planTimeline, shiftWordTimings, encodeWav, prepare };
   if (typeof window !== 'undefined') window.AssistantDirector = Object.freeze(api);
   if (typeof globalThis !== 'undefined') globalThis.__AssistantDirectorForTests = api;
 })();

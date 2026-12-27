@@ -17,7 +17,8 @@
 import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
-import { buildGridSheetPrompt, parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
+import { parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
+import { pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { splitCarouselGridSheet } from './carousel-grid-splitter.mjs';
 
 export const META_CAROUSEL_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
@@ -30,6 +31,247 @@ const log = m => console.log(m);
 export const META_CAROUSEL_LIMIT_RE = /(alcanzaste|llegaste|superaste)[^.]{0,45}l[ií]mite|l[ií]mite (diario|de (hoy|generaci|im[aá]genes))|daily limit|reached (your|the) limit|limit reached|try again (tomorrow|later)|volv[eé] a intentarlo (ma[ñn]ana|m[aá]s tarde)|no pod[eé]s (crear|generar) m[aá]s/i;
 
 export { parseChatgptBotStdout as parseMetaCarouselStdout, parseChatgptLimitLine as parseMetaCarouselLimitLine };
+
+/**
+ * Banco de 8 modelos visuales distintos para Meta AI.
+ * Cada carrusel elige un modelo diferente (evitando repetir los últimos usados del cliente)
+ * para que las piezas no salgan siempre con la misma composición, paleta ni redacción.
+ */
+export const META_CAROUSEL_PROMPT_MODELS = [
+  {
+    id: 'paper_editorial',
+    name: 'Papel Crema Editorial',
+    archetypes: ['editorial_magazine', 'pain_to_action'],
+    opening: 'Generá UNA imagen editorial con estética de revista impresa en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Fondo papel crema cálido (#F4EFE6), tipografía principal en tinta espresso oscura (#1D1B18) y un único acento terracota apagado (#B05A3C) solo para etiquetas y líneas finas.',
+    typography: 'Títulos grandes en serif editorial elegante con aire entre letras y bajadas limpias en sans-serif fina.',
+    composition: 'Muchísimo espacio vacío, texto alineado a la izquierda sobre un eje fijo, detalle sutil de línea horizontal corta debajo de la etiqueta superior.',
+    surface: 'Textura de papel editorial apenas perceptible, totalmente plana y limpia, sin fotos recargadas.'
+  },
+  {
+    id: 'obsidian_gold',
+    name: 'Grafito Nocturno & Oro Mate',
+    archetypes: ['editorial_magazine', 'contrast_80_20'],
+    opening: 'Creá UNA imagen minimalista premium en formato de CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Fondo carbón mate profundo (#131315), titulares blanco tiza (#F5F4F0) y un único acento dorado champán mate (#C5A572) muy sutil en números o una palabra clave.',
+    typography: 'Títulos de alto impacto combinando serif clásica con una palabra destacada en cursiva suave y subtítulos sans-serif compactos.',
+    composition: 'Composición centrada con jerarquía vertical clara, número de página discreto arriba a la derecha y amplio aire alrededor del titular.',
+    surface: 'Degradado radial muy tenue de grafito oscuro, sobrio y elegante, cero brillos exagerados.'
+  },
+  {
+    id: 'swiss_mono',
+    name: 'Afiche Suizo Blanco y Negro',
+    archetypes: ['contrast_80_20', 'pain_to_action'],
+    opening: 'Imaginá UNA imagen estilo afiche de diseño suizo contemporáneo en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Blanco puro de galería (#FFFFFF) con bloques alternados en negro tinta (#0F0F10) y grises neutros (#6E6E73). Sin colores adicionales.',
+    typography: 'Sans-serif geométrica gruesa y precisa estilo tipografía suiza, alineación estricta a grilla y contraste máximo entre titular y bajada.',
+    composition: 'Asimetría limpia de afiche: titular gigante ocupando la mitad superior, línea divisoria fina y texto breve abajo a la izquierda.',
+    surface: 'Superficies totalmente planas y geométricas, aspecto de estudio de diseño gráfico de Zúrich.'
+  },
+  {
+    id: 'slate_forest',
+    name: 'Piedra Clara & Verde Bosque',
+    archetypes: ['high_trust_guide', 'editorial_magazine'],
+    opening: 'Hacé UNA imagen tipo guía visual moderna y serena en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Fondo piedra gris claro (#EAECE8), texto principal verde carbón oscuro (#17211C) y acento verde bosque apagado (#2F5D46) para indicadores y filetes.',
+    typography: 'Titulares en sans-serif humanista semi-bold y bajadas en cuerpo mediano súper legible, estilo revista de arquitectura o bienestar.',
+    composition: 'Tarjetas editoriales con barra fina de acento arriba, etiqueta en mayúsculas chiquitas y contenido en bloque inferior equilibrado.',
+    surface: 'Fondo liso de tono natural y calmo, sensación de confianza y claridad.'
+  },
+  {
+    id: 'deep_navy_guide',
+    name: 'Azul Noche Ejecutivo',
+    archetypes: ['high_trust_guide', 'contrast_80_20'],
+    opening: 'Generá UNA imagen infográfica editorial sobria y ejecutiva en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Fondo azul noche profundo (#101B2D), texto principal blanco limpio (#F4F7FB) y un acento arena/ámbar apagado (#D4A359) solo en el numerador y la etiqueta superior.',
+    typography: 'Sans-serif condensada firme para titulares y sans-serif ligera para bajadas, con excelente legibilidad en pantalla de celular.',
+    composition: 'Bloque superior reservado a etiqueta + número de placa, titular firme al centro y una regla horizontal delgada separando la bajada inferior.',
+    surface: 'Atmósfera sobria ejecutiva con muy suave iluminación ambiental oscura, sin elementos 3D ni destellos.'
+  },
+  {
+    id: 'split_contrast',
+    name: 'Doble Bloque de Contraste',
+    archetypes: ['contrast_80_20', 'pain_to_action'],
+    opening: 'Creá UNA imagen de alto contraste editorial dividida en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Alternancia limpia de carbón mate (#17171A) y marfil claro (#F6F4EF) dentro de cada placa (sin colores fluorescentes), con un acento borgoña o óxido sobrio (#8C3A32) mínimo.',
+    typography: 'Sans-serif ultra clara en titulares cortos de lectura instantánea y números/porcentajes grandes cuando el texto los incluya.',
+    composition: 'Banda superior o mitad contrastada tipo editorial de análisis rápido, separando idea principal de la explicación corta en dos niveles nítidos.',
+    surface: 'Estética limpia tipo ficha de estudio editorial, bordes limpios y contraste real.'
+  },
+  {
+    id: 'warm_sand_notes',
+    name: 'Arena Cálida & Notas',
+    archetypes: ['pain_to_action', 'high_trust_guide'],
+    opening: 'Imaginá UNA imagen estilo cuaderno editorial cálido y humano en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Fondo arena suave (#EFE7DA), tipografía carbón cálido (#26221E) y acento arcilla o salvia apagado (#6B705C) en detalles puntuales.',
+    typography: 'Mezcla cálida de serif suave para el titular y sans-serif redondeada limpia para la explicación cotidiana.',
+    composition: 'Aire generoso estilo nota personal cuidada, etiqueta pequeña arriba, titular destacado en dos o tres líneas cortas y pie minimalista.',
+    surface: 'Aspecto artesanal, humano y real, como diseñado a mano en Figma para una cuenta personal de confianza.'
+  },
+  {
+    id: 'noir_photo_editorial',
+    name: 'Editorial Atmosférico Oscuro',
+    archetypes: ['high_trust_guide', 'editorial_magazine'],
+    opening: 'Diseñá UNA imagen con atmósfera fotográfica oscura y discreta en una CUADRÍCULA EXACTA DE 2×2',
+    palette: 'Tonos grafito/pizarra con degradado oscuro limpio hacia abajo para lectura perfecta, texto blanco puro (#FAFAFA) y acento gris plata o arena suave (#C8BFA8).',
+    typography: 'Titular limpio sans-serif moderno con fuerte peso visual sobre tercio inferior despejado y etiqueta pequeña en mayúsculas espaciadas.',
+    composition: 'Fondo fotográfico abstracto y sobrio muy desenfocado (acorde al rubro, sin personas deformes ni texto de fondo), velado oscuro al 70% y texto impecable en primer plano.',
+    surface: 'Estética documental de revista de autor, natural y creíble, sin aspecto artificial.'
+  }
+];
+
+export function pickMetaCarouselModel({ niche = '', archetype = '', preferred = '', exclude = [] } = {}) {
+  const pref = String(preferred || '').trim();
+  if (pref) {
+    const exact = META_CAROUSEL_PROMPT_MODELS.find(m => m.id === pref);
+    if (exact) return exact;
+  }
+  const blocked = new Set((Array.isArray(exclude) ? exclude : []).map(x => String(x || '').trim()).filter(Boolean));
+  const archId = String(archetype || '').trim();
+  const byArch = archId ? META_CAROUSEL_PROMPT_MODELS.filter(m => m.archetypes.includes(archId)) : [];
+  const freshArch = byArch.filter(m => !blocked.has(m.id));
+  if (freshArch.length) return freshArch[Math.floor(Math.random() * freshArch.length)];
+
+  const freshAll = META_CAROUSEL_PROMPT_MODELS.filter(m => !blocked.has(m.id));
+  if (freshAll.length) return freshAll[Math.floor(Math.random() * freshAll.length)];
+
+  // Si ya se usaron todos, evitar al menos el último usado (primer elemento de exclude)
+  const lastId = Array.isArray(exclude) ? String(exclude[0] || '').trim() : '';
+  const withoutLast = META_CAROUSEL_PROMPT_MODELS.filter(m => m.id !== lastId);
+  const pool = withoutLast.length ? withoutLast : META_CAROUSEL_PROMPT_MODELS;
+  if (niche) {
+    const nicheArch = pickEditorialArchetype(niche, archId).id;
+    const nicheMatches = pool.filter(m => m.archetypes.includes(nicheArch));
+    if (nicheMatches.length) return nicheMatches[Math.floor(Math.random() * nicheMatches.length)];
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * Construye el prompt maestro de una hoja 2×2 específicamente adaptado a Meta AI,
+ * variando redacción inicial, paleta, tipografía, composición y acabado según el modelo elegido.
+ */
+export function buildMetaGridSheetPrompt({
+  sheetIndex = 1,
+  totalSheets = 1,
+  totalSlides = 4,
+  slides = [],
+  businessName = '',
+  handle = '',
+  niche = '',
+  archetype = null,
+  model = null,
+  modelId = '',
+  excludeModels = []
+} = {}) {
+  const archObj = archetype && typeof archetype === 'object' && archetype.name
+    ? archetype
+    : pickEditorialArchetype(niche, typeof archetype === 'object' ? archetype?.id : (typeof archetype === 'string' ? archetype : ''));
+  const chosenModel = model && typeof model === 'object' && model.id && model.opening && model.palette
+    ? model
+    : pickMetaCarouselModel({ niche, archetype: archObj.id, preferred: model?.id || modelId, exclude: excludeModels });
+
+  const startNum = (sheetIndex - 1) * 4 + 1;
+  const labels = ['ARRIBA-IZQUIERDA', 'ARRIBA-DERECHA', 'ABAJO-IZQUIERDA', 'ABAJO-DERECHA'];
+  const pad2 = n => String(n).padStart(2, '0');
+  const panels = slides.slice(0, 4).map((s, idx) => {
+    const absNum = startNum + idx;
+    const isCover = absNum === 1;
+    const isLast = absNum === totalSlides;
+    const kicker = str(s.kicker, 40).toUpperCase();
+    const headline = str(s.headline, 95);
+    const subline = str(s.subline, 130);
+    const extra = isCover ? 'Incluir texto pequeño "Deslizá →" abajo.' : isLast ? 'Destacar la pregunta final para que comenten.' : '';
+    return [
+      `PANEL ${idx + 1} (${labels[idx]} · página ${pad2(absNum)}/${pad2(totalSlides)}):`,
+      kicker ? `  - Etiqueta chica superior: "${kicker}"` : '',
+      `  - Titular PRINCIPAL GRANDE y muy legible: "${headline}"`,
+      subline ? `  - Bajada / texto corto: "${subline}"` : '',
+      extra ? `  - Detalle: ${extra}` : ''
+    ].filter(Boolean).join('\n');
+  }).join('\n\n');
+
+  const brandLine = businessName || handle || niche || 'Marca';
+  const handleSuffix = handle && businessName && businessName !== handle ? ` (${handle})` : '';
+  return [
+    `${chosenModel.opening} (2 columnas × 2 filas = 4 placas verticales independientes 4:5 para carrusel de Instagram, todas del mismo tamaño exacto).`,
+    `MODELO VISUAL: ${chosenModel.name} · ENFOQUE: ${archObj.name}.`,
+    `PALETA DE COLOR: ${chosenModel.palette}`,
+    `TIPOGRAFÍA: ${chosenModel.typography}`,
+    `COMPOSICIÓN Y AIRE: ${chosenModel.composition}`,
+    `ACABADO: ${chosenModel.surface}`,
+    `ESTRICTAMENTE PROHIBIDO: luces neón, resplandores cyan/magenta/violeta/fucsia, estética cyberpunk, íconos 3D flotando, signos de pregunta brillantes, bordes luminosos, abanicos de billetes, sobrecarga visual o aspecto genérico de IA.`,
+    `MARGEN DE SEGURIDAD: Dejá al menos 12% de margen vacío limpio en los 4 lados de CADA una de las 4 placas para que ningún titular ni pie quede cortado.`,
+    `MARCA: ${brandLine}${handleSuffix} · RUBRO: ${niche || 'general'}.`,
+    sheetIndex > 1
+      ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE el mismo modelo visual ("${chosenModel.name}"), paleta, tipografías y composición que la hoja anterior.`
+      : `CALIDAD DE TEXTO: Tipografía nítida en español perfecto, sin faltas de ortografía ni letras deformadas, una sola idea protagonista por placa.`,
+    `SEPARACIÓN LIMPIA: Las 4 placas están separadas únicamente por una línea divisoria recta muy fina y uniforme en cruz (+ en el centro). Sin marcos gruesos ni sombras externas.`,
+    `NO agregues marcas de agua, NO pongas texto en inglés, NO inventes párrafos largos adicionales.`,
+    '',
+    panels
+  ].join('\n');
+}
+
+/**
+ * Reconstruye las hojas de un plan de carrusel usando un único modelo visual de Meta AI
+ * para todas las hojas del mismo carrusel (continuidad entre hoja 1 y 2).
+ */
+export function buildMetaCarouselSheets({
+  sheets = [],
+  slides = [],
+  businessName = '',
+  handle = '',
+  niche = '',
+  archetype = null,
+  model = null,
+  modelId = '',
+  excludeModels = []
+} = {}) {
+  let rawSheets;
+  if (Array.isArray(sheets) && sheets.length) {
+    rawSheets = sheets;
+  } else {
+    const srcSlides = Array.isArray(slides) ? slides : [];
+    rawSheets = [];
+    for (let i = 0; i < srcSlides.length; i += 4) {
+      rawSheets.push({ sheetIndex: Math.floor(i / 4) + 1, slides: srcSlides.slice(i, i + 4) });
+    }
+    if (!rawSheets.length) rawSheets.push({ sheetIndex: 1, slides: [] });
+  }
+  const totalSheets = rawSheets.length;
+  const totalSlides = rawSheets.reduce((acc, s) => acc + (Array.isArray(s.slides) ? s.slides.length : 0), 0) || totalSheets * 4;
+  const archObj = archetype && typeof archetype === 'object' && archetype.name
+    ? archetype
+    : pickEditorialArchetype(niche, typeof archetype === 'object' ? archetype?.id : (typeof archetype === 'string' ? archetype : ''));
+  const chosenModel = model && typeof model === 'object' && model.id && model.opening && model.palette
+    ? model
+    : pickMetaCarouselModel({ niche, archetype: archObj.id, preferred: model?.id || modelId, exclude: excludeModels });
+
+  const builtSheets = rawSheets.map((s, idx) => {
+    const sheetIndex = Number(s.sheetIndex) || (idx + 1);
+    const sheetSlides = Array.isArray(s.slides) ? s.slides : [];
+    return {
+      ...s,
+      sheetIndex,
+      metaModelId: chosenModel.id,
+      metaModelName: chosenModel.name,
+      gridPrompt: buildMetaGridSheetPrompt({
+        sheetIndex,
+        totalSheets,
+        totalSlides,
+        slides: sheetSlides,
+        businessName,
+        handle,
+        niche,
+        archetype: archObj,
+        model: chosenModel
+      }),
+      slides: sheetSlides
+    };
+  });
+  return { model: chosenModel, archetype: archObj, sheets: builtSheets };
+}
 
 function str(v, max = 300) {
   return v == null || typeof v === 'object' ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -223,20 +465,26 @@ async function saveImageFromPage(page, context, imgUrl, outFile) {
 export async function runMetaAiCarouselBot(opts = {}) {
   const job = JSON.parse(fs.readFileSync(opts.job, 'utf8'));
   fs.mkdirSync(job.outDir, { recursive: true });
-  const sheets = Array.isArray(job.sheets) && job.sheets.length
-    ? job.sheets
-    : [{
-        sheetIndex: 1,
-        gridPrompt: buildGridSheetPrompt({
-          sheetIndex: 1,
-          totalSheets: 1,
-          totalSlides: 4,
-          slides: (job.slides || []).slice(0, 4),
-          businessName: job.clientName,
-          niche: job.niche
-        }),
-        slides: (job.slides || []).slice(0, 4)
-      }];
+  const hasMetaPrompts = Array.isArray(job.sheets) && job.sheets.length > 0 && job.sheets.every(s => Boolean(s?.metaModelId && s?.gridPrompt));
+  let sheets;
+  let activeModelName = job.modelName || '';
+  if (hasMetaPrompts) {
+    sheets = job.sheets;
+    activeModelName = activeModelName || job.sheets[0].metaModelName || job.sheets[0].metaModelId || '';
+  } else {
+    const built = buildMetaCarouselSheets({
+      sheets: job.sheets,
+      slides: job.slides,
+      businessName: job.clientName,
+      handle: job.handle,
+      niche: job.niche,
+      archetype: job.archetype,
+      modelId: job.modelId,
+      excludeModels: job.excludeModels
+    });
+    sheets = built.sheets;
+    activeModelName = built.model.name;
+  }
 
   const account = String(opts.account || '').replace(/^@/, '').trim();
   if (!account) {
@@ -245,7 +493,7 @@ export async function runMetaAiCarouselBot(opts = {}) {
   }
 
   const { chromium } = await import('@xmorse/playwright-core');
-  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
+  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
   const releaseTurn = await acquireChromeTurn(`meta-carousel @${account}`, { log });
   let browser = null;
   let tracker = null;
@@ -255,11 +503,15 @@ export async function runMetaAiCarouselBot(opts = {}) {
   try {
     await ensurePlaywriterReady({ log, account });
     const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     context = browser.contexts()[0];
     if (!context) throw new Error('No encontré la ventana de Chrome del perfil del cliente.');
     tracker = trackOpenedTabs(context);
     page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page, { log });
+    }
     log(`🪟 Usando el perfil de Chrome del cliente (KS-${account}) para Meta AI.`);
   } catch (err) {
     if (browser) await browser.close().catch(() => {});
@@ -274,9 +526,14 @@ export async function runMetaAiCarouselBot(opts = {}) {
     const challenge = await detectChallenge(page);
     const logged = !challenge && await isLoggedIn(page);
     if (!logged) {
-      log(challenge
-        ? `🔐 Meta AI pidió verificación humana en el perfil KS-${account}. Completala manualmente y volvé a intentar.`
-        : `🔐 El perfil KS-${account} no tiene sesión en meta.ai. Iniciá sesión en esa ventana (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`);
+      const msg = challenge
+        ? `Meta AI pidió verificación humana en el perfil KS-${account}. Abrí Chrome para completarla.`
+        : `El perfil KS-${account} necesita iniciar sesión en Meta AI (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`;
+      log(`🔐 ${msg}`);
+      try {
+        const { notifyBotHelp } = await import('./chrome-profiles.mjs');
+        notifyBotHelp({ account, bot: 'Meta AI', reason: challenge ? 'challenge' : 'login_required', message: msg });
+      } catch {}
       await page.bringToFront().catch(() => {});
       const until = Date.now() + LOGIN_WAIT_MS;
       let ready = false;
@@ -297,6 +554,10 @@ export async function runMetaAiCarouselBot(opts = {}) {
         keepLoginTab = page;
         return META_CAROUSEL_EXIT.NEEDS_LOGIN;
       }
+      try {
+        const { resolveBotHelp } = await import('./chrome-profiles.mjs');
+        resolveBotHelp({ account, bot: 'Meta AI' });
+      } catch {}
       log('✅ Sesión de Meta AI lista: queda guardada en el perfil del cliente.');
     }
 
@@ -304,8 +565,8 @@ export async function runMetaAiCarouselBot(opts = {}) {
     for (let i = 0; i < sheets.length; i++) {
       const sheet = sheets[i];
       const sheetNum = Number(sheet.sheetIndex) || (i + 1);
-      const prompt = `Imaginá y creá una imagen: ${sheet.gridPrompt}`;
-      log(`✨ Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en Meta AI...`);
+      const prompt = String(sheet.gridPrompt || '').trim();
+      log(`✨ Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en Meta AI${activeModelName ? ` · modelo "${activeModelName}"` : ''}...`);
       await sendMessage(page, prompt);
       const got = await waitForNewImage(page, seen, prompt);
       if (got?.limit) {

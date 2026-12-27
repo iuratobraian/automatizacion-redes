@@ -115,12 +115,19 @@ export async function publishableGooglePhotosUrl(url, {
   fetchImpl = globalThis.fetch,
   cloudName = 'dpm4bnral',
   uploadPreset = 'tradeshare_uploads',
-  folder = 'karen-studio/publicar'
+  folder = 'karen-studio/publicar',
+  uploadFn = null
 } = {}) {
   if (!isGooglePhotosUrl(url)) return url;
   if (!isGooglePhotosVideoUrl(url)) return googlePhotosMediaUrl(url, 'image');
+  const videoUrl = googlePhotosMediaUrl(url, 'video');
+  if (typeof uploadFn === 'function') {
+    const up = await uploadFn({ file: videoUrl, resourceType: 'video', folder });
+    if (up?.url) return up.url;
+    throw new Error(`No se pudo pasar el video de Google Fotos a Cloudinary: ${up?.error || 'sin respuesta'}`);
+  }
   const fd = new FormData();
-  fd.append('file', googlePhotosMediaUrl(url, 'video'));
+  fd.append('file', videoUrl);
   fd.append('upload_preset', uploadPreset);
   if (folder) fd.append('folder', folder);
   const r = await fetchImpl(`https://api.cloudinary.com/v1_1/${cloudName}/video/upload`, { method: 'POST', body: fd });

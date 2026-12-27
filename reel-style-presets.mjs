@@ -33,8 +33,11 @@ export function resolveOverlayFonts() {
   return { sansBold: sansBold || sans, sans, serifBold };
 }
 
-// Paletas sobrias: marfil, dorado, rosa empolvado, salvia, perla.
+// Paletas sobrias alineadas con los carruseles editoriales (azul noche, grafito/oro, papel crema, salvia, perla).
 const CURATED_STYLES = [
+  { id: 'azul-noche-ejecutivo', hookFont: 'sansBold', hookColor: '#f4f7fb', accent: '#d4a359', position: 'center', box: 'soft', boxColor: '0x071326@0.76', grade: 'cool', hookSize: 68, upper: false },
+  { id: 'grafito-oro-mate', hookFont: 'serifBold', hookColor: '#f5f4f0', accent: '#c5a572', position: 'center', box: 'soft', boxColor: '0x131315@0.78', grade: 'cine', hookSize: 66, upper: false },
+  { id: 'papel-crema-editorial', hookFont: 'serifBold', hookColor: '#1d1b18', accent: '#b05a3c', position: 'center', box: 'soft', boxColor: '0xf4efe6@0.90', grade: 'soft', hookSize: 64, upper: false },
   { id: 'editorial-dorado', hookFont: 'serifBold', hookColor: '#fffaf0', accent: '#e8c27a', position: 'center', box: 'band', boxColor: 'black@0.38', grade: 'warm', hookSize: 64, upper: false },
   { id: 'titular-superior', hookFont: 'sansBold', hookColor: '#ffffff', accent: '#f5d58a', position: 'top', box: 'none', grade: 'neutral', hookSize: 66, upper: true },
   { id: 'subtitulo-cine', hookFont: 'sansBold', hookColor: '#ffffff', accent: '#e5e7eb', position: 'bottom', box: 'pill', boxColor: 'black@0.55', grade: 'cine', hookSize: 52, upper: false },

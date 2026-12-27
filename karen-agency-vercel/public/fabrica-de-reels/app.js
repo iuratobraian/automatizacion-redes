@@ -2228,7 +2228,7 @@
       // `muted=true` aquí eliminaba también el audio del MediaElementSource.
       el.muted = false;
       el.playsInline = true;
-      el.preload = 'auto';
+      el.preload = 'metadata';
       if (/^https?:/i.test(String(vEntry.url || ''))) el.crossOrigin = 'anonymous';
       el.addEventListener('loadeddata', () => {
         if (!state.playing && !state.exporting) drawCurrent(state.scrubT);
@@ -2285,17 +2285,72 @@
     }
   }
 
-  function resolveOverlayMedia(clip, clipLocalT, speed, opts = {}) {
-    const ov = clip?.overlayMedia;
+  /** Avatar en pantalla sin hablar: clip de avatar silenciado o marcado como «silencio». */
+  function isSilentAvatarClip(clip) {
+    if (!isAvatarClip(clip)) return false;
+    if (clip.muted && clip.keepAudio !== true) return true;
+    const v = state.videos[clip.mediaIndex];
+    return clip.avatarRole === 'silent' || v?.avatarRole === 'silent' || v?.spokenRole === 'silencio';
+  }
+
+  /** Apoyo (video que no es avatar, o imagen) más cercano al clip dentro del reel; si no hay, cualquiera cargado. */
+  function silentAvatarSupport(rowIdx, clip) {
+    const clips = getClipsForRow(rowIdx) || [];
+    const at = clips.indexOf(clip);
+    const usable = c => c && c !== clip && (c.type === 'image'
+      ? Boolean(state.images[c.mediaIndex]?.img)
+      : c.type === 'video' && Boolean(state.videos[c.mediaIndex]) && !isAvatarClip(c));
+    if (at >= 0) {
+      for (let d = 1; d < clips.length; d++) {
+        for (const c of [clips[at + d], clips[at - d]]) if (usable(c)) return { type: c.type, mediaIndex: c.mediaIndex };
+      }
+    }
+    const vi = state.videos.findIndex((v, ix) => v && !isAvatarClip({ type: 'video', mediaIndex: ix }));
+    if (vi >= 0) return { type: 'video', mediaIndex: vi };
+    const ii = state.images.findIndex(x => x?.img);
+    return ii >= 0 ? { type: 'image', mediaIndex: ii } : null;
+  }
+
+  function resolveOverlayMedia(clip, clipLocalT, speed, opts = {}, rowIdx = state.current) {
+    let ov = clip?.overlayMedia;
+    // Regla: el avatar en silencio nunca va a pantalla completa. Si es el clip base va en pantalla dividida
+    // (apoyo arriba, avatar abajo); como superpuesto solo se acepta el círculo o la dividida.
+    if (isSilentAvatarClip(clip)) {
+      const ovIdx = Number(ov?.mediaIndex);
+      const ovOk = ov && typeof ov === 'object' && Number.isInteger(ovIdx) && ovIdx >= 0
+        && (ov.type === 'image' ? Boolean(state.images[ovIdx]?.img)
+          : ov.type === 'video' && Boolean(state.videos[ovIdx]) && !isAvatarClip({ type: 'video', mediaIndex: ovIdx }));
+      const support = ovOk ? { type: ov.type, mediaIndex: ovIdx } : silentAvatarSupport(rowIdx, clip);
+      if (support) ov = { ...support, mode: 'split', splitRatio: 0.5, position: 'bottom', role: 'silent-avatar-base', layout: 'split-50' };
+    } else if (ov && typeof ov === 'object' && ov.type === 'video'
+      && (ov.mode === 'pip' || ov.mode === 'pip-circle' || ov.mode === 'pip-editorial' || ov.mode === 'broll' || ov.mode === 'split' || ov.mode === 'split-side')
+      && !isAvatarClip(clip) && isAvatarClip({ type: 'video', mediaIndex: Number(ov.mediaIndex) })) {
+      // Avatar superpuesto en silencio: permite los encuadres editoriales dinámicos (split, split-side, pip-editorial);
+      // normaliza burbuja circular o pantalla completa a dividida 50/50.
+      const keepDynamic = ov.mode === 'split' || ov.mode === 'split-side' || ov.mode === 'pip-editorial';
+      const nextMode = keepDynamic ? ov.mode : 'split';
+      const nextRatio = nextMode === 'split' ? (Number.isFinite(Number(ov.splitRatio)) ? clamp(Number(ov.splitRatio), 0.35, 0.72) : 0.5) : undefined;
+      ov = {
+        ...ov,
+        mode: nextMode,
+        ...(nextRatio ? { splitRatio: nextRatio } : {}),
+        ...(ov.layout ? { layout: String(ov.layout) } : {}),
+        position: nextMode === 'split-side' ? 'right' : nextMode === 'pip-editorial' ? 'bottom-right' : 'bottom',
+        role: 'silent-avatar'
+      };
+    }
     if (!ov || typeof ov !== 'object') return null;
-    const mode = ov.mode === 'split' || ov.mode === 'pip' || ov.mode === 'pip-circle' || ov.mode === 'broll' ? ov.mode : null;
+    const mode = ['split', 'split-side', 'pip-editorial', 'pip', 'pip-circle', 'broll'].includes(ov.mode) ? ov.mode : null;
     if (!mode) return null;
-    const position = ov.position === 'top' ? 'top' : 'bottom';
+    const position = ['top', 'bottom', 'right', 'bottom-right'].includes(ov.position) ? ov.position : 'bottom';
+    const splitRatio = mode === 'split' && Number.isFinite(Number(ov.splitRatio)) ? clamp(Number(ov.splitRatio), 0.35, 0.72) : 0;
+    const layout = typeof ov.layout === 'string' ? ov.layout : '';
+    const role = typeof ov.role === 'string' ? ov.role : '';
     const idx = Number(ov.mediaIndex);
     if (!Number.isInteger(idx) || idx < 0) return null;
     if (ov.type === 'image') {
       const img = state.images[idx]?.img || null;
-      return img ? { type: 'image', mode, position, src: img } : null;
+      return img ? { type: 'image', mode, position, ...(splitRatio ? { splitRatio } : {}), ...(layout ? { layout } : {}), ...(role ? { role } : {}), src: img } : null;
     }
     if (ov.type === 'video') {
       const vEntry = state.videos[idx];
@@ -2328,7 +2383,7 @@
         }, { once: true });
         if (ovVid.networkState === 0) ovVid.load();
       }
-      return { type: 'video', mode, position, src: ovVid, el: ovVid };
+      return { type: 'video', mode, position, ...(splitRatio ? { splitRatio } : {}), ...(layout ? { layout } : {}), ...(role ? { role } : {}), src: ovVid, el: ovVid };
     }
     return null;
   }
@@ -2378,7 +2433,7 @@
     }
     const jobs = [];
     for (const [mIdx, startT] of seen.entries()) {
-      if (jobs.length >= 4) break; // precarga hasta 4 decodificadores; el resto se pre-posiciona 1.2 s antes del corte
+      if (jobs.length >= 2) break; // precarga máx. 2 decodificadores para cuidar RAM/CPU; el resto carga bajo demanda
       jobs.push(preloadClipVideo(state.videos[mIdx], speed, startT));
     }
     await Promise.all(jobs);
@@ -2420,6 +2475,7 @@
     state.lastSfxClipIdx = -1;
     prevFrameReady = false;
     pauseAllClipVideos();
+    releaseClipVideosExcept(i);
 
     if (clips.length > 0) {
       video.pause();
@@ -2493,7 +2549,7 @@
       }
     }
 
-    const overlay = resolveOverlayMedia(clip, clipLocalT, speed, opts);
+    const overlay = resolveOverlayMedia(clip, clipLocalT, speed, opts, i);
     let currentSource = null;
     if (clip.type === 'image') {
       currentSource = state.images[clip.mediaIndex]?.img || null;
@@ -2503,11 +2559,16 @@
       const vEntry = state.videos[clip.mediaIndex];
       if (vEntry) {
         const clipVid = getClipVideoElement(vEntry);
+        // La precarga del próximo clip y el apoyo superpuesto dejan el elemento silenciado: al pasar a ser el clip
+        // activo hay que devolverle el sonido siempre (antes solo con Web Audio armado, es decir con música
+        // cargada; sin música la voz del avatar quedaba muda).
         if (clip.keepAudio === true) {
           if (clip.muted) clip.muted = false;
           clipVid.muted = false;
-        } else if (!clip.muted && audioGraph) {
+        } else if (!clip.muted) {
           clipVid.muted = false;
+        } else if (!audioGraph) {
+          clipVid.muted = true; // sin Web Audio el silencio del clip lo pone el propio elemento
         }
         pauseAllClipVideos(clipVid, overlay?.el || null);
         const trimStart = Number(clip.trimStart) || 0;
@@ -2621,7 +2682,15 @@
       clipPanBiasX: avatarNow ? 0 : (Number(clip.panBiasX) || 0),
       clipPanBiasY: avatarNow ? 0 : (Number(clip.panBiasY) || 0),
       isAvatar: avatarNow,
-      overlayMedia: overlay ? { type: overlay.type, mode: overlay.mode, position: overlay.position || 'bottom', src: overlay.src } : null
+      overlayMedia: overlay ? {
+        type: overlay.type,
+        mode: overlay.mode,
+        position: overlay.position || 'bottom',
+        ...(overlay.splitRatio ? { splitRatio: overlay.splitRatio } : {}),
+        ...(overlay.layout ? { layout: overlay.layout } : {}),
+        role: overlay.role || '',
+        src: overlay.src
+      } : null
     };
   }
 
@@ -2739,7 +2808,8 @@
         vid.src = `${media.url}#t=0.1`;
         vid.muted = true;
         vid.playsInline = true;
-        vid.preload = 'metadata';
+        vid.preload = 'none';
+        tile.addEventListener('pointerenter', () => { if (vid.preload === 'none') { vid.preload = 'metadata'; } }, { once: true });
         tile.append(vid);
         if (media.duration) {
           const dur = document.createElement('span');
@@ -4191,6 +4261,8 @@
 
   function renderLayersTimeline() {
     renderDynBar();
+    // Foto de la fila de clips antes de editar: así la voz y las capas del Director pueden seguir al clip
+    window.VoiceEdit?.noteClips?.(state.current);
     const container = $('layersTimeline');
     const hint = $('layersTlDurationHint');
     const insp = $('layerInspectorPanel');
@@ -5654,6 +5726,7 @@
       try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
       window.KSLayer?.mask(ctx, renderOpts);
       if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
+      if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts); // la lámina de feed también lleva su voz
       if (!renderOpts.exporting && !renderOpts.measuring) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
       return hitBoxes;
     }
@@ -5688,13 +5761,25 @@
         },
         onDrawKsForeground: c => { try { window.ReelDirector.draw(c, row, t, R.W, R.H, { accent: o.accent, handle: state.handle, hitBoxes: renderOpts.exporting ? null : hitBoxes }); } catch (err) { console.warn('[Director]', err); } }
       });
-      (row.cfg.dynamicFx || []).forEach(fx => {
-        try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
-      });
-      (row.cfg.stickers || []).forEach((stk, sIdx) => {
-        const box = window.MotionStickers?.drawSticker?.(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
-        if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
-      });
+      const isEditorialReel = Boolean(row?.directorPlan?.editorialMode);
+      if (!isEditorialReel) {
+        (row.cfg.dynamicFx || []).forEach(fx => {
+          try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
+        });
+        (row.cfg.stickers || []).forEach((stk, sIdx) => {
+          const box = window.MotionStickers?.drawSticker?.(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
+          if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
+        });
+      } else {
+        // En estilo Editorial Carrusel solo respetar piezas agregadas manualmente (cero ruido automático encima)
+        (row.cfg.dynamicFx || []).filter(fx => fx && !fx.auto && !fx.autoDirector).forEach(fx => {
+          try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
+        });
+        (row.cfg.stickers || []).filter(stk => stk && !stk.auto && !stk.autoDirector).forEach((stk, sIdx) => {
+          const box = window.MotionStickers?.drawSticker?.(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
+          if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
+        });
+      }
       // Capas KS (textos, botones, formas) también en los reels del Director: antes no se dibujaban nunca
       try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
       const avoidBoxesD = Object.entries(hitBoxes)
@@ -5702,12 +5787,14 @@
         .map(([, b]) => b);
       const subOvD = row?.cfg?.layoutOverrides?.subtitle || {};
       const subCueD = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
-      const subBoxD = window.ReelSubtitles.draw(ctx, subCueD, {
-        W: R.W, H: R.H, dx: Number(subOvD.dx) || 0, dy: Number(subOvD.dy) || 0,
-        scale: Number(subOvD.scale) || 1, color: subOvD.color || '#ffffff',
-        accent: o.accent || '#ffd84d', highlight: row?.highlight || '',
-        styleId: row?.cfg?.subtitleStyle || 'editorial-clean', avoidBoxes: avoidBoxesD
-      });
+      const subBoxD = isEditorialReel && !row?.cfg?.forceKaraokeSubs
+        ? null
+        : window.ReelSubtitles.draw(ctx, subCueD, {
+            W: R.W, H: R.H, dx: Number(subOvD.dx) || 0, dy: Number(subOvD.dy) || 0,
+            scale: Number(subOvD.scale) || 1, color: subOvD.color || '#ffffff',
+            accent: o.accent || '#ffd84d', highlight: row?.highlight || '',
+            styleId: row?.cfg?.subtitleStyle || 'editorial-clean', avoidBoxes: avoidBoxesD
+          });
       if (subBoxD) hitBoxes.subtitle = subBoxD;
       if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
       if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
@@ -5799,7 +5886,8 @@
       .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
       .map(([, b]) => b);
     let subCue = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
-    if (!subCue && row?.avatarMode && row?.directorPlan?.subs && window.StudioAudio?.subtitlesOn?.() !== false) {
+    // Mientras el avatar habla mandan SUS subtítulos (antes la voz en off los tapaba con otra frase sobre la cara)
+    if (row?.avatarMode && row?.directorPlan?.subs && window.StudioAudio?.subtitlesOn?.() !== false) {
       const activeInfo = state.rows.length ? resolveTimelineAt(state.current, t) : null;
       if (activeInfo?.clip && isAvatarClip(activeInfo.clip)) {
         const clipSubs = row.directorPlan.subs[activeInfo.clip.mediaIndex];
@@ -5849,7 +5937,7 @@
     try {
       state.current = idx;
       const total = effectiveReelDuration(idx) || 10;
-      res = LO.organize(row, { W: R.W, H: R.H, total, measure: t => drawCurrent(t, { still: true, measuring: true }) });
+      res = LO.organize(row, { W: R.W, H: R.H, total, avatar: rowHasAvatar(row), measure: t => drawCurrent(t, { still: true, measuring: true }) });
       row.cfg.layoutSig = LO.signature(row);
     } catch (err) {
       console.warn('[Organizador de capas]', err);
@@ -6167,7 +6255,12 @@
   }
 
   // Escena de Motion Studio → widget animado de la Fábrica (mismas tarjetas, editables y movibles)
-  function motionSceneToFx(scene, start, dur) {
+  /** El reel muestra un avatar (modo avatar o algún clip de avatar): la mitad de arriba es su cara. */
+  function rowHasAvatar(row) {
+    return Boolean(row?.avatarMode || (Array.isArray(row?.clips) && row.clips.some(c => isAvatarClip(c))));
+  }
+
+  function motionSceneToFx(scene, start, dur, avatar = false) {
     const d = scene?.data || {};
     const join = arr => (Array.isArray(arr) ? arr : []).map(String).filter(Boolean).join(' | ');
     const map = {
@@ -6183,12 +6276,13 @@
     };
     const hit = map[scene?.type];
     if (!hit || !window.DynamicFX?.byId?.[hit[0]]) return null;
-    return window.DynamicFX.createEffect(hit[0], { ...hit[1], start: Number(start.toFixed(2)), duration: Number(dur.toFixed(2)), x: 0.5, y: 0.42, scale: 0.92, theme: 'dark', motionScene: true });
+    return window.DynamicFX.createEffect(hit[0], { ...hit[1], start: Number(start.toFixed(2)), duration: Number(dur.toFixed(2)), x: 0.5, y: avatar ? 0.66 : 0.42, scale: avatar ? 0.78 : 0.92, theme: 'dark', motionScene: true });
   }
 
   function materializeMotionStudioElements(row, scenes = []) {
     if (!row || !Array.isArray(scenes) || !scenes.length) return;
     row.cfg ??= {};
+    const avatar = rowHasAvatar(row);
     // Las tarjetas (lista, checklist, contador, encuesta…) pasan como widgets animados;
     // los títulos siguen como texto de diseño.
     {
@@ -6199,7 +6293,7 @@
         const st = Number.isFinite(Number(scene?.start ?? scene?.t)) ? Number(scene.start ?? scene.t) : at;
         at = st + dur;
         if (scene) scene.__start = st;
-        const fx = motionSceneToFx(scene, st, dur);
+        const fx = motionSceneToFx(scene, st, dur, avatar);
         if (fx) { fx.motionScene = true; sceneFx.push(fx); scene.__asFx = true; }
       });
       if (sceneFx.length) row.cfg.dynamicFx = [...(row.cfg.dynamicFx || []).filter(f => !f.motionScene), ...sceneFx];
@@ -6214,7 +6308,10 @@
       const type = String(scene.type || 'title');
       const isCta = type === 'cta' || type === 'poll';
       const isLabel = type === 'stamp' || type === 'counter';
-      const y = isCta ? 0.78 : isLabel ? 0.38 : (type === 'title' ? 0.27 : 0.53);
+      // Con avatar nada va en la mitad de arriba (la cara): títulos y etiquetas bajan
+      const y = isCta ? 0.78 : avatar
+        ? (isLabel ? 0.58 : type === 'title' ? 0.6 : 0.68)
+        : (isLabel ? 0.38 : (type === 'title' ? 0.27 : 0.53));
       return {
         id: `motion-ks-${row.id || 'reel'}-${n + 1}`,
         motionScene: true,
@@ -6231,7 +6328,7 @@
       };
     });
     const iconLayers = scenes.filter(scene => !scene?.__asFx && ['list', 'checklist', 'versus', 'poll'].includes(scene?.type)).slice(0, 6).map((scene, n) => {
-      const start = Number.isFinite(Number(scene.start ?? scene.t)) ? Number(scene.start ?? scene.t) : 0;
+      const start = Number.isFinite(Number(scene.start ?? scene.t)) ? Number(scene.start ?? scene.t) : (Number(scene.__start) || 0);
       return { id: `motion-ks-icon-${row.id || 'reel'}-${n + 1}`, motionScene: true, kind: 'icon', icon: scene.type === 'poll' ? 'chat' : scene.type === 'versus' ? 'target' : 'check', x: 0.18, y: scene.type === 'poll' ? 0.78 : 0.53, size: 62, color: '#c084fc', start: Number(start.toFixed(2)), dur: Math.max(0.8, Number(scene.dur ?? scene.duration) || 2.8), anim: 'pop' };
     });
     row.cfg.ksElements = existing.concat(layers, iconLayers);
@@ -6325,6 +6422,12 @@
   }
 
   function changed() {
+    // Si se achicó, borró o movió un clip, la voz en off y las capas del Director se corren con él
+    // (sin pisar nunca al avatar que habla); si algo se movió, se vuelve a dibujar la línea de tiempo
+    if (state.rows.length && !state.exporting && window.VoiceEdit?.followClips?.(state.current)) {
+      renderLayersTimeline();
+      drawCurrent(clamp(state.scrubT || 0, 0, effectiveReelDuration(state.current)));
+    }
     persist();
     emit('reels:project-change', project());
   }
@@ -8536,8 +8639,9 @@
         // Textos de escena en la zona media (los títulos van arriba y dejan libre el centro)
         ...(row.cfg.ksElements || []).filter(el => el.motionScene && el.kind !== 'icon' && Number(el.y) >= 0.45).map(el => span(el.start, el.dur))
       ];
+      const avatar = rowHasAvatar(row);
       const placed = MA.place(row, MA.segmentsFromScenes(scenes), {
-        busy, sfxTimes: (row.cfg.customSfx || []).map(x => Number(x.time) || 0), widgetY: 0.6, salt: state.motionSalt || 0
+        busy, sfxTimes: (row.cfg.customSfx || []).map(x => Number(x.time) || 0), widgetY: avatar ? 0.66 : 0.6, avatar, salt: state.motionSalt || 0
       });
       row.cfg.dynamicFx = [...(row.cfg.dynamicFx || []), ...placed.fx];
       row.cfg.stickers = [...(row.cfg.stickers || []), ...placed.stickers];
@@ -8545,10 +8649,32 @@
       return placed;
     };
 
-    const applyMotionNarrativeToRow = row => {
+    /** Escenas de Motion reubicadas en el tiempo real del reel: el plan se calcula por palabras (~35 s) pero un
+     *  reel con clips o voz dura lo que dura su material; sin esto las escenas finales (CTA) nunca aparecían. */
+    const fitMotionScenes = (scenes, planDur, reelDur) => {
+      if (!(reelDur > 1) || !(planDur > 0) || Math.abs(reelDur - planDur) < 0.5) return scenes;
+      const k = reelDur / planDur;
+      let at = 0;
+      return scenes.map(sc => {
+        const dur = Math.max(0.8, Number(sc?.dur ?? sc?.duration) || 2.8);
+        const st = Number.isFinite(Number(sc?.start ?? sc?.t)) ? Number(sc.start ?? sc.t) : at;
+        at = st + dur;
+        const nst = Math.min(st * k, Math.max(0, reelDur - 0.8));
+        return { ...sc, start: Number(nst.toFixed(2)), dur: Number(Math.max(0.8, Math.min(dur * k, reelDur - nst)).toFixed(2)) };
+      });
+    };
+
+    const applyMotionNarrativeToRow = (row, idx = state.rows.indexOf(row)) => {
         const plan = window.MotionStudio?.planForFactoryRow?.(row);
         if (!row || !plan) return null;
+        // Con avatar o voz ya cargada el guion es el que se dice: Motion solo suma escenas, no reescribe textos
+        const keepScript = rowHasAvatar(row) || Boolean(row.voice?.url);
+        const ownLength = keepScript || (Array.isArray(row.clips) && row.clips.length > 0);
+        const scenes = ownLength && idx >= 0
+          ? fitMotionScenes(plan.reel.scenes, Number(plan.reel.duration) || 0, effectiveReelDuration(idx))
+          : plan.reel.scenes;
         row.originalConcept ||= { hook: row.hook || '', reveal: row.reveal || '' };
+        if (!keepScript) {
         row.hook = plan.hook || row.hook;
         row.hook2 = plan.hook2 || row.hook2;
         row.problem = row.problem || plan.reel.scenes.find(s => s.type === 'list')?.caption || '';
@@ -8561,12 +8687,16 @@
         row.description = plan.caption;
         row.hashtags = plan.hashtags || row.hashtags;
         row.messages = plan.reel.scenes.map(s => s.caption || s.vo).filter(Boolean).slice(0, 10);
-        row.motionScenes = plan.reel.scenes;
-        row.motionSource = 'motion-studio';
         row.estimatedDuration = Math.round(plan.reel.duration);
         row.narrativeMode = 'historia';
+        } else {
+          row.hashtags ||= plan.hashtags || '';
+          row.description ||= plan.caption || '';
+        }
+        row.motionScenes = scenes;
+        row.motionSource = 'motion-studio';
         row.cfg ??= {};
-        row.cfg.durationMode = 'auto';
+        if (!ownLength) row.cfg.durationMode = 'auto';
         // Motion Studio usa una única representación por escena: ksElements.
         // Antes también se creaban extraTexts con los mismos textos y ambas
         // capas se dibujaban juntas, provocando duplicados y superposición.
@@ -8584,8 +8714,8 @@
           row.cfg.motionPreviousKs ??= row.cfg.ksElements.map(x => ({ ...x }));
         }
         row.cfg.ksElements = [];
-        materializeMotionStudioElements(row, plan.reel.scenes);
-        const placed = autopilotMotionRow(row, plan.reel.scenes);
+        materializeMotionStudioElements(row, scenes);
+        const placed = autopilotMotionRow(row, scenes);
         return { plan, placed };
     };
     const motionSummary = placed => (placed ? ` · ${placed.counts.widgets} widget(s), ${placed.counts.stickers} sticker(s), ${placed.counts.sfx} sonido(s)` : '');
@@ -8601,7 +8731,7 @@
       $('applyMotionToFactoryBtn').onclick = () => {
         const row = state.rows[state.current];
         if (!row) return toast('Primero creá o seleccioná un reel');
-        const out = applyMotionNarrativeToRow(row);
+        const out = applyMotionNarrativeToRow(row, state.current);
         if (!out) return toast('Motion Studio todavía no está disponible');
         refreshAfterMotion();
         toast(`🧩 Motion automático aplicado (${Math.round(out.plan.reel.duration)} s)${motionSummary(out.placed)}`);
@@ -8611,7 +8741,7 @@
       $('applyMotionToBatchBtn').onclick = () => {
         if (!state.rows.length) return toast('Todavía no hay reels en el lote');
         let ok = 0;
-        state.rows.forEach(row => { if (applyMotionNarrativeToRow(row)) ok++; });
+        state.rows.forEach((row, idx) => { if (applyMotionNarrativeToRow(row, idx)) ok++; });
         if (!ok) return toast('Motion Studio todavía no está disponible');
         refreshAfterMotion();
         toast(`🧩 Motion automático aplicado a ${ok} reel(s) del lote`);
@@ -9724,7 +9854,7 @@
             saveToDb: false,
             targetDuration: AD.lengthOf(row) === 'largo' ? 'largo' : 'medio',
             brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing}${fixNote}`.slice(0, 900),
-            useAvatar: Boolean(state.directorMode && ['auto', 'avatar', 'asistente'].includes(row.cfg?.directorStyle || 'auto')),
+            useAvatar: Boolean(state.directorMode && ['auto', 'editorial', 'avatar', 'asistente'].includes(row.cfg?.directorStyle || 'auto')),
             learnedHints: window.ReelBrain?.promptHints?.() || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
           })
@@ -9771,12 +9901,22 @@
         if (editorialIssues.length) onProgress?.(0.04, 'Mejorando guion e interacción antes de armar…');
         await enrichScriptForDirector(i, m => { status(`🧠 Reel ${i + 1}: ${m}`); onProgress?.(0.06, m); }, { force: editorialIssues.length > 0, editorialIssues });
       }
+      const teamLog = (agent, role, msg, kind = 'info') => {
+        try { window.DirectorTeamLog?.push?.(agent, role, msg, kind); } catch (_) {}
+      };
       let dirFrac = 0.08;
-      const res = viaDirector ? await window.ReelDirector.prepare(i, {
+      const directorOpts = {
         log: m => {
           if (runId !== activeBatchRunId) return;
           status(`🎬 Reel ${i + 1}: ${m}`);
           window.__reelsFactoryNow = { index: i, msg: String(m), at: Date.now() };
+          const ms = String(m);
+          const who = /pixabay|pexels|material|apoyo|fondo|clip|imagen/i.test(ms) ? ['Renata Silva', 'Arte y Visuales']
+            : /voz|graband|asistente|subt|audio|m[uú]sica/i.test(ms) ? ['Diego Ferreyra', 'Voz y Sonido']
+            : /guion|gancho|pregunta|idea|nicho/i.test(ms) ? ['Valentina Ríos', 'Guionista']
+            : /calidad|nota|qc/i.test(ms) ? ['Bruno Acosta', 'Calidad']
+            : ['Tomás Herrera', 'Edición'];
+          teamLog(who[0], who[1], `Reel #${i + 1}: ${ms}`, /error|fall|sin |⚠️/i.test(ms) ? 'warn' : 'info');
           const stage = /pixabay|pexels|material|clon|avatar|buscando/i.test(m) ? 'material' : /voz|graband|asistente|subt/i.test(m) ? 'edicion' : null;
           if (stage && row.production?.stage !== stage) { PQ()?.mark(row, stage, m); notifyProduction(); }
           // Avance aproximado según el paso que cuenta el Director (nunca retrocede)
@@ -9789,7 +9929,8 @@
           dirFrac = Math.min(0.95, Math.max(dirFrac, f));
           onProgress?.(dirFrac, m);
         }
-      }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' })) : await window.PremiumProducer.prepareReel(i, {
+      };
+      const premiumOpts = {
         usePixabay,
         useVoice,
         onProgress: (frac, label) => {
@@ -9800,55 +9941,52 @@
         },
         shouldCancel: () => runId !== activeBatchRunId,
         log: m => { if (runId === activeBatchRunId) status(`✨ Reel ${i + 1}: ${m}`); }
-      }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }));
+      };
+      const res = window.DirectorHead
+        ? await window.DirectorHead.prepare(i, { viaDirector, directorOpts, premiumOpts }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }))
+        : viaDirector
+          ? await window.ReelDirector.prepare(i, directorOpts).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }))
+          : await window.PremiumProducer.prepareReel(i, premiumOpts).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }));
       if (res?.cancelled) { PQ()?.mark(row, 'pendiente', 'cancelado'); notifyProduction(); return res; }
-      const brainKey = window.DirectorBrain?.reelKey(row, i);
-      if (brainKey) row.__brainKey = brainKey; // el tablero muestra el «por qué» con la misma clave
       if (!res?.ok) {
         PQ()?.fail(row, res?.error || res?.reason || 'Premium no pudo armar el reel');
-        if (brainKey) window.DirectorBrain.reward(brainKey, 0.15);
+        teamLog('Tomás Herrera', 'Edición', `Reel #${i + 1} no se pudo armar: ${res?.error || res?.reason || 'revisar material'}`, 'warn');
+        if (window.DirectorHead) window.DirectorHead.learnOutcome(row, i, { ok: false, viaDirector });
+        else {
+          const brainKey = window.DirectorBrain?.reelKey(row, i);
+          if (brainKey) { row.__brainKey = brainKey; window.DirectorBrain.reward(brainKey, 0.15); }
+        }
       } else {
         PQ()?.mark(row, 'control');
-        const isClipSpoken = ['avatar', 'charla'].includes(row.directorPlan?.style);
+        const isClipSpoken = ['avatar', 'charla'].includes(row.directorPlan?.style) || Boolean(row.directorPlan?.allowSilent);
+        let qcScore = 0;
         if (window.ReelQC) {
           const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice) && !isClipSpoken, maxDuration: 90, clipDuration: qcClipDuration(i) }); // se pidió voz: si no se generó, el reel no se aprueba (salvo estilos con audio en el clip)
           row.qcReport = report;
           PQ()?.afterQc(row, report);
           if (report.status !== 'rechazado' && row.production) row.production.renderReady = true;
-          // La red del Director aprende del control de calidad (queda abierta: exportar o borrar suma otro premio)
-          const qcScore = Number(row.production?.qc?.score) || 0;
-          if (brainKey) window.DirectorBrain.reward(brainKey, qcScore / 100, { keep: true });
-          // Unificación: alimentar también ReelBrain cuando produce ReelDirector
-          if (viaDirector && window.ReelBrain?.learnFromEvaluation) {
-            try {
-              window.ReelBrain.learnFromEvaluation({
-                id: row.id || brainKey || `dir-${i}`,
-                hook: row.hook,
-                archetype: row.directorPlan?.archetype || row.cfg?.archetype || '',
-                hookLayout: row.directorPlan?.hookLayout || row.cfg?.hookLayout || '',
-                palette: row.cfg?.palette || '',
-                subtitleStyle: row.cfg?.subtitleStyle || '',
-                musicTrackId: row.cfg?.musicTrackId || '',
-                template: row.cfg?.style || row.suggestedTemplate || '',
-                pillar: row.pillar || '',
-                contentTypeCode: String(row.contentTypeCode || '').charAt(0).toUpperCase(),
-                interactionType: row.directorPlan?.interaction?.type || row.interaction || '',
-                directorStyle: row.directorPlan?.style || row.cfg?.directorStyle || 'auto',
-                hookFormula: row.directorPlan?.hookType || ''
-              }, Math.max(0.1, qcScore / 10));
-            } catch (_) {}
-          }
+          qcScore = Number(row.production?.qc?.score) || 0;
+          const issuesTxt = (report.issues || []).slice(0, 2).map(x => x.message).join(' · ');
+          teamLog('Bruno Acosta', 'Calidad', `Reel #${i + 1} calificado ${Math.round(qcScore)}/100 (${report.status})${issuesTxt ? ` — ${issuesTxt}` : ''}`, report.status === 'rechazado' ? 'warn' : 'ok');
         } else {
           PQ()?.mark(row, 'listo');
           if (row.production) row.production.renderReady = true;
+          teamLog('Tomás Herrera', 'Edición', `Reel #${i + 1} armado y listo.`, 'ok');
         }
-        // Pensamiento del Director: revisa su propio plan (aprende de eso) y saca una foto para aprender de tus cambios
-        if (brainKey && window.DirectorMind) {
-          try {
-            const crit = window.DirectorMind.critique(row, brainKey);
-            if (row.directorPlan) row.directorPlan.thoughts = crit.thoughts;
-            row.__dirSnapshot = window.DirectorMind.snapshot(row);
-          } catch (_) {}
+        // Un solo punto de aprendizaje y autocrítica (cabeza única del Director)
+        if (window.DirectorHead) {
+          window.DirectorHead.learnOutcome(row, i, { ok: true, qcScore, viaDirector });
+        } else {
+          const brainKey = window.DirectorBrain?.reelKey(row, i);
+          if (brainKey) row.__brainKey = brainKey;
+          if (brainKey && window.ReelQC) window.DirectorBrain.reward(brainKey, qcScore / 100, { keep: true });
+          if (brainKey && window.DirectorMind) {
+            try {
+              const crit = window.DirectorMind.critique(row, brainKey);
+              if (row.directorPlan) row.directorPlan.thoughts = crit.thoughts;
+              row.__dirSnapshot = window.DirectorMind.snapshot(row);
+            } catch (_) {}
+          }
         }
       }
       notifyProduction();
@@ -9876,8 +10014,62 @@
      * fábrica (material → edición → control de calidad), uno por vez y con su estado en el tablero.
      * Los que ya están armados o grabados no se tocan.
      */
-    const produceRows = async ({ force = false, autoScripts = false, autoExport = false } = {}) => {
+    const produceRows = async ({ force = false, autoScripts = false, autoExport = false, rotateScripts = false } = {}) => {
       if (state._batchRunning || state.exporting) { toast('Ya hay un lote o una exportación en marcha'); return { ok: false, busy: true }; }
+      const activeTopic = clientTopicId();
+      const activeLabel = window.ReelsIdeaLibrary?.themes?.find(x => x.id === activeTopic)?.label || activeTopic || 'general';
+      // 1) Si el usuario pidió guiones nuevos para no repetir los reels ya armados, rotar primero
+      if (rotateScripts && window.ReelsIdeaLibrary) {
+        const topic = activeTopic || $('ideaTopic')?.value || 'all';
+        const count = Math.max(1, state.rows.length || Number($('ideaCount')?.value) || 6);
+        const currentHooks = new Set(state.rows.map(r => String(r?.hook || '').trim().toLowerCase()).filter(Boolean));
+        let freshIdeas = window.ReelsIdeaLibrary.pick(topic, count * 2).filter(x => !currentHooks.has(String(x?.hook || '').trim().toLowerCase())).slice(0, count);
+        if (freshIdeas.length >= Math.max(1, Math.min(count, state.rows.length || count))) {
+          const label = window.ReelsIdeaLibrary.themes?.find(x => x.id === topic)?.label || topic;
+          setIdeasBatchInProject(freshIdeas, `guiones nuevos de ${label}`, freshIdeas.length);
+          window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `Roté a ${freshIdeas.length} guion(es) nuevos de «${label}» para no repetir los anteriores.`, 'ok');
+        } else {
+          // Si ya se recorrieron los guiones guardados, generar nuevos con IA
+          state.rows.forEach(r => { if (r) { delete r.directorPlan; delete r.production; delete r.__dirTried; } });
+          window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `Ya recorrimos la biblioteca de «${activeLabel}». Genero guiones nuevos con las IAs.`, 'info');
+          try {
+            const genBody = {
+              topic: activeTopic || ($('ideaTopic')?.value || 'marketing'),
+              count,
+              provider: 'auto',
+              clientId: state.clientContext?.id || '',
+              saveToDb: true,
+              targetDuration: $('directorLengthSelect')?.value === 'largo' ? 'largo' : 'corto',
+              brief: `${activeLabel}${state.clientContext?.name ? ` · cliente ${state.clientContext.name}` : ''} · evitar repetir estos ganchos: ${[...currentHooks].slice(0, 6).join(' | ')}`,
+              learnedHints: window.ReelBrain?.promptHints?.() || '',
+              ...(window.KSStrategy?.requestExtras?.() || {})
+            };
+            const { res } = await localApiFetch('/api/generate-ideas', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(genBody)
+            });
+            const data = await res.json().catch(() => ({}));
+            const generated = Array.isArray(data?.ideas) ? data.ideas : (Array.isArray(data?.scripts) ? data.scripts : []);
+            if (res.ok && generated.length) {
+              if (window.ReelsIdeaLibrary?.appendToList) {
+                const listId = data.dbSaved?.listId || `auto-${activeTopic || 'general'}`;
+                const listLabel = data.dbSaved?.label || `IA · ${activeLabel}`;
+                window.ReelsIdeaLibrary.appendToList({ id: listId, label: listLabel, source: 'ai', items: generated });
+                refreshIdeaTopicsUI?.(listId);
+              }
+              setIdeasBatchInProject(generated, `IA (${data.provider || 'equipo'})`, generated.length);
+              window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `Creé ${generated.length} guion(es) nuevos con IA para «${activeLabel}».`, 'ok');
+            }
+          } catch (_) {}
+        }
+      }
+      // 2) Si hay guiones cargados de OTRO nicho, cambiarlos automáticamente por guiones del rubro del cliente
+      const offBefore = offTopicRows();
+      if (offBefore.length && activeTopic) {
+        const swapped = replaceScriptsForClient();
+        window.DirectorTeamLog?.push?.('Sofía Mendoza', 'Dirección', `Detecté ${offBefore.length} guion(es) que NO eran de ${activeLabel}. Los reemplacé por ${swapped} guion(es) del rubro del cliente.`, 'warn');
+      }
       const getTodo = () => state.rows.map((r, i) => i).filter(i => {
         const r = state.rows[i];
         if (!r || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion no hay nada que armar
@@ -9887,21 +10079,61 @@
       });
       let todo = getTodo();
       if (!todo.length && autoScripts && window.ReelsIdeaLibrary) {
-        const topic = clientTopicId() || $('ideaTopic')?.value || 'all';
+        const topic = activeTopic || $('ideaTopic')?.value || 'all';
         const count = Math.max(1, state.rows.length || Number($('ideaCount')?.value) || 6);
         let ideas = window.ReelsIdeaLibrary.pick(topic, count);
         let usedTopic = topic;
-        if (!ideas.length && topic !== 'all') {
+        // NUNCA mezclar 'all' (marketing, estética, etc.) cuando el cliente tiene un rubro definido
+        if (!ideas.length && !activeTopic && topic !== 'all') {
           ideas = window.ReelsIdeaLibrary.pick('all', count);
           usedTopic = 'all';
         }
         if (ideas.length) {
           const label = window.ReelsIdeaLibrary.themes?.find(x => x.id === usedTopic)?.label || usedTopic;
           setIdeasBatchInProject(ideas, usedTopic === 'all' ? 'la base de datos local' : `guiones de ${label}`, ideas.length);
+          window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `Cargué ${ideas.length} guion(es) de «${label}» para este cliente (desde la biblioteca local).`, 'ok');
           todo = getTodo();
+        } else {
+          // Autonomía total: si no hay guiones del rubro, Valentina los crea sola con el equipo de IAs
+          window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `Nos quedamos sin guiones de «${activeLabel}». Me pongo a crear ${count} guiones nuevos del rubro con el equipo de IAs (sin frenar la producción).`, 'info');
+          status(`✍️ Valentina Ríos creando ${count} guiones nuevos de «${activeLabel}»…`);
+          try {
+            const genBody = {
+              topic: activeTopic || ($('ideaTopic')?.value || 'marketing'),
+              count,
+              provider: 'auto',
+              clientId: state.clientContext?.id || '',
+              saveToDb: true,
+              targetDuration: $('directorLengthSelect')?.value === 'largo' ? 'largo' : 'corto',
+              brief: `${activeLabel}${state.clientContext?.name ? ` · cliente ${state.clientContext.name}` : ''}`,
+              learnedHints: window.ReelBrain?.promptHints?.() || '',
+              ...(window.KSStrategy?.requestExtras?.() || {})
+            };
+            const { res } = await localApiFetch('/api/generate-ideas', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(genBody)
+            });
+            const data = await res.json().catch(() => ({}));
+            const generated = Array.isArray(data?.ideas) ? data.ideas : (Array.isArray(data?.scripts) ? data.scripts : []);
+            if (!res.ok || !generated.length) throw new Error(data?.error || 'La IA no devolvió guiones nuevos.');
+            if (window.ReelsIdeaLibrary?.appendToList) {
+              const listId = data.dbSaved?.listId || `auto-${activeTopic || 'general'}`;
+              const listLabel = data.dbSaved?.label || `IA · ${activeLabel}`;
+              window.ReelsIdeaLibrary.appendToList({ id: listId, label: listLabel, source: 'ai', items: generated });
+              refreshIdeaTopicsUI?.(listId);
+            }
+            setIdeasBatchInProject(generated, `IA (${data.provider || 'equipo'})`, generated.length);
+            window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `Listo: creé y guardé ${generated.length} guion(es) nuevos de «${activeLabel}». Pasamos a producir.`, 'ok');
+            todo = getTodo();
+          } catch (genErr) {
+            window.DirectorTeamLog?.push?.('Valentina Ríos', 'Guionista', `No pude generar guiones nuevos ahora (${genErr?.message || 'sin conexión con IA'}).`, 'warn');
+            return { ok: false, count: 0, reason: `No pude crear guiones automáticos para «${activeLabel}» en este momento.` };
+          }
         }
       }
       if (!todo.length) return { ok: true, count: 0 };
+      window.DirectorTeamLog?.push?.('Sofía Mendoza', 'Dirección', `Arrancamos lote de ${todo.length} reel(s) para rubro «${activeLabel}».`, 'info');
       const runId = ++activeBatchRunId;
       const prefs = state.lastBatchPrefs || readBatchPrefs();
       state._batchRunning = true;
@@ -9916,6 +10148,7 @@
       try {
         for (const [n, i] of todo.entries()) {
           if (runId !== activeBatchRunId) break;
+          releaseClipVideosExcept(i);
           status(`🏭 AI Video Factory: armando reel ${i + 1} (${n + 1} de ${todo.length})…`);
           batchProgress.step(n, 0.02, `Reel ${i + 1}: leyendo el guion…`, i);
           const res = await produceOneReel(i, { ...prefs, runId, onProgress: (frac, label) => batchProgress.step(n, frac, `Reel ${i + 1}: ${label}`, i) });
@@ -9924,12 +10157,20 @@
           batchProgress.reelDone(n + 1);
           if (i === state.current) await loadVideo(i).then(() => drawCurrent(state.scrubT || 0));
           renderList();
+          await new Promise(r => setTimeout(r, 80)); // respiro corto para mantener fluida la interfaz y repartir carga
         }
       } finally {
         if (runId === activeBatchRunId) state._batchRunning = false;
       }
       if (runId !== activeBatchRunId) return { ok: false, cancelled: true };
       batchProgress.finish({ okCount: ok, failCount: fail });
+      // Cierre automático: el equipo debate el lote en la sala «Fábrica de Reels» y Gemini + Claude actualizan el Cerebro Principal
+      try {
+        const scores = todo.map(idx => Number(state.rows[idx]?.production?.qc?.score)).filter(n => Number.isFinite(n) && n > 0);
+        const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+        const issues = todo.flatMap(idx => (state.rows[idx]?.qcReport?.issues || []).map(x => x.message)).filter(Boolean).slice(0, 4);
+        window.KSTeamChat?.reportBatchDone?.({ niche: activeLabel, okCount: ok, failCount: fail, avgScore, issues });
+      } catch (_) {}
       if (autoExport && state.autoExport && ok > 0 && typeof state._exportRange === 'function' && !state.exporting && state.rows.length) {
         const ready = state.rows.filter(r => ['listo', 'entregado'].includes(r.production?.stage)).length;
         if (ready) {
@@ -9953,13 +10194,21 @@
       const t = state.clientContext?.topic || '';
       return t && t !== 'all' ? t : '';
     };
-    /** Reels cuyo guion salió de OTRO tema (p. ej. marketing con un cliente de trading). */
+    /** Reels cuyo guion salió de OTRO tema (por topicId o por texto del guion incompatible con el rubro). */
     const offTopicRows = () => {
       const t = clientTopicId();
       if (!t) return [];
+      const isFinanceNiche = /trading|cripto|finanza|dinero|forex|propfirm/i.test(t);
+      const MARKETING_LEAK_RE = /\b(plataforma de anuncios|campa[ñn]as? de branding|clics? se acumulan|pauta publicitaria|p[uú]blico fr[ií]o|agencia de marketing|est[eé]tica|cabina facial|limpieza facial|depilaci[oó]n|restaurante|men[uú] del d[ií]a|gimnasio)\b/i;
       return state.rows.map((r, i) => i).filter(i => {
         const r = state.rows[i];
-        return r && r.topicId && r.topicId !== t && !r.custom && r.production?.stage !== 'entregado';
+        if (!r || r.custom || r.production?.stage === 'entregado') return false;
+        if (r.topicId && r.topicId !== t) return true;
+        if (isFinanceNiche) {
+          const txt = `${r.hook || ''} ${r.problem || ''} ${r.development || ''} ${r.reveal || ''} ${r.voiceover || ''}`;
+          if (MARKETING_LEAK_RE.test(txt)) return true;
+        }
+        return false;
       });
     };
     /** Cambia todos los guiones del lote por guiones del rubro del cliente (mismos videos/fotos). */
@@ -10691,7 +10940,7 @@
             } else if (state.directorMode === true && !armed && window.__reelsFactory?.produceOneReel) {
               // Director activado y reel sin armar: lo arma la AI Video Factory (sin agregar voz en off si no se pidió)
               status(`🏭 AI Video Factory: armando el reel ${i + 1} antes de grabar…`);
-              const prep = await window.__reelsFactory.produceOneReel(i, { ...(state.lastBatchPrefs || {}), useVoice: Boolean(state.lastBatchPrefs?.useVoice) }).catch(err => ({ ok: false, reason: err.message }));
+              const prep = await window.__reelsFactory.produceOneReel(i, { ...(state.lastBatchPrefs || {}), useVoice: state.lastBatchPrefs ? Boolean(state.lastBatchPrefs.useVoice) : true }).catch(err => ({ ok: false, reason: err.message }));
               if (!prep?.ok) status(`⚠️ Reel ${i + 1}: ${prep?.reason || prep?.error || 'no se pudo armar'}`);
             } else if (usePremium) {
               status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
@@ -10720,7 +10969,7 @@
               state._storyPass = wasStory;
               const { report } = window.ReelQC.repair(state.rows[i], {
                 total: fullTotal,
-                voiceRequired: Boolean(state.rows[i].directorPlan?.premium && (state.rows[i].voice || state.lastBatchPrefs?.useVoice)),
+                voiceRequired: Boolean(state.rows[i].directorPlan?.premium && (state.rows[i].voice || (state.lastBatchPrefs ? state.lastBatchPrefs.useVoice : true))),
                 maxDuration: 90,
                 clipDuration: qcClipDuration(i)
               });
@@ -10849,6 +11098,7 @@
         state.stop = false;
         canvas.width = 1080;
         canvas.height = 1920;
+        releaseClipVideosExcept(state.current);
         drawCurrent(0);
       }
     }
@@ -11164,6 +11414,12 @@
           renderList();
           syncControls();
 
+          // HyperFrames solo dibuja escenas de texto: un reel con avatar perdería la cara y la voz del avatar
+          if (state.rows[i]?.avatarMode || getClipsForRow(i).some(c => isAvatarClip(c))) {
+            status(`⏭ Reel #${i + 1} tiene avatar: HyperFrames no lleva video ni su voz. Exportalo con «Exportar» (grabación normal).`);
+            toast(`⏭ Reel #${i + 1} con avatar: exportalo con la grabación normal, no con HyperFrames.`);
+            continue;
+          }
           const useScenes = $('hfScenesEngine')?.checked !== false;
           const payload = useScenes ? buildScenesPayloadFromRow(i) : buildHyperframesPayload(i);
           payload.filename = `reel-${String(i + 1).padStart(3, '0')}`;
@@ -11645,6 +11901,7 @@
     configKeys: Object.keys(baseDefaults),
     value, toast, download, changed, drawCurrent, effectiveReelDuration, renderLayersTimeline, autoLongTiming,
     setupLayerBarInteraction, registerTimelineBar: (k, entry) => renderedTimelineBars.set(k, entry), ensureRowClips, clipEffectiveDuration, applyLibraryMusic, refreshAll,
+    timelineEntries: i => mediaTimelineEntries(i), clipSourceDuration,
     showStep: activateWorkspaceStep,
     speed: () => Number(state.rows.length ? value(state.current, 'speed') : state.base.speed) || 1,
     activeClip: t => (state.rows.length ? resolveTimelineAt(state.current, t)?.clip : null),
@@ -11720,6 +11977,15 @@
       refreshAll();
       if (i === state.current) loadVideo(i).then(() => drawCurrent(0));
       changed();
+    },
+    currentIndex: () => state.current,
+    redrawCurrent() {
+      drawCurrent(state.scrubT || 0);
+      changed();
+    },
+    seekTo(t) {
+      state.scrubT = Math.max(0, Number(t) || 0);
+      drawCurrent(state.scrubT);
     },
     // Música de la biblioteca según el rubro (no pisa una canción que ya se haya elegido)
     autoMusic(topicId) { try { autoMusicForTopic(topicId || state.clientContext?.topic || ''); } catch (_) {} },
@@ -11963,7 +12229,14 @@
         if (ov.type === 'image' && !state.images[idx]) return null;
         if (ov.type === 'video' && !state.videos[idx]) return null;
         const position = ov.position === 'top' ? 'top' : ov.position === 'bottom' ? 'bottom' : undefined;
-        return position ? { type: ov.type, mediaIndex: idx, mode: ov.mode, position } : { type: ov.type, mediaIndex: idx, mode: ov.mode };
+        const role = typeof ov.role === 'string' && ov.role ? ov.role : undefined;
+        return {
+          type: ov.type,
+          mediaIndex: idx,
+          mode: ov.mode,
+          ...(position ? { position } : {}),
+          ...(role ? { role } : {})
+        };
       };
       const resolveVideoIdx = b => {
         if (b.videoUrl && videoIndexByUrl.has(String(b.videoUrl).trim())) {

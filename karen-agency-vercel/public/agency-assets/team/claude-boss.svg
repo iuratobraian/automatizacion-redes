@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-label="Claude - Jefe de Control y Arquitectura">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2b211a"/>
+      <stop offset="100%" stop-color="#433227"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5d08a"/>
+      <stop offset="100%" stop-color="#c9933c"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="320" fill="url(#bg)"/>
+  <circle cx="160" cy="118" r="52" fill="url(#gold)" opacity="0.92"/>
+  <path d="M68 292c8-56 44-86 92-86s84 30 92 86" fill="url(#gold)" opacity="0.88"/>
+  <circle cx="160" cy="160" r="144" fill="none" stroke="#f5d08a" stroke-opacity="0.28" stroke-width="2"/>
+  <text x="160" y="131" text-anchor="middle" font-family="Georgia, serif" font-size="44" font-weight="700" fill="#2b211a">CL</text>
+  <text x="160" y="264" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" letter-spacing="2" fill="#2b211a">CLAUDE</text>
+</svg>

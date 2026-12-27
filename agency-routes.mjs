@@ -109,6 +109,13 @@ import {
 import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { ensureInstagramMp4 } from './video-compat.mjs';
 import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl, readGooglePhotosAlbum } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
+import {
+  buildSignedUploadParams,
+  getCloudinaryAccounts,
+  getOrderedCloudinaryAccounts,
+  getPublicCloudinaryConfig,
+  uploadToCloudinaryWithFailover
+} from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
 import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './viral-script-extractor.mjs';
 import { downloadYoutubeAudio } from './youtube-audio-downloader.mjs';
@@ -134,6 +141,10 @@ import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problem
 import { findPendingCarouselFolders, generateAutoCarouselsForClient, isAiGeneratedCarouselFolder } from './carousel-director.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
+import { createSalaTrabajoService } from './sala-trabajo.mjs';
+import { callOpenCodeCli } from './llm-router.mjs';
+import { postTeamMessage, readTeamChat, runGrowthRoundtable, runPostProductionDebrief, runBrainSupervision, replyToOwnerMessage, shouldRunDailyRoundtable, shouldRunContinuousRoundtable } from './team-chat-bus.mjs';
+import { buildMetaCarouselSheets } from './meta-ai-carousel-bot.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
   listAvailableBrowserProfiles,
@@ -476,11 +487,33 @@ export function mountAgencyRoutes(app, orchestrator) {
   setClientNameResolver(id => (readAgencyDB().clients || []).find(c => c.id === id)?.businessName || id);
   // Datos públicos para que el navegador suba archivos grandes directo a Cloudinary (igual que Vercel)
   app.get('/api/agency/cloudinary-config', (req, res) => {
-    res.json({
-      success: true,
-      cloudName: process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral',
-      uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads'
-    });
+    const excludeRaw = String(req.query.exclude || '').trim();
+    const excludeClouds = excludeRaw ? excludeRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+    res.json(getPublicCloudinaryConfig(process.env, { excludeClouds }));
+  });
+  app.post('/api/agency/cloudinary-sign', async (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const isAdmin = isAdminToken(token) || Boolean(token && await verifyTokenWithCloud(token, req));
+    const isClient = !isAdmin && Boolean(token && getClientByToken(token));
+    if (!isAdmin && !isClient) {
+      return res.status(401).json({ success: false, error: 'Se requiere iniciar sesión para subir archivos.' });
+    }
+    const wantCloud = String(req.body?.cloudName || '').trim();
+    const wantId = String(req.body?.accountId || '').trim();
+    const folder = String(req.body?.folder || '').trim();
+    const all = getCloudinaryAccounts(process.env);
+    const ordered = getOrderedCloudinaryAccounts(process.env);
+    const account = (wantCloud ? all.find(a => a.cloudName === wantCloud) : null)
+      || (wantId ? all.find(a => a.id === wantId) : null)
+      || ordered.find(a => a.apiKey && a.apiSecret);
+    if (!account) {
+      return res.status(404).json({ success: false, error: 'No hay cuenta de Cloudinary disponible para firma.' });
+    }
+    const signed = buildSignedUploadParams(account, { folder });
+    if (!signed) {
+      return res.status(400).json({ success: false, error: 'Esa cuenta no tiene clave configurada para subida firmada.' });
+    }
+    res.json({ success: true, ...signed });
   });
   // Bandeja "Hoy", seguimiento de interesados, aprobación del cliente y reporte mensual (lógica compartida con Vercel)
   app.get('/api/agency/admin/today', (req, res) => {
@@ -743,18 +776,39 @@ export function mountAgencyRoutes(app, orchestrator) {
       const metaCandidates = [localC?.metaInstagram, c.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
       const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (c.metaInstagram || localC?.metaInstagram || null);
       const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
+      const socTs = (x) => Date.parse(x?.socialAccountsUpdatedAt || 0) || 0;
+      const keepLocalSoc = Boolean(localC) && socTs(localC) > socTs(c);
+      const socWinner = keepLocalSoc ? localC : c;
+      const socUpdatedAt = [localC?.socialAccountsUpdatedAt, c.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
       const merged = {
         ...localC,
         ...c,
         ...(keptDossier ? { nicheDossier: keptDossier } : {}),
         ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
+        ...(socUpdatedAt ? {
+          igHandle: socWinner.igHandle,
+          ...(socWinner.socialAccounts ? { socialAccounts: { ...socWinner.socialAccounts } } : {}),
+          ...(socWinner.storyAutoOverlays !== undefined ? { storyAutoOverlays: socWinner.storyAutoOverlays } : {}),
+          ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
+          socialAccountsUpdatedAt: socUpdatedAt
+        } : {}),
         billing: mergeBilling(localC?.billing, c.billing),
         ...(localC?.ads || c.ads ? { ads: mergeAds(localC?.ads, c.ads) } : {}),
         token: c.token || localC?.token,
         passwordHash: c.passwordHash || localC?.passwordHash,
         browserProfileDir: localC?.browserProfileDir || c.browserProfileDir || `.agent/browser-profiles/${c.id}`,
-        sessionFile: localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`
+        sessionFile: (socUpdatedAt && socWinner.igHandle)
+          ? `instagram_auth_${socWinner.igHandle}.json`
+          : (localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`)
       };
+      if (localC && socUpdatedAt && merged.socialAccounts) {
+        const lTt = localC.socialAccounts?.tiktok;
+        const cTt = c.socialAccounts?.tiktok;
+        const bestTt = String(lTt?.checkedAt || '') >= String(cTt?.checkedAt || '') ? lTt : cTt;
+        if (bestTt?.checkedAt) {
+          merged.socialAccounts.tiktok = { ...(merged.socialAccounts.tiktok || {}), connected: bestTt.connected, checkedAt: bestTt.checkedAt };
+        }
+      }
       if (metaExplicitlyDisconnected) {
         delete merged.metaInstagram;
         merged.metaInstagramConnected = false;
@@ -1313,8 +1367,15 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const { igHandle, niche, category, accountType, brandTone, targetAudience, aiContentBrief, accessNotes, storyAutoOverlays } = req.body || {};
     if (igHandle) {
-      client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
-      client.sessionFile = `instagram_auth_${client.igHandle}.json`;
+      const cleanHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
+      if (cleanHandle) {
+        client.igHandle = cleanHandle;
+        client.sessionFile = `instagram_auth_${cleanHandle}.json`;
+        if (client.socialAccounts?.instagram) {
+          client.socialAccounts.instagram = { ...client.socialAccounts.instagram, handle: cleanHandle };
+        }
+        client.socialAccountsUpdatedAt = new Date().toISOString();
+      }
     }
     if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
     if (category !== undefined) client.category = String(category).trim().slice(0, 80);
@@ -1323,7 +1384,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (targetAudience !== undefined) client.targetAudience = String(targetAudience).trim().slice(0, 240);
     if (aiContentBrief !== undefined) client.aiContentBrief = String(aiContentBrief).trim().slice(0, 1000);
     if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
-    if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
+    if (typeof storyAutoOverlays === 'boolean') {
+      client.storyAutoOverlays = storyAutoOverlays;
+      client.socialAccountsUpdatedAt = new Date().toISOString();
+    }
 
     addAdminNotification(db, {
       clientId: client.id,
@@ -3065,8 +3129,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       client.botConfig = {
         autoPublisher: botConfig.autoPublisher !== undefined ? Boolean(botConfig.autoPublisher) : cur.autoPublisher,
         dmRound: botConfig.dmRound !== undefined ? Boolean(botConfig.dmRound) : cur.dmRound,
-        commentsRound: botConfig.commentsRound !== undefined ? Boolean(botConfig.commentsRound) : cur.commentsRound
+        commentsRound: botConfig.commentsRound !== undefined ? Boolean(botConfig.commentsRound) : cur.commentsRound,
+        tiktokPublisher: botConfig.tiktokPublisher !== undefined ? Boolean(botConfig.tiktokPublisher) : cur.tiktokPublisher
       };
+      client.botConfigUpdatedAt = new Date().toISOString();
       client.dmAutoSchedule = client.botConfig.dmRound;
     }
     if (serviceConfigs && typeof serviceConfigs === 'object') {
@@ -3091,9 +3157,11 @@ export function mountAgencyRoutes(app, orchestrator) {
     const next = {
       autoPublisher: src.autoPublisher !== undefined ? Boolean(src.autoPublisher) : cur.autoPublisher,
       dmRound: src.dmRound !== undefined ? Boolean(src.dmRound) : cur.dmRound,
-      commentsRound: src.commentsRound !== undefined ? Boolean(src.commentsRound) : cur.commentsRound
+      commentsRound: src.commentsRound !== undefined ? Boolean(src.commentsRound) : cur.commentsRound,
+      tiktokPublisher: src.tiktokPublisher !== undefined ? Boolean(src.tiktokPublisher) : cur.tiktokPublisher
     };
     client.botConfig = next;
+    client.botConfigUpdatedAt = new Date().toISOString();
     client.dmAutoSchedule = next.dmRound;
     if (src.commentsRound !== undefined) {
       client.enabledPanels = { ...(client.enabledPanels || {}), comments: next.commentsRound };
@@ -3791,10 +3859,16 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
 
+  app.get('/api/agency/admin/notifications', (req, res) => {
+    const db = readAgencyDB();
+    const list = Array.isArray(db.notifications) ? db.notifications : [];
+    res.json({ success: true, notifications: list.slice(0, 40), unreadCount: list.filter(n => !n.read).length });
+  });
+
   app.post('/api/agency/admin/notifications/read', (req, res) => {
     const db = readAgencyDB();
     const { id } = req.body || {};
-    db.notifications.forEach(n => {
+    (db.notifications || []).forEach(n => {
       if (!id || n.id === id) n.read = true;
     });
     saveAgencyDB(db);
@@ -5073,19 +5147,27 @@ export function mountAgencyRoutes(app, orchestrator) {
     const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`🎵 TikTok (${mode === 'check' ? 'verificar sesión' : 'publicar'}) para @${client.igHandle}...`] };
     activeProcesses.set(key, procInfo);
     let capturedUrl = '';
+    let lastErrorLine = '';
     child.stdout.on('data', d => {
       const txt = d.toString().trim();
       appendLog(key, txt);
       const m = txt.match(/Enlace del post:\s*(https:\/\/[^\s]+)/i);
       if (m) capturedUrl = m[1];
     });
-    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.stderr.on('data', d => {
+      const txt = d.toString().trim();
+      if (txt) {
+        const clean = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean).pop() || '';
+        if (clean) lastErrorLine = clean.replace(/^❌\s*/, '').slice(0, 220);
+      }
+      appendLog(key, `ERR: ${txt}`);
+    });
     child.on('close', code => {
       activeBrowsers.delete(client.id);
       procInfo.status = code === 0 ? 'completed' : 'error';
       appendLog(key, code === 2 ? '🔐 Falta iniciar sesión en TikTok.' : `Finalizado con código ${code}`);
       if (code === 0 || code === 2) markTikTokConnection(client.id, code === 0);
-      try { onDone?.(code, capturedUrl); } catch (e) { console.warn('[TIKTOK]', e.message); }
+      try { onDone?.(code, capturedUrl, lastErrorLine); } catch (e) { console.warn('[TIKTOK]', e.message); }
     });
     return { pid: child.pid, key };
   }
@@ -5096,7 +5178,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       mode: 'publish',
       media: post.mediaUrl,
       caption,
-      onDone: (code, url) => {
+      onDone: (code, url, lastError) => {
         const db = readAgencyDB();
         const c = db.clients.find(x => x.id === client.id);
         const p = c?.posts?.find(x => x.id === post.id);
@@ -5108,7 +5190,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           const attempts = Number(p.tiktok.attempts) || 1;
           Object.assign(p.tiktok, {
             state: code === 2 ? 'needs_login' : (attempts >= 3 ? 'error' : 'retry'),
-            error: code === 2 ? 'Falta iniciar sesión en TikTok' : `El bot terminó con código ${code}`,
+            error: code === 2 ? 'Falta iniciar sesión en TikTok' : (lastError || `El bot terminó con código ${code}`),
             nextRetryAt: code === 2 || attempts >= 3 ? null : new Date(Date.now() + 10 * 60_000).toISOString()
           });
         }
@@ -5148,7 +5230,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (isGooglePhotosUrl(raw)) {
       return publishableGooglePhotosUrl(raw, {
         cloudName: process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral',
-        uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads'
+        uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads',
+        uploadFn: (opts) => uploadToCloudinaryWithFailover(opts)
       });
     }
     if (/^https:\/\//i.test(raw) && !/localhost|127\.0\.0\.1/.test(raw)) return raw;
@@ -5158,14 +5241,14 @@ export function mountAgencyRoutes(app, orchestrator) {
     const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(name);
     const size = fs.statSync(local).size;
     if (size > (isVideo ? 100 : 10) * 1024 * 1024) throw new Error(`"${name}" pesa ${Math.round(size / 1048576)} MB: el límite gratis de Cloudinary es ${isVideo ? 100 : 10} MB.`);
-    const fd = new FormData();
-    fd.append('file', new Blob([fs.readFileSync(local)]), name);
-    fd.append('upload_preset', process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads');
-    fd.append('folder', 'karen-studio/publicar');
-    const r = await fetch(`https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral'}/${isVideo ? 'video' : 'image'}/upload`, { method: 'POST', body: fd });
-    const d = await r.json().catch(() => ({}));
-    if (!d?.secure_url) throw new Error(`Cloudinary no aceptó "${name}": ${d?.error?.message || r.status}`);
-    return d.secure_url;
+    const up = await uploadToCloudinaryWithFailover({
+      file: new Blob([fs.readFileSync(local)]),
+      filename: name,
+      resourceType: isVideo ? 'video' : 'image',
+      folder: 'karen-studio/publicar'
+    });
+    if (!up?.url) throw new Error(`Cloudinary no aceptó "${name}": ${up?.error || up?.status || 'sin respuesta'}`);
+    return up.url;
   }
 
   function publishPostViaApi(client, post, postType) {
@@ -7139,14 +7222,22 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
     const { socialAccounts, igHandle, storyAutoOverlays } = req.body || {};
+    const prevHandle = String(client.igHandle || '').replace(/^@/, '').trim();
     if (igHandle !== undefined) client.igHandle = String(igHandle).replace(/^@/, '').trim();
     if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
     if (socialAccounts && typeof socialAccounts === 'object') {
       client.socialAccounts = { ...(client.socialAccounts || {}), ...socialAccounts };
-      if (socialAccounts.instagram?.handle) {
+      if (igHandle === undefined && socialAccounts.instagram?.handle !== undefined) {
         client.igHandle = String(socialAccounts.instagram.handle).replace(/^@/, '').trim();
       }
+      if (client.socialAccounts.instagram && typeof client.socialAccounts.instagram === 'object') {
+        client.socialAccounts.instagram = { ...client.socialAccounts.instagram, handle: client.igHandle || '' };
+      }
     }
+    if (client.igHandle && client.igHandle !== prevHandle) {
+      client.sessionFile = `instagram_auth_${client.igHandle}.json`;
+    }
+    client.socialAccountsUpdatedAt = new Date().toISOString();
     saveAgencyDB(db);
     res.json({ success: true, client: sanitizeClientForPublic(client) });
   });
@@ -7790,6 +7881,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     const reels = (client.posts || []).filter(p => p.type === 'reel' && p.mediaUrl && /\.(mp4|mov|webm|m4v)(\?|$)|\/video\/upload\//i.test(p.mediaUrl));
     const post = req.body?.postId ? reels.find(p => p.id === req.body.postId) : reels[0];
     if (!post) return res.status(404).json({ success: false, error: 'No hay ningún reel con video para publicar en TikTok.' });
+    if (!computeClientBotConfig(client).tiktokPublisher && !req.body?.force) {
+      return res.status(409).json({ success: false, error: 'La publicación en TikTok está deshabilitada para esta cuenta. Habilitala en "Bots de esta Cuenta".' });
+    }
     if (!tiktokSessionFileHasLogin(tiktokSessionFileFor(client)) && !client.socialAccounts?.tiktok?.connected) {
       return res.status(409).json({ success: false, error: 'Primero iniciá sesión en TikTok para esta cuenta (Acciones → TikTok → Iniciar sesión).' });
     }
@@ -9319,7 +9413,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       db = readAgencyDB();
       client = (db.clients || []).find(c => c.id === clientId);
       if (client) {
-        const gate = { minScore: Number(cfg.minScore) || 60, autoApprove: Boolean(cfg.autoPublish), autoApproveScore: Number(cfg.autoApproveScore) || 80 };
+        const toScore = (v, fallback, min) => {
+          const s = v === null || v === undefined || typeof v === 'boolean' ? '' : String(v).trim();
+          const n = s === '' ? NaN : Number(s);
+          return Number.isFinite(n) ? Math.max(min, Math.min(100, Math.trunc(n))) : fallback;
+        };
+        const gate = {
+          minScore: toScore(cfg.minScore, DEFAULT_QUEUE_SETTINGS.minScore, 0),
+          autoApprove: Boolean(cfg.autoPublish),
+          autoApproveScore: toScore(cfg.autoApproveScore, DEFAULT_QUEUE_SETTINGS.autoApproveScore, 50)
+        };
         const counts = { approved: 0, held: 0, redone: 0 };
         for (const uploadId of new Set(okSaved.map(s => s.uploadId))) {
           const pieces = okSaved.filter(s => s.uploadId === uploadId).map(s => client.posts.find(p => p.id === s.postId)).filter(Boolean);
@@ -9434,8 +9537,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       maxPerJob: Math.max(1, Math.min(8, Math.trunc(Number(body.maxPerJob ?? current.maxPerJob) || 4))),
       geminiVideo: body.geminiVideo === undefined ? current.geminiVideo : Boolean(body.geminiVideo),
       qualityGate: body.qualityGate === undefined ? current.qualityGate : Boolean(body.qualityGate),
-      minScore: Math.max(0, Math.min(100, Math.trunc(Number(body.minScore ?? current.minScore) || 60))),
-      autoApproveScore: Math.max(50, Math.min(100, Math.trunc(Number(body.autoApproveScore ?? current.autoApproveScore) || 80)))
+      minScore: Math.max(0, Math.min(100, Math.trunc(Number.isFinite(Number(body.minScore ?? current.minScore)) && (body.minScore ?? current.minScore) !== '' ? Number(body.minScore ?? current.minScore) : DEFAULT_QUEUE_SETTINGS.minScore))),
+      autoApproveScore: Math.max(50, Math.min(100, Math.trunc(Number.isFinite(Number(body.autoApproveScore ?? current.autoApproveScore)) && (body.autoApproveScore ?? current.autoApproveScore) !== '' ? Number(body.autoApproveScore ?? current.autoApproveScore) : DEFAULT_QUEUE_SETTINGS.autoApproveScore)))
     };
     db.settings = db.settings || {};
     // Al activar la cola solo cuentan los videos subidos desde ese momento
@@ -9816,7 +9919,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     for (const acc of Object.keys(state.usage || {})) for (const d of Object.keys(state.usage[acc])) if (!keep.has(d)) delete state.usage[acc][d];
     fs.writeFileSync(META_ROUND_FILE, JSON.stringify(state, null, 2));
   }
-  const metaEligible = c => c && c.metaAi?.enabled !== false && !['paused', 'inactive', 'cancelled', 'archived'].includes(String(c.status || '').toLowerCase());
+  const metaEligible = c => c && c.metaAi?.enabled === true && !['paused', 'inactive', 'cancelled', 'archived'].includes(String(c.status || '').toLowerCase());
 
   /** Con qué perfil de navegador (cuenta de Meta) trabaja el cliente. */
   function metaAccountFor(db, client) {
@@ -12353,7 +12456,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         }
         // TikTok: reels con "También en TikTok" ya vencidos → 1 por ciclo (el perfil se usa de a uno)
         for (const client of db.clients || []) {
-          if (activeBrowsers.has(client.id) || !client.socialAccounts?.tiktok?.connected) continue;
+          if (activeBrowsers.has(client.id) || !client.socialAccounts?.tiktok?.connected || !computeClientBotConfig(client).tiktokPublisher) continue;
           const igBusy = ['feed', 'story', 'reel'].some(t => activeProcesses.get(`${client.id}:ig_publish_${t}`)?.status === 'running');
           if (igBusy || pendingJobs.some(([p]) => p.clientId === client.id)) continue; // Instagram primero
           const due = (client.posts || []).find(p => {
@@ -12737,6 +12840,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         need: input.need || 3,
         excludeIds: input.excludeIds || [],
         provider: input.provider || 'all',
+        planQuery: Boolean(input.planQuery),
         searchFn: (opts) => searchStock({ ...opts, key: pixabayKey(), pexels: pexelsKey() })
       });
       return res.json({ success: true, ...out });
@@ -12822,6 +12926,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     sheets = 1,
     slideCount,
     provider = 'auto',
+    archetype = '',
+    modelId = '',
     _plan = null,
     _fallbackTried = false,
     _holdLock = false
@@ -12848,6 +12954,12 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     // Reservar perfil Chrome antes de consultar la IA
     activeBrowsers.set(client.id, { status: `${activeProvider}_carousel`, startedAt: new Date().toISOString() });
+    const recentAiArchetypes = Array.isArray(client.autoContentConfig?.recentAiArchetypes)
+      ? client.autoContentConfig.recentAiArchetypes.map(x => String(x || '').trim()).filter(Boolean)
+      : [];
+    const recentMetaModels = Array.isArray(client.autoContentConfig?.recentMetaCarouselModels)
+      ? client.autoContentConfig.recentMetaCarouselModels.map(x => String(x || '').trim()).filter(Boolean)
+      : [];
     let plan = _plan;
     if (!plan) {
       try {
@@ -12856,11 +12968,37 @@ export function mountAgencyRoutes(app, orchestrator) {
           .slice(0, 12)
           .map(p => String(p.title).trim());
         const problems = await researchNicheProblems({ niche: client.niche || 'general', client }).catch(() => []);
-        plan = await buildChatgptCarouselPlan({ client, problems, sheets: sheetCount, avoidTopics });
+        plan = await buildChatgptCarouselPlan({
+          client,
+          problems,
+          sheets: sheetCount,
+          archetype: String(archetype || '').trim(),
+          avoidTopics,
+          avoidArchetypes: recentAiArchetypes
+        });
       } catch (err) {
         activeBrowsers.delete(client.id);
         return { ok: false, status: 500, error: `No se pudo diseñar el carrusel: ${err.message}` };
       }
+    }
+
+    let jobSheets = plan.sheets;
+    let activeModelId = '';
+    let activeModelName = '';
+    if (activeProvider === 'meta') {
+      const metaBuilt = buildMetaCarouselSheets({
+        sheets: plan.sheets,
+        slides: plan.slides,
+        businessName: client.businessName || igAccount,
+        handle: `@${igAccount}`,
+        niche: client.niche || 'general',
+        archetype: plan.archetype || archetype,
+        modelId: String(modelId || '').trim(),
+        excludeModels: recentMetaModels
+      });
+      jobSheets = metaBuilt.sheets;
+      activeModelId = metaBuilt.model.id;
+      activeModelName = metaBuilt.model.name;
     }
 
     const outDir = path.join(DATA_DIR, 'chatgpt-carousel-tmp', client.id, `${activeProvider}-${Date.now().toString(36)}`);
@@ -12875,7 +13013,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         topic: plan.topic,
         problem: plan.problem,
         archetype: plan.archetype,
-        sheets: plan.sheets,
+        modelId: activeModelId,
+        modelName: activeModelName,
+        excludeModels: recentMetaModels,
+        sheets: jobSheets,
         slides: plan.slides
       }));
     } catch (err) {
@@ -12898,12 +13039,13 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const key = `${client.id}:chatgpt_carousel`;
     const totalSlides = plan.slides?.length || (sheetCount * 4);
+    const modelSuffix = activeModelName ? ` · modelo "${activeModelName}"` : '';
     activeProcesses.set(key, {
       status: 'running',
       startedAt: new Date().toISOString(),
-      logs: [`🎨 Bot ${providerLabel} Carrusel 2×2 para ${client.businessName || igAccount} (perfil KS-${igAccount}): "${plan.topic}" (${plan.sheets?.length || sheetCount} hoja/s → ${totalSlides} placas)...`]
+      logs: [`🎨 Bot ${providerLabel} Carrusel 2×2 para ${client.businessName || igAccount} (perfil KS-${igAccount}): "${plan.topic}"${modelSuffix} (${jobSheets?.length || sheetCount} hoja/s → ${totalSlides} placas)...`]
     });
-    setStatus({ state: 'running', topic: plan.topic, message: `Generando ${totalSlides} placas editoriales en ${providerSite} (${plan.topic})…` });
+    setStatus({ state: 'running', topic: plan.topic, modelId: activeModelId || undefined, modelName: activeModelName || undefined, message: `Generando ${totalSlides} placas editoriales en ${providerSite}${modelSuffix} (${plan.topic})…` });
 
     const args = [path.join(__dirname, botScript), `--job=${jobFile}`, `--account=${igAccount}`];
     const child = spawn('node', args, { cwd: __dirname, env: process.env });
@@ -12976,6 +13118,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           const fbRes = await launchChatgptCarouselForClient(clientId, {
             sheets: sheetCount,
             provider: 'meta',
+            archetype: plan.archetype || archetype,
+            modelId: String(modelId || '').trim(),
             _plan: plan,
             _fallbackTried: true,
             _holdLock: true
@@ -13070,10 +13214,20 @@ export function mountAgencyRoutes(app, orchestrator) {
               [activeProvider]: (Number(prev[activeProvider]) || 0) + 1,
               ...(code === 3 ? { [`${activeProvider}BlockedDate`]: today } : {})
             };
+            const prevArch = Array.isArray(cDone.autoContentConfig?.recentAiArchetypes) ? cDone.autoContentConfig.recentAiArchetypes : [];
+            const nextArch = plan.archetype
+              ? [plan.archetype, ...prevArch.filter(x => x !== plan.archetype)].slice(0, 3)
+              : prevArch;
+            const prevModels = Array.isArray(cDone.autoContentConfig?.recentMetaCarouselModels) ? cDone.autoContentConfig.recentMetaCarouselModels : [];
+            const nextModels = activeProvider === 'meta' && activeModelId
+              ? [activeModelId, ...prevModels.filter(x => x !== activeModelId)].slice(0, 6)
+              : prevModels;
             cDone.autoContentConfig = {
               ...(cDone.autoContentConfig || {}),
               lastChatgptCarouselDate: today,
-              dailyAiCarouselCounts: nextCounts
+              dailyAiCarouselCounts: nextCounts,
+              recentAiArchetypes: nextArch,
+              recentMetaCarouselModels: nextModels
             };
             saveAgencyDB(dDone);
           }
@@ -13097,9 +13251,14 @@ export function mountAgencyRoutes(app, orchestrator) {
                   // Ya están ordenadas por filename/slideOrder 01..04..08
                 }
                 post.carouselSource = `${activeProvider}-grid-2x2`;
+                if (plan.archetype) post.carouselArchetype = plan.archetype;
+                if (activeModelId) {
+                  post.carouselModel = activeModelId;
+                  post.carouselModelName = activeModelName;
+                }
               }
               const added = insertNewCarouselsAtomic(clientId, created);
-              if (added.length) recordEvolutionEvent('chatgpt_carousel', { clientId, provider: activeProvider, topic: plan.topic, slides: ordered.length });
+              if (added.length) recordEvolutionEvent('chatgpt_carousel', { clientId, provider: activeProvider, topic: plan.topic, archetype: plan.archetype || '', model: activeModelId || '', slides: ordered.length });
               if (code !== 3) {
                 setStatus({
                   state: 'done',
@@ -13143,25 +13302,41 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    return { ok: true, provider: activeProvider, topic: plan.topic, problem: plan.problem, slidesPlanned: totalSlides, profile: `KS-${igAccount}` };
+    return {
+      ok: true,
+      provider: activeProvider,
+      topic: plan.topic,
+      problem: plan.problem,
+      archetype: plan.archetype || '',
+      modelId: activeModelId,
+      modelName: activeModelName,
+      slidesPlanned: totalSlides,
+      profile: `KS-${igAccount}`
+    };
   }
 
   app.post('/api/agency/admin/clients/:id/carousels/chatgpt-generate', async (req, res) => {
     const sheets = Number(req.body?.sheets) === 2 ? 2 : 1;
     const rawProv = String(req.body?.provider || '').trim().toLowerCase();
     const provider = ['chatgpt', 'meta', 'auto'].includes(rawProv) ? rawProv : 'auto';
-    const out = await launchChatgptCarouselForClient(req.params.id, { sheets, provider });
+    const archetype = String(req.body?.archetype || '').trim();
+    const modelId = String(req.body?.modelId || '').trim();
+    const out = await launchChatgptCarouselForClient(req.params.id, { sheets, provider, archetype, modelId });
     if (!out.ok) return res.status(out.status || 400).json({ success: false, error: out.error });
     const label = out.provider === 'meta' ? 'Meta AI' : 'ChatGPT';
+    const modelInfo = out.modelName ? ` · modelo "${out.modelName}"` : '';
     return res.json({
       success: true,
       started: true,
       provider: out.provider,
       topic: out.topic,
       problem: out.problem,
+      archetype: out.archetype,
+      modelId: out.modelId,
+      modelName: out.modelName,
       slidesPlanned: out.slidesPlanned,
       profile: out.profile,
-      message: `Bot ${label} iniciado en "${out.profile}": creando ${sheets} hoja/s 2×2 (${out.slidesPlanned} placas) de "${out.topic}".`
+      message: `Bot ${label} iniciado en "${out.profile}": creando ${sheets} hoja/s 2×2 (${out.slidesPlanned} placas) de "${out.topic}"${modelInfo}.`
     });
   });
 
@@ -13226,4 +13401,236 @@ export function mountAgencyRoutes(app, orchestrator) {
       autoCarouselBusy.delete(clientId);
     }
   });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 🏢 Sala de Trabajo — Equipo visible, reportes diarios, cupos y revisión de jefes
+  // ═══════════════════════════════════════════════════════════════
+  const salaTrabajo = createSalaTrabajoService({
+    historyPath: path.join(DATA_DIR, 'sala-trabajo-history.json')
+  });
+
+  app.get('/api/agency/admin/sala-trabajo', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const queueItems = contentQueue.list();
+      const snapshot = await salaTrabajo.getSnapshot({ db, queueItems });
+      return res.json({ success: true, ...snapshot });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/sala-trabajo/review', async (req, res) => {
+    try {
+      const bossId = String(req.body?.bossId || '').trim();
+      const db = readAgencyDB();
+      const queueItems = contentQueue.list();
+      const review = await salaTrabajo.runBossReview({ bossId, db, queueItems, origin: 'manual' });
+      return res.json({ success: true, review });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/sala-trabajo/idea-status', (req, res) => {
+    const ideaId = String(req.body?.ideaId || '').trim();
+    const status = String(req.body?.status || '').trim();
+    if (!ideaId || !['aplicada', 'descartada', 'pendiente'].includes(status)) {
+      return res.status(400).json({ success: false, error: 'Idea o estado inválido' });
+    }
+    const result = salaTrabajo.updateIdeaStatus(ideaId, status);
+    return res.json({ success: result.ok, ...result });
+  });
+
+  app.put('/api/agency/admin/sala-trabajo/settings', (req, res) => {
+    try {
+      const body = req.body || {};
+      const db = readAgencyDB();
+      db.settings = db.settings || {};
+      db.settings.contentQueue = { ...DEFAULT_QUEUE_SETTINGS, ...(db.settings.contentQueue || {}) };
+      db.settings.metaRound = { ...(db.settings.metaRound || {}) };
+      db.settings.salaTrabajo = { ...(db.settings.salaTrabajo || {}) };
+      if (body.autoPublish !== undefined) db.settings.contentQueue.autoPublish = Boolean(body.autoPublish);
+      if (body.autoApproveScore !== undefined) {
+        const n = Number(body.autoApproveScore);
+        if (Number.isFinite(n)) db.settings.contentQueue.autoApproveScore = Math.max(50, Math.min(100, Math.round(n)));
+      }
+      if (body.minScore !== undefined) {
+        const n = Number(body.minScore);
+        if (Number.isFinite(n)) db.settings.contentQueue.minScore = Math.max(0, Math.min(100, Math.round(n)));
+      }
+      if (body.metaRoundEnabled !== undefined) db.settings.metaRound.enabled = Boolean(body.metaRoundEnabled);
+      if (['09:00', '18:00', 'manual'].includes(String(body.reviewSchedule || ''))) {
+        db.settings.salaTrabajo.reviewSchedule = String(body.reviewSchedule);
+      }
+      if (body.sectors && typeof body.sectors === 'object') {
+        const allowedSectors = new Set(['Contenido', 'Video', 'Diseño', 'Crecimiento', 'Estrategia', 'Relación', 'Técnica']);
+        const nextSectors = { ...(db.settings.salaTrabajo.sectors || {}) };
+        for (const [k, v] of Object.entries(body.sectors)) {
+          if (!allowedSectors.has(k) || !v || typeof v !== 'object') continue;
+          nextSectors[k] = {
+            active: v.active !== undefined ? Boolean(v.active) : true,
+            engine: String(v.engine || '').slice(0, 80)
+          };
+        }
+        db.settings.salaTrabajo.sectors = nextSectors;
+      }
+      saveAgencyDB(db);
+      return res.json({
+        success: true,
+        settings: {
+          autoPublish: Boolean(db.settings.contentQueue.autoPublish),
+          autoApproveScore: Number(db.settings.contentQueue.autoApproveScore) || 85,
+          minScore: Number(db.settings.contentQueue.minScore) || 80,
+          metaRoundEnabled: Boolean(db.settings.metaRound.enabled),
+          reviewSchedule: String(db.settings.salaTrabajo.reviewSchedule || '09:00'),
+          sectors: db.settings.salaTrabajo.sectors || {}
+        }
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/sala-trabajo/test-opencode', async (req, res) => {
+    try {
+      const out = await callOpenCodeCli({
+        systemPrompt: 'Sos Lucas Cabrera, auditor de Studio KS Marketing. Respondé en una frase corta y simple en español sin tecnicismos.',
+        userPrompt: 'Confirmá que estás activo y listo para auditar la agencia.',
+        timeoutMs: 25_000
+      });
+      if (!out?.text) return res.status(503).json({ success: false, error: 'OpenCode no respondió en este momento.' });
+      return res.json({ success: true, model: out.model, reply: out.text.slice(0, 260) });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 💬 Sala General del Equipo IA (Círculo de Crecimiento · chat flotante)
+  // ═══════════════════════════════════════════════════════════════
+  const teamChatPath = path.join(DATA_DIR, 'team-chat-history.json');
+  let roundtableBusy = false;
+
+  app.get('/api/agency/admin/team-chat', (req, res) => {
+    try {
+      const limit = Number(req.query?.limit) || 60;
+      const room = String(req.query?.room || 'all').trim().toLowerCase();
+      return res.json({ success: true, ...readTeamChat({ room, limit, filePath: teamChatPath }) });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/agency/admin/team-chat/brain', (req, res) => {
+    try {
+      const snap = readTeamChat({ room: 'cerebro', limit: 40, filePath: teamChatPath });
+      return res.json({ success: true, brainRules: snap.brainRules || [], messages: snap.messages || [], lastSupervisionAt: snap.lastSupervisionAt });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/team-chat/message', (req, res) => {
+    try {
+      const { from, text, tag, room, engine } = req.body || {};
+      const entry = postTeamMessage({ from, text, tag, room, engine, filePath: teamChatPath });
+      if (!entry) return res.status(400).json({ success: false, error: 'Mensaje vacío.' });
+      return res.json({ success: true, message: entry });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/team-chat/post-production', async (req, res) => {
+    if (roundtableBusy) return res.json({ success: true, queued: false, busy: true });
+    roundtableBusy = true;
+    try {
+      const body = req.body || {};
+      const out = await runPostProductionDebrief({
+        niche: String(body.niche || '').trim().slice(0, 80) || 'general',
+        okCount: Math.max(0, Math.trunc(Number(body.okCount) || 0)),
+        failCount: Math.max(0, Math.trunc(Number(body.failCount) || 0)),
+        avgScore: body.avgScore != null && Number.isFinite(Number(body.avgScore)) ? Number(body.avgScore) : null,
+        issues: Array.isArray(body.issues) ? body.issues.slice(0, 5) : [],
+        filePath: teamChatPath
+      });
+      return res.json({ success: true, ...out });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    } finally {
+      roundtableBusy = false;
+    }
+  });
+
+  app.post('/api/agency/admin/team-chat/roundtable', async (req, res) => {
+    if (roundtableBusy) return res.status(429).json({ success: false, error: 'Ya hay una ronda de aprendizaje en curso.' });
+    roundtableBusy = true;
+    try {
+      const db = readAgencyDB();
+      const queueItems = contentQueue.list();
+      const niche = String(req.body?.niche || '').trim().slice(0, 80);
+      const topic = String(req.body?.topic || '').trim().slice(0, 160);
+      const out = await runGrowthRoundtable({ niche, topic, db, queueItems, filePath: teamChatPath });
+      return res.json({ success: true, ...out });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    } finally {
+      roundtableBusy = false;
+    }
+  });
+
+  app.post('/api/agency/admin/team-chat/send', async (req, res) => {
+    try {
+      const text = String(req.body?.text || '').trim();
+      if (!text) return res.status(400).json({ success: false, error: 'Escribí un mensaje para el equipo.' });
+      const db = readAgencyDB();
+      const queueItems = contentQueue.list();
+      const out = await replyToOwnerMessage({ text, db, queueItems, filePath: teamChatPath });
+      return res.json({ success: true, ...out });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  const checkContinuousRoundtable = () => {
+    if (roundtableBusy) return;
+    try {
+      // Charla y mejora automática constante (cada 2 hs entre las 8:00 y 23:00 AR) sin que nadie apriete botones
+      if (!shouldRunContinuousRoundtable(new Date(), teamChatPath, 120)) return;
+      roundtableBusy = true;
+      const db = readAgencyDB();
+      const queueItems = contentQueue.list();
+      const clients = Array.isArray(db?.clients) ? db.clients : [];
+      const hourSlot = new Date().getHours();
+      const pickClient = clients.length ? clients[hourSlot % clients.length] : null;
+      const niche = String(pickClient?.niche || 'trading').trim();
+      runGrowthRoundtable({ niche, db, queueItems, filePath: teamChatPath })
+        .catch(() => {})
+        .finally(() => { roundtableBusy = false; });
+    } catch {
+      roundtableBusy = false;
+    }
+  };
+  setTimeout(checkContinuousRoundtable, 90_000).unref();
+  setInterval(checkContinuousRoundtable, 20 * 60_000).unref();
+
+  // Revisión automática 1 vez por día (después de las 9:00 AR, alternando Gemini y Claude)
+  let salaReviewBusy = false;
+  const checkDailySalaReview = () => {
+    if (salaReviewBusy) return;
+    try {
+      if (!salaTrabajo.shouldRunAutoDailyReview()) return;
+      salaReviewBusy = true;
+      const db = readAgencyDB();
+      const queueItems = contentQueue.list();
+      salaTrabajo.runBossReview({ db, queueItems, origin: 'auto_daily' })
+        .catch(() => {})
+        .finally(() => { salaReviewBusy = false; });
+    } catch {
+      salaReviewBusy = false;
+    }
+  };
+  setTimeout(checkDailySalaReview, 90_000).unref();
+  setInterval(checkDailySalaReview, 30 * 60_000).unref();
 }

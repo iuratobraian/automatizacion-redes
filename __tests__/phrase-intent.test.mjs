@@ -35,17 +35,18 @@ test('transitionFor con at 1 y lastFlashyAt 0 → "none" (menos de 3 s)', () => 
   assert.strictEqual(pi.transitionFor({ text: 'Pero ojo', allowed: ['whip-pan'], at: 1, lastFlashyAt: 0 }), 'none');
 });
 
-test('transitionFor({ text: "Pero fijate esto", allowed: ["whip-pan","zoom-in"], index: 2, at: 10 }) === "whip-pan"', () => {
-  assert.strictEqual(pi.transitionFor({ text: 'Pero fijate esto', allowed: ['whip-pan', 'zoom-in'], index: 2, at: 10 }), 'whip-pan');
+test('transitionFor({ text: "Pero fijate esto", allowed: ["slide-up","crossfade"], index: 2, at: 10 }) === "slide-up"', () => {
+  assert.strictEqual(pi.transitionFor({ text: 'Pero fijate esto', allowed: ['slide-up', 'crossfade'], index: 2, at: 10 }), 'slide-up');
+  assert.strictEqual(pi.transitionFor({ text: 'Pero fijate esto', allowed: ['whip-pan', 'zoom-in'], index: 2, at: 10 }), 'none');
 });
 
-test('con prev "whip-pan" no devuelve "whip-pan"', () => {
-  assert.notStrictEqual(pi.transitionFor({ text: 'Pero fijate esto', allowed: ['whip-pan', 'zoom-in'], index: 2, at: 10, prev: 'whip-pan' }), 'whip-pan');
+test('con prev "slide-up" no devuelve "slide-up"', () => {
+  assert.notStrictEqual(pi.transitionFor({ text: 'Pero fijate esto', allowed: ['slide-up', 'crossfade'], index: 2, at: 10, prev: 'slide-up' }), 'slide-up');
 });
 
-test('texto neutral con index 2 → "none"; con index 1 → "zoom-in" si está permitido', () => {
-  assert.strictEqual(pi.transitionFor({ text: 'hola', allowed: ['whip-pan', 'zoom-in'], index: 2, at: 10 }), 'none');
-  assert.strictEqual(pi.transitionFor({ text: 'hola', allowed: ['whip-pan', 'zoom-in'], index: 1, at: 10 }), 'zoom-in');
+test('texto neutral siempre devuelve corte seco "none" (incluso en index 1)', () => {
+  assert.strictEqual(pi.transitionFor({ text: 'hola', allowed: ['slide-up', 'crossfade', 'zoom-in'], index: 2, at: 10 }), 'none');
+  assert.strictEqual(pi.transitionFor({ text: 'hola', allowed: ['slide-up', 'crossfade', 'zoom-in'], index: 1, at: 10 }), 'none');
 });
 
 test('planTransitions: primera siempre "none"; nunca dos transiciones con efecto a menos de 3 s; los cortes a avatar son "none"', () => {
@@ -67,16 +68,11 @@ test('planTransitions: primera siempre "none"; nunca dos transiciones con efecto
   assert.strictEqual(cutsAvatar[1], 'none');
 });
 
-test('hookStickerFor("¿Sabían esto?")[0] === "think-tilt"; hookStickerFor("hola") === null', () => {
-  const result1 = pi.hookStickerFor('¿Sabían esto?');
-  if (result1) {
-    assert.strictEqual(result1[0], 'think-tilt');
-  } else {
-    assert.fail('hookStickerFor returned null for "¿Sabían esto?"');
-  }
-
-  const result2 = pi.hookStickerFor('hola');
-  assert.strictEqual(result2, null);
+test('hookStickerFor devuelve null por defecto y respeta allowEmoji: true', () => {
+  assert.strictEqual(pi.hookStickerFor('¿Sabían esto?'), null);
+  const explicit = pi.hookStickerFor('¿Sabían esto?', { allowEmoji: true });
+  assert.ok(explicit && explicit[0] === 'think-tilt');
+  assert.strictEqual(pi.hookStickerFor('hola', { allowEmoji: true }), null);
 });
 
 test('ctaFromCloser("Comentá PLAN", "PLAN").hook incluye "PLAN"; ctaFromCloser("Guardalo").kind === "guardar"; ctaFromCloser("hola") === null', () => {

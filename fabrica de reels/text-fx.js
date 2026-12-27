@@ -26,17 +26,27 @@
   /* ---------- Diagramación por letra (cacheada) ---------- */
   const meas = document.createElement('canvas').getContext('2d');
   const layouts = new Map();
+  // Hasta 3 renglones: si la frase no entra se ensanchan los renglones (la letra se achica sola en layout),
+  // nunca se descarta el final de la frase.
   function splitLines(text, maxChars = 14) {
     const forced = String(text || '').split(/\||\n/).map(s => s.trim()).filter(Boolean);
-    const out = [];
-    for (const part of forced) {
-      let line = '';
-      for (const w of part.split(/\s+/)) {
-        if (line && (line + ' ' + w).length > maxChars) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w;
+    const wrap = mc => {
+      const out = [];
+      for (const part of forced) {
+        let line = '';
+        for (const w of part.split(/\s+/)) {
+          if (line && (line + ' ' + w).length > mc) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w;
+        }
+        if (line) out.push(line);
       }
-      if (line) out.push(line);
+      return out;
+    };
+    for (let mc = maxChars; mc <= 40; mc += 4) {
+      const out = wrap(mc);
+      if (out.length <= 3) return out;
     }
-    return out.slice(0, 3);
+    const out = wrap(40);
+    return out.length <= 4 ? out : [...out.slice(0, 3), out.slice(3).join(' ')];
   }
   function resolveFont(fontId, baseWeight = 900) {
     const meta = fontId && window.ReelPresets?.fontById?.[fontId];

@@ -18,10 +18,46 @@ const PROJECT_ROOT = fs.existsSync(path.join(ROOT_CANDIDATE, '.agent'))
 
 export const DEFAULT_STOCK_HISTORY_PATH = path.join(PROJECT_ROOT, '.agent', 'stock-history.json');
 const MAX_IDS_PER_SCOPE = 400;
-const JUNK_TAGS_RE = /\b(logo|icon|emoji|animation|cartoon|3d|render|green screen|chroma|watermark|subscribe|like button|intro template|outro|lower third)\b/i;
+const JUNK_TAGS_RE = /\b(logo|icon|emoji|animation|cartoon|3d|render|green screen|chroma|watermark|subscribe|like button|thumbs?\s*up|facebook|instagram|youtube|tiktok|social media icon|intro template|outro|lower third|source code|programming|coding|javascript|python|html|css|unity|software code|matrix|hacker)\b/i;
 const FINANCE_NICHE_RE = /(trading|finanz|dinero|crypto|cripto|bolsa|invers|forex|econom|marketing|negoc|emprend|inmobili|\btech\b|\bsoftware\b|\bia\b|productiv|servicios|legal|contab)/i;
+const TRADING_STRICT_RE = /(trading|forex|crypto|cripto|bolsa|nasdaq|wall street|fondeo|propfirm|invers|finanz|dinero|econom)/i;
 const NATURE_HEALTH_FOOD_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat|gastro|cocina|comida|restaur|turismo|travel|viaj|fitness|gym|evento|boda|wedding|decor|hogar|jardin|flor)/i;
-const FINANCE_BIZ_BLOCK_RE = /\b(flame|flames|wick|wax|candlelight|burning|campfire|birthday|cake|flower|flowers|floral|bouquet|animal|dog|cat|horse|bird|fish|insect|wedding|bride|baby|kitchen|cooking|fruit|vegetable|waterfall|yoga|beach|hospital|doctor|surgery|candle holder|scented candle|tea light)\b/i;
+const FINANCE_BIZ_BLOCK_RE = /\b(flame|flames|wick|wax|candlelight|burning|campfire|birthday|cake|flower|flowers|floral|bouquet|animal|dog|cat|horse|bird|fish|insect|wedding|bride|baby|kitchen|cooking|fruit|vegetable|waterfall|yoga|beach|ocean|sea|island|mountain|forest|hiking|trail|dirt road|highway|suspension bridge|bridge|hospital|doctor|surgery|candle holder|scented candle|tea light|shirtless|bare chest|towel|mirror|naked|nsfw|bikini|lingerie|nigeria|africa|street market|vendor|headscarf|market stall|traditional|back of head)\b/i;
+const TRADING_POSITIVE_RE = /\b(stock market|stock chart|stock exchange|stocks|candlestick|trading|forex|crypto|cryptocurrency|bitcoin|btc|eth|finance|financial|money|dollar|dollars|cash|currency|economy|economic|investor|investment|wall street|nasdaq|bank|banking|analytics|graph|graphs|chart|charts|portfolio|ticker|broker)\b/i;
+const WORKSPACE_RE = /\b(laptop|computer|monitor|office|workspace|desk|calculator|notebook|screen)\b/i;
+const BIZ_CONTEXT_RE = /\b(business|work|data|market|chart|finance|money|trade|analysis|trading|plan|strategy|economy|investing|growth|report)\b/i;
+
+export function isRelevantStockItem(it, niche = '') {
+  if (!it?.url || it.id == null) return false;
+  const tags = String(it.tags || '').toLowerCase();
+  if (!tags) return true; // si el proveedor no trajo tags, no bloquear a ciegas
+  if (JUNK_TAGS_RE.test(tags)) return false;
+  const n = String(niche || '');
+  const strictBiz = FINANCE_NICHE_RE.test(n) && !NATURE_HEALTH_FOOD_RE.test(n);
+  if (strictBiz && FINANCE_BIZ_BLOCK_RE.test(tags)) return false;
+  if (TRADING_STRICT_RE.test(n) && !NATURE_HEALTH_FOOD_RE.test(n)) {
+    // Exigir ancla real de finanzas/trading o escritorio con contexto de negocio (nunca "trader" callejero ni hombre sin remera)
+    const hasFinanceAnchor = TRADING_POSITIVE_RE.test(tags);
+    const hasDeskContext = WORKSPACE_RE.test(tags) && BIZ_CONTEXT_RE.test(tags);
+    if (!hasFinanceAnchor && !hasDeskContext) return false;
+  }
+  return true;
+}
+
+const CORE_FALLBACK_QUERIES = {
+  trading: ['stock market chart', 'candlestick chart monitor', 'financial analysis desk', 'forex trading screen'],
+  finanzas: ['financial chart laptop', 'stock market screen', 'business finance desk', 'money analytics monitor'],
+  marketing: ['digital marketing laptop', 'social media strategy desk', 'analytics dashboard screen'],
+  default: ['business laptop workspace', 'modern office analysis']
+};
+
+function coreFallbacksFor(niche = '') {
+  const n = String(niche || '').toLowerCase();
+  if (/trading|forex|crypto|cripto|fondeo|bolsa/.test(n)) return CORE_FALLBACK_QUERIES.trading;
+  if (/finanz|dinero|invers|econom/.test(n)) return CORE_FALLBACK_QUERIES.finanzas;
+  if (/marketing|ventas|redes/.test(n)) return CORE_FALLBACK_QUERIES.marketing;
+  return CORE_FALLBACK_QUERIES.default;
+}
 
 export function sanitizeStockQuery(query = '', niche = '') {
   let q = String(query || '').trim();
@@ -109,7 +145,6 @@ function qualityScore(it) {
 }
 
 function filterCandidates(items, { kind, excludedSet, allowRecycled = false, usedOrder = [], niche = '' }) {
-  const strictBiz = FINANCE_NICHE_RE.test(String(niche || '')) && !NATURE_HEALTH_FOOD_RE.test(String(niche || ''));
   const byId = new Map();
   for (const it of (Array.isArray(items) ? items : [])) {
     if (!it?.url || it.id == null) continue;
@@ -117,9 +152,7 @@ function filterCandidates(items, { kind, excludedSet, allowRecycled = false, use
     if (byId.has(idStr)) continue;
     if (excludedSet.has(idStr)) continue;
     if (kind === 'video' && Number(it.duration) < 3) continue;
-    const tags = String(it.tags || '');
-    if (tags && JUNK_TAGS_RE.test(tags)) continue;
-    if (strictBiz && tags && FINANCE_BIZ_BLOCK_RE.test(tags)) continue;
+    if (!isRelevantStockItem(it, niche)) continue;
     byId.set(idStr, it);
   }
   const out = [...byId.values()];
@@ -135,6 +168,40 @@ function filterCandidates(items, { kind, excludedSet, allowRecycled = false, use
     out.sort((a, b) => qualityScore(b) - qualityScore(a));
   }
   return out;
+}
+
+async function planVisualQueryWithAi({ phrase, niche, fallbackQuery, fetchImpl, apiKey }) {
+  const cleanPhrase = String(phrase || '').trim();
+  if (cleanPhrase.length < 10) return '';
+  const systemPrompt = buildTrainedSystemPrompt('stock_curator', {
+    niche,
+    extraRules: `Tu trabajo es traducir UNA frase de guion a UNA búsqueda visual concreta de 2 a 4 palabras en inglés para video B-roll real (vertical).
+Reglas estrictas:
+- Mostrá una escena física literal que represente la idea EXACTA de la frase dentro del rubro (no metáforas abstractas ni clichés).
+- PROHIBIDO usar clichés genéricos ("city skyline sunset", "happy business people", "luxury sports car", "yacht", "office desk", "modern office", "abstract background") salvo que la frase hable LITERALMENTE de eso.
+- En trading/finanzas: "vela" = candlestick chart; nunca vela de fuego.
+Devolvé SOLO JSON válido: {"query":"2 a 4 palabras en inglés"}`
+  });
+  const userPrompt = [
+    `Rubro: ${String(niche || 'general').slice(0, 60)}`,
+    `Frase exacta que se dice en esta escena: "${cleanPhrase.slice(0, 260)}"`,
+    fallbackQuery ? `Idea previa (mejorala si es genérica): "${String(fallbackQuery).slice(0, 80)}"` : ''
+  ].filter(Boolean).join('\n');
+  const res = await callFreeLlmApi({
+    systemPrompt,
+    userPrompt,
+    profile: 'visual_curator',
+    json: true,
+    temperature: 0.35,
+    maxTokens: 120,
+    timeoutMs: 10_000,
+    fetchImpl,
+    apiKey
+  });
+  const q = String(res?.json?.query || '').trim().replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = q.split(' ').filter(Boolean);
+  if (words.length < 2 || words.length > 5) return '';
+  return sanitizeStockQuery(words.slice(0, 4).join(' '), niche);
 }
 
 async function askAiCurator({ candidates, query, phrase, niche, need, fetchImpl, apiKey }) {
@@ -160,7 +227,7 @@ async function askAiCurator({ candidates, query, phrase, niche, need, fetchImpl,
   const res = await callFreeLlmApi({
     systemPrompt,
     userPrompt,
-    profile: 'fast',
+    profile: 'visual_curator',
     json: true,
     temperature: 0.25,
     maxTokens: 420,
@@ -186,6 +253,7 @@ export async function curateStockMedia({
   need = 3,
   excludeIds = [],
   provider = 'all',
+  planQuery = false,
   searchFn,
   fetchImpl = fetch,
   apiKey,
@@ -202,7 +270,7 @@ export async function curateStockMedia({
 
   const doSearch = searchFn || ((opts) => searchStock({ ...opts, key: pixabayKey(), pexels: pexelsKey() }));
   const langOf = (q) => (/[ñáéíóú]/i.test(q) ? 'es' : 'en');
-  const startPage = 1 + ((usedList.length + Math.floor(Math.random() * 2)) % 3);
+  const startPage = 1 + ((usedList.length + Math.floor(Math.random() * 4)) % 3);
 
   const rawItems = [];
   const fetchPages = async (q, pages) => {
@@ -215,9 +283,22 @@ export async function curateStockMedia({
   };
 
   let queryUsed = sanitizeStockQuery(cleanQuery || String(niche || 'business').trim(), niche);
+  if (planQuery && String(phrase || '').trim().length >= 10) {
+    const aiPlanned = await planVisualQueryWithAi({ phrase, niche, fallbackQuery: queryUsed, fetchImpl, apiKey }).catch(() => '');
+    if (aiPlanned) queryUsed = aiPlanned;
+  }
   await fetchPages(queryUsed, startPage === 1 ? [1, 2] : [startPage, 1]);
 
   let candidates = filterCandidates(rawItems, { kind, excludedSet: fullExclude, niche });
+  // Si la búsqueda planeada no trajo videos relevantes del rubro, intentar consultas seguras del rubro
+  if (candidates.length < targetNeed) {
+    for (const fbQ of coreFallbacksFor(niche)) {
+      if (fbQ.toLowerCase() === queryUsed.toLowerCase()) continue;
+      await fetchPages(fbQ, [1]);
+      candidates = filterCandidates(rawItems, { kind, excludedSet: fullExclude, niche });
+      if (candidates.length >= targetNeed * 2) break;
+    }
+  }
   let curatedByAi = false;
   let aiModel = '';
   let pickedItems = [];
@@ -229,8 +310,9 @@ export async function curateStockMedia({
       aiModel = ai.model;
       const map = new Map(candidates.map(it => [String(it.id), it]));
       for (const id of ai.picked) {
-        if (map.has(id) && !pickedItems.some(x => String(x.id) === id)) {
-          pickedItems.push(map.get(id));
+        const item = map.get(id);
+        if (item && isRelevantStockItem(item, niche) && !pickedItems.some(x => String(x.id) === id)) {
+          pickedItems.push(item);
         }
         if (pickedItems.length >= targetNeed) break;
       }
@@ -262,8 +344,9 @@ export async function curateStockMedia({
           if (ai2?.picked?.length) {
             const emap = new Map(extraCandidates.map(it => [String(it.id), it]));
             for (const id of ai2.picked) {
-              if (emap.has(id) && !pickedItems.some(x => String(x.id) === id)) {
-                pickedItems.push(emap.get(id));
+              const eItem = emap.get(id);
+              if (eItem && isRelevantStockItem(eItem, niche) && !pickedItems.some(x => String(x.id) === id)) {
+                pickedItems.push(eItem);
               }
               if (pickedItems.length >= targetNeed) break;
             }
@@ -280,10 +363,10 @@ export async function curateStockMedia({
     }
   }
 
-  // Fallback local ordenado por calidad si la IA no respondió o devolvió menos de lo pedido
-  if (!curatedByAi && pickedItems.length < targetNeed) {
+  // Si la IA dejó huecos tras descartar candidatos fuera de tema, completar con candidatos ya filtrados y relevantes
+  if (pickedItems.length < targetNeed) {
     for (const it of candidates) {
-      if (!pickedItems.some(x => String(x.id) === String(it.id))) pickedItems.push(it);
+      if (isRelevantStockItem(it, niche) && !pickedItems.some(x => String(x.id) === String(it.id))) pickedItems.push(it);
       if (pickedItems.length >= targetNeed) break;
     }
   }

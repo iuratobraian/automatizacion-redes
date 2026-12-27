@@ -36,19 +36,22 @@
     return 'neutral';
   }
 
-  // Qué transición pide cada intención al ENTRAR a un apoyo (en orden de preferencia).
+  // Qué transición editorial limpia pide cada intención al ENTRAR a un apoyo.
+  // Corte seco ('none') es el estándar; solo cambios narrativos claros usan fade/slide sobrio.
   const TX_BY_INTENT = {
-    giro: ['whip-pan', 'slide-left', 'slide-up'],
-    numero: ['zoom-in', 'zoom-blur'],
-    error: ['glitch-cut', 'zoom-in', 'shake-cut'],
-    contraste: ['slide-up', 'slide-left', 'wipe-diagonal'],
-    lista: ['slide-up', 'slide-left'],
-    pregunta: ['crossfade'],
-    accion_comentar: ['slide-up'],
-    accion_guardar: ['slide-up'],
-    accion_seguir: ['slide-up']
+    giro: ['slide-up', 'crossfade'],
+    numero: ['crossfade', 'slide-up'],
+    error: ['fade-black', 'crossfade'],
+    contraste: ['slide-up', 'crossfade'],
+    lista: ['slide-up', 'crossfade'],
+    pregunta: ['crossfade', 'fade-black'],
+    accion_comentar: ['slide-up', 'crossfade'],
+    accion_guardar: ['crossfade', 'slide-up'],
+    accion_seguir: ['crossfade', 'slide-up']
   };
-  const FLASHY_GAP_S = 3;
+  // Frases neutras: SIEMPRE corte seco ('none'). Cero rotación aleatoria de transiciones.
+  const TX_NEUTRAL = [];
+  const FLASHY_GAP_S = 4.5;
 
   /**
    * Transición para entrar al clip actual.
@@ -59,15 +62,14 @@
    * @param {number}  o.at         segundo en que entra el clip
    * @param {number}  o.lastFlashyAt segundo de la última transición con efecto (−∞ si no hubo)
    * @param {string[]} o.allowed   transiciones que existen en este estilo
-   * @param {number}  o.index      número de corte (el primero después del gancho puede llevar golpe)
+   * @param {number}  o.index      número de corte
    */
   function transitionFor({ toAvatar = false, text = '', prev = '', at = 0, lastFlashyAt = -Infinity, allowed = [], index = 1 } = {}) {
     if (toAvatar) return 'none';
     if (Number(at) - Number(lastFlashyAt) < FLASHY_GAP_S) return 'none';
     const ok = new Set(allowed);
-    let wish = TX_BY_INTENT[intentOf(text)] || [];
-    // Primer corte después del gancho: un golpe de ritmo aunque la frase sea neutra
-    if (!wish.length && index === 1) wish = ['zoom-in', 'whip-pan'];
+    const wish = TX_BY_INTENT[intentOf(text)] || TX_NEUTRAL;
+    if (!wish.length) return 'none';
     const pick = wish.find(t => ok.has(t) && t !== prev);
     return pick || 'none';
   }
@@ -92,8 +94,9 @@
     lista: ['eyes-look', '👀']
   };
 
-  /** Sticker del gancho según lo que dice; null si la frase no pide ninguno (mejor limpio que un WOW! al azar). */
-  function hookStickerFor(text) {
+  /** Sticker del gancho: apagado por defecto (estética editorial limpia, sin emojis automáticos). */
+  function hookStickerFor(text, { allowEmoji = false } = {}) {
+    if (!allowEmoji) return null;
     return HOOK_STICKERS[intentOf(text)] || null;
   }
 

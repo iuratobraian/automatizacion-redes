@@ -23,6 +23,8 @@ import {
   callStudioAiJson
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { callFreeLlmApi, isTextOnlyGeminiParts } from './llm-router.mjs';
+import { geminiTextModels, shouldTryNextModel, isRetiredModelError, isModelRetired, markModelRetired } from './gemini-models.mjs';
+import { getRecentLearnedRules } from './agency-ai-bible.mjs';
 
 const execFileAsync = promisify(execFile);
 export const GEMINI_MODEL = 'gemini-2.5-flash';
@@ -45,7 +47,7 @@ export function extractJson(text) {
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const noEmoji = s => String(s || '').replace(/\p{Extended_Pictographic}|️/gu, '').replace(/\s+/g, ' ').trim();
 
-export async function callGemini({ apiKey, parts, temperature = 0.7, fetchImpl = fetch, timeoutMs = 120_000 }) {
+async function callGeminiWithMeta({ apiKey, parts, temperature = 0.7, fetchImpl = fetch, timeoutMs = 120_000 }) {
   if (fetchImpl === fetch && isTextOnlyGeminiParts(parts)) {
     const pooled = await callFreeLlmApi({
       userPrompt: parts.map((p) => p.text).join('\n\n'),
@@ -54,28 +56,56 @@ export async function callGemini({ apiKey, parts, temperature = 0.7, fetchImpl =
       json: true,
       timeoutMs: Math.min(timeoutMs, 60_000)
     });
-    if (pooled?.json) return pooled.json;
+    if (pooled?.json) return { data: pooled.json, model: `freellmapi:${pooled.model}` };
   }
   if (!apiKey) throw new Error('Falta GEMINI_API_KEY');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(`${API}/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: { temperature, responseMimeType: 'application/json' }
-      })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`Gemini ${res.status}: ${data?.error?.message || 'error'}`);
-    const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-    return extractJson(text);
-  } finally {
-    clearTimeout(timer);
+  const pool = geminiTextModels();
+  const candidates = isModelRetired(GEMINI_MODEL) ? pool : [GEMINI_MODEL, ...pool.filter(m => m !== GEMINI_MODEL)];
+  const totalBudgetMs = Math.max(timeoutMs, Math.min(timeoutMs * 1.5, 180_000));
+  const deadline = Date.now() + totalBudgetMs;
+  let lastErr = null;
+  for (const model of candidates) {
+    const remaining = deadline - Date.now();
+    if (remaining < 2_000) break;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, remaining));
+    try {
+      const res = await fetchImpl(`${API}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { temperature, responseMimeType: 'application/json' }
+        })
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = payload?.error?.message || 'error';
+        lastErr = new Error(`Gemini ${res.status}: ${msg}`);
+        if (isRetiredModelError(res.status, msg)) markModelRetired(model);
+        if (shouldTryNextModel(res.status, msg)) continue;
+        throw lastErr;
+      }
+      const text = (payload.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+      return { data: extractJson(text), model };
+    } catch (err) {
+      lastErr = err;
+      if (err?.name === 'AbortError' || /timeout|aborted|fetch failed/i.test(String(err?.message || ''))) continue;
+      if (/Gemini \d{3}:/.test(String(err?.message || ''))) throw err;
+      // Si devolvió JSON inválido o truncado, probamos el siguiente modelo antes de rendirnos
+      if (err instanceof SyntaxError || /JSON/i.test(String(err?.message || ''))) continue;
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  throw lastErr || new Error('Gemini no respondió con ningún modelo disponible');
+}
+
+export async function callGemini(opts) {
+  const { data } = await callGeminiWithMeta(opts);
+  return data;
 }
 
 /** Versión liviana del video para mandar a Gemini (360 px de ancho, 60 s máx., audio mono). */
@@ -120,12 +150,17 @@ export function insightsBrief(insights) {
 
 // ── 1. Gemini ve el video y escribe el guion ────────────────────
 export function buildVideoPrompt({ client, notes = '', insights = null, format = 'reel' }) {
+  const learnedRules = client?.niche ? getRecentLearnedRules({ niche: client.niche, limit: 4 }) : [];
+  const learnedBrief = learnedRules.length
+    ? `Aprendizaje vivo de la agencia en este rubro (aplicalo):\n- ${learnedRules.join('\n- ')}`
+    : '';
   return `Sos el AGENTE MASTER de Studio KS Marketing: director creativo, estratega SEO social y copywriter audiovisual para cuentas de Instagram reales.
 Mirá y escuchá el video adjunto (material crudo del cliente) y escribí UN ${format === 'story' ? 'texto para historia' : 'reel'} de alta retención que hable de lo que realmente se ve.
 
 ${clientBrief(client)}
 ${notes ? `Nota del cliente sobre este video: ${clip(notes, 300)}` : ''}
 ${insightsBrief(insights)}
+${learnedBrief}
 
 Reglas:
 - El gancho (hook) tiene que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos (prohibido arrancar con "Hola", saludos o frases corporativas). Máx. 70 caracteres, sin emojis, español rioplatense.
@@ -225,7 +260,7 @@ Respondé SOLO este JSON:
 {"score":0,"publishable":true,"scores10":{"hook":8,"sceneQuality":8,"creativity":8,"rhythm":8,"retention":8,"motionGraphics":8,"subtitles":8,"sound":8,"narrativeCoherence":8,"overall":8},"checklist10":{"clearIdea":true,"concreteValue":true,"solvesProblem":true,"interestingToStrangers":true,"authenticHook":true,"visualsMatch":true,"reasonToWatch":true,"sparksInteraction":true,"soundsNatural":true,"humanNotAd":true},"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
 }
 
-export function normalizeReview(raw = {}) {
+export function normalizeReview(raw = {}, { model = GEMINI_MODEL } = {}) {
   const score = Math.max(0, Math.min(100, Math.round(Number(raw.score) || 0)));
   const list = v => (Array.isArray(v) ? v : []).map(x => clip(x, 160)).filter(Boolean).slice(0, 5);
   let checklist10 = null;
@@ -253,18 +288,18 @@ export function normalizeReview(raw = {}) {
     strengths: list(raw.strengths),
     summary: clip(raw.summary, 240),
     reviewedAt: new Date().toISOString(),
-    model: GEMINI_MODEL
+    model: clip(model, 80) || GEMINI_MODEL
   };
 }
 
 export async function reviewRenderedReel({ apiKey, filePath, client, hook, reveal, caption, format, fetchImpl }) {
   const part = await videoPart(filePath);
-  const raw = await callGemini({ apiKey, fetchImpl, temperature: 0.2, parts: [part, { text: buildReviewPrompt({ client, hook, reveal, caption, format }) }] });
-  return normalizeReview(raw);
+  const { data: raw, model } = await callGeminiWithMeta({ apiKey, fetchImpl, temperature: 0.2, parts: [part, { text: buildReviewPrompt({ client, hook, reveal, caption, format }) }] });
+  return normalizeReview(raw, { model });
 }
 
 /** Qué hacer con un reel según su puntaje y checklist10: 'approve' | 'hold' | 'redo'. */
-export function qualityDecision(review, { minScore = 60, autoApprove = false, autoApproveScore = 80 } = {}) {
+export function qualityDecision(review, { minScore = 80, autoApprove = false, autoApproveScore = 85 } = {}) {
   if (!review) return 'hold';
   if (review.checklist10 && typeof review.checklist10 === 'object') {
     const failedCritical = QUALITY_SELF_CHECK_10.filter(q => q.critical && review.checklist10[q.id] === false).length;

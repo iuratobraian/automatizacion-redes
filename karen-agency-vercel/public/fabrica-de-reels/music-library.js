@@ -40,18 +40,20 @@
     { id: 'ambient-calma', label: '🌊 Ambient Calma', mood: 'Suave y espacioso · ideal bienestar, psicología y meditación', bpm: 70, root: 57, scale: MAJOR, prog: [0, 4, 5, 3], swing: 0, kick: 'none', snare: false, hat: 'none', bass: 'sub', pad: 'strings', keys: 'bell', lead: 'none', lowpass: 6000 },
     { id: 'indie-pop', label: '🎸 Indie Pop', mood: 'Fresco y optimista · ideal emprendimientos y detrás de escena', bpm: 120, root: 57, scale: MAJOR, prog: [0, 5, 3, 4], swing: 0, kick: 'four', snare: true, hat: '8th', bass: 'pluck', pad: 'none', keys: 'pluck', lead: 'bell' },
     { id: 'tropical-house', label: '🥥 Tropical House', mood: 'Veraniego y luminoso · ideal turismo, inmobiliaria y eventos', bpm: 104, root: 56, scale: MAJOR, prog: [0, 4, 5, 3], swing: 0.05, kick: 'four', snare: 'clap', hat: 'off8', bass: 'pluck', pad: 'soft', keys: 'bell', lead: 'pluck' },
-    { id: 'suspenso-oscuro', label: '🕵️ Suspenso Oscuro', mood: 'Intriga y tensión · ideal mitos, errores y revelaciones', bpm: 84, root: 50, scale: MINOR, prog: [0, 1, 0, 6], swing: 0, kick: 'boom', snare: false, hat: 'off', bass: 'sub', pad: 'strings', keys: 'none', lead: 'none', riser: true, timpani: true, lowpass: 4800 }
+    { id: 'suspenso-oscuro', label: '🕵️ Suspenso Oscuro', mood: 'Intriga y tensión · ideal mitos, errores y revelaciones', bpm: 84, root: 50, scale: MINOR, prog: [0, 1, 0, 6], swing: 0, kick: 'boom', snare: false, hat: 'off', bass: 'sub', pad: 'strings', keys: 'none', lead: 'none', riser: true, timpani: true, lowpass: 4800 },
+    { id: 'dark-pulse-finance', label: '🖤 Pulso Oscuro Trading', mood: 'Minimalista, grave y tenso · ideal trading, propfirms y datos', bpm: 106, root: 50, scale: MINOR, prog: [0, 0, 5, 3], swing: 0, kick: 'boom', snare: false, hat: '16th', bass: 'sub', pad: 'soft', keys: 'none', lead: 'none', riser: true, lowpass: 4200 },
+    { id: 'cinema-tension-doc', label: '🐋 Tensión Documental', mood: 'Profundo y narrativo · ideal historias financieras y liquidez', bpm: 82, root: 45, scale: MINOR, prog: [0, 5, 3, 6], swing: 0, kick: 'boom', snare: 'half', hat: 'off', bass: 'sub', pad: 'strings', keys: 'piano', lead: 'none', riser: true, timpani: true, lowpass: 4600 }
   ];
 
   const TOPIC_TRACKS = {
-    trading: ['trap-motivacional', 'minimal-tech', 'cinematic-rise', 'phonk-drift', 'drum-n-bass'],
+    trading: ['dark-pulse-finance', 'cinema-tension-doc', 'minimal-tech', 'suspenso-oscuro', 'trap-motivacional', 'cinematic-rise'],
     estetica: ['lofi-chill', 'sunset-chill', 'acustico-calido', 'afrobeat-sol', 'ambient-calma'],
     gastronomia: ['upbeat-pop', 'acustico-calido', 'sunset-chill', 'jazz-cafe', 'reggaeton-urbano'],
     fitness: ['house-energia', 'trap-motivacional', 'upbeat-pop', 'phonk-drift', 'drum-n-bass'],
     inmobiliaria: ['sunset-chill', 'corporativo-limpio', 'cinematic-rise', 'tropical-house', 'jazz-cafe'],
-    ia: ['minimal-tech', 'house-energia', 'corporativo-limpio', 'synthwave-retro', 'drum-n-bass'],
-    finanzas: ['corporativo-limpio', 'minimal-tech', 'trap-motivacional', 'piano-emotivo', 'suspenso-oscuro'],
-    dinero: ['trap-motivacional', 'corporativo-limpio', 'upbeat-pop', 'phonk-drift', 'suspenso-oscuro'],
+    ia: ['minimal-tech', 'dark-pulse-finance', 'house-energia', 'corporativo-limpio', 'synthwave-retro'],
+    finanzas: ['dark-pulse-finance', 'corporativo-limpio', 'cinema-tension-doc', 'minimal-tech', 'suspenso-oscuro'],
+    dinero: ['dark-pulse-finance', 'suspenso-oscuro', 'trap-motivacional', 'corporativo-limpio', 'cinema-tension-doc'],
     psicologia: ['lofi-chill', 'acustico-calido', 'epico-trailer', 'piano-emotivo', 'ambient-calma'],
     creadores: ['upbeat-pop', 'house-energia', 'minimal-tech', 'synthwave-retro', 'indie-pop'],
     productividad: ['lofi-chill', 'minimal-tech', 'corporativo-limpio', 'ambient-calma', 'jazz-cafe'],
@@ -60,12 +62,12 @@
   };
 
   const ARCHETYPE_TRACKS = {
-    educativo: ['minimal-tech', 'corporativo-limpio', 'lofi-chill', 'indie-pop', 'jazz-cafe'],
+    educativo: ['dark-pulse-finance', 'minimal-tech', 'corporativo-limpio', 'lofi-chill', 'indie-pop', 'jazz-cafe'],
     comercial: ['sunset-chill', 'acustico-calido', 'upbeat-pop', 'tropical-house', 'afrobeat-sol', 'reggaeton-urbano'],
-    emocional: ['acustico-calido', 'lofi-chill', 'epico-trailer', 'piano-emotivo', 'ambient-calma'],
-    polemico: ['cinematic-rise', 'trap-motivacional', 'suspenso-oscuro', 'phonk-drift'],
+    emocional: ['cinema-tension-doc', 'acustico-calido', 'lofi-chill', 'epico-trailer', 'piano-emotivo', 'ambient-calma'],
+    polemico: ['suspenso-oscuro', 'dark-pulse-finance', 'cinematic-rise', 'trap-motivacional', 'phonk-drift'],
     entretenimiento: ['upbeat-pop', 'house-energia', 'funk-groove', 'reggaeton-urbano', 'drum-n-bass'],
-    autoridad: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech', 'synthwave-retro', 'piano-emotivo']
+    autoridad: ['cinema-tension-doc', 'dark-pulse-finance', 'corporativo-limpio', 'cinematic-rise', 'minimal-tech', 'piano-emotivo']
   };
 
   function suggestFor(topicId, seed = 0) {

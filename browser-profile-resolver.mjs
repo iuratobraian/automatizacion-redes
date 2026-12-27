@@ -179,9 +179,11 @@ export async function openInFirefoxProfile(handle, { credential = null, log = (m
  * Configurable con KS_IG_BROWSER: chrome (default) | firefox-first | chrome-first | firefox.
  */
 async function openInMyChrome(handle, opts = {}) {
-  const { credential = null, log = undefined, manualLoginMs = 0, minimized = false } = opts;
+  const { credential = null, log = undefined, manualLoginMs = 0, minimized } = opts;
   const browserMode = String(process.env.KS_IG_BROWSER || 'chrome').trim().toLowerCase();
   const logger = typeof log === 'function' ? log : (m) => console.log(m);
+  const isManualLogin = manualLoginMs > 0;
+  const shouldMinimize = !isManualLogin && (minimized !== undefined ? Boolean(minimized) : process.env.KS_MINIMIZE_CHROME !== '0');
 
   const tryChrome = async () => {
     const {
@@ -206,14 +208,14 @@ async function openInMyChrome(handle, opts = {}) {
     let tabs = null;
     let extId = '';
     try {
-      await ensurePlaywriterReady({ account: handle, log: logger, force: isManual, minimized });
+      await ensurePlaywriterReady({ account: handle, log: logger, force: isManual, minimized: shouldMinimize });
       const cdpUrl = await getPlaywriterCdpUrl({
         port: 19988,
         host: '127.0.0.1',
         account: handle,
         loggedOut: allowLoggedOut,
         force: isManual,
-        minimized,
+        minimized: shouldMinimize,
         log: logger
       });
       extId = extensionIdFromCdpUrl(cdpUrl);
@@ -221,7 +223,7 @@ async function openInMyChrome(handle, opts = {}) {
       context = browser.contexts()[0];
       tabs = trackOpenedTabs(context);
       const page = await context.newPage();
-      if (minimized && !isManual && extId && wasOpenedByBot(extId)) {
+      if (shouldMinimize && extId && wasOpenedByBot(extId)) {
         await minimizeChromeWindow(context, page, { log: logger });
       }
       let account = null;
@@ -230,6 +232,10 @@ async function openInMyChrome(handle, opts = {}) {
       if (handle) {
         const mem = getAccountMemory(handle);
         if (mem && (mem.consecutiveFailures > 0 || mem.cooldownUntil > Date.now())) recordConnectSuccess(handle, { extensionId: extId });
+        try {
+          const { resolveBotHelp } = await import('./chrome-profiles.mjs');
+          resolveBotHelp({ account: handle });
+        } catch {}
       }
       // Cerrar = cerrar nuestras pestañas y, si el bot abrió esta ventana de Chrome, cerrarla también al terminar.
       context.close = async () => {
@@ -276,6 +282,17 @@ async function openInMyChrome(handle, opts = {}) {
             : /Playwriter/i.test(msg) ? 'playwriter_not_connected'
             : 'error';
           recordConnectFailure(handle, { reason, detail: msg });
+          if (reason === 'challenge' || reason === 'login_required' || reason === 'playwriter_not_connected') {
+            try {
+              const { notifyBotHelp } = await import('./chrome-profiles.mjs');
+              const friendly = reason === 'challenge'
+                ? `Instagram pidió una verificación en @${handle}. Abrí Chrome para aprobarla.`
+                : reason === 'login_required'
+                  ? `La cuenta @${handle} necesita iniciar sesión en Chrome.`
+                  : `Falta conectar Playwriter (ícono verde) en el perfil de Chrome de @${handle}.`;
+              notifyBotHelp({ account: handle, bot: opts.action || 'Bot de Instagram', reason, message: friendly });
+            } catch {}
+          }
         }
         recordTaskFinished(handle, {
           action: opts.action || 'chrome_task',
@@ -412,7 +429,7 @@ export async function applyStealthToContext(context) {
 /**
  * Lanza un BrowserContext persistente usando exactamente el perfil configurado para el cliente.
  */
-export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [], myChrome = true, allowRobot = false, minimized = false } = {}) {
+export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [], myChrome = true, allowRobot = false, minimized } = {}) {
   const cfg = clientOrConfig?.profileDir
     ? clientOrConfig
     : resolveClientBrowserConfig(clientOrConfig);
@@ -429,6 +446,7 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
     fs.mkdirSync(cfg.profileDir, { recursive: true });
   }
 
+  const doMinimize = minimized !== undefined ? Boolean(minimized) : process.env.KS_MINIMIZE_CHROME !== '0';
   const args = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
@@ -436,7 +454,7 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
     '--disable-blink-features=AutomationControlled',
     '--disable-infobars',
     `--window-size=${viewport?.width || 1365},${viewport?.height || 900}`,
-    ...(minimized && !headless ? ['--start-minimized'] : []),
+    ...(doMinimize && !headless ? ['--start-minimized'] : []),
     ...extraArgs
   ];
 

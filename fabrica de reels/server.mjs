@@ -15,6 +15,8 @@ import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from '../vir
 import { downloadYoutubeAudio } from '../youtube-audio-downloader.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
 import { ensureInstagramMp4 } from '../video-compat.mjs';
+import { geminiTextModels, shouldTryNextModel, isRetiredModelError, isModelRetired, markModelRetired } from '../gemini-models.mjs';
+import { callFreeLlmApi } from '../llm-router.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');
@@ -112,8 +114,14 @@ function getCurrentTimeSlotLabel(hour = new Date().getHours()) {
   return 'Buenas noches (noche)';
 }
 
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'SAMEORIGIN',
+  'referrer-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin'
+};
 function send(res, status, value) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.writeHead(status, { ...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(value));
 }
 
@@ -226,31 +234,51 @@ async function generateIdeas(req, res) {
     platform: String(input.platform || 'instagram'),
     targetDuration: String(input.targetDuration || 'medio')
   });
-  // Si el modelo principal está saturado (503/429) se prueban otros de la misma clave
-  const GEMINI_MODELS = [...new Set([MODEL, 'gemini-2.5-flash-lite', 'gemini-2.0-flash'])];
+  // Pool local FreeLLMAPI primero (rápido y con rotación de claves), con respaldo automático a Gemini/ChatGPT
+  const tryPool = async () => {
+    const pooled = await callFreeLlmApi({ userPrompt: prompt, profile: 'script', temperature: 0.85, maxTokens: 16384, json: false, timeoutMs: 60_000 });
+    if (!pooled?.text) throw new Error('FreeLLMAPI no disponible.');
+    const ideas = parseReelScripts(pooled.text, count, topic, { ksMode, verifiedFacts });
+    if (!ideas.length) throw new Error('FreeLLMAPI no devolvió ideas completas.');
+    return { model: pooled.model, provider: `FreeLLMAPI (${pooled.model})`, ideas };
+  };
+  // Lista centralizada de modelos Gemini con relevo automático (sin modelos viejos fijos)
+  const poolModels = geminiTextModels();
+  const GEMINI_MODELS = isModelRetired(MODEL) ? poolModels : [...new Set([MODEL, ...poolModels])];
   const tryGemini = async () => {
     if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local.');
     let lastErr = null;
+    const deadline = Date.now() + 120_000;
     for (const model of GEMINI_MODELS) {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.85, maxOutputTokens: 16384, responseMimeType: 'application/json' }
-        }),
-        signal: AbortSignal.timeout(90_000)
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        lastErr = new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
-        if ([429, 500, 503].includes(response.status)) continue;
-        throw lastErr;
+      const remaining = deadline - Date.now();
+      if (remaining < 3_000) break;
+      try {
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.85, maxOutputTokens: 16384, responseMimeType: 'application/json' }
+          }),
+          signal: AbortSignal.timeout(Math.min(90_000, remaining))
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const msg = payload?.error?.message || `Gemini respondió ${response.status}.`;
+          lastErr = new Error(msg);
+          if (isRetiredModelError(response.status, msg)) markModelRetired(model);
+          if (shouldTryNextModel(response.status, msg)) continue;
+          throw lastErr;
+        }
+        const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
+        const ideas = parseReelScripts(text, count, topic, { ksMode, verifiedFacts });
+        if (!ideas.length) { lastErr = new Error('Gemini no devolvió ideas completas.'); continue; }
+        return { model, provider: `Gemini (${model})`, ideas };
+      } catch (err) {
+        lastErr = err;
+        if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || /JSON|timeout|aborted|fetch failed/i.test(String(err?.message || ''))) continue;
+        throw err;
       }
-      const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
-      const ideas = parseReelScripts(text, count, topic, { ksMode, verifiedFacts });
-      if (!ideas.length) { lastErr = new Error('Gemini no devolvió ideas completas.'); continue; }
-      return { model, provider: `Gemini (${model})`, ideas };
     }
     throw lastErr || new Error('Gemini no respondió.');
   };
@@ -265,18 +293,21 @@ async function generateIdeas(req, res) {
     if (providerPref === 'chatgpt') out = await tryChatGPT();
     else if (providerPref === 'gemini') out = await tryGemini();
     else {
-      // Gemini a veces devuelve 503/429 o JSON cortado: se reintenta una vez antes del respaldo,
-      // y si todo falla se muestran ambos motivos (antes solo se veía el error del respaldo).
+      // Orden optimizado: FreeLLMAPI pool local → Gemini (con relevo) → respaldo ChatGPT/Pollinations
+      let poolErr = null;
+      try { out = await tryPool(); } catch (e0) { poolErr = e0; }
       let geminiErr = null;
-      try { out = await tryGemini(); }
-      catch (e1) {
-        geminiErr = e1;
-        try { await new Promise(r => setTimeout(r, 2500)); out = await tryGemini(); geminiErr = null; }
-        catch (e2) { geminiErr = e2; }
+      if (!out) {
+        try { out = await tryGemini(); }
+        catch (e1) {
+          geminiErr = e1;
+          try { await new Promise(r => setTimeout(r, 2500)); out = await tryGemini(); geminiErr = null; }
+          catch (e2) { geminiErr = e2; }
+        }
       }
       if (!out) {
         try { out = await tryChatGPT(); }
-        catch (e3) { throw new Error(`Gemini: ${geminiErr?.message || 'sin respuesta'} · Respaldo ChatGPT: ${e3.message}`); }
+        catch (e3) { throw new Error(`Pool: ${poolErr?.message || 'sin respuesta'} · Gemini: ${geminiErr?.message || 'sin respuesta'} · Respaldo ChatGPT: ${e3.message}`); }
       }
     }
     // Segunda pasada: los guiones que el juez rechaza se reescriben con un modelo mejor (si mejora, se reemplaza)
@@ -342,6 +373,27 @@ function guardChild(child, { timeoutMs, signal, onFail, label }) {
 
 const HF_RENDER_TIMEOUT_MS = Number(process.env.HF_RENDER_TIMEOUT_MS) || 10 * 60_000;
 const FFMPEG_MUX_TIMEOUT_MS = 5 * 60_000;
+const MAX_HEAVY_JOBS = Math.max(1, Math.min(2, Number(process.env.FABRICA_MAX_HEAVY_JOBS) || 1));
+
+// Cola ordenada para tareas pesadas (render, normalización y mezcla): evita saturar CPU/RAM en paralelo.
+const heavyQueue = (() => {
+  let active = 0;
+  const waiting = [];
+  const next = () => {
+    while (active < MAX_HEAVY_JOBS && waiting.length) {
+      const job = waiting.shift();
+      active++;
+      Promise.resolve()
+        .then(job.fn)
+        .then(job.resolve, job.reject)
+        .finally(() => { active--; next(); });
+    }
+  };
+  return {
+    run: (fn) => new Promise((resolve, reject) => { waiting.push({ fn, resolve, reject }); next(); }),
+    stats: () => ({ active, queued: waiting.length, limit: MAX_HEAVY_JOBS })
+  };
+})();
 
 function runHyperframesRender({ htmlPath, mp4Path, fps, quality, signal }) {
   return new Promise((resolve, reject) => {
@@ -426,13 +478,13 @@ async function renderHyperframes(req, res) {
   }
   try {
     writeFileSync(htmlPath, html, 'utf8');
-    await runHyperframesRender({
+    await heavyQueue.run(() => runHyperframesRender({
       htmlPath,
       mp4Path,
       fps,
       quality: width >= 1080 ? 'high' : 'standard',
       signal: abort.signal
-    });
+    }));
     const size = statSync(mp4Path).size;
     const videoSeconds = Number(/data-duration="([\d.]+)"/.exec(html)?.[1]) || null;
     const probe = await safeProbe(mp4Path, { width, height, minSeconds: videoSeconds || 1 });
@@ -559,7 +611,7 @@ async function normalizeExportVideo(req, res) {
     }
     if (!total) return send(res, 400, { error: 'Video vacío.' });
     writeFileSync(inPath, Buffer.concat(chunks));
-    const result = await ensureInstagramMp4(inPath, { outPath, normalize: true, preset: 'fast', crf: 20 });
+    const result = await heavyQueue.run(() => ensureInstagramMp4(inPath, { outPath, normalize: true, preset: 'fast', crf: 20 }));
     const finalPath = result.path && existsSync(result.path) ? result.path : inPath;
     const size = statSync(finalPath).size;
     res.writeHead(200, {
@@ -602,7 +654,7 @@ async function addAudioToRender(req, res) {
   const outPath = path.join(HF_RENDERS_DIR, outName);
   try {
     writeFileSync(audioPath, Buffer.from(cleanBase64, 'base64'));
-    await runFfmpegMux({ videoPath, audioPath, outPath });
+    await heavyQueue.run(() => runFfmpegMux({ videoPath, audioPath, outPath }));
     const size = statSync(outPath).size;
     const probe = await safeProbe(outPath, { needsAudio: true });
     return send(res, 200, {
@@ -656,6 +708,7 @@ async function handleRequest(req, res) {
       hyperframesReady: Boolean(getHyperframesBin()),
       ffmpegStaticReady: Boolean(getFfmpegPath()),
       voiceoverReady: Boolean(voxPort),
+      heavyJobs: heavyQueue.stats(),
       hyperframesThemes: HYPERFRAMES_THEMES,
       model: MODEL
     });
@@ -790,7 +843,7 @@ async function handleRequest(req, res) {
   let isFile = false;
   try { isFile = existsSync(target) && statSync(target).isFile(); } catch { isFile = false; }
   if (!isFile) { res.writeHead(404); return res.end('Not found'); }
-  res.writeHead(200, { 'content-type': MIME[path.extname(target)] || 'application/octet-stream', 'cache-control': 'no-store' });
+  res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': MIME[path.extname(target)] || 'application/octet-stream', 'cache-control': 'no-store' });
   if (req.method === 'HEAD') return res.end();
   const stream = createReadStream(target);
   stream.on('error', () => { if (!res.writableEnded) res.destroy(); });

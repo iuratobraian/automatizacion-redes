@@ -10,7 +10,7 @@
  * Imprime una línea "SWITCH_RESULT:{json}" al final.
  */
 import { chromium } from 'playwright';
-import { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, trackOpenedTabs, acquireChromeTurn } from './playwriter-helper.mjs';
+import { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, acquireChromeTurn } from './playwriter-helper.mjs';
 import { ensureInstagramAccount, normalizeHandle } from './ig-account-switcher.mjs';
 import { openInFirefoxProfile } from './browser-profile-resolver.mjs';
 
@@ -129,10 +129,14 @@ async function runViaChrome() {
   let page = null;
   try {
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     const context = browser.contexts()[0];
     tabs = trackOpenedTabs(context);
     page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page, { log });
+    }
     const sw = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), log });
     let authorized = false;
     if (oauthUrl) { await acceptTesterInvites(page); authorized = await authorizeInstagramLogin(page); }

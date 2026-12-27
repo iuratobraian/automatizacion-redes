@@ -3966,7 +3966,8 @@
         try {
           const up = await window.KSDirectUpload.upload(file, {
             onProgress: pct => { $('uploadProgressBar').style.width = `${pct}%`; },
-            folder: clientData?.id ? `clientes/${clientData.id}` : ''
+            folder: clientData?.id ? `clientes/${clientData.id}` : '',
+            token: getToken()
           });
           return register({ url: up.url, ...(driveLink ? { driveFileId: driveLink.driveFileId } : {}) });
         } catch (err) {

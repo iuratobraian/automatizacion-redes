@@ -49,21 +49,20 @@
     { re: /coment|escrib|dm|mensaje|pregunt/i, stickers: [['typing-bubble', '💬']], sfx: ['notification', 'bubble-pop'] },
     { re: /like|me gusta|coraz/i, stickers: [['heart-pop', '❤️']], sfx: ['pop-triple', 'sparkle-rise'] }
   ];
-  // Sonido al entrar un widget, según el rol del tramo
+  // Sonido sobrio al entrar un elemento editorial (sin caricatura ni exageraciones)
   const WIDGET_SFX = {
-    hook: ['whoosh-deep', 'riser-snap', 'dramatic-hit'], problem: ['error-buzz', 'pop', 'ui-click'], value: ['ding-bright', 'correct-chime', 'magic-wand', 'pop'],
-    data: ['stamp-thud', 'cash-register', 'ding-bright'], question: ['notification', 'bubble-pop'], cta: ['pop-triple', 'sparkle-rise', 'ding-bright']
+    hook: ['sub-drop', 'soft-whoosh-dark'], problem: ['ui-click', 'soft-whoosh-dark'], value: ['data-tick', 'ui-click', 'soft-whoosh-dark'],
+    data: ['data-tick', 'ui-click'], question: ['ui-click', 'soft-whoosh-dark'], cta: ['check-crystal', 'soft-whoosh-dark']
   };
-  const SFX_GAP = 2.5; // s mínimos entre sonidos
-  // Widgets 3D del cierre según lo que pide el CTA
+  const SFX_GAP = 3.5; // s mínimos entre sonidos
+  const MAX_AUTO_SFX = 3;
+  // Widgets 3D del cierre: solo opciones sobrias
   const CTA_3D = [
-    [/guard|save|volv[eé] a ver/i, ['crystal-save', 'save-this']],
-    [/segu[ií]|follow|perfil/i, ['glass-follow-card', 'glass-follow', 'instagram-follow']],
-    [/compart|envi[aá]|share|mand[aá]/i, ['hologram-repost', 'send-someone']],
-    [/coment|escrib|dm|mensaje|pregunt/i, ['liquid-comment', 'comment-dm']],
-    [/like|me gusta|coraz/i, ['neon-heart']]
+    [/guard|save|volv[eé] a ver/i, ['save-this', 'crystal-save']],
+    [/segu[ií]|follow|perfil/i, ['glass-follow-card', 'instagram-follow']],
+    [/coment|escrib|dm|mensaje|pregunt/i, ['ms-keyword-cta', 'comment-below']]
   ];
-  const CTA_3D_DEFAULT = ['magnetic-cta', 'crystal-save', 'neon-heart', 'glass-follow-card'];
+  const CTA_3D_DEFAULT = ['save-this', 'glass-follow-card'];
 
   function roleOf(seg, idx, total) {
     if (seg.role) return seg.role;
@@ -91,21 +90,27 @@
     const sceneFor = window.DirectorDesign?.sceneFor;
     const r = rng(hashStr(`${row?.id || ''}|${row?.hook || ''}|${opts.salt || 0}`));
     const busy = (opts.busy || []).slice();
-    const widgetY = Number(opts.widgetY) || 0.58;
-    const maxWidgets = Number.isFinite(opts.maxWidgets) ? opts.maxWidgets : 6;
+    // Con avatar la mitad de arriba es la cara: todo lo automático va de la mitad para abajo
+    const avatar = opts.avatar === true;
+    const widgetY = Math.max(avatar ? 0.64 : 0, Number(opts.widgetY) || 0.58);
+    const maxWidgets = Number.isFinite(opts.maxWidgets) ? opts.maxWidgets : 2;
+    const allowEmojis = opts.allowEmojis === true;
+    const cleanSet = window.DirectorDesign?.CLEAN_EDITORIAL_FX || null;
     const fx = [], stickers = [], sfx = [];
     const used = new Set((row?.cfg?.dynamicFx || []).map(f => f.preset || f.modelId));
     let widgets = 0, side = r() < 0.5 ? 0 : 1;
     const segs = segments.filter(s => s && Number(s.dur) > 0.5 && Number.isFinite(Number(s.start)));
     const has = id => Boolean(DX?.byId?.[id]) && !used.has(id);
+    const isCleanScene = id => has(id) && (!cleanSet || cleanSet.has(id));
     const stickerUse = new Map();
     const events = []; // elementos visuales que entran: { time, w (peso: widget > sticker), sfx: [presets] }
     const addFx = (id, props, role) => {
       used.add(id); fx.push(DX.createEffect(id, { theme: 'dark', ...props, auto: true, motionAuto: true }));
       events.push({ time: props.start, w: 2, sfx: WIDGET_SFX[role] || WIDGET_SFX.value });
     };
-    // Sticker solo si hay una intención que lo justifique (no hay sticker "de relleno")
+    // Stickers/emojis automáticos apagados por defecto (estética editorial limpia)
     const addSticker = (intents, text, props) => {
+      if (!allowEmojis) return false;
       const hit = intents.find(i => i.re.test(String(text || '')));
       if (!hit) return false;
       const ok = hit.stickers.filter(([id]) => !MS?.byId || MS.byId[id]);
@@ -121,7 +126,7 @@
       const role = roleOf(seg, idx, segs.length);
 
       if (role === 'hook') {
-        addSticker(INTENTS, seg.text, { x: 0.85, y: 0.105, scale: 0.6, start: round2(start + 0.45), duration: round2(Math.max(0.9, dur - 0.6)) });
+        addSticker(INTENTS, seg.text, { x: 0.85, y: avatar ? 0.6 : 0.105, scale: 0.6, start: round2(start + 0.45), duration: round2(Math.max(0.9, dur - 0.6)) });
         return;
       }
 
@@ -131,7 +136,7 @@
         const id = want.find(has) || CTA_3D_DEFAULT.find(has);
         if (DX?.createEffect && id) {
           // Arriba si el centro ya tiene la tarjeta del CTA; así el botón 3D acompaña sin taparla
-          addFx(id, { start: round2(start + 0.1), duration: round2(Math.max(1.2, dur + 0.3)), x: 0.5, y: centerBusy ? 0.24 : widgetY, scale: centerBusy ? 0.9 : 1.05 }, 'cta');
+          addFx(id, { start: round2(start + 0.1), duration: round2(Math.max(1.2, dur + 0.3)), x: 0.5, y: avatar ? 0.72 : (centerBusy ? 0.24 : widgetY), scale: avatar ? 0.8 : (centerBusy ? 0.9 : 1.05) }, 'cta');
           busy.push([start, end]);
         }
         addSticker(CTA_INTENTS, seg.text, { x: 0.74, y: 0.72, scale: 0.7, start: round2(start + 0.7), duration: round2(Math.max(0.8, dur - 0.6)) });
@@ -141,15 +146,15 @@
       if (!centerBusy && widgets < maxWidgets && DX?.createEffect && dur >= 1.2) {
         // Widget solo si DirectorDesign.sceneFor devuelve una escena para esta frase (sin widgets de reserva)
         let scene = typeof sceneFor === 'function' ? sceneFor(seg.text || '') : null;
-        if (scene && !has(scene.id)) scene = null;
+        if (scene && !isCleanScene(scene.id)) scene = null;
         if (scene) {
-          addFx(scene.id, { start: round2(start + 0.05), duration: round2(Math.max(1, dur - 0.1)), x: 0.5, y: scene.full ? 0.5 : widgetY, scale: scene.full ? 1.1 : 1.02, ...scene.props }, role);
+          addFx(scene.id, { start: round2(start + 0.05), duration: round2(Math.max(1, dur - 0.1)), x: 0.5, y: scene.full && !avatar ? 0.5 : widgetY, scale: scene.full && !avatar ? 1.1 : (avatar ? 0.86 : 1.02), ...scene.props, ...(avatar ? { y: widgetY } : {}) }, role);
           busy.push([start, end]);
           widgets++;
           return; // con widget central no va sticker: ocuparía el mismo ancho
         }
       }
-      if (addSticker(INTENTS, seg.text, { x: (side = 1 - side) ? 0.84 : 0.16, y: 0.43, scale: 0.6, start: round2(start + 0.35), duration: round2(Math.max(0.8, dur - 0.5)) })) return;
+      if (addSticker(INTENTS, seg.text, { x: (side = 1 - side) ? 0.84 : 0.16, y: avatar ? 0.62 : 0.43, scale: 0.6, start: round2(start + 0.35), duration: round2(Math.max(0.8, dur - 0.5)) })) return;
     });
 
     // Sonido solo cuando entra un elemento visual (tiempo = su inicio), con 2,5 s entre sonidos y sin repetir preset seguido
@@ -157,10 +162,12 @@
     const sfxCount = new Map();
     let lastPreset = '';
     events.slice().sort((a, b) => b.w - a.w || a.time - b.time).forEach(ev => {
+      if (sfx.length >= MAX_AUTO_SFX) return;
       if (sfxTimes.some(t => Math.abs(t - ev.time) < SFX_GAP)) return;
       sfxTimes.push(ev.time); ev.ok = true;
     });
-    events.filter(ev => ev.ok).sort((a, b) => a.time - b.time).forEach(ev => {
+    const accepted = events.filter(ev => ev.ok).sort((a, b) => a.time - b.time).slice(0, MAX_AUTO_SFX);
+    accepted.forEach(ev => {
       const pool = ev.sfx.filter(p => p !== lastPreset);
       const preset = choose(pool.length ? pool : ev.sfx, sfxCount, x => x, r);
       lastPreset = preset;

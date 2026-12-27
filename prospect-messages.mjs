@@ -443,7 +443,7 @@ export async function personalizeProspectMessageWithAI({
   const res = await callFreeLlmApi({
     systemPrompt,
     userPrompt,
-    profile: 'fast',
+    profile: 'prospects',
     temperature: 0.9,
     maxTokens: 200,
     timeoutMs: 12_000,

@@ -16,7 +16,7 @@
  */
 import { chromium } from 'playwright';
 import { readAgencyDB, computeClientEnabledPanels } from './agency-manager.mjs';
-import { ensurePlaywriterReady, getPlaywriterCdpUrl, trackOpenedTabs, acquireChromeTurn, detectChromeInstagramAccount } from './playwriter-helper.mjs';
+import { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, acquireChromeTurn, detectChromeInstagramAccount } from './playwriter-helper.mjs';
 import {
   loadState, withState, canAct, recordAction, applyBlock, applyScan, addCandidates, nextSeed, evaluateCandidate,
   queueExpiredBotFollows, readyUnfollows, pickPauseMs, pickSessionSize, pickRestMs, normalizeUsername
@@ -58,11 +58,16 @@ async function withChrome(handle, fn) {
   const release = await acquireChromeTurn(`bot de seguir @${handle}`, { log });
   let browser = null; let tabs = null;
   try {
-    browser = await chromium.connectOverCDP(await getPlaywriterCdpUrl({ account: handle, log }));
+    const cdpUrl = await getPlaywriterCdpUrl({ account: handle, log });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
+    browser = await chromium.connectOverCDP(cdpUrl);
     const context = browser.contexts()[0];
     tabs = trackOpenedTabs(context);
     // Pestaña de control: confirma que en ese Chrome está abierta TU cuenta (no cambia de cuenta solo)
     const ctl = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, ctl, { log });
+    }
     await ctl.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await sleep(2500);
     const current = normalizeUsername(await detectChromeInstagramAccount(ctl));

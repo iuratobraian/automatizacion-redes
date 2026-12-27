@@ -113,6 +113,13 @@
   // grandes se suben DIRECTO del navegador a Cloudinary y al servidor sólo le mandamos la URL.
   const INLINE_MAX_BYTES = 3 * 1024 * 1024; // base64 agranda ~33% → 3 MB ≈ 4 MB de JSON
   async function uploadBlobToCloudinary(blob, filename, type) {
+    if (window.KSDirectUpload) {
+      const asFile = blob instanceof File
+        ? blob
+        : new File([blob], filename, { type: blob?.type || (type === 'video' ? 'video/mp4' : 'image/jpeg') });
+      const up = await window.KSDirectUpload.upload(asFile, { folder: 'karen-studio' });
+      return up.url;
+    }
     let cfg = { cloudName: 'dpm4bnral', uploadPreset: 'tradeshare_uploads' };
     try {
       const { res } = await api('/api/agency/cloudinary-config');

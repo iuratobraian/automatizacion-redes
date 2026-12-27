@@ -135,3 +135,50 @@ test('contratos de app.js y reel-director.js: export manual no bloquea, avatar s
   assert.doesNotMatch(dir, /const cloneTurn = .*i % 2 === 0/);
   assert.match(dir, /OFF_TOPIC_STOCK_RE/);
 });
+
+test('avatar en silencio nunca a pantalla completa y el clip activo recupera su sonido', () => {
+  const app = read('fabrica de reels/app.js');
+  // El avatar mudo como clip base se dibuja en pantalla dividida con un apoyo
+  assert.match(app, /function isSilentAvatarClip\(clip\)/);
+  assert.match(app, /if \(isSilentAvatarClip\(clip\)\) \{[\s\S]{0,700}mode: 'split'/);
+  // Un avatar superpuesto en silencio usa encuadres editoriales dinámicos (split, split-side, pip-editorial; nunca burbuja circular)
+  assert.match(app, /keepDynamic = ov\.mode === 'split' \|\| ov\.mode === 'split-side' \|\| ov\.mode === 'pip-editorial'/);
+  assert.match(app, /role: 'silent-avatar'/);
+  assert.match(app, /role: overlay\.role \|\| ''/);
+  const ad = read('fabrica de reels/assistant-director.js');
+  assert.match(ad, /SILENT_AVATAR_LAYOUTS/);
+  assert.match(ad, /mode: 'split', splitRatio: 0\.5, position: 'bottom', role: 'silent-avatar'/);
+  assert.doesNotMatch(ad, /mode: 'pip-circle'/);
+  const rd = read('fabrica de reels/reel-director.js');
+  assert.match(rd, /async function apiJson\(url, init\)/);
+  assert.match(rd, /planQuery: Boolean\(/);
+  assert.match(rd, /__buildNonce/);
+  const dm = read('fabrica de reels/director-mind.js');
+  assert.match(dm, /__reelsLocalApiFetch/);
+  const rr = read('fabrica de reels/reel-renderer.js');
+  assert.match(rr, /function drawFaceAnchoredCover\(/);
+  assert.match(rr, /const ovIsAvatar = ov\.role === 'silent-avatar'/);
+  assert.match(app, /resolveOverlayMedia\(clip, clipLocalT, speed, opts, i\)/);
+  // La precarga deja el video silenciado: al activarse vuelve a sonar aunque no haya música (sin Web Audio)
+  assert.match(app, /\} else if \(!clip\.muted\) \{\s*clipVid\.muted = false;/);
+  assert.doesNotMatch(app, /else if \(!clip\.muted && audioGraph\)/);
+});
+
+test('motion respeta al avatar, no pisa guiones con voz y no corta frases largas', async () => {
+  const app = read('fabrica de reels/app.js');
+  assert.match(app, /function rowHasAvatar\(row\)/);
+  assert.match(app, /y: avatar \? 0\.66 : 0\.42/);
+  assert.match(app, /const keepScript = rowHasAvatar\(row\) \|\| Boolean\(row\.voice\?\.url\);/);
+  assert.match(app, /fitMotionScenes\(plan\.reel\.scenes/);
+  const ma = read('fabrica de reels/motion-autopilot.js');
+  assert.match(ma, /y: avatar \? 0\.72 : \(centerBusy \? 0\.24 : widgetY\)/);
+  assert.match(ma, /y: avatar \? 0\.6 : 0\.105/);
+  // splitLines: una frase larga ya no pierde el final
+  const src = read('fabrica de reels/text-fx.js');
+  const body = src.slice(src.indexOf('function splitLines'), src.indexOf('function resolveFont'));
+  const splitLines = new Function(`${body}; return splitLines;`)();
+  const frase = 'Si no tenés un plan de trading claro vas a perder plata todos los meses sin entender por qué';
+  const lines = splitLines(frase);
+  assert.ok(lines.length <= 4, `demasiados renglones: ${lines.length}`);
+  assert.equal(lines.join(' '), frase);
+});

@@ -51,7 +51,7 @@
       colorGrades: ['f-mejorada', 'natural'],
       bgEffects: ['none', 'vignette'],
       cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left'],
-      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'circle-reveal', 'wipe-diagonal', 'stripes', 'door-open'],
+      transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'editorial-clean',
       musicTracks: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
       hookLayouts: ['editorial-poster', 'glass-headline', 'minimal-authority'],
@@ -69,7 +69,7 @@
       colorGrades: ['warm-cine', 'f-calido'],
       bgEffects: ['vignette', 'light-leak'],
       cameraPool: ['zoom-in-slow', 'zoom-out-slow', 'pan-up', 'pan-left'],
-      transitions: ['crossfade', 'film-burn', 'light-leak', 'slide-up', 'zoom-in', 'portal-iris', 'zoom-blur', 'diamond-wipe'],
+      transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'cinema-minimal',
       musicTracks: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
       hookLayouts: ['cinema-band', 'editorial-poster', 'split-accent'],
@@ -87,7 +87,7 @@
       colorGrades: ['f-cine', 'f-suave'],
       bgEffects: ['bokeh-warm', 'vignette'],
       cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow'],
-      transitions: ['crossfade', 'fade-black', 'stack-up', 'light-leak', 'film-burn', 'zoom-out', 'zoom-blur', 'curtain-split'],
+      transitions: ['none', 'crossfade', 'fade-black', 'slide-up'],
       subtitleStyle: 'organic-story',
       musicTracks: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
       hookLayouts: ['cinema-band', 'glass-headline', 'editorial-poster'],
@@ -105,7 +105,7 @@
       colorGrades: ['vivid', 'cool-tech', 'duotone'],
       bgEffects: ['vignette', 'scanlines'],
       cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow'],
-      transitions: ['whip-up', 'whip-pan', 'flash-white', 'whip-down', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'spin-zoom', 'shake-cut', 'rgb-wave'],
+      transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'contrast-strip',
       musicTracks: ['cinematic-rise', 'trap-motivacional'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'editorial-poster'],
@@ -123,7 +123,7 @@
       colorGrades: ['f-vivido', 'vivid'],
       bgEffects: ['none', 'prism-flare'],
       cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow'],
-      transitions: ['scroll-down', 'whip-pan', 'zoom-in', 'stack-up', 'scroll-up', 'spin-zoom', 'glitch-cut', 'prism-split', 'tetris-blocks', 'cube-spin', 'shake-cut', 'pixelate', 'stripes'],
+      transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'word-pop',
       musicTracks: ['upbeat-pop', 'house-energia'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'glass-headline'],
@@ -141,7 +141,7 @@
       colorGrades: ['f-cine', 'cool-tech'],
       bgEffects: ['vignette', 'none'],
       cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow'],
-      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'wipe-diagonal', 'laser-slice', 'blinds-3d', 'door-open'],
+      transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'authority-pill',
       musicTracks: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech'],
       hookLayouts: ['minimal-authority', 'editorial-poster', 'cinema-band'],
@@ -761,17 +761,16 @@
 
       let transition = 'none';
       if (idx > 0 && nd) {
-        // Corte limpio dentro de la etapa; transición elegida por el cambio de etapa y con tope de transiciones fuertes
-        transition = nd.transitionFor(shots[idx - 1], st, { archTransitions: arch.transitions, prevTx, seed: idx + txOffset, strongBudget: strongMax - strongUsed });
-        if (nd.isStrongTransition(transition)) strongUsed++;
+        // Corte seco por defecto; transición editorial limpia solo al cambiar de etapa y sin efectos fuertes
+        const candidate = nd.transitionFor(shots[idx - 1], st, { archTransitions: arch.transitions, prevTx, seed: idx + txOffset, strongBudget: 0 });
+        transition = arch.transitions.includes(candidate) && !nd.isStrongTransition(candidate) ? candidate : 'none';
         if (transition !== 'none') prevTx = transition;
       } else if (idx > 0) {
-        const useCleanCut = idx % 3 === 0 && arch.id !== 'entretenimiento' && arch.id !== 'polemico';
-        if (!useCleanCut) {
-          const lastHere = lastTxSeq.split('>')[idx];
-          const txPool = arch.transitions.filter(t => t !== prevTx && t !== lastHere);
-          transition = txPool[(idx + txOffset) % txPool.length] || 'crossfade';
-          prevTx = transition;
+        // Solo cada cambio fuerte de tramo (1 de cada 4) lleva un crossfade/slide suave; el resto es corte seco
+        if (idx % 4 === 0) {
+          const cleanPool = arch.transitions.filter(t => t !== 'none' && t !== prevTx && t !== lastTxSeq.split('>')[idx]);
+          transition = cleanPool[(idx + txOffset) % cleanPool.length] || 'none';
+          if (transition !== 'none') prevTx = transition;
         }
       }
 
@@ -1452,7 +1451,39 @@
           const seenInStage = new Set();
           for (const q of qList) {
             log?.(`🔎 Escena "${st.stage}" (${q})…`);
-            // Página variable; si no deja ningún candidato válido (vacía o todo repetido/descartado) se prueba la 1
+            // 1) Curador IA con planificación visual por frase (evita clips genéricos y repetidos)
+            try {
+              const phrase = String(st.narration || st.headline || row.hook || q).slice(0, 260);
+              const niche = String(row.topicId || row.topic || clientMeta?.topic || '').trim();
+              const clientId = String(bridge.clientId?.() || clientMeta?.id || '');
+              const { res: cRes } = await bridge.fetch('/api/agency/admin/stock/curate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  query: q,
+                  phrase,
+                  niche,
+                  clientId,
+                  kind: 'video',
+                  need: 2,
+                  planQuery: true,
+                  excludeIds: [...usedIds].map(String)
+                })
+              });
+              const cData = cRes?.ok ? await cRes.json().catch(() => null) : null;
+              if (cData?.success && Array.isArray(cData.items) && cData.items.length) {
+                for (const it of cData.items) {
+                  if (!it?.url || usedIds.has(it.id) || seenInStage.has(it.id)) continue;
+                  const scored = scoreVisualCandidate(it, st, defaultMemory, cData.queryUsed || q);
+                  if (scored.ok && !excludeFps.has(scored.fingerprint)) {
+                    seenInStage.add(it.id);
+                    stagePool.push({ ...it, source: 'pixabay', ...scored, score: scored.score + (cData.curatedByAi ? 18 : 0) });
+                  }
+                }
+                if (stagePool.some(c => c.score >= 45)) break;
+              }
+            } catch {}
+            // 2) Respaldo: búsqueda directa con página variable
             for (const pg of [page, '1'].filter((x, k, a) => a.indexOf(x) === k)) {
               const qs = new URLSearchParams({ q, kind: 'video', page: pg, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
               let { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
@@ -1960,7 +1991,9 @@
       return { ok: true, kept: true };
     }
     if (!row.directorPlan?.premium || !row.premiumEvaluation) {
-      return prepareReel(i, { log, usePixabay, useVoice: Boolean(row.voice?.url) });
+      // Tras recargar no hay prefs del lote: por defecto se arma CON voz narradora (antes salía muda)
+      const prefs = root.ReelStudio?.state?.lastBatchPrefs;
+      return prepareReel(i, { log, usePixabay, useVoice: Boolean(row.voice?.url) || (prefs ? prefs.useVoice !== false : true) });
     }
     return { ok: true, evaluation: row.premiumEvaluation };
   }

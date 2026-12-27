@@ -304,7 +304,19 @@ async function waitForAccount(page, want, { log, timeoutMs = 5 * 60_000, reload 
     if (/challenge|two_factor|checkpoint|auth_platform/i.test(url)) {
       sawChallenge = true;
       bounceWarnedAt = 0;
-      if (!warned) { log(`📱 Instagram pide confirmar el ingreso de @${want} (aprobar desde el celular o código). Espero hasta 5 minutos…`); warned = true; }
+      if (!warned) {
+        log(`📱 Instagram pide confirmar el ingreso de @${want} (aprobar desde el celular o código). Espero hasta 5 minutos…`);
+        try {
+          const { notifyBotHelp } = await import('./chrome-profiles.mjs');
+          notifyBotHelp({
+            account: want,
+            bot: 'Instagram',
+            reason: 'challenge',
+            message: `Instagram pide confirmar el ingreso de @${want} (aprobación desde el celular o código). El bot espera hasta 5 minutos.`
+          });
+        } catch {}
+        warned = true;
+      }
       continue;
     }
     for (const t of [/^(Guardar información|Save info)$/i, /^(Ahora no|Not now)$/i]) {
@@ -312,7 +324,13 @@ async function waitForAccount(page, want, { log, timeoutMs = 5 * 60_000, reload 
       if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await sleep(1500); break; }
     }
     const current = normalizeHandle(await detectChromeInstagramAccount(page));
-    if (current === want) return true;
+    if (current === want) {
+      try {
+        const { resolveBotHelp } = await import('./chrome-profiles.mjs');
+        resolveBotHelp({ account: want });
+      } catch {}
+      return true;
+    }
     const nowUrl = page.url();
     // Si pasó por /challenge/ y volvió al feed con la cuenta anterior (>= 6s seguidos), cortamos rápido.
     if (sawChallenge && current && current !== want && !/\/(accounts\/login|challenge|two_factor|checkpoint|auth_platform)/i.test(nowUrl)) {

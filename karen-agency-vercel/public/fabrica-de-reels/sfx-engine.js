@@ -66,6 +66,13 @@
     { id: 'riser-snap', label: '🚀 Riser corto + chasquido' },
     { id: 'shake-rumble', label: '🫨 Temblor con golpe' },
     { id: 'pixel-bits', label: '👾 Bits de píxel (8 bits)' },
+    /* --- Pack Editorial Trading & Documental --- */
+    { id: 'data-tick', label: '📊 Tick preciso de datos / gráfico' },
+    { id: 'stamp-slam', label: '🔒 Sello metálico (Cuenta cerrada / Falso)' },
+    { id: 'sonar-ping', label: '🐋 Ping profundo (Tensión documental)' },
+    { id: 'soft-whoosh-dark', label: '🌑 Whoosh grave sedoso' },
+    { id: 'riser-hit-dark', label: '⚡ Riser corto + impacto grave' },
+    { id: 'check-crystal', label: '✅ Check cristalino (Plan cumplido)' },
     { id: 'none', label: 'Sin sonido' }
   ];
 
@@ -1170,6 +1177,74 @@
         o.connect(g); g.connect(master);
         o.start(now); o.stop(now + 0.45);
         noiseBurst(ac, master, now + 0.42, { dur: 0.06, type: 'highpass', f0: 2500, f1: 2500, peak: 0.9, attack: 0.001 });
+        break;
+      }
+      case 'data-tick': {
+        // Tick ultra limpio y preciso para números, gráficos y checklists (estilo Black Liquidity)
+        const o = ac.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(1450, now);
+        o.frequency.exponentialRampToValueAtTime(920, now + 0.032);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.24, now + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.038);
+        o.connect(g); g.connect(master);
+        o.start(now); o.stop(now + 0.045);
+        noiseBurst(ac, master, now, { dur: 0.014, type: 'highpass', f0: 3600, f1: 5200, peak: 0.28, attack: 0.001 });
+        break;
+      }
+      case 'stamp-slam': {
+        // Golpe metálico seco + sub-grave para sellos ("CUENTA CERRADA", "FALSO")
+        const rev = reverbSend(ac, master, 0.9, 3.2, 0.28);
+        pitchDrop(ac, master, now, { from: 135, to: 38, time: 0.16, peak: 0.95, release: 0.48 }).connect(rev);
+        noiseBurst(ac, master, now, { dur: 0.08, type: 'bandpass', f0: 1100, f1: 420, q: 1.5, peak: 0.72, attack: 0.001 }).connect(rev);
+        noiseBurst(ac, master, now, { dur: 0.035, type: 'highpass', f0: 2600, f1: 4800, peak: 0.4, attack: 0.001 });
+        break;
+      }
+      case 'sonar-ping': {
+        // Ping profundo con cola suave (ideal storytelling financiero / ballena / liquidez)
+        const rev = reverbSend(ac, master, 2.2, 2.4, 0.55);
+        const o = ac.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(523.25, now);
+        o.frequency.exponentialRampToValueAtTime(518, now + 0.65);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.28, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0006, now + 0.9);
+        o.connect(g); g.connect(master); g.connect(rev);
+        o.start(now); o.stop(now + 0.95);
+        break;
+      }
+      case 'soft-whoosh-dark': {
+        // Aire grave y sedoso para transiciones elegantes sin tapar la voz
+        noiseBurst(ac, master, now, { dur: 0.26, type: 'lowpass', f0: 950, f1: 220, q: 0.9, peak: 0.55, attack: 0.08 });
+        noiseBurst(ac, master, now + 0.03, { dur: 0.2, type: 'bandpass', f0: 420, f1: 1100, q: 1.1, peak: 0.28, attack: 0.07 });
+        break;
+      }
+      case 'riser-hit-dark': {
+        // Riser breve ascendente que remata en sub-impacto sobrio
+        const rev = reverbSend(ac, master, 1.3, 2.8, 0.32);
+        noiseBurst(ac, master, now, { dur: 0.36, type: 'bandpass', f0: 260, f1: 2600, q: 1.8, peak: 0.58, attack: 0.3 });
+        pitchDrop(ac, master, now + 0.34, { from: 110, to: 36, time: 0.22, peak: 0.92, release: 0.6 }).connect(rev);
+        break;
+      }
+      case 'check-crystal': {
+        // Dos notas limpias ascendentes para reforzar una regla cumplida o acierto
+        const rev = reverbSend(ac, master, 1.0, 2.6, 0.28);
+        [784, 1046.5].forEach((f, idx) => {
+          const t0 = now + idx * 0.075;
+          const o = ac.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(f, t0);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.28);
+          o.connect(g); g.connect(master); g.connect(rev);
+          o.start(t0); o.stop(t0 + 0.32);
+        });
         break;
       }
 

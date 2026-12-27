@@ -129,7 +129,7 @@ export async function buildCarouselPlanWithAI({
   const res = await callFreeLlmApi({
     systemPrompt,
     userPrompt,
-    profile: 'quality',
+    profile: 'creative',
     json: true,
     temperature: 0.65,
     maxTokens: 900,

@@ -1,6 +1,6 @@
 import { chromium as coreChromium } from '@xmorse/playwright-core';
 import { getCdpUrl } from 'playwriter';
-import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn, extensionIdFromCdpUrl, closeChromeAfterTask } from './playwriter-helper.mjs';
+import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, closeChromeAfterTask } from './playwriter-helper.mjs';
 import { chromium as localChromium, devices } from 'playwright';
 import path from 'path';
 import fs from 'fs';
@@ -369,11 +369,15 @@ async function createMobileBrowser(sessionPath, headless) {
     await acquireChromeTurn(`historia en @${selectedAccount}`);
     await ensurePlaywriterReady({ account: selectedAccount });
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     context = browser.contexts()[0];
     tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && useMyChrome && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page);
+    }
     try {
       await verifyChromeAccount(page, cdpUrl);
       await enableMobileModeInMyChrome(context, page);
@@ -481,12 +485,16 @@ async function createDesktopBrowser(sessionPath, headless) {
     console.log('🔗 [DESKTOP] Intentando conectar a Playwriter (Puerto 19988)...');
     if (useMyChrome) { await acquireChromeTurn(`publicar en @${selectedAccount}`); await ensurePlaywriterReady({ account: selectedAccount }); }
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     console.log('✅ ¡Conectado a Playwriter en modo DESKTOP!');
     context = browser.contexts()[0];
     tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && useMyChrome && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page);
+    }
     try {
       if (useMyChrome) await verifyChromeAccount(page, cdpUrl);
     } catch (err) {

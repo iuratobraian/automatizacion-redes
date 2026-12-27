@@ -154,10 +154,10 @@
 
   const bridge = () => window.__reelsDirectorBridge;
 
-  async function apiJson(url) {
+  async function apiJson(url, init) {
     const f = bridge()?.fetch;
     if (!f) throw new Error('Fábrica sin servidor');
-    const { res } = await f(url);
+    const { res } = await (init ? f(url, init) : f(url));
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.success === false) throw new Error(data.error || `Error ${res.status}`);
     return data;
@@ -260,11 +260,13 @@
   // Palabras que no sirven para saber si el video "es del tema" (aparecen en cualquier escena)
   const GENERIC = new Set(['person', 'people', 'man', 'woman', 'friends', 'hand', 'hands', 'night', 'day', 'home', 'kitchen', 'phone', 'smartphone', 'looking', 'worried', 'happy', 'sharing', 'party', 'screen', 'monitor', 'desk', 'office', 'room', 'city', 'luxury', 'modern', 'lifestyle', 'close', 'up', 'in', 'on', 'at', 'the', 'a', 'of', 'with', 'and', 'for', 'de', 'la', 'el', 'en', 'con', 'y']);
 
-  // Tags fuera de tema (hospital, frutas, utensilios, yoga, cascadas, golf, TV retro, veleros, medieval, béisbol, algas, flores, etc.)
-  const OFF_TOPIC_STOCK_RE = /\b(covid|coronavirus|mask|surgical|hospital|doctor|nurse|patient|sick|virus|vaccine|medicine|clinic|surgery|bed|sleeping|baby|toddler|lemon|orange|citrus|fruit|vegetable|spoon|fork|cutlery|kitchenware|yoga|meditat\w*|waterfall|golf|firework\w*|crt|television|retro tv|tv screen|sailboat|marina|yacht|jet ski|elderly|senior portrait|autumn forest|medieval|costume|cosplay|baseball|sports card|vintage card|seaweed|algae|fish|seafood|flower|flowers|floral|bouquet|candle|candles|garden|plant|leaf|leaves|wedding|bride|painting|illustration|drawing|sketch|animal|bird|insect|dog|cat|horse|cartoon|3d|render|green screen|chroma)\b/i;
+  // Tags fuera de tema (hospital, frutas, utensilios, yoga, cascadas, golf, TV retro, veleros, medieval, béisbol, algas, flores, hombre sin remera, código, puentes, caminos, pulgar 3D, etc.)
+  const OFF_TOPIC_STOCK_RE = /\b(covid|coronavirus|mask|surgical|hospital|doctor|nurse|patient|sick|virus|vaccine|medicine|clinic|surgery|bed|sleeping|baby|toddler|lemon|orange|citrus|fruit|vegetable|spoon|fork|cutlery|kitchenware|yoga|meditat\w*|waterfall|golf|firework\w*|crt|television|retro tv|tv screen|sailboat|marina|yacht|jet ski|elderly|senior portrait|autumn forest|medieval|costume|cosplay|baseball|sports card|vintage card|seaweed|algae|fish|seafood|flower|flowers|floral|bouquet|candle|candles|garden|plant|leaf|leaves|wedding|bride|painting|illustration|drawing|sketch|animal|bird|insect|dog|cat|horse|cartoon|3d|render|green screen|chroma|shirtless|bare chest|towel|mirror|naked|nsfw|bikini|lingerie|nigeria|africa|street market|vendor|headscarf|market stall|thumbs?\s*up|like button|source code|programming|coding|javascript|python|html|css|unity|matrix|hacker|suspension bridge|bridge|highway|dirt road|aerial road|hiking|trail|back of head)\b/i;
   const HEALTH_NICHE_RE = /(salud|health|medic|doctor|clinic|psicol|therap|estet|beauty|skin|spa|mascot|pet|dog|cat)/i;
   const FINANCE_NICHE_RE = /(trading|finanz|dinero|crypto|cripto|bolsa|invers|forex|econom)/i;
-  const FINANCE_TAGS_RE = /\b(stock market|stock chart|stocks|candlestick|trading|trader|forex|crypto|cryptocurrency|bitcoin|btc|eth|finance|financial|money|dollar|dollars|cash|currency|economy|economic|investor|investment|wall street|nasdaq|bank|banking|analytics|graph|graphs|chart|charts|portfolio|ticker|broker|laptop|computer|office|workspace)\b/i;
+  const FINANCE_TAGS_RE = /\b(stock market|stock chart|stock exchange|stocks|candlestick|trading|forex|crypto|cryptocurrency|bitcoin|btc|eth|finance|financial|money|dollar|dollars|cash|currency|economy|economic|investor|investment|wall street|nasdaq|bank|banking|analytics|graph|graphs|chart|charts|portfolio|ticker|broker)\b/i;
+  const DESK_TAGS_RE = /\b(laptop|computer|monitor|office|workspace|desk|calculator|notebook|screen)\b/i;
+  const DESK_BIZ_RE = /\b(business|work|data|market|chart|finance|money|trade|analysis|trading|plan|strategy|economy|investing|growth|report)\b/i;
   const NATURE_NICHE_RE = /(turismo|travel|viaj|fitness|gym|salud|psicol|gastro|cocina|comida|mascota|pet)/i;
   const isHealthQuery = (q, row) => HEALTH_NICHE_RE.test(`${q || ''} ${row?.topicId || ''} ${row?.topic || ''} ${typeof window !== 'undefined' ? window.__reelsClientTopic || '' : ''}`);
   const isFinanceRow = (q, row) => FINANCE_NICHE_RE.test(`${q || ''} ${row?.topicId || ''} ${row?.topic || ''} ${typeof window !== 'undefined' ? window.__reelsClientTopic || '' : ''}`);
@@ -275,13 +277,13 @@
   };
 
   /** Busca y se queda con videos curados por el agente IA (Pixabay + Pexels, sin repetir ni fuera de tema). */
-  async function pixabayVideos(query, need, seed = 0, row = null, kind = 'video') {
+  async function pixabayVideos(query, need, seed = 0, row = null, kind = 'video', phraseOverride = '') {
     const picked = [];
-    // 1) Intentar primero el curador IA local (Pixabay + Pexels + memoria anti-repetición por cliente/rubro)
+    // 1) Intentar primero el curador IA local (Pixabay + Pexels + planificación visual por frase + memoria anti-repetición)
     try {
       const clientId = typeof window !== 'undefined' ? String(window.ReelStudio?.state?.clientContext?.id || '') : '';
       const niche = String(row?.topicId || row?.topic || (typeof window !== 'undefined' ? window.__reelsClientTopic || '' : '')).trim();
-      const phrase = String(row?.hook || row?.script || query || '').slice(0, 220);
+      const phrase = String(phraseOverride || row?.hook || row?.script || query || '').slice(0, 260);
       const curated = await apiJson('/api/agency/admin/stock/curate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -292,13 +294,21 @@
           clientId,
           kind,
           need,
+          planQuery: Boolean(phraseOverride || row?.hook),
           excludeIds: [...used.pixabay]
         })
       }).catch(() => null);
       if (curated?.success && Array.isArray(curated.items) && curated.items.length) {
+        const allowHealthC = isHealthQuery(query, row);
+        const allowNatureC = isNatureRow(query, row);
+        const financeStrictC = isFinanceRow(query, row);
         for (const it of curated.items) {
           const sid = String(it?.id ?? '');
+          const tagsLower = String(it?.tags || '').toLowerCase();
           if (!it?.url || !sid || used.pixabay.has(sid) || picked.some(p => String(p.id) === sid)) continue;
+          // Doble control local: jamás aceptar stock basura o fuera de rubro aunque el modelo IA lo haya devuelto
+          if (tagsLower && !allowHealthC && !allowNatureC && OFF_TOPIC_STOCK_RE.test(tagsLower)) continue;
+          if (tagsLower && financeStrictC && !FINANCE_TAGS_RE.test(tagsLower) && !(DESK_TAGS_RE.test(tagsLower) && DESK_BIZ_RE.test(tagsLower))) continue;
           picked.push(it);
           if (picked.length >= need) return picked;
         }
@@ -326,7 +336,7 @@
         if (kind === 'video' && Number(it.duration) < 3) return false;
         if (/facebook|instagram|youtube|tiktok|logo|icon|emoji|animation|cartoon|3d|render|text|green screen|chroma/i.test(tags)) return false;
         if (!allowHealth && !allowNature && OFF_TOPIC_STOCK_RE.test(tags)) return false;
-        if (financeStrict && !FINANCE_TAGS_RE.test(tagsLower)) return false;
+        if (financeStrict && !FINANCE_TAGS_RE.test(tagsLower) && !(DESK_TAGS_RE.test(tagsLower) && DESK_BIZ_RE.test(tagsLower))) return false;
         if (anchors.length && !anchors.some(a => tagHasWord(tagsLower, a))) return false;
         return true;
       });
@@ -412,13 +422,13 @@
       } catch {}
     }
     if (files.length < need && phrases.length) {
-      // Un apoyo por frase, buscado con el rubro + lo que dice esa frase
-      const seed = seedOf(`${row.id || ''}|${row.hook || ''}`);
-      const qs = phrases.slice(0, need - files.length).map((p, idx) => phraseQuery(p, row, idx));
-      log?.(`🔎 Pixabay por frase: «${qs.join('», «')}»`);
+      // Un apoyo por frase, buscado con el rubro + lo que dice esa frase (con rotación real al re-armar)
+      const seed = seedOf(`${row.id || ''}|${row.hook || ''}|${Number(row.__buildNonce) || 0}`);
+      const qs = phrases.slice(0, need - files.length).map((p, idx) => phraseQuery(p, row, idx + (Number(row.__buildNonce) || 0)));
+      log?.(`🔎 Curando videos por frase: «${qs.join('», «')}»`);
       const found = [];
       for (let v = 0; v < qs.length; v++) {
-        const got = await pixabayVideos(qs[v], 1, seed + v, row).catch(() => []);
+        const got = await pixabayVideos(qs[v], 1, seed + v, row, 'video', phrases[v] || qs[v]).catch(() => []);
         const it = got.find(g => !found.some(f => String(f.id) === String(g.id)));
         if (it) { found.push(it); used.pixabay.add(String(it.id)); }
       }
@@ -426,7 +436,7 @@
       if (found.length < needStock) {
         const fallbackQs = queriesFor(row);
         for (let k = 0; k < fallbackQs.length && found.length < needStock; k++) {
-          const got = await pixabayVideos(fallbackQs[k], needStock - found.length, seed + 17 + k, row).catch(() => []);
+          const got = await pixabayVideos(fallbackQs[(k + (Number(row.__buildNonce) || 0)) % fallbackQs.length], needStock - found.length, seed + 17 + k, row, 'video', phrases[found.length] || row.hook || '').catch(() => []);
           got.forEach(it => { if (found.length < needStock && !found.some(f => String(f.id) === String(it.id))) { found.push(it); used.pixabay.add(String(it.id)); } });
         }
       }
@@ -446,15 +456,15 @@
     }
     if (!files.length) {
       const qs = queriesFor(row);
-      const seed = seedOf(`${row.id || ''}|${row.hook || ''}`);
-      log?.(`🔎 Pixabay: «${qs.join('», «')}»`);
+      const seed = seedOf(`${row.id || ''}|${row.hook || ''}|${Number(row.__buildNonce) || 0}`);
+      log?.(`🔎 Curando videos: «${qs.join('», «')}»`);
       // Un video por búsqueda (rotando), y si alguna no trae nada se completa con la principal
       const found = [];
       for (let v = 0; v < need && qs.length; v++) {
-        const got = await pixabayVideos(qs[(seed + v) % qs.length], 1, seed + v, row).catch(() => []);
+        const got = await pixabayVideos(qs[(seed + v) % qs.length], 1, seed + v, row, 'video', row.hook || '').catch(() => []);
         got.forEach(it => { if (!found.some(f => String(f.id) === String(it.id))) { found.push(it); used.pixabay.add(String(it.id)); } });
       }
-      if (found.length < need) (await pixabayVideos(qs[0] || queryFor(row), need - found.length, seed, row).catch(() => [])).forEach(it => { if (!found.some(f => String(f.id) === String(it.id))) found.push(it); });
+      if (found.length < need) (await pixabayVideos(qs[0] || queryFor(row), need - found.length, seed, row, 'video', row.hook || '').catch(() => [])).forEach(it => { if (!found.some(f => String(f.id) === String(it.id))) found.push(it); });
       for (const it of found) {
         try {
           files.push(new File([await blobFrom(it.urlLight || it.url, '/api/agency/admin/pixabay/file')], `pixabay-${it.id}.mp4`, { type: 'video/mp4' }));
@@ -507,10 +517,10 @@
     const hookEnd = clamp((chunks.find(c => c.end >= 3.5)?.end) || 4, 3.5, 5);
     const ctaStart = Math.max(hookEnd + 2, total - 4);
     const design = {
-      dyn: [{ id: `ch-cta-${i}`, kind: 'cta', emoji: '💬', text: `Comentá «${plan.keyword}»`, start: ctaStart, dur: total - ctaStart, inAnim: 'bounce-up', outAnim: 'fade-slide', align: 'center', zone: 7, variant: 0, skin: 'btn-ig', tilt: 0, rain: false, scale: 1.35, maxTextW: 260 }],
+      dyn: [{ id: `ch-cta-${i}`, kind: 'cta', emoji: '', text: `Comentá «${plan.keyword}»`, start: ctaStart, dur: total - ctaStart, inAnim: 'fade-slide', outAnim: 'fade-slide', align: 'center', zone: 7, variant: 0, skin: 'btn-ig', tilt: 0, rain: false, scale: 1.25, maxTextW: 260 }],
       fx: [],
-      stickers: [{ id: `ch-tap-${i}`, motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.83, scale: 0.6, start: ctaStart + 0.5, duration: total - ctaStart - 0.5, transition: 'pop', autoDirector: true }],
-      sfx: [{ id: `ch-sfx-${i}`, preset: 'pop', time: ctaStart, auto: true, autoDirector: true }]
+      stickers: [],
+      sfx: [{ id: `ch-sfx-${i}`, preset: 'check-crystal', time: ctaStart, auto: true, autoDirector: true }]
     };
     row.directorPlan = { style: 'charla', editable: true, hookSource: row.hook || '', chunks, hook: shortLine(row.hook || '', 16), hookEnd, keyword: plan.keyword, total: Number(total.toFixed(2)), beats: [{ kind: 'charla', start: 0, dur: total }], design };
     attachNarrativePlan(row, { style: 'charla', beats: row.directorPlan.beats, total: row.directorPlan.total, wordTimings: chunks, hasOwnVideo: true });
@@ -618,6 +628,18 @@
    * El primero sale al azar según cuántos clips tiene cada uno (así se usan todos), el resto por tamaño.
    */
   let lastPickedLookKey = '';
+  const LOOK_HISTORY_KEY = 'ks-director-recent-looks';
+  function readRecentLooks() {
+    try { return JSON.parse(localStorage.getItem(LOOK_HISTORY_KEY) || '[]') || []; } catch { return []; }
+  }
+  function pushRecentLook(key) {
+    if (!key) return;
+    lastPickedLookKey = key;
+    try {
+      const prev = readRecentLooks().filter(x => x !== key);
+      localStorage.setItem(LOOK_HISTORY_KEY, JSON.stringify([key, ...prev].slice(0, 3)));
+    } catch {}
+  }
   function lookGroups(items) {
     const m = new Map();
     for (const x of items) {
@@ -626,16 +648,21 @@
       m.get(k).push(x);
     }
     const entries = [...m.entries()].sort((a, b) => b[1].length - a[1].length);
-    let pickPool = entries;
-    if (entries.length > 1 && lastPickedLookKey) {
-      const rotated = entries.filter(([k]) => k !== lastPickedLookKey);
-      if (rotated.length) pickPool = rotated;
+    // Rotación PAREJA entre todos los looks con al menos 3 clips (evita repetir siempre el look más grande)
+    const rich = entries.filter(([, g]) => g.length >= 3);
+    let pickPool = rich.length ? rich : entries;
+    const recent = new Set([lastPickedLookKey, ...readRecentLooks()].filter(Boolean));
+    if (pickPool.length > 1 && recent.size) {
+      const fresh = pickPool.filter(([k]) => !recent.has(k));
+      if (fresh.length) pickPool = fresh;
+      else if (lastPickedLookKey) {
+        const notLast = pickPool.filter(([k]) => k !== lastPickedLookKey);
+        if (notLast.length) pickPool = notLast;
+      }
     }
-    const total = pickPool.reduce((n, [, g]) => n + g.length, 0);
-    let r = Math.random() * total;
-    const chosenEntry = pickPool.find(([, g]) => (r -= g.length) < 0) || pickPool[0];
+    const chosenEntry = pickPool[Math.floor(Math.random() * pickPool.length)] || entries[0];
     if (chosenEntry) {
-      lastPickedLookKey = chosenEntry[0];
+      pushRecentLook(chosenEntry[0]);
       const idx = entries.findIndex(([k]) => k === chosenEntry[0]);
       if (idx > 0) entries.unshift(...entries.splice(idx, 1));
     }
@@ -938,7 +965,9 @@
     // Transiciones con motivo (phrase-intent.js): el avatar entra con corte seco (se ve entero y quieto) y el apoyo
     // entra según lo que dice el avatar antes o el texto que lleva (giro → barrido, número → zoom…), espaciadas ≥ 3 s.
     // La red del Director solo puede cambiarla por otra del MISMO motivo, nunca poner efectos sin razón.
-    const AV_TX = ['zoom-in', 'zoom-blur', 'crossfade', 'slide-up', 'slide-left', 'whip-pan', 'glitch-cut', 'shake-cut', 'wipe-diagonal'];
+    // Todas las transiciones de corte que dibuja el renderer (antes 9): phrase-intent elige según la frase
+    const AV_TX = (window.ReelPresets?.clipTransitions || []).map(x => x.id).filter(id => id && id !== 'none');
+    if (!AV_TX.length) AV_TX.push('zoom-in', 'zoom-blur', 'crossfade', 'slide-up', 'slide-left', 'whip-pan', 'glitch-cut', 'shake-cut', 'wipe-diagonal');
     const PI = window.PhraseIntent;
     const phraseOfClip = c => (c.avatar ? saidBy(c) : String(c.__textForTx || ''));
     let clipAt = 0;
@@ -965,6 +994,8 @@
           { reel: brainReel, avoid: n > 1 ? [clips[n - 1].transition] : [], explore: 0.2 }) || ruled
         : ruled;
       c.sfx = c.transition === 'none' ? 'none' : 'auto';
+      // Del avatar al apoyo (ya terminó su frase) la transición se ve; hacia el avatar sigue siendo corte seco
+      if (c.transition !== 'none' && !c.avatar && clips[n - 1]?.avatar) c.allowAvatarTransition = true;
     });
     row.clips = clips;
     row.avatarMode = true;
@@ -1040,10 +1071,35 @@
     ctx.restore();
   }
 
+  /** Los 5 formatos editoriales oficiales de la Fábrica de Reels. */
+  const REEL_FORMATS = Object.freeze({
+    cinematic: { id: 'cinematic', label: 'Cinemático (B-roll + voz en off)' },
+    avatar_support: { id: 'avatar_support', label: 'Avatar + escenas de apoyo' },
+    talking_head: { id: 'talking_head', label: 'Persona hablando a cámara' },
+    editorial_data: { id: 'editorial_data', label: 'Editorial limpio (datos y comparaciones)' },
+    real_story: { id: 'real_story', label: 'Historia o transformación real' }
+  });
+
+  function selectReelFormat(row = {}, { ownVideos = [], hasMatchingAvatar = false, hasVerifiedStory = false } = {}) {
+    const firstDur = Number(ownVideos?.[0]?.duration) || 0;
+    if (ownVideos.length === 1 && firstDur >= 8) return 'talking_head';
+    if (hasMatchingAvatar) return 'avatar_support';
+    const code = String(row?.contentTypeCode || row?.contentType || '').trim().charAt(0).toUpperCase();
+    if (hasVerifiedStory && (code === 'G' || /\b(historia|caso real|antes y despu[eé]s|transformaci[oó]n)\b/i.test(`${row?.hook || ''} ${row?.problem || ''}`))) {
+      return 'real_story';
+    }
+    if (['B', 'C', 'D'].includes(code) || /\b(mito|vs\.?|versus|compar|\d+\s*%|\b\d+\s+(pasos|errores|reglas|claves))\b/i.test(`${row?.hook || ''} ${row?.problem || ''} ${row?.development || ''}`)) {
+      return 'editorial_data';
+    }
+    return 'cinematic';
+  }
+
   async function prepare(i, { log } = {}) {
     const b = bridge();
     const row = b?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
+    // Cada nuevo armado rota la semilla para no repetir siempre el mismo video, página ni corte
+    row.__buildNonce = (Number(row.__buildNonce) || 0) + 1;
     // Antes de rehacerlo: si cambiaste algo de lo que eligió, lo aprende. Después, las elecciones viejas sin premio se olvidan
     try { window.DirectorMind?.learnFromEdits(row, window.DirectorBrain?.nicheOf(row)); } catch (_) {}
     delete row.__dirSnapshot; // la foto vieja no sirve para el plan nuevo
@@ -1056,35 +1112,90 @@
     // Material del cliente al día ANTES de mirar los videos propios (para descartar los usados o en la papelera)
     await fetchClientMedia(b.clientId?.()).catch(() => []);
     const own = ownVideoIndexes(row);
-    // Avatar: si el reel ya trae un video de avatar (o se eligió el estilo), sus 3 frases se intercalan con apoyo.
+    const ownObjs = own.map(ix => b.videos()[ix]).filter(Boolean);
+    // Avatar: si el reel ya trae un video de avatar (o se eligió el estilo), sus frases se intercalan con apoyo.
     const ownAvatar = row.avatarMode !== false && own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
-    // Clon digital: sin video propio, todos los reels llevan el avatar rotando frases distintas
+    // Clon digital: solo entra si tiene clips compatibles; si no encaja, se sigue con formato limpio sin avatar
     const cloneTurn = style === 'auto' && !own.length && row.avatarMode !== false && await hasAvatarClone();
+    const selectedFormat = selectReelFormat(row, {
+      ownVideos: ownObjs,
+      hasMatchingAvatar: Boolean(ownAvatar || row.avatarMode === true || cloneTurn),
+      hasVerifiedStory: Boolean(row.verifiedStory || row.isRealCase)
+    });
+    if (row.cfg) row.cfg.reelFormat = selectedFormat;
+    else row.cfg = { reelFormat: selectedFormat };
+    log?.(`🎯 Formato editorial elegido: ${REEL_FORMATS[selectedFormat].label}`);
+    // ¿Aplicar el estilo «Editorial Carrusel» (misma estética que los carruseles + avatar si tiene)?
+    const wantsEditorial = Boolean(window.EditorialCarouselStyle && (style === 'editorial' || style === 'auto'));
+    const finalizeEditorial = (res, { allowSilent = false } = {}) => {
+      if (!res?.ok || !wantsEditorial || !row.directorPlan) return res;
+      const ECS = window.EditorialCarouselStyle;
+      const attached = ECS.attachToPlan(row);
+      if (attached?.theme) {
+        row.cfg = {
+          ...(row.cfg || {}),
+          // Limpiar widgets/stickers/botones automáticos para mantener la estética limpia de revista
+          dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+          stickers: (row.cfg?.stickers || []).filter(s => s && !s.auto && !s.autoDirector),
+          ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
+          interleaveTemplate: false,
+          templateSegments: [],
+          beatsOn: false,
+          beats: []
+        };
+        if (allowSilent) row.directorPlan.allowSilent = true;
+        log?.(`📰 Estilo editorial aplicado: «${attached.theme.name}» (${attached.slides.length} placas)`);
+      }
+      return res;
+    };
+    // Si eligió «editorial» explícitamente, verificar si el cliente tiene avatar/clon para integrarlo
+    const editorialHasAvatar = style === 'editorial' && row.avatarMode !== false && (ownAvatar || row.avatarMode === true || await hasAvatarClone());
     // Avatar + asistente: el avatar/clon abre y cierra, la asistente (voz gratis) explica sobre el apoyo
-    const useAssistant = window.AssistantDirector && (style === 'asistente' || (style === 'auto' && !row.cfg?.avatarOnlyVoice && (row.cfg?.assistantVoiceProvider || row.cfg?.lastDirectorStyle === 'asistente' || (!ownAvatar && (row.avatarMode || cloneTurn)))));
+    const useAssistant = window.AssistantDirector && (
+      style === 'asistente'
+      || ((style === 'auto' || style === 'editorial') && !row.cfg?.avatarOnlyVoice && (row.cfg?.assistantVoiceProvider || row.cfg?.lastDirectorStyle === 'asistente' || (!ownAvatar && (row.avatarMode || cloneTurn || editorialHasAvatar))))
+    );
+    let skipForcedAvatar = false;
     if (useAssistant) {
       const r = await window.AssistantDirector.prepare(i, row, plan, log, assistantCtx()).catch(err => ({ ok: false, reason: err.message }));
-      // Lote con voz: si la asistente no puede, sigue Producción Premium (también con voz que cuenta el guion);
-      // nunca el avatar solo con frases sueltas, que no explica la idea
+      // Lote con voz: si la asistente no puede, sigue Producción Premium o Editorial Carrusel;
+      // nunca el avatar solo con frases sueltas ni forzado cuando no encaja con el guion
       if (r.ok || (style === 'asistente' && !row.cfg?.directorFallback)) {
-        if (r.ok) attachNarrativePlan(row, { style: 'asistente', beats: row.directorPlan?.beats || [], total: r.total || row.directorPlan?.total || 0, wordTimings: (Array.isArray(r.wordTimings) && r.wordTimings.length ? r.wordTimings : row.voiceWordTimings) || [], hasOwnVideo: own.length > 0 });
+        if (r.ok) {
+          attachNarrativePlan(row, { style: 'asistente', beats: row.directorPlan?.beats || [], total: r.total || row.directorPlan?.total || 0, wordTimings: (Array.isArray(r.wordTimings) && r.wordTimings.length ? r.wordTimings : row.voiceWordTimings) || [], hasOwnVideo: own.length > 0 });
+          finalizeEditorial(r);
+        }
         return r;
       }
-      log?.(style === 'asistente' ? `${r.reason} → sigo con Producción Premium (voz + guion)` : `${r.reason} → sigo con Avatar + apoyo`);
+      const noAvatarFit = /encaj|compat|gancho|avatar|clip|tema|frase|sin.*video/i.test(String(r.reason || ''));
+      if ((style === 'auto' || style === 'editorial') && noAvatarFit && !ownAvatar) {
+        skipForcedAvatar = true;
+        row.cfg.reelFormat = selectReelFormat(row, { ownVideos: ownObjs, hasMatchingAvatar: false, hasVerifiedStory: Boolean(row.verifiedStory || row.isRealCase) });
+        log?.(`${r.reason} → sin forzar avatar, sigo con formato ${REEL_FORMATS[row.cfg.reelFormat].label}`);
+      } else {
+        log?.(style === 'asistente' ? `${r.reason} → sigo con Producción Premium (voz + guion)` : `${r.reason} → sigo con Avatar + apoyo`);
+      }
     }
-    if (style === 'avatar' || (style === 'auto' && (ownAvatar || row.avatarMode || cloneTurn))) {
+    if (style === 'avatar' || ((style === 'auto' || style === 'editorial') && !skipForcedAvatar && (ownAvatar || row.avatarMode || cloneTurn || editorialHasAvatar))) {
       const r = await prepareAvatar(i, row, plan, log).catch(err => ({ ok: false, reason: err.message }));
-      if (r.ok || style === 'avatar') return r;
-      log?.(`${r.reason} → sigo con el estilo normal`);
+      if (r.ok || style === 'avatar') return finalizeEditorial(r);
+      log?.(`${r.reason} → sigo con formato limpio sin avatar`);
     }
     if (style === 'charla' || (style === 'auto' && own.length === 1 && Number(b.videos()[own[0]]?.duration) >= 8)) {
       if (own.length) {
         const r = await prepareCharla(i, row, own[0], plan, log).catch(err => ({ ok: false, reason: err.message }));
         if (r.ok || style === 'charla') return r;
-        log?.(`${r.reason} → estilo tarjetas`);
+        log?.(`${r.reason} → estilo editorial`);
       } else if (style === 'charla') {
         return { ok: false, reason: 'El estilo Charla necesita un video del cliente hablando a cámara' };
       }
+    }
+    // Estilo «Editorial Carrusel» sin avatar (cliente sin avatar aún, o ninguna frase encajó):
+    // arma el reel con la misma estética exacta de los carruseles sobre B-roll / fotos veladas + voz opcional.
+    if (wantsEditorial) {
+      const edRes = await prepareEditorial(i, row, plan, log).catch(err => ({ ok: false, reason: err.message }));
+      if (edRes?.ok) return edRes;
+      log?.(`${edRes?.reason || 'Sin placas editoriales'} → sigo con Producción Premium`);
     }
     // Si no es Charla y PremiumProducer está disponible (y no fue desactivado), delegar al Modo Producción Audiovisual Premium
     if (style !== 'charla' && own.length !== 1 && window.PremiumProducer && row.cfg?.premiumMode !== false) {
@@ -1123,7 +1234,7 @@
       const ix = vids[v];
       const vDur = Number(b.videos()[ix]?.duration) || 6;
       // Stock: se entra ya en movimiento (los videos suelen arrancar con un segundo quieto); punto variable por reel
-      const stockSkip = row.__fromStock && vDur > 6 ? Math.round((0.3 + Math.min(1.6, vDur * 0.2) * ((seedOf(`${row.id || ''}|${ix}`) % 100) / 100)) * 100) / 100 : 0;
+      const stockSkip = row.__fromStock && vDur > 6 ? Math.round((0.3 + Math.min(1.6, vDur * 0.2) * ((seedOf(`${row.id || ''}|${ix}|${Number(row.__buildNonce) || 0}`) % 100) / 100)) * 100) / 100 : 0;
       const from = ownStart.get(ix) || stockSkip;
       // Margen de 0,4 s: el archivo termina unas décimas antes de su duración y el final salía en negro
       const full = Math.max(1, (Number(b.videos()[ix]?.duration) || 6) - from - 0.4);
@@ -1149,7 +1260,12 @@
 
     // Arte con las piezas de la Fábrica (tarjetas, widgets 3D, stickers, sonidos, transiciones)
     const design = window.DirectorDesign?.build(row, plan, i) || null;
-    if (design) clips.forEach((c, n) => { if (n > 0) { c.transition = design.transitions[n % design.transitions.length]; c.sfx = 'auto'; } });
+    if (design) clips.forEach((c, n) => {
+      if (n > 0) {
+        c.transition = design.transitions[n % design.transitions.length] || 'none';
+        c.sfx = 'none';
+      }
+    });
 
     row.clips = clips;
     row.directorPlan = { hookSource: row.hook || '', beats: plan.beats, keyword: plan.keyword, total: Number(t.toFixed(2)), design, editable: true, fromStock: Boolean(row.__fromStock) };
@@ -1163,8 +1279,8 @@
       // Diseño manual respetado: si ya hay widgets manuales, el Director no suma los suyos (no se enciman)
       dynamicFx: (() => { const man = (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector); return man.length ? man : (design?.fx || []); })(),
       stickers: [...(row.cfg?.stickers || []).filter(s => !s.auto && !s.autoDirector), ...(design?.stickers || [])],
-      beats: [{ id: `dir-hook-${i}`, kind: 'opener', emoji: '🔥', text: plan.beats[0].text, start: 0.1, dur: Math.max(1, plan.beats[0].dur - 0.15),
-        inAnim: 'zoom-punch', outAnim: 'fade-slide', align: 'left-in', zone: 1, variant: 0, skin: 'rounded', tilt: 0, rain: false, scale: 1.55, maxTextW: 230 },
+      beats: [{ id: `dir-hook-${i}`, kind: 'opener', emoji: '', text: plan.beats[0].text, start: 0.1, dur: Math.max(1, plan.beats[0].dur - 0.15),
+        inAnim: 'fade-slide', outAnim: 'fade-slide', align: 'center', zone: 1, variant: 0, skin: 'rounded', tilt: 0, rain: false, scale: 1.45, maxTextW: 240 },
         ...(design?.dyn || [])],
       beatsOn: true,
       extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
@@ -1257,9 +1373,160 @@
     return bh;
   }
 
+  /** Estilo «Editorial Carrusel» sin avatar: secuencia de placas editoriales 01/N..N/N sobre B-roll velado + voz opcional. */
+  async function prepareEditorial(i, row, plan, log) {
+    const b = bridge();
+    const ECS = window.EditorialCarouselStyle;
+    if (!ECS) return { ok: false, reason: 'Falta el módulo Editorial Carrusel' };
+    const beats = ECS.buildEditorialPlanBeats(row, plan);
+    if (!beats.length) return { ok: false, reason: 'El guion no tiene contenido para las placas editoriales' };
+
+    // Voz opcional por placa (si VoxStudio está disponible): ajusta la duración de cada placa a la voz
+    let allowSilent = false;
+    let voiceFile = null;
+    const voiceParts = [];
+    if (window.VoxPanel?.generateVoiceFile && row.cfg?.editorialVoice !== false) {
+      const voiceName = row.cfg?.assistantVoice || 'Kore';
+      const voiceStyle = row.cfg?.assistantVoiceStyle || 'Tono sereno, seguro y cercano.';
+      const provider = row.cfg?.assistantVoiceProvider === 'gemini' ? 'gemini' : 'free';
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const decodeBuf = async f => {
+        const ac = new AC();
+        try { return await ac.decodeAudioData(await f.arrayBuffer()); } finally { ac.close?.().catch?.(() => {}); }
+      };
+      let voiceOkAll = true;
+      for (let k = 0; k < beats.length; k++) {
+        const speakTxt = [beats[k].text, beats[k].sub].filter(Boolean).join('. ').replace(/[🎁👇💬📌]/gu, '').trim();
+        if (!speakTxt || speakTxt.length < 4) { voiceParts.push(null); continue; }
+        log?.(`🎙️ Voz editorial placa ${k + 1}/${beats.length}…`);
+        let f = null;
+        for (let a = 0; a < 2 && !f; a++) {
+          try { f = await window.VoxPanel.generateVoiceFile(speakTxt, voiceName, voiceStyle, { provider }); }
+          catch { await new Promise(r => setTimeout(r, 900)); }
+        }
+        if (!f || !AC) { voiceOkAll = false; break; }
+        try {
+          const buf = await decodeBuf(f);
+          voiceParts.push({ buf, dur: buf.duration });
+          beats[k].dur = Number(clamp(buf.duration + 0.55, 2.4, 8.5).toFixed(2));
+        } catch {
+          voiceOkAll = false;
+          break;
+        }
+      }
+      if (voiceOkAll && voiceParts.some(Boolean) && window.AssistantDirector?.encodeWav) {
+        let cursor = 0;
+        beats.forEach(bt => { bt.start = Number(cursor.toFixed(2)); cursor += bt.dur; });
+        const firstBuf = voiceParts.find(Boolean).buf;
+        const rate = firstBuf.sampleRate;
+        const out = new Float32Array(Math.ceil(cursor * rate));
+        voiceParts.forEach((vp, k) => {
+          if (!vp) return;
+          const src = vp.buf.getChannelData(0);
+          const off = Math.round(((Number(beats[k].start) || 0) + 0.15) * rate);
+          for (let j = 0; j < src.length && off + j < out.length; j++) out[off + j] += src[j];
+        });
+        voiceFile = new File([window.AssistantDirector.encodeWav(out, rate)], `editorial-${Date.now().toString(36)}.wav`, { type: 'audio/wav' });
+      } else {
+        allowSilent = true;
+      }
+    } else {
+      allowSilent = true;
+    }
+
+    let cursor = 0;
+    beats.forEach(bt => { bt.start = Number(cursor.toFixed(2)); cursor += bt.dur; });
+    const total = Number(cursor.toFixed(2));
+
+    // Material de fondo sutil (cliente o stock curado por frase; si no hay, fondo editorial limpio)
+    const MAX_CLIPS = 4;
+    const phrases = beats.map(x => x.text).filter(Boolean);
+    const vids = await gatherVideos(i, Math.min(MAX_CLIPS, beats.length), log, { ignoreOwn: false, phrases }).catch(() => []);
+    if (!vids.length) log?.('Sin videos de apoyo: armo fondo editorial puro');
+    const clips = [];
+    if (vids.length) {
+      let k = 0;
+      const target = total / vids.length;
+      for (let v = 0; v < vids.length && k < beats.length; v++) {
+        const ix = vids[v];
+        const vDur = Number(b.videos()[ix]?.duration) || 6;
+        const full = Math.max(1, vDur - 0.4);
+        const isLast = v === vids.length - 1;
+        let dur = 0;
+        while (k < beats.length) {
+          const next = beats[k].dur;
+          if (dur > 0 && (dur + next > full - 0.05 || (!isLast && dur >= target - 0.4))) break;
+          dur += next; k++;
+        }
+        clips.push({ type: 'video', mediaIndex: ix, trimStart: 0, trimEnd: Number(Math.min(full, Math.max(1, dur)).toFixed(2)), muted: true, transition: v > 0 ? 'crossfade' : 'none', sfx: 'none' });
+      }
+      while (k < beats.length && clips.length < 6) {
+        const ix = b.cloneVideo(vids[clips.length % vids.length]);
+        const full = Math.max(1, (Number(b.videos()[ix]?.duration) || 6) - 0.4);
+        let dur = 0;
+        while (k < beats.length && (dur === 0 || dur + beats[k].dur <= full - 0.05)) { dur += beats[k].dur; k++; }
+        clips.push({ type: 'video', mediaIndex: ix, trimStart: 0, trimEnd: Number(Math.min(full, Math.max(1, dur)).toFixed(2)), muted: true, transition: 'crossfade', sfx: 'none' });
+      }
+    }
+
+    const sfx = [
+      { id: `ed-sfx-open-${i}`, preset: 'sub-drop', time: 0.04, auto: true, autoDirector: true },
+      ...(beats.length >= 3 ? [{ id: `ed-sfx-mid-${i}`, preset: 'soft-whoosh-dark', time: Math.max(3.6, Number(beats[Math.floor(beats.length / 2)].start) || 6), auto: true, autoDirector: true }] : []),
+      ...(beats.length >= 2 ? [{ id: `ed-sfx-end-${i}`, preset: 'check-crystal', time: Math.max(7.2, Number(beats[beats.length - 1].start) || total - 3), auto: true, autoDirector: true }] : [])
+    ].slice(0, 3);
+
+    row.clips = clips;
+    row.avatarMode = false;
+    row.directorPlan = {
+      style: 'editorial',
+      editorialMode: true,
+      allowSilent,
+      editable: true,
+      hookSource: row.hook || '',
+      keyword: plan.keyword,
+      beats,
+      total: clips.length ? Number(clips.reduce((a, c) => a + (c.trimEnd - c.trimStart), 0).toFixed(2)) : total
+    };
+    const attached = ECS.attachToPlan(row);
+    attachNarrativePlan(row, { style: 'editorial', beats, total: row.directorPlan.total, hasOwnVideo: false });
+    row.cfg = {
+      ...(row.cfg || {}),
+      director: true,
+      interleaveTemplate: false,
+      templateSegments: [],
+      beatsOn: false,
+      beats: [],
+      dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+      stickers: (row.cfg?.stickers || []).filter(s => s && !s.auto && !s.autoDirector),
+      ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
+      extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
+      customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoFx && !s.autoDirector), ...sfx],
+      duration: row.directorPlan.total,
+      speed: 1,
+      directorShade: 0.08
+    };
+    delete row.cfg.durationMode;
+    delete row.cfg.layoutSig;
+    if (voiceFile && window.StudioAudio?.setGeneratedVoiceAndSubtitles) {
+      await window.StudioAudio.setGeneratedVoiceAndSubtitles(i, {
+        file: voiceFile,
+        scriptText: beats.map(x => [x.text, x.sub].filter(Boolean).join(' ')).join(' '),
+        wordTimings: []
+      }).catch(() => {});
+    }
+    b.autoMusic?.(row.topicId || row.topic || '');
+    b.refresh(i);
+    log?.(`📰 Reel editorial armado con «${attached?.theme?.name || 'Editorial'}» (${attached?.slides?.length || beats.length} placas${allowSilent ? ', música' : ', voz + música'})`);
+    return { ok: true, total: row.directorPlan.total, style: 'editorial' };
+  }
+
   function draw(ctx, row, t, W, H, opts = {}) {
     const plan = row?.directorPlan;
     if (!plan?.beats?.length) return;
+    if (plan.editorialMode && window.EditorialCarouselStyle?.drawFrame) {
+      window.EditorialCarouselStyle.drawFrame(ctx, row, plan, t, W, H, { ...opts, row });
+      return;
+    }
     if (plan.style === 'avatar' || plan.style === 'asistente') {
       drawAvatar(ctx, plan, t, W, H, { ...opts, row });
       return;
@@ -1421,6 +1688,7 @@
     delete c.archetype;
     delete c.hookLayout;
     delete c.subtitleStyle;
+    delete c.editorialTheme;
     delete row.directorPlan;
     delete row.premiumEvaluation;
     delete row.__dirTried;
@@ -1438,7 +1706,7 @@
     if (!dlg?.showModal) return Promise.resolve(true);
     const $ = id => document.getElementById(id);
     const style = $('directorStartStyle'), len = $('directorStartLength'), voice = $('directorStartVoice');
-    const curStyle = $('directorStyleSelect')?.value || 'auto';
+    const curStyle = $('directorStyleSelect')?.value || 'editorial';
     if (style) style.value = curStyle;
     if (len) len.value = $('directorLengthSelect')?.value || 'corto';
     let savedVoice = 'avatar';
@@ -1455,9 +1723,24 @@
       if ($('directorStartTopicText')) $('directorStartTopicText').textContent = `Cambiar ${off.length} guion(es) de otro tema por guiones de ${label} (el rubro del cliente)`;
       if ($('directorStartTopic')) $('directorStartTopic').checked = true;
     }
+    // Si todos los guiones actuales ya se armaron, ofrecer y tildar "traer guiones nuevos" para no repetir siempre el mismo reel
+    const freshWrap = $('directorStartFreshWrap');
+    const freshChk = $('directorStartFresh');
+    const allBuilt = (() => {
+      const b = bridge();
+      let total = 0, built = 0;
+      for (let k = 0; b?.row(k); k++) {
+        total++;
+        const r = b.row(k);
+        if (r?.directorPlan?.beats?.length || ['listo', 'entregado'].includes(r?.production?.stage)) built++;
+      }
+      return total > 0 && built === total;
+    })();
+    if (freshWrap) freshWrap.hidden = !allBuilt;
+    if (freshChk) freshChk.checked = allBuilt;
     // La voz solo importa cuando el video lleva avatar
     const syncVoice = () => {
-      const show = ['auto', 'avatar', 'asistente'].includes(style?.value);
+      const show = ['editorial', 'auto', 'avatar', 'asistente'].includes(style?.value);
       if ($('directorStartVoiceWrap')) $('directorStartVoiceWrap').hidden = !show;
       if ($('directorStartVoiceNote')) $('directorStartVoiceNote').hidden = !show;
     };
@@ -1471,8 +1754,8 @@
         dlg.removeEventListener('close', onClose);
         if (dlg.open) dlg.close();
         if (ok && off.length && $('directorStartTopic')?.checked) F?.replaceScriptsForClient?.();
-        if (ok) applyDirectorStart(style?.value || 'auto', len?.value || 'corto', voice?.value || 'avatar');
-        resolve(ok);
+        if (ok) applyDirectorStart(style?.value || 'editorial', len?.value || 'corto', voice?.value || 'avatar');
+        resolve(ok ? { ok: true, rotateScripts: Boolean(allBuilt && $('directorStartFresh')?.checked) } : false);
       };
       const onClose = () => finish(false);
       dlg.addEventListener('close', onClose);
@@ -1499,7 +1782,7 @@
     for (let i = 0; b?.row(i); i++) {
       const row = b.row(i);
       const cfg = { ...(row.cfg || {}), directorStyle: style, reelLength: length };
-      if (voice === 'avatar') { delete cfg.assistantVoiceProvider; if (style === 'auto') cfg.avatarOnlyVoice = true; else delete cfg.avatarOnlyVoice; }
+      if (voice === 'avatar') { delete cfg.assistantVoiceProvider; if (style === 'auto' || style === 'editorial') cfg.avatarOnlyVoice = true; else delete cfg.avatarOnlyVoice; }
       else { cfg.assistantVoiceProvider = voice; delete cfg.avatarOnlyVoice; }
       row.cfg = cfg;
       // La voz que había grabado la asistente no puede quedar sonando encima del avatar
@@ -1518,19 +1801,24 @@
     if (tg) tg.onchange = async () => {
       if (tg.checked) {
         // Antes de armar nada, preguntar estilo, duración y voz; si cancela, el Director queda apagado
-        const ok = await askDirectorStart();
-        if (!ok) { tg.checked = false; return; }
+        const started = await askDirectorStart();
+        if (!started) { tg.checked = false; return; }
+        const rotateScripts = Boolean(started && typeof started === 'object' && started.rotateScripts);
+        window.__reelsDirectorArmed = true;
+        try { localStorage.setItem('ks-director-mode', '1'); } catch {}
+        window.__reelsSetDirectorMode?.(true);
+        const st = document.getElementById('factoryStatus');
+        const say = m => { if (st) st.textContent = m; };
+        const r = await window.__reelsFactory?.produceRows?.({ force: true, autoScripts: true, autoExport: true, rotateScripts }).catch(err => ({ ok: false, reason: err?.message || String(err) }));
+        if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
+        else if (r?.ok === false && r?.reason) say(`⚠️ ${r.reason}`);
+        else if (r && !r.count) say('⚠️ No había guiones ni biblioteca disponible para armar el lote.');
+        return;
       }
-      window.__reelsDirectorArmed = tg.checked; // solo arma reels si el usuario lo activó en esta sesión
-      try { localStorage.setItem('ks-director-mode', tg.checked ? '1' : '0'); } catch {}
-      window.__reelsSetDirectorMode?.(tg.checked);
-      if (!tg.checked) return undirectAll();
-      const st = document.getElementById('factoryStatus');
-      const say = m => { if (st) st.textContent = m; };
-      const r = await window.__reelsFactory?.produceRows?.({ force: true, autoScripts: true, autoExport: true }).catch(err => ({ ok: false, reason: err?.message || String(err) }));
-      if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
-      else if (r?.ok === false && r?.reason) say(`⚠️ ${r.reason}`);
-      else if (r && !r.count) say('⚠️ No había guiones ni biblioteca disponible para armar el lote.');
+      window.__reelsDirectorArmed = false; // solo arma reels si el usuario lo activó en esta sesión
+      try { localStorage.setItem('ks-director-mode', '0'); } catch {}
+      window.__reelsSetDirectorMode?.(false);
+      return undirectAll();
     };
     // Recordar el Director entre recargas: si estaba prendido, los reels ya armados se conservan
     let savedOn = false;
@@ -1610,8 +1898,9 @@
 
   /** Activar el Director desde otro lado (tablero de la Factory): pregunta y después arma. */
   async function start() {
-    const ok = await askDirectorStart();
-    if (!ok) return false;
+    const started = await askDirectorStart();
+    if (!started) return false;
+    const rotateScripts = Boolean(started && typeof started === 'object' && started.rotateScripts);
     const tg = document.getElementById('directorModeToggle');
     if (tg) tg.checked = true;
     try { localStorage.setItem('ks-director-mode', '1'); } catch {}
@@ -1619,7 +1908,7 @@
     window.__reelsSetDirectorMode?.(true);
     const st = document.getElementById('factoryStatus');
     const say = m => { if (st) st.textContent = m; };
-    window.__reelsFactory?.produceRows?.({ force: true, autoScripts: true, autoExport: true })
+    window.__reelsFactory?.produceRows?.({ force: true, autoScripts: true, autoExport: true, rotateScripts })
       .then(r => {
         if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
         else if (r?.ok === false && r?.reason) say(`⚠️ ${r.reason}`);
@@ -1630,6 +1919,8 @@
   }
 
   window.ReelDirector = Object.freeze({
+    REEL_FORMATS,
+    selectReelFormat,
     start,
     planFor,
     prepare,

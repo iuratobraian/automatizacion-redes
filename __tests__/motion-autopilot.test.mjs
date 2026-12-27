@@ -34,26 +34,27 @@ test('coloca piezas solo donde la frase lo justifica y un 3D de guardar en el ci
   assert.ok(out.fx.some(f => f.preset === 'ms-tip-bulb' && f.start >= 5.5 && f.start < 6), 'escena del tip en su momento');
   const cta = out.fx.find(f => f.start >= 11.5);
   assert.ok(cta && ['crystal-save', 'save-this'].includes(cta.preset), 'widget 3D de guardar en el cierre');
-  // «Esto le pasa a todos» no tiene señal semántica: sin sticker de relleno en el gancho
-  assert.ok(!out.stickers.some(s => s.start < 2.5), 'sin sticker de relleno en el gancho');
-  assert.ok(out.stickers.some(s => s.start >= 2.5 && s.start < 5.5), 'el «error» sí lleva su sticker');
-  // Cada sonido acompaña la entrada de un widget o sticker, nunca suelto
-  const starts = [...out.fx.map(f => f.start), ...out.stickers.map(s => s.start)];
+  // Por defecto NO agrega stickers/emojis automáticos (estética editorial limpia)
+  assert.equal(out.stickers.length, 0, 'sin stickers automáticos por defecto');
+  // Cada sonido acompaña la entrada de un widget, nunca suelto, y máximo 3
+  const starts = out.fx.map(f => f.start);
   out.sfx.forEach(x => assert.ok(starts.some(t => Math.abs(t - x.time) < 0.3), `sonido suelto en ${x.time}`));
-  assert.ok(out.sfx.length >= 2);
+  assert.ok(out.sfx.length >= 1 && out.sfx.length <= 3);
   // Sin repetir modelo y todo marcado para poder rehacerlo
   assert.equal(new Set(out.fx.map(f => f.preset)).size, out.fx.length);
   [...out.fx, ...out.stickers, ...out.sfx].forEach(x => assert.equal(x.motionAuto, true));
-  // Sonidos separados al menos 1,1 s
+  // Sonidos separados al menos 3,5 s
   const times = out.sfx.map(s => s.time).sort((a, b) => a - b);
-  times.slice(1).forEach((t, k) => assert.ok(t - times[k] >= 1.1));
+  times.slice(1).forEach((t, k) => assert.ok(t - times[k] >= 3.5));
 });
 
-test('no pone widget central donde ya hay una tarjeta: va un sticker al costado', () => {
+test('no pone widget central ni stickers automáticos donde ya hay una tarjeta (solo con allowEmojis)', () => {
   const MA = loadAutopilot();
-  const out = MA.place({ id: 'r2', cfg: {} }, segs.slice(0, 4).map((s, k) => (k ? { ...s, role: 'value' } : s)), { busy: [[2.5, 11.5]] });
-  assert.equal(out.fx.length, 0);
-  const side = out.stickers.filter(s => s.start >= 2.5);
+  const cleanOut = MA.place({ id: 'r2', cfg: {} }, segs.slice(0, 4).map((s, k) => (k ? { ...s, role: 'value' } : s)), { busy: [[2.5, 11.5]] });
+  assert.equal(cleanOut.fx.length, 0);
+  assert.equal(cleanOut.stickers.length, 0);
+  const emojiOut = MA.place({ id: 'r2', cfg: {} }, segs.slice(0, 4).map((s, k) => (k ? { ...s, role: 'value' } : s)), { busy: [[2.5, 11.5]], allowEmojis: true });
+  const side = emojiOut.stickers.filter(s => s.start >= 2.5);
   assert.equal(side.length, 3);
   side.forEach(s => assert.ok(s.x <= 0.16 || s.x >= 0.84));
 });

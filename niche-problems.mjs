@@ -128,7 +128,7 @@ export async function researchNicheProblems({
   const res = await callFreeLlmApi({
     systemPrompt,
     userPrompt,
-    profile: 'quality',
+    profile: 'viral',
     json: true,
     temperature: 0.7,
     maxTokens: 1200,

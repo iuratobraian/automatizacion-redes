@@ -3,11 +3,45 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { normalizeNicheDossier } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { uploadBase64ToCloudinaryShared } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 import { prepayQuote } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
-import { callFreeLlmApi } from './llm-router.mjs';
+import { callFreeLlmApi, extractJsonFromText, checkPromptInjectionWithGuard } from './llm-router.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
+import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
+
+async function callGeminiWithFallback({ apiKey, parts, temperature = 0.65, maxOutputTokens = 500, json = false, timeoutMs = 45_000 }) {
+  if (!apiKey) return null;
+  const deadline = Date.now() + Math.min(timeoutMs * 2, 90_000);
+  for (const model of geminiTextModels()) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1_500) break;
+    try {
+      const generationConfig = { temperature, maxOutputTokens };
+      if (json) generationConfig.responseMimeType = 'application/json';
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig }),
+        signal: AbortSignal.timeout(Math.min(timeoutMs, remaining))
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const msg = data?.error?.message || '';
+        if (isRetiredModelError(resp.status, msg)) markModelRetired(model);
+        if (shouldTryNextModel(resp.status, msg)) continue;
+        console.warn(`[GEMINI-FALLBACK] ${model} (${resp.status}):`, msg.slice(0, 120));
+        break;
+      }
+      const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+      if (text) return { text, model };
+    } catch (e) {
+      console.warn(`[GEMINI-FALLBACK] ${model}:`, String(e?.message || e).slice(0, 120));
+    }
+  }
+  return null;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -300,10 +334,14 @@ export function computeClientBotConfig(client = {}) {
   const commentsDefault = explicit.comments !== undefined
     ? Boolean(explicit.comments)
     : Boolean(isPaid && plan.communityManagement);
+  const tiktokDefault = bc.tiktokPublisher !== undefined
+    ? Boolean(bc.tiktokPublisher)
+    : Boolean(client.socialAccounts?.tiktok?.connected);
   return {
     autoPublisher: bc.autoPublisher !== undefined ? Boolean(bc.autoPublisher) : true,
     dmRound: bc.dmRound !== undefined ? Boolean(bc.dmRound) : (client.dmAutoSchedule !== false),
-    commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : commentsDefault
+    commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : commentsDefault,
+    tiktokPublisher: tiktokDefault
   };
 }
 
@@ -452,25 +490,20 @@ function generateId(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 }
 
-export async function uploadBase64ToCloudinary(base64Data, filename = 'asset.jpg') {
+export async function uploadBase64ToCloudinary(base64Data, filename = 'asset.jpg', explicitType = '') {
   try {
-    const isVideo = /\.(mp4|mov|webm|m4v)$/i.test(filename) || String(base64Data).startsWith('data:video/');
-    const dataUri = String(base64Data).startsWith('data:')
-      ? base64Data
-      : `data:${isVideo ? 'video/mp4' : 'image/jpeg'};base64,${base64Data}`;
-
-    const fd = new FormData();
-    fd.append('file', dataUri);
-    fd.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-    fd.append('folder', 'karen-studio');
-
-    const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${isVideo ? 'video' : 'image'}/upload`;
-    const res = await fetch(endpoint, { method: 'POST', body: fd });
-    const data = await res.json();
-    if (data?.secure_url) {
-      return { url: data.secure_url, publicId: data.public_id, provider: 'cloudinary' };
+    const res = await uploadBase64ToCloudinaryShared(base64Data, filename, explicitType, { folder: 'karen-studio' });
+    if (res?.url) {
+      return {
+        url: res.url,
+        publicId: res.publicId,
+        cloudName: res.cloudName,
+        accountId: res.accountId,
+        usedBackup: Boolean(res.usedBackup),
+        provider: 'cloudinary'
+      };
     }
-    console.warn('[Cloudinary] Respuesta sin secure_url:', data?.error?.message || data);
+    console.warn('[Cloudinary] Respuesta sin secure_url:', res?.error || res);
   } catch (err) {
     console.warn('[Cloudinary] Error subiendo:', err.message);
   }
@@ -1399,36 +1432,48 @@ export function addAdminNotification(db, input, title, message) {
   return notification;
 }
 
-export function saveClientUploadFile(clientId, filename, base64Data) {
-  const clientDir = path.join(CLIENT_UPLOADS_DIR, clientId);
-  if (!fs.existsSync(clientDir)) fs.mkdirSync(clientDir, { recursive: true });
+const ALLOWED_CLIENT_UPLOAD_EXTS = new Set([
+  '.jpg', '.jpeg', '.png', '.webp', '.gif',
+  '.mp4', '.mov', '.webm', '.m4v',
+  '.mp3', '.wav', '.m4a', '.ogg',
+  '.pdf'
+]);
 
-  const safeName = `${Date.now()}_${String(filename || 'asset.jpg').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-  const absPath = path.join(clientDir, safeName);
+function resolveSafeClientUploadPath(clientId, filename, fallbackName) {
+  const safeClientId = String(path.basename(String(clientId || ''))).replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!safeClientId || safeClientId === '.' || safeClientId === '..') {
+    throw new Error('Identificador de cliente inválido para subir archivos.');
+  }
+  const baseRoot = path.resolve(CLIENT_UPLOADS_DIR);
+  const clientDir = path.resolve(baseRoot, safeClientId);
+  if (!clientDir.startsWith(baseRoot + path.sep)) {
+    throw new Error('Ruta de cliente no permitida.');
+  }
+  const cleaned = path.basename(String(filename || fallbackName)).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const ext = path.extname(cleaned).toLowerCase();
+  if (!ALLOWED_CLIENT_UPLOAD_EXTS.has(ext)) {
+    throw new Error(`Tipo de archivo no permitido (${ext || 'sin extensión'}). Solo se aceptan imágenes, videos, audios o PDF.`);
+  }
+  if (!fs.existsSync(clientDir)) fs.mkdirSync(clientDir, { recursive: true });
+  const safeName = `${Date.now()}_${cleaned}`;
+  const absPath = path.resolve(clientDir, safeName);
+  if (!absPath.startsWith(clientDir + path.sep)) {
+    throw new Error('Ruta de archivo no permitida.');
+  }
+  return { safeClientId, safeName, absPath, url: `/agency-uploads/${safeClientId}/${safeName}` };
+}
+
+export function saveClientUploadFile(clientId, filename, base64Data) {
+  const { safeName, absPath, url } = resolveSafeClientUploadPath(clientId, filename, 'asset.jpg');
   const cleanBase64 = String(base64Data).replace(/^data:[^;]+;base64,/, '');
   fs.writeFileSync(absPath, Buffer.from(cleanBase64, 'base64'));
-
-  return {
-    filename: safeName,
-    absPath,
-    url: `/agency-uploads/${clientId}/${safeName}`
-  };
+  return { filename: safeName, absPath, url };
 }
 
 export function saveRawClientUploadFile(clientId, filename, buffer) {
-  const clientDir = path.join(CLIENT_UPLOADS_DIR, clientId);
-  if (!fs.existsSync(clientDir)) fs.mkdirSync(clientDir, { recursive: true });
-
-  const safeName = `${Date.now()}_${String(filename || 'video.mp4').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-  const absPath = path.join(clientDir, safeName);
+  const { safeName, absPath, url } = resolveSafeClientUploadPath(clientId, filename, 'video.mp4');
   fs.writeFileSync(absPath, buffer);
-
-  return {
-    filename: safeName,
-    absPath,
-    sizeBytes: buffer.length,
-    url: `/agency-uploads/${clientId}/${safeName}`
-  };
+  return { filename: safeName, absPath, sizeBytes: buffer.length, url };
 }
 
 export function generateAiDmReply(client, incomingMessage, senderUsername = '') {
@@ -1763,20 +1808,11 @@ Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase"
       const parts = [{ text: promptText }];
       if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
 
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { temperature: 0.65, maxOutputTokens: 450, responseMimeType: 'application/json' }
-        })
-      });
-      const data = await resp.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (rawText) {
-        const parsed = JSON.parse(rawText);
+      const gemRes = await callGeminiWithFallback({ apiKey: geminiKey, parts, temperature: 0.65, maxOutputTokens: 450, json: true });
+      if (gemRes?.text) {
+        const parsed = extractJsonFromText(gemRes.text);
         if (parsed?.caption) {
-          result = { ...parsed, engine: 'Aurora Vision Agent (Gemini 2.0 Flash)', cached: false };
+          result = { ...parsed, engine: `Aurora Vision Agent (${gemRes.model})`, cached: false };
         }
       }
     } catch (e) {
@@ -1826,11 +1862,16 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
   const audience = client?.targetAudience || (isPersonal ? 'seguidores y comunidad' : 'clientes ideales');
   const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
 
-  const sysPrompt = isPersonal
-    ? `Sos el Asistente de Contenido de Karen Studio. Esta es una CUENTA PERSONAL (no comercial): ${biz} | Categoría: ${category} | Temas: ${niche} | Tono: ${tone} | Comunidad: ${audience} | Formato foco: ${format}.${aiBrief} No propongas ventas, turnos ni mensajes de estética/servicios que no correspondan a la cuenta. Pedido del admin: ${cleanPrompt}`
-    : `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
+  const systemPrompt = isPersonal
+    ? `Sos el Asistente de Contenido de Karen Studio. Esta es una CUENTA PERSONAL (no comercial): ${biz} | Categoría: ${category} | Temas: ${niche} | Tono: ${tone} | Comunidad: ${audience} | Formato foco: ${format}.${aiBrief} No propongas ventas, turnos ni mensajes de estética/servicios que no correspondan a la cuenta.`
+    : buildTrainedSystemPrompt('marketing_consultant', {
+        niche,
+        client,
+        extraRules: `Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real.`
+      });
+  const sysPrompt = `${systemPrompt}\n\nPedido del admin: ${cleanPrompt}`;
 
-  const pooled = await callFreeLlmApi({ userPrompt: sysPrompt, profile: 'quality', temperature: 0.6, maxTokens: 500 });
+  const pooled = await callFreeLlmApi({ systemPrompt, userPrompt: cleanPrompt, profile: 'marketing', temperature: 0.6, maxTokens: 500 });
   if (pooled?.text) {
     const out = { answer: pooled.text, engine: `FreeLLMAPI Pool (${pooled.model})`, cached: false };
     cache[cacheKey] = out;
@@ -1840,18 +1881,9 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
 
   if (geminiKey) {
     try {
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: sysPrompt }] }],
-          generationConfig: { temperature: 0.6, maxOutputTokens: 500 }
-        })
-      });
-      const data = await resp.json();
-      const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (answer) {
-        const out = { answer, engine: 'Aurora Marketing Specialist (Token-Optimized)', cached: false };
+      const gemRes = await callGeminiWithFallback({ apiKey: geminiKey, parts: [{ text: sysPrompt }], temperature: 0.6, maxOutputTokens: 500 });
+      if (gemRes?.text) {
+        const out = { answer: gemRes.text, engine: `Aurora Marketing Specialist (${gemRes.model})`, cached: false };
         cache[cacheKey] = out;
         saveVisionCache(cache);
         return out;
@@ -1860,7 +1892,9 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
       console.warn('[MARKETING-AGENT] Fallback:', e.message);
     }
   }
-  throw new Error('La IA de marketing no está disponible. Configurá GEMINI_API_KEY para usar este consultor.');
+  throw new Error(geminiKey
+    ? 'La IA de marketing no respondió en este momento (cuota o demora). Probá de nuevo en unos segundos.'
+    : 'La IA de marketing no está disponible. Configurá GEMINI_API_KEY para usar este consultor.');
 }
 
 export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'feed', brief = '', imageUrl = '' }) {
@@ -1874,10 +1908,8 @@ export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'f
   const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la cuenta: ${client.aiContentBrief}.` : '';
   const targetTopic = String(topic || niche || biz).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
 
-  if (geminiKey) {
-    try {
-      const promptText = isPersonal
-        ? `Sos redactor de captions para la CUENTA PERSONAL "${biz}" (tipo: cuenta personal / NO comercial, categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format})${niche ? `. Temas habituales declarados: ${niche}` : ''}. ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
+  const promptText = isPersonal
+    ? `Sos redactor de captions para la CUENTA PERSONAL "${biz}" (tipo: cuenta personal / NO comercial, categoría: ${category}, tono: ${tone}, idioma: ${lang}, formato: ${format})${niche ? `. Temas habituales declarados: ${niche}` : ''}. ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
 Reglas obligatorias:
 - Escribí en primera persona, natural y humano, conectando directamente con lo que se ve en la imagen y las indicaciones.
 - NO menciones estética, clínica, tratamientos, servicios ni vendas nada salvo que la imagen o las indicaciones lo pidan explícitamente.
@@ -1885,33 +1917,43 @@ Reglas obligatorias:
 - Podés cerrar con una pregunta natural para conversar en comentarios y entre 3 y 5 hashtags relevantes a lo que realmente muestra el post.
 - NO uses nombres de archivo ni pongas título/prefijos como "FEED:" o "REEL:".
 Respondé SOLO JSON válido: {"title":"","hook":"primera frase natural","caption":"descripción completa lista para Instagram en primera persona","ctaDm":""}`
-        : `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
+    : `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
 Reglas obligatorias:
 - Describí o conectá directamente con lo que se ve en la imagen.
 - Incluí una pregunta natural al final para hacer participar a los seguidores en los comentarios.
 - Agregá entre 4 y 6 hashtags relevantes al final.
 - NO uses nombres de archivo ni pongas título/prefijos como "FEED:" o "REEL:".
 Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption":"descripción completa lista para Instagram con pregunta para comentarios y hashtags al final","ctaDm":"frase CTA"}`;
+
+  // Si no hay imagen que analizar, usar el perfil de IA exacto de cada especialista (ahorra cuota de Gemini Flash)
+  if (!imageUrl) {
+    const copyProfile = /reel|video/i.test(String(format)) ? 'script' : (/carrusel|carousel/i.test(String(format)) ? 'design_copy' : 'creative');
+    const pooled = await callFreeLlmApi({ userPrompt: promptText, profile: copyProfile, temperature: 0.75, maxTokens: 650, json: true });
+    const parsed = pooled?.json;
+    if (typeof parsed?.caption === 'string' && parsed.caption.trim()) {
+      return {
+        auroraEngine: `FreeLLMAPI Pool (${pooled.model}) · Karen Studio AI`,
+        title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
+        hook: parsed.hook || '',
+        ctaDm: parsed.ctaDm || '',
+        caption: parsed.caption.trim()
+      };
+    }
+  }
+
+  if (geminiKey) {
+    try {
       const parts = [{ text: promptText }];
       if (imageUrl) {
         const img = await resolveImageToBase64(imageUrl).catch(() => null);
         if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
       }
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { temperature: 0.75, maxOutputTokens: 650, responseMimeType: 'application/json' }
-        })
-      });
-      const data = await resp.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (rawText) {
-        const parsed = JSON.parse(rawText);
+      const gemRes = await callGeminiWithFallback({ apiKey: geminiKey, parts, temperature: 0.75, maxOutputTokens: 650, json: true });
+      if (gemRes?.text) {
+        const parsed = extractJsonFromText(gemRes.text);
         if (parsed?.caption) {
           return {
-            auroraEngine: 'Gemini 2.0 Flash · Karen Studio AI',
+            auroraEngine: `${gemRes.model} · Karen Studio AI`,
             title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
             hook: parsed.hook || '',
             ctaDm: parsed.ctaDm || '',
@@ -1989,21 +2031,14 @@ export async function callTradeShareMultiAI({ systemPrompt = '', userPrompt = ''
 
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY');
   if (geminiKey) {
-    try {
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `${systemPrompt ? systemPrompt + '\n\n' : ''}${userPrompt}` }] }],
-          generationConfig: { temperature, maxOutputTokens: maxTokens }
-        })
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (txt) return txt;
-      }
-    } catch {}
+    const gemRes = await callGeminiWithFallback({
+      apiKey: geminiKey,
+      parts: [{ text: `${systemPrompt ? systemPrompt + '\n\n' : ''}${userPrompt}` }],
+      temperature,
+      maxOutputTokens: maxTokens,
+      json
+    });
+    if (gemRes?.text) return gemRes.text;
   }
 
   const openRouterKey = loadAuroraEnvKey('OPENROUTER_API_KEY');
@@ -2110,6 +2145,20 @@ export async function analyzeAndReplyDm({
 } = {}) {
   const cleanIncoming = String(incomingText || '').trim();
   const biz = client?.businessName || 'nuestro equipo';
+
+  // 🛡️ Escudo anti-manipulación (Groq Llama Prompt Guard 2 86M · ~86.400/día gratis)
+  const guard = await checkPromptInjectionWithGuard(cleanIncoming, { fetchImpl, apiKey });
+  if (guard.blocked) {
+    return {
+      reply: `Gracias por escribirnos a ${biz}. Para ayudarte bien con tu consulta, en breve te responde una persona de nuestro equipo.`,
+      hotLead: false,
+      blockedInjection: true,
+      guardScore: guard.score,
+      intent: 'revisión humana',
+      summary: 'Mensaje frenado preventivamente por el escudo de seguridad.',
+      engine: `groq/${guard.model || 'llama-prompt-guard-2-86m'}`
+    };
+  }
   const niche = client?.niche || 'servicios';
   const tone = client?.brandTone || 'cercano, cálido y humano';
   const hasTiendaCloud = Boolean(
@@ -2148,7 +2197,7 @@ export async function analyzeAndReplyDm({
   const pooled = await callFreeLlmApi({
     systemPrompt,
     userPrompt,
-    profile: 'fast',
+    profile: 'support',
     json: true,
     temperature: 0.85,
     maxTokens: 280,

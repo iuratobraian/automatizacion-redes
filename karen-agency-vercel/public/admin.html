@@ -508,6 +508,7 @@
           <button type="button" id="topMetaBtn" class="ks-chip" title="Ronda de videos con Meta AI y régimen del día">🎥 Meta AI</button>
           <button type="button" id="topProspectsBtn" class="ks-chip" title="Clientes potenciales para la agencia">🎯 Prospectos</button>
           <button type="button" id="topViralesBtn" class="ks-chip" title="Lo que se está viralizando en el nicho de cada cliente">🔥 Virales</button>
+          <button type="button" id="topSalaBtn" class="ks-chip" title="Sala de Trabajo: equipo, reportes diarios y cupos" onclick="window.KSSalaTrabajo?.open()">🏢 Sala</button>
           <button type="button" id="topBotsBtn" class="ks-chip" title="Monitor de bots">🤖 Bots</button>
           <button type="button" id="topBridgePill" class="ks-chip ks-pc" title="Conexión con la PC (puente local)"><span id="topBridgeDot">⚪</span> <span id="topBridgeText">PC</span></button>
         </nav>
@@ -568,6 +569,7 @@
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('newClientBtn')?.click()"><span>➕ Nuevo Cliente</span><span>+</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openFabricaReelsBtn')?.click()"><span>🎬 Fábrica de Reels</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSVirales?.open()"><span>🔥 Virales del nicho</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSSalaTrabajo?.open()"><span>🏢 Sala de Trabajo</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openGlobalConfigBtn')?.click()"><span>⚙️ Configuración Global</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openBotMonitorBtn')?.click()"><span>🖥️ Monitor de Bots</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('floatingBridgePopover')?.classList.remove('hidden')"><span>🔌 Conexión PC Local</span><span>⚙</span></button>
@@ -759,7 +761,7 @@
               <thead><tr><th>#</th><th>Cliente</th><th>Ronda</th><th>Cuenta Meta</th><th>Régimen hoy</th><th></th></tr></thead>
               <tbody id="mrRows"></tbody>
             </table></div>
-            <div style="font-size:11px; color:var(--text-muted);">La ronda recorre los clientes activos uno por vez: Gemini escribe campañas de 2-3 clips, Meta AI genera los videos (esperando cada entrega y con pausas), se guardan en el material del cliente y la cola de creación los une en reels. Al terminar la ronda, al día siguiente empieza de nuevo. Cada video generado con IA se publica con la etiqueta "Información de IA".</div>
+            <div style="font-size:11px; color:var(--text-muted);">La ronda recorre solo los clientes con «En la ronda: Sí» uno por vez (por defecto empieza desactivada): Gemini escribe campañas de 2-3 clips, Meta AI genera los videos (esperando cada entrega y con pausas), se guardan en el material del cliente y la cola de creación los une en reels. Al terminar la ronda, al día siguiente empieza de nuevo. Cada video generado con IA se publica con la etiqueta "Información de IA".</div>
           </div>
         </details>
       </section>
@@ -1159,6 +1161,9 @@
               </label>
               <label id="botPillCommentsRound" class="bot-toggle-pill" title="Ejecuta rondas y respuestas automáticas de comentarios">
                 <input type="checkbox" id="botToggleCommentsRound" /> 💭 Ronda de Comentarios
+              </label>
+              <label id="botPillTikTok" class="bot-toggle-pill" title="Habilita o deshabilita la publicación de reels en TikTok para esta cuenta">
+                <input type="checkbox" id="botToggleTikTok" /> 🎵 Publicar en TikTok
               </label>
               <button type="button" id="openFollowBotBtn" class="btn btn-outline btn-sm hidden" title="En prueba: sigue gente de tu tema y deja de seguir a quien no te sigue, desde tu Chrome">🧪 Bot de seguir</button>
             </div>
@@ -2937,6 +2942,32 @@
         igPublishMode: (Date.parse(localC.igPublishModeUpdatedAt || 0) || 0) >= (Date.parse(cloudC.igPublishModeUpdatedAt || 0) || 0)
           ? (localC.igPublishMode || cloudC.igPublishMode) : (cloudC.igPublishMode || localC.igPublishMode),
         igPublishModeUpdatedAt: [localC.igPublishModeUpdatedAt, cloudC.igPublishModeUpdatedAt].filter(Boolean).sort().pop(),
+        // Configuración de bots por cuenta (incluye Publicar en TikTok): gana el último cambio
+        botConfig: (Date.parse(localC.botConfigUpdatedAt || 0) || 0) >= (Date.parse(cloudC.botConfigUpdatedAt || 0) || 0)
+          ? (localC.botConfig || cloudC.botConfig) : (cloudC.botConfig || localC.botConfig),
+        botConfigUpdatedAt: [localC.botConfigUpdatedAt, cloudC.botConfigUpdatedAt].filter(Boolean).sort().pop(),
+        // Usuario / redes sociales: gana el último cambio guardado (no se pisa con un snapshot viejo)
+        ...(() => {
+          const socUpdatedAt = [localC.socialAccountsUpdatedAt, cloudC.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
+          if (!socUpdatedAt) return {};
+          const lTs = Date.parse(localC.socialAccountsUpdatedAt || 0) || 0;
+          const cTs = Date.parse(cloudC.socialAccountsUpdatedAt || 0) || 0;
+          const w = lTs >= cTs ? localC : cloudC;
+          const soc = w.socialAccounts ? { ...w.socialAccounts } : undefined;
+          const lTt = localC.socialAccounts?.tiktok;
+          const cTt = cloudC.socialAccounts?.tiktok;
+          const bestTt = String(lTt?.checkedAt || '') >= String(cTt?.checkedAt || '') ? lTt : cTt;
+          if (soc && bestTt?.checkedAt) {
+            soc.tiktok = { ...(soc.tiktok || {}), connected: bestTt.connected, checkedAt: bestTt.checkedAt };
+          }
+          return {
+            igHandle: w.igHandle,
+            ...(soc ? { socialAccounts: soc } : {}),
+            ...(w.storyAutoOverlays !== undefined ? { storyAutoOverlays: w.storyAutoOverlays } : {}),
+            ...(w.igHandle ? { sessionFile: `instagram_auth_${w.igHandle}.json` } : {}),
+            socialAccountsUpdatedAt: socUpdatedAt
+          };
+        })(),
         instagramSnapshot: localSnapAt >= cloudSnapAt ? (localC.instagramSnapshot || cloudC.instagramSnapshot) : (cloudC.instagramSnapshot || localC.instagramSnapshot),
         profilePicUrl: localC.profilePicUrl || cloudC.profilePicUrl || localC.instagramSnapshot?.profilePicUrl || cloudC.instagramSnapshot?.profilePicUrl || '',
         metrics: {
@@ -3669,6 +3700,11 @@
         const igDot = c.igConnected
           ? `<span title="Instagram conectada" style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#10b981; flex-shrink:0;"></span>`
           : `<span title="Instagram sin conectar" style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#f59e0b; flex-shrink:0;"></span>`;
+        const ttOn = getClientBotsState(c).tiktokPublisher;
+        const ttConnected = Boolean(c.socialAccounts?.tiktok?.connected);
+        const ttBadge = ttOn
+          ? `<span title="${ttConnected ? 'TikTok activo y habilitado para publicar' : 'TikTok habilitado (falta iniciar sesión)'}" style="font-size:9.5px; font-weight:700; padding:1px 5px; border-radius:999px; background:${ttConnected ? 'rgba(16,185,129,.18)' : 'rgba(245,158,11,.18)'}; color:${ttConnected ? '#34d399' : '#fbbf24'}; flex-shrink:0;">TT${ttConnected ? ' ✓' : ' !'}</span>`
+          : `<span title="Publicación en TikTok deshabilitada" style="font-size:9.5px; font-weight:600; padding:1px 5px; border-radius:999px; background:rgba(var(--ks-ink-rgb),.08); color:var(--text-muted); flex-shrink:0;">TT off</span>`;
         const safeId = escapeHtml(c.id);
         return `
           <article class="client-overview-card" tabindex="0" role="button" aria-label="Abrir cuenta ${escapeHtml(c.businessName)}" onclick="enterClientSpace('${safeId}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();enterClientSpace('${safeId}');}">
@@ -3679,6 +3715,7 @@
                   <div style="display:flex; align-items:center; gap:6px;">
                     <strong style="font-size:0.98rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-main);">${escapeHtml(c.businessName)}</strong>
                     ${igDot}
+                    ${ttBadge}
                   </div>
                   <div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${escapeHtml(c.igHandle || 'cuenta')}${c.niche ? ` · ${escapeHtml(c.niche)}` : ''}</div>
                 </div>
@@ -6408,7 +6445,7 @@
                 groupName: unit.groupName || undefined,
                 scheduledAt,
                 autoPublish: true,
-                alsoTikTok: unit.kind === 'reel' && Boolean(c.socialAccounts?.tiktok?.connected),
+                alsoTikTok: unit.kind === 'reel' && Boolean(getClientBotsState(c).tiktokPublisher && c.socialAccounts?.tiktok?.connected),
                 publishNow: false,
                 status: 'pending_publish'
               })
@@ -7165,6 +7202,18 @@
     }
 
     async function uploadVideoDirectToCloudinary(fileOrBlob, filename = 'reel.webm', onProgress = null) {
+      if (window.KSDirectUpload) {
+        const asFile = fileOrBlob instanceof File
+          ? fileOrBlob
+          : new File([fileOrBlob], filename, { type: fileOrBlob?.type || 'video/webm' });
+        const up = await window.KSDirectUpload.upload(asFile, {
+          folder: 'karen-studio',
+          base: apiUrlBase(),
+          token: getAdminToken(),
+          onProgress
+        });
+        return up.url;
+      }
       const cfg = await getCloudinaryConfig();
       const totalSize = Number(fileOrBlob?.size || 0);
       const CHUNK_SIZE = 20 * 1024 * 1024; // 20 MB por bloque (estándar Cloudinary chunked upload)
@@ -8897,7 +8946,7 @@
     async function uploadAdminFileDirectToCloudinary(file, isVideo, onProgress = null) {
       // Ayudante común (configuración correcta y subida por partes para archivos grandes)
       if (window.KSDirectUpload) {
-        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio', onProgress });
+        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio', base: apiUrlBase(), token: getAdminToken(), onProgress });
         return up.url;
       }
       if (isVideo && Number(file?.size || 0) > 20 * 1024 * 1024) {
@@ -9370,14 +9419,15 @@
       if ($('composerModal')) $('composerModal').showModal();
     }
 
-    // "También en TikTok": sólo para reels; se marca solo si la cuenta ya tiene TikTok conectado
+    // "También en TikTok": sólo para reels; se marca solo si la cuenta tiene TikTok habilitado y conectado
     function syncTikTokComposerToggle() {
       const wrap = $('postAlsoTikTokWrap');
       if (!wrap) return;
       const isReel = $('postType')?.value === 'reel';
       wrap.classList.toggle('hidden', !isReel);
-      const connected = Boolean(currentClient()?.socialAccounts?.tiktok?.connected);
-      if (isReel && $('postAlsoTikTok') && !$('postAlsoTikTok').dataset.touched) $('postAlsoTikTok').checked = connected;
+      const c = currentClient();
+      const autoOn = Boolean(getClientBotsState(c).tiktokPublisher && c?.socialAccounts?.tiktok?.connected);
+      if (isReel && $('postAlsoTikTok') && !$('postAlsoTikTok').dataset.touched) $('postAlsoTikTok').checked = autoOn;
     }
     $('postAlsoTikTok')?.addEventListener('change', e => { e.target.dataset.touched = '1'; });
 
@@ -10128,7 +10178,7 @@
             <td><small>${escapeHtml(x.account)}${x.session === 'missing' ? '<br>⚠️ sin sesión propia' : ''}<br>quedan ${x.remaining} hoy</small></td>
             <td>${regimeCell(x.today)}</td>
             <td class="meta-row-actions"><button type="button" class="btn btn-outline btn-sm" data-mr-run="${escapeHtml(x.clientId)}" title="Generar ahora">🎥</button><button type="button" class="btn btn-outline btn-sm" data-mr-cfg="${escapeHtml(x.clientId)}" title="Régimen y prompts">⚙️</button></td>
-          </tr>`).join('') || '<tr><td colspan="6" style="color:var(--text-muted);">No hay clientes activos.</td></tr>';
+          </tr>`).join('') || '<tr><td colspan="6" style="color:var(--text-muted);">No hay clientes habilitados en la ronda.</td></tr>';
         clearTimeout(mrState.timer);
         if ($('metaRoundDetails')?.open) mrState.timer = setTimeout(loadMetaRound, r.running ? 6000 : 30000);
       } catch (err) { $('mrStatus').textContent = explainFetchError(err); }
@@ -10152,7 +10202,7 @@
         $('mcRegime').value = r.regimeSet || '';
         $('mcAccount').value = r.metaAi?.account || 'auto';
         $('mcPerDay').value = r.metaAi?.videosPerDay || 5;
-        $('mcEnabled').value = r.metaAi?.enabled === false ? '0' : '1';
+        $('mcEnabled').value = r.metaAi?.enabled === true ? '1' : '0';
         $('mcBrief').value = r.metaAi?.brief || '';
         $('mcToday').innerHTML = `<div><span class="ks-where-label">Hoy</span>${regimeCell(r.today)}</div><div><span class="ks-where-label">Mañana</span>${regimeCell(r.tomorrow)}</div><div><span class="ks-where-label">Cuenta Meta</span><small>${escapeHtml(r.account || '—')}</small></div>`;
         $('mcStatus').textContent = `Plantilla en uso: ${r.template}`;
@@ -10725,7 +10775,12 @@
       };
       setState($('menuIgState'), Boolean(c.igConnected), c.loggedInAs ? `🟢 @${c.loggedInAs}` : '🟢 Conectado', '🟡 Sin sesión');
       const tt = c.socialAccounts?.tiktok || {};
-      setState($('menuTtState'), Boolean(tt.connected), tt.handle ? `🟢 @${String(tt.handle).replace(/^@/, '')}` : '🟢 Conectado', '🟡 Sin sesión');
+      const ttEnabled = getClientBotsState(c).tiktokPublisher;
+      if (tt.connected && !ttEnabled) {
+        setState($('menuTtState'), false, '', '⏸️ Deshabilitado');
+      } else {
+        setState($('menuTtState'), Boolean(tt.connected), tt.handle ? `🟢 @${String(tt.handle).replace(/^@/, '')}` : '🟢 Conectado', ttEnabled ? '🟡 Habilitado · sin sesión' : '🟡 Sin sesión');
+      }
     }
     window.refreshActionsMenuState = refreshActionsMenuState;
 
@@ -11641,7 +11696,8 @@
       return {
         autoPublisher: bc.autoPublisher !== undefined ? Boolean(bc.autoPublisher) : true,
         dmRound: bc.dmRound !== undefined ? Boolean(bc.dmRound) : (c?.dmAutoSchedule !== false),
-        commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : Boolean(ep.comments)
+        commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : Boolean(ep.comments),
+        tiktokPublisher: bc.tiktokPublisher !== undefined ? Boolean(bc.tiktokPublisher) : Boolean(c?.socialAccounts?.tiktok?.connected)
       };
     }
 
@@ -11657,6 +11713,17 @@
       syncPill('botToggleAutoPublisher', 'botPillAutoPub', bots.autoPublisher);
       syncPill('botToggleDmRound', 'botPillDmRound', bots.dmRound);
       syncPill('botToggleCommentsRound', 'botPillCommentsRound', bots.commentsRound);
+      syncPill('botToggleTikTok', 'botPillTikTok', bots.tiktokPublisher);
+      const ttConnected = Boolean(c.socialAccounts?.tiktok?.connected);
+      if ($('botPillTikTok')) {
+        $('botPillTikTok').title = bots.tiktokPublisher
+          ? (ttConnected ? 'Publicación en TikTok habilitada para los reels de esta cuenta' : 'Habilitada, pero falta iniciar sesión en TikTok (Acciones → TikTok)')
+          : (ttConnected ? 'Publicación en TikTok deshabilitada para esta cuenta' : 'Publicación en TikTok deshabilitada (y falta iniciar sesión)');
+      }
+      if ($('publishTikTokBtn')) {
+        $('publishTikTokBtn').disabled = !bots.tiktokPublisher;
+        $('publishTikTokBtn').title = bots.tiktokPublisher ? 'Sube ahora el reel más reciente a TikTok' : 'Habilitá "Publicar en TikTok" en Bots de esta Cuenta';
+      }
 
       if ($('dmLockedBanner')) $('dmLockedBanner').classList.toggle('hidden', bots.dmRound);
       if ($('openFollowBotBtn')) {
@@ -11679,6 +11746,7 @@
         });
         if (!res.success) throw new Error(res.error || 'No se pudo actualizar configuración de bots');
         c.botConfig = res.botConfig;
+        c.botConfigUpdatedAt = res.client?.botConfigUpdatedAt || new Date().toISOString();
         c.dmAutoSchedule = res.botConfig.dmRound;
         if (res.enabledPanels) c.enabledPanels = res.enabledPanels;
         if (bridgeOnline) {
@@ -11691,6 +11759,9 @@
         }
         renderAdminBotToggles(c);
         renderCommentsInbox(c);
+        refreshActionsMenuState();
+        syncTikTokComposerToggle();
+        if (typeof renderWalletAndPortfolio === 'function') renderWalletAndPortfolio();
         showToast('✅ Configuración de bots actualizada');
       } catch (err) {
         renderAdminBotToggles(c);
@@ -11706,6 +11777,9 @@
     }
     if ($('botToggleCommentsRound')) {
       $('botToggleCommentsRound').onchange = (e) => saveAdminBotConfig({ commentsRound: Boolean(e.target.checked) });
+    }
+    if ($('botToggleTikTok')) {
+      $('botToggleTikTok').onchange = (e) => saveAdminBotConfig({ tiktokPublisher: Boolean(e.target.checked) });
     }
 
     // ── COMENTARIOS DE PUBLICACIONES & BOT DE RESPUESTAS ─────────────────────
@@ -11925,24 +11999,46 @@
       e.preventDefault();
       const c = currentClient();
       if (!c) return;
-      await apiAdmin(`/api/agency/admin/clients/${c.id}/social-accounts`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          igHandle: $('socIg').value,
-          storyAutoOverlays: $('socStoryAutoOverlays') ? $('socStoryAutoOverlays').checked : false,
-          socialAccounts: {
-            instagram: { handle: $('socIg').value, connected: c.igConnected },
-            facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },
-            threads: { handle: $('socTh').value, connected: Boolean($('socTh').value) },
-            // "connected" lo decide el bot al verificar la sesión, no el simple hecho de escribir el usuario
-            tiktok: { ...(c.socialAccounts?.tiktok || {}), handle: $('socTt').value.trim().replace(/^@/, '') },
-            x: { handle: $('socX').value, connected: Boolean($('socX').value) },
-            youtube: { handle: $('socYt').value, connected: Boolean($('socYt').value) }
-          }
-        })
+      const path = `/api/agency/admin/clients/${encodeURIComponent(c.id)}/social-accounts`;
+      const payload = JSON.stringify({
+        igHandle: $('socIg').value,
+        storyAutoOverlays: $('socStoryAutoOverlays') ? $('socStoryAutoOverlays').checked : false,
+        socialAccounts: {
+          instagram: { handle: $('socIg').value, connected: c.igConnected },
+          facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },
+          threads: { handle: $('socTh').value, connected: Boolean($('socTh').value) },
+          // "connected" lo decide el bot al verificar la sesión, no el simple hecho de escribir el usuario
+          tiktok: { ...(c.socialAccounts?.tiktok || {}), handle: $('socTt').value.trim().replace(/^@/, '') },
+          x: { handle: $('socX').value, connected: Boolean($('socX').value) },
+          youtube: { handle: $('socYt').value, connected: Boolean($('socYt').value) }
+        }
       });
-      showToast('Redes y preferencias actualizadas');
-      loadOverview();
+      const res = await apiAdmin(path, { method: 'PUT', body: payload });
+      if (!res?.success) {
+        showToast(res?.error || 'No se pudieron guardar las redes.');
+        return;
+      }
+      if (res.client) Object.assign(c, res.client);
+      let cloudSynced = false;
+      if (bridgeOnline) {
+        const cloudUrl = location.origin === bridge() ? `${KS_CLOUD_ORIGIN}${path}` : path;
+        try {
+          const cloudRes = await fetch(cloudUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAdminToken(false)}` },
+            body: payload
+          }).then(r => r.json()).catch(() => null);
+          cloudSynced = Boolean(cloudRes?.success);
+        } catch {
+          cloudSynced = false;
+        }
+      } else {
+        cloudSynced = true;
+      }
+      showToast(cloudSynced
+        ? (bridgeOnline ? 'Redes y usuario actualizados en la PC y en la web' : 'Redes y usuario actualizados en la web')
+        : '⚠️ Guardado en esta PC. Para verlo en la web, iniciá sesión en el panel web y volvé a guardar.');
+      loadOverview(true);
     };
 
     function syncClientAccountTypeUi() {
@@ -12041,6 +12137,7 @@
     let activeNotifCategory = 'all';
     function getNotifMeta(n) {
       const t = String(n.type || '').toLowerCase();
+      if (t.includes('bot_help') || n.needsHumanHelp) return { cat: 'requests', icon: '🤖', label: 'Bot necesita ayuda', badgeClass: 'badge-danger' };
       if (t.includes('playwriter_setup')) return { cat: 'requests', icon: '🧩', label: 'Acción tuya', badgeClass: 'badge-danger' };
       if (t.includes('billing_overdue')) return { cat: 'billing', icon: '🔴', label: 'Cuenta Vencida', badgeClass: 'badge-danger' };
       if (t.includes('billing')) return { cat: 'billing', icon: '💳', label: 'Vencimiento', badgeClass: 'badge-pending' };
@@ -12074,6 +12171,7 @@
             </div>
             <div style="font-size:12.5px; color:var(--ks-text); line-height:1.45;">${escapeHtml(n.message || '')}</div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:2px;">
+              ${(n.clientId && (n.needsHumanHelp || String(n.type || '').includes('bot_help') || String(n.type || '').includes('playwriter_setup'))) ? `<button type="button" class="btn btn-gold btn-sm" style="font-size:11px; padding:3px 9px;" onclick="window.KSAdminAlerts?.openChromeForClient('${escapeHtml(n.clientId)}');">🪟 Abrir Chrome</button>` : ''}
               ${n.clientId ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 9px;" onclick="document.getElementById('notifsDialog').close(); enterClientSpace('${escapeHtml(n.clientId)}');">Abrir Cliente →</button>` : ''}
               ${meta.cat === 'billing' ? `<a href="https://wa.me/?text=${waMsg}" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm" style="font-size:11px; padding:3px 9px;">📲 Recordar por WhatsApp</a>` : ''}
             </div>
@@ -12867,9 +12965,11 @@
 <script src="/agency-assets/pwa.js?v=20261223a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261223k"></script>
+<script src="/agency-assets/admin-design.js?v=20261227a"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
+<script src="/agency-assets/admin-sala.js?v=20261227d"></script>
+<script src="/agency-assets/team-chat-widget.js?v=20261227c"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>

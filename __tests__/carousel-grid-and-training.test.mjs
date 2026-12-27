@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { splitCarouselGridSheet } from '../carousel-grid-splitter.mjs';
+import { splitCarouselGridSheet, detectUniformOuterFrame, detectCenterSplit } from '../carousel-grid-splitter.mjs';
 import {
   buildTrainedSystemPrompt,
   EDITORIAL_CAROUSEL_ARCHETYPES,
@@ -12,7 +12,15 @@ import {
   getRecentLearnedRules
 } from '../agency-ai-bible.mjs';
 import { buildChatgptCarouselPlan, buildGridSheetPrompt } from '../chatgpt-carousel-bot.mjs';
-import { META_CAROUSEL_LIMIT_RE, parseMetaCarouselStdout, parseMetaCarouselLimitLine } from '../meta-ai-carousel-bot.mjs';
+import {
+  META_CAROUSEL_LIMIT_RE,
+  META_CAROUSEL_PROMPT_MODELS,
+  pickMetaCarouselModel,
+  buildMetaGridSheetPrompt,
+  buildMetaCarouselSheets,
+  parseMetaCarouselStdout,
+  parseMetaCarouselLimitLine
+} from '../meta-ai-carousel-bot.mjs';
 
 test('splitCarouselGridSheet corta una grilla 2x2 en 4 placas 1080x1350 en orden exacto sin bordes', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-grid-test-'));
@@ -149,6 +157,88 @@ test('meta-ai-carousel-bot exporta parsers y regex de límite diario', () => {
   assert.match('Llegaste al límite diario de imágenes', META_CAROUSEL_LIMIT_RE);
 });
 
+test('meta-ai-carousel-bot varía modelos visuales sin repetir los recientes y preserva anclas 2x2', () => {
+  assert.ok(META_CAROUSEL_PROMPT_MODELS.length >= 6);
+  const ids = new Set(META_CAROUSEL_PROMPT_MODELS.map(m => m.id));
+  const openings = new Set(META_CAROUSEL_PROMPT_MODELS.map(m => m.opening));
+  const palettes = new Set(META_CAROUSEL_PROMPT_MODELS.map(m => m.palette));
+  assert.equal(ids.size, META_CAROUSEL_PROMPT_MODELS.length, 'IDs de modelos deben ser únicos');
+  assert.equal(openings.size, META_CAROUSEL_PROMPT_MODELS.length, 'aperturas de prompt deben variar');
+  assert.equal(palettes.size, META_CAROUSEL_PROMPT_MODELS.length, 'paletas deben variar');
+  for (const m of META_CAROUSEL_PROMPT_MODELS) {
+    assert.match(m.opening, /imagen/i, `apertura de ${m.id} debe pedir explícitamente generar imagen`);
+  }
+  const partialModelPrompt = buildMetaGridSheetPrompt({
+    sheetIndex: 1,
+    totalSheets: 1,
+    totalSlides: 4,
+    slides: [{ slide: 1, headline: 'Test' }],
+    handle: '@demo',
+    model: { id: 'paper_editorial' }
+  });
+  assert.doesNotMatch(partialModelPrompt, /^undefined/);
+  assert.doesNotMatch(partialModelPrompt, /@demo \(@demo\)/);
+
+  // Exclusión de modelos recientes: al excluir todos menos uno, debe elegir el restante
+  const onlyLeft = META_CAROUSEL_PROMPT_MODELS[META_CAROUSEL_PROMPT_MODELS.length - 1];
+  const allExceptLast = META_CAROUSEL_PROMPT_MODELS.slice(0, -1).map(m => m.id);
+  assert.equal(pickMetaCarouselModel({ niche: 'trading', exclude: allExceptLast }).id, onlyLeft.id);
+
+  // Si todos fueron usados, al menos evita el último (primer elemento de exclude)
+  const allIds = META_CAROUSEL_PROMPT_MODELS.map(m => m.id);
+  for (let i = 0; i < 15; i++) {
+    assert.notEqual(pickMetaCarouselModel({ niche: 'trading', exclude: allIds }).id, allIds[0]);
+  }
+
+  // Dos modelos distintos generan prompts distintos pero conservan las anclas de recorte 2x2
+  const slides = [
+    { slide: 1, kicker: 'CLAVE', headline: 'Error común al empezar', subline: 'Y cómo evitarlo hoy.' },
+    { slide: 2, kicker: 'PASO 1', headline: 'Definí tu regla antes', subline: 'Sin improvisar.' },
+    { slide: 3, kicker: 'PASO 2', headline: 'Medí el resultado', subline: 'Con datos simples.' },
+    { slide: 4, kicker: '¿Y VOS?', headline: '¿Qué te cuesta más?', subline: 'Te leo abajo.' }
+  ];
+  const pA = buildMetaGridSheetPrompt({ sheetIndex: 1, totalSheets: 1, totalSlides: 4, slides, niche: 'trading', modelId: 'paper_editorial' });
+  const pB = buildMetaGridSheetPrompt({ sheetIndex: 1, totalSheets: 1, totalSlides: 4, slides, niche: 'trading', modelId: 'swiss_mono' });
+  assert.notEqual(pA, pB);
+  assert.match(pA, /Papel Crema Editorial/);
+  assert.match(pB, /Afiche Suizo Blanco y Negro/);
+  for (const p of [pA, pB]) {
+    assert.match(p, /CUADRÍCULA EXACTA DE 2×2/i);
+    assert.match(p, /ARRIBA-IZQUIERDA/);
+    assert.match(p, /ABAJO-DERECHA/);
+    assert.match(p, /01\/04/);
+    assert.match(p, /Deslizá →/);
+    assert.match(p, /12% de margen/);
+  }
+
+  // buildMetaCarouselSheets mantiene el mismo modelo en hoja 1 y hoja 2 para continuidad visual
+  const twoSheets = buildMetaCarouselSheets({
+    sheets: [
+      { sheetIndex: 1, slides },
+      { sheetIndex: 2, slides }
+    ],
+    niche: 'trading',
+    archetype: 'contrast_80_20',
+    excludeModels: ['paper_editorial', 'obsidian_gold']
+  });
+  assert.equal(twoSheets.sheets.length, 2);
+  assert.notEqual(twoSheets.model.id, 'paper_editorial');
+  assert.notEqual(twoSheets.model.id, 'obsidian_gold');
+  assert.equal(twoSheets.sheets[0].metaModelId, twoSheets.sheets[1].metaModelId);
+  assert.match(twoSheets.sheets[1].gridPrompt, /hoja 2\/2/i);
+
+  // Chunking de slides sueltos (>4) en 2 hojas
+  const chunked = buildMetaCarouselSheets({ slides: [...slides, ...slides], niche: 'estética' });
+  assert.equal(chunked.sheets.length, 2);
+  assert.equal(chunked.sheets[0].metaModelId, chunked.sheets[1].metaModelId);
+});
+
+test('pickEditorialArchetype respeta exclusión para rotar estilos', () => {
+  const onlyLeft = EDITORIAL_CAROUSEL_ARCHETYPES[3].id;
+  const exclude = EDITORIAL_CAROUSEL_ARCHETYPES.slice(0, 3).map(a => a.id);
+  assert.equal(pickEditorialArchetype('trading', '', { exclude }).id, onlyLeft);
+});
+
 test('splitCarouselGridSheet usa contain en hojas cuadradas 1:1 para no cortar texto', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-sq-test-'));
   try {
@@ -212,6 +302,96 @@ test('splitCarouselGridSheet elimina marco blanco exterior y cruz descentrada', 
       assert.equal(isWhite(2, info.height - 3), false, `borde inf-izq sin blanco en placa ${s.slide}`);
       assert.equal(isWhite(info.width - 3, info.height - 3), false, `borde inf-der sin blanco en placa ${s.slide}`);
     }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('splitCarouselGridSheet NO recorta texto en placas oscuras sin marco exterior y elimina la línea divisoria fina', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-navy-test-'));
+  try {
+    // Replica el caso real de Meta AI: fondo azul noche #001031 uniforme, SIN marco exterior,
+    // texto blanco empezando al ~4.2% del ancho total (~8.4% del ancho de la placa) y una cruz
+    // gris clara fina (3px) descentrada a x=1030, y=1265 junto a márgenes azul noche puros.
+    const w = 2000;
+    const h = 2500;
+    const sx = 1030;
+    const sy = 1265;
+    const svg = `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="0" width="${w}" height="${h}" fill="#001031"/>
+      <!-- Texto cercano al borde izquierdo (x=84 = 4.2% del ancho total) -->
+      <rect x="84" y="180" width="220" height="45" fill="#d4a359"/>
+      <rect x="84" y="340" width="520" height="190" fill="#ffffff"/>
+      <rect x="84" y="610" width="460" height="120" fill="#ffffff"/>
+      <rect x="84" y="880" width="420" height="42" fill="#e6ecf5"/>
+      <rect x="84" y="1090" width="260" height="48" fill="#ffffff"/>
+      <!-- Contenido en los otros cuadrantes para que no sean vacíos -->
+      <rect x="${sx + 90}" y="340" width="500" height="180" fill="#ffffff"/>
+      <rect x="90" y="${sy + 260}" width="500" height="180" fill="#ffffff"/>
+      <rect x="${sx + 90}" y="${sy + 260}" width="500" height="180" fill="#ffffff"/>
+      <!-- Cruz gris clara fina de 3px -->
+      <rect x="${sx - 1}" y="0" width="3" height="${h}" fill="#8389a9"/>
+      <rect x="0" y="${sy - 1}" width="${w}" height="3" fill="#8389a9"/>
+    </svg>`;
+    const input = path.join(dir, 'meta-navy.png');
+    await sharp(Buffer.from(svg)).png().toFile(input);
+
+    const { data, info } = await sharp(input).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const frame = detectUniformOuterFrame(data, info.width, info.height, info.channels, 0.05);
+    assert.deepEqual({ l: frame.left, t: frame.top, r: frame.right, b: frame.bottom }, { l: 0, t: 0, r: 0, b: 0 });
+
+    const split = detectCenterSplit(data, info.width, info.height, info.channels, frame);
+    assert.ok(Math.abs(split.splitX - sx) <= 2, `splitX (${split.splitX}) debe caer en la línea divisoria (${sx})`);
+    assert.ok(Math.abs(split.splitY - sy) <= 2, `splitY (${split.splitY}) debe caer en la línea divisoria (${sy})`);
+
+    const slides = await splitCarouselGridSheet(input, path.join(dir, 'out'), { startIndex: 1 });
+    assert.equal(slides.length, 4);
+    assert.equal(slides[0].fitMode, 'cover', 'una hoja 4:5 sin marco no debe meter barras laterales');
+
+    // Verificar que la barra dorada/blanca de la placa 1 quedó intacta (con margen izquierdo limpio)
+    // y que NO quedó ningún píxel de la línea gris divisoria pegado al borde derecho.
+    const s1 = await sharp(slides[0].file).raw().toBuffer({ resolveWithObject: true });
+    const ch = s1.info.channels;
+    const isBright = (x, y) => {
+      const off = (y * s1.info.width + x) * ch;
+      return s1.data[off] + s1.data[off + 1] + s1.data[off + 2] > 260;
+    };
+    // Debe haber margen azul noche en x=10, y=450 (NO el texto cortado pegado al borde)
+    assert.equal(isBright(10, 450), false, 'debe conservarse el margen azul noche a la izquierda del titular');
+    // Y el inicio del titular (original x=84 sobre ~1011px -> ~90px en 1080px) debe seguir entero
+    assert.equal(isBright(110, 450), true, 'el titular debe conservarse completo');
+    // El borde derecho NO debe contener la línea gris divisoria (#8389a9)
+    let dividerLeak = 0;
+    for (let x = s1.info.width - 12; x < s1.info.width; x++) {
+      for (let y = 50; y < s1.info.height - 50; y += 20) {
+        if (isBright(x, y)) dividerLeak++;
+      }
+    }
+    assert.equal(dividerLeak, 0, 'no debe filtrarse la línea divisoria gris en el borde derecho');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('detectCenterSplit no se corre al fondo oscuro en placas mitad blanca / mitad negra sin cruz', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-swiss-test-'));
+  try {
+    const w = 1600;
+    const h = 2000;
+    const svg = `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="0" width="800" height="1000" fill="#ffffff"/>
+      <rect x="800" y="0" width="800" height="1000" fill="#0f0f10"/>
+      <rect x="0" y="1000" width="800" height="1000" fill="#0f0f10"/>
+      <rect x="800" y="1000" width="800" height="1000" fill="#ffffff"/>
+    </svg>`;
+    const input = path.join(dir, 'swiss.png');
+    await sharp(Buffer.from(svg)).png().toFile(input);
+    const { data, info } = await sharp(input).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const frame = detectUniformOuterFrame(data, info.width, info.height, info.channels, 0.05);
+    assert.deepEqual({ l: frame.left, t: frame.top, r: frame.right, b: frame.bottom }, { l: 0, t: 0, r: 0, b: 0 });
+    const split = detectCenterSplit(data, info.width, info.height, info.channels, frame);
+    assert.ok(Math.abs(split.splitX - 800) <= 2, `splitX (${split.splitX}) debe quedar en el centro exacto (800)`);
+    assert.ok(Math.abs(split.splitY - 1000) <= 2, `splitY (${split.splitY}) debe quedar en el centro exacto (1000)`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

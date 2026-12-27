@@ -236,6 +236,14 @@ export function isChromeProcessRunning(profileName = '') {
 }
 
 /**
+ * Devuelve true cuando un bot debe abrir Chrome minimizado (por defecto sí, salvo KS_MINIMIZE_CHROME=0).
+ */
+export function shouldMinimizeBotChrome(explicit) {
+  if (explicit !== undefined) return Boolean(explicit);
+  return process.env.KS_MINIMIZE_CHROME !== '0';
+}
+
+/**
  * En KDE Wayland, Chromium ignora --start-minimized porque xdg-shell no permite
  * iniciar ventanas minimizadas desde la app. Instala un script temporal en KWin
  * que minimiza la primera ventana NUEVA de Google Chrome apenas aparece, sin
@@ -252,6 +260,7 @@ export function armKwinMinimizeNewChrome({ durationMs = 20_000, log = () => {} }
     '  var existing = {};',
     '  for (var i = 0; i < list.length; i++) { existing[String(list[i].internalId)] = true; }',
     '  var handledId = "";',
+    '  var addedAt = 0;',
     '  var done = false;',
     '  function isTarget(w) {',
     '    if (!w) return false;',
@@ -259,19 +268,22 @@ export function armKwinMinimizeNewChrome({ durationMs = 20_000, log = () => {} }
     '    if (existing[id]) return false;',
     '    var cls = String(w.resourceClass || "").toLowerCase();',
     '    var name = String(w.resourceName || "").toLowerCase();',
-    '    return cls.indexOf("google-chrome") !== -1 || cls.indexOf("chromium") !== -1 || name.indexOf("google-chrome") !== -1;',
+    '    return cls.indexOf("google-chrome") !== -1 || cls.indexOf("chromium") !== -1 || name.indexOf("google-chrome") !== -1 || name.indexOf("chromium") !== -1;',
     '  }',
     '  function onAdded(w) {',
     '    if (done || !isTarget(w)) return;',
     '    handledId = String(w.internalId);',
+    '    addedAt = Date.now();',
     '    done = true;',
     '    try { w.minimized = true; } catch (e) {}',
     '    try { workspace.windowAdded.disconnect(onAdded); } catch (e) {}',
     '  }',
     '  function onActivated(w) {',
     '    if (!handledId || !w || String(w.internalId) !== handledId) return;',
-    '    try { w.minimized = true; } catch (e) {}',
     '    try { workspace.windowActivated.disconnect(onActivated); } catch (e) {}',
+    '    // Solo re-minimizar el robo de foco del arranque (primeros 4 s): si lo abrís vos después, se respeta.',
+    '    if (Date.now() - addedAt > 4000) return;',
+    '    try { w.minimized = true; } catch (e) {}',
     '  }',
     '  try { workspace.windowAdded.connect(onAdded); } catch (e) {}',
     '  try { workspace.windowActivated.connect(onActivated); } catch (e) {}',
@@ -306,13 +318,14 @@ export function armKwinMinimizeNewChrome({ durationMs = 20_000, log = () => {} }
 }
 
 /** Abre tu Chrome de siempre (último perfil usado) con la pestaña de arranque del bot, para que Playwriter se conecte. */
-export function openPersonalChrome({ skipIfRunning = true, minimized = false } = {}) {
+export function openPersonalChrome({ skipIfRunning = true, minimized } = {}) {
   if (skipIfRunning && isChromeProcessRunning()) return null;
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
+  const doMinimize = shouldMinimizeBotChrome(minimized);
   recordChromeLaunch('bot');
-  if (minimized) armKwinMinimizeNewChrome();
-  const chromeArgs = ['--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...(minimized ? ['--start-minimized'] : []), botStartPageUrl()];
+  if (doMinimize) armKwinMinimizeNewChrome();
+  const chromeArgs = ['--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...(doMinimize ? ['--start-minimized'] : []), botStartPageUrl()];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
@@ -329,9 +342,10 @@ const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventan
  * (antes abría pestañas de login una y otra vez en cada reintento del bot).
  * Con `blank` (lo usa el bot) arranca con la pestaña de arranque en vez de instagram.com: Playwriter abre su propia pestaña.
  */
-export function openClientChromeProfile(client, { force = false, manual = false, blank = false, minimized = false } = {}) {
+export function openClientChromeProfile(client, { force = false, manual = false, blank = false, minimized } = {}) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
+  const doMinimize = !manual && shouldMinimizeBotChrome(minimized);
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
   const handle = String(client.igHandle || profile).replace(/^@/, '').toLowerCase();
   // Si el bot pide abrir en modo blank y ese perfil ya está abierto (o Chrome ya corre y se abrió hace poco:
@@ -374,8 +388,8 @@ export function openClientChromeProfile(client, { force = false, manual = false,
     }
   } catch {}
   recordChromeLaunch(manual ? 'manual' : 'bot', profile);
-  if (minimized && !manual) armKwinMinimizeNewChrome();
-  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...(minimized && !manual ? ['--start-minimized'] : []), ...urls];
+  if (doMinimize) armKwinMinimizeNewChrome();
+  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...(doMinimize ? ['--start-minimized'] : []), ...urls];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
@@ -385,30 +399,110 @@ export function openClientChromeProfile(client, { force = false, manual = false,
   return { profile, chrome: exe, home: os.homedir() };
 }
 
-/** Avisa en el panel admin que hay que tocar el ícono de Playwriter en el perfil del cliente (una sola notificación sin leer por cliente). */
-export function notifyPlaywriterSetup(client) {
+/** Busca un cliente en la DB local por id o @usuario de Instagram. */
+function findClientForHelp(db, { client = null, account = '' } = {}) {
+  const clients = Array.isArray(db?.clients) ? db.clients : [];
+  if (client?.id) {
+    const byId = clients.find(c => c.id === client.id);
+    if (byId) return byId;
+  }
+  const handle = String(account || client?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
+  if (handle) {
+    const byHandle = clients.find(c => String(c.igHandle || '').replace(/^@+/, '').trim().toLowerCase() === handle);
+    if (byHandle) return byHandle;
+  }
+  return client || null;
+}
+
+/**
+ * Deja un aviso persistente de ayuda humana para el panel de la agencia (popup + campana).
+ * Evita duplicar avisos sin leer del mismo cliente/motivo/bot.
+ */
+export function notifyBotHelp({ client = null, account = '', bot = 'Bot', reason = 'needs_help', message = '', profileName = '' } = {}) {
   try {
     const db = readAgencyDB();
     db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
-    if (db.notifications.some(n => n.type === 'playwriter_setup' && n.clientId === client.id && !n.read)) return;
+    const target = findClientForHelp(db, { client, account });
+    const handle = String(account || target?.igHandle || '').replace(/^@+/, '').trim();
+    const clientId = target?.id || null;
+    const clientName = target?.businessName || target?.name || (handle ? `@${handle}` : bot);
+    const resolvedProfile = profileName || target?.chromeProfile?.name || (target ? chromeProfileNameFor(target) : (handle ? `KS-${handle}` : ''));
+    const cleanReason = String(reason || 'needs_help').slice(0, 60);
+    const cleanBot = String(bot || 'Bot').slice(0, 60);
+    const dup = db.notifications.some(n => (
+      !n.read
+      && (n.type === 'bot_help' || (cleanReason === 'playwriter_setup' && n.type === 'playwriter_setup'))
+      && (n.clientId || null) === clientId
+      && String(n.handle || '').toLowerCase() === handle.toLowerCase()
+      && String(n.helpReason || n.type || '') === cleanReason
+      && String(n.bot || '') === cleanBot
+    ));
+    if (dup) return false;
     addAdminNotification(db, {
-      clientId: client.id,
-      clientName: client.businessName || client.name || client.igHandle,
-      type: 'playwriter_setup',
-      message: `🧩 Acción tuya: en el perfil de Chrome "${client.chromeProfile?.name || chromeProfileNameFor(client)}" tocá el ícono de Playwriter en la pestaña de Instagram (que quede verde). Sin eso el bot no puede trabajar con @${String(client.igHandle || '').replace(/^@/, '')}.`
+      clientId,
+      clientName,
+      type: cleanReason === 'playwriter_setup' ? 'playwriter_setup' : 'bot_help',
+      helpReason: cleanReason,
+      bot: cleanBot,
+      handle,
+      profileName: resolvedProfile,
+      needsHumanHelp: true,
+      message: String(message || `${cleanBot} necesita tu ayuda en el perfil "${resolvedProfile || 'Chrome'}".`).slice(0, 500)
     });
     saveAgencyDB(db);
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Marca como resueltos los avisos de ayuda pendientes del bot/cliente cuando ya se pudo conectar o seguir.
+ */
+export function resolveBotHelp({ client = null, account = '', bot = '', reason = '' } = {}) {
+  try {
+    const db = readAgencyDB();
+    const target = findClientForHelp(db, { client, account });
+    const handle = String(account || target?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
+    const clientId = target?.id || null;
+    let changed = false;
+    const nowIso = new Date().toISOString();
+    for (const n of db.notifications || []) {
+      if (n.read) continue;
+      if (n.type !== 'bot_help' && n.type !== 'playwriter_setup' && !n.needsHumanHelp) continue;
+      const sameClient = Boolean(clientId && n.clientId === clientId);
+      const sameHandle = Boolean(handle && String(n.handle || '').toLowerCase() === handle);
+      if (!sameClient && !sameHandle) continue;
+      if (bot && n.bot && String(n.bot) !== String(bot)) continue;
+      if (reason && n.helpReason && String(n.helpReason) !== String(reason)) continue;
+      n.read = true;
+      n.resolvedAt = nowIso;
+      changed = true;
+    }
+    if (changed) saveAgencyDB(db);
+    return changed;
+  } catch {
+    return false;
+  }
+}
+
+/** Avisa en el panel admin que hay que tocar el ícono de Playwriter en el perfil del cliente (una sola notificación sin leer por cliente). */
+export function notifyPlaywriterSetup(client) {
+  const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
+  const handle = String(client.igHandle || '').replace(/^@/, '');
+  return notifyBotHelp({
+    client,
+    account: handle,
+    bot: 'Chrome / Playwriter',
+    reason: 'playwriter_setup',
+    profileName: profile,
+    message: `En el perfil de Chrome "${profile}" falta activar Playwriter (ícono en verde en la pestaña de Instagram). Sin eso el bot no puede trabajar con @${handle}.`
+  });
 }
 
 /** Marca como resueltos los avisos de Playwriter de ese cliente (ya se conectó). */
 export function resolvePlaywriterSetup(client) {
-  try {
-    const db = readAgencyDB();
-    let changed = false;
-    for (const n of db.notifications || []) if (n.type === 'playwriter_setup' && n.clientId === client.id && !n.read) { n.read = true; changed = true; }
-    if (changed) saveAgencyDB(db);
-  } catch {}
+  return resolveBotHelp({ client, reason: 'playwriter_setup' });
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -476,7 +570,15 @@ export async function loginInstagramOnPage(page, handle, { username, password },
         } catch {}
       }
     }
-    if (!user) throw new Error('Instagram no mostró el formulario de inicio de sesión en el perfil del cliente. Mirá la ventana de Chrome del cliente: si hay un aviso o verificación, resolvelo y reintentá (captura en ' + path.join(os.tmpdir(), 'ks-chrome-login') + ').');
+    if (!user) {
+      notifyBotHelp({
+        account: handle,
+        bot: 'Inicio de sesión IG',
+        reason: 'login_required',
+        message: `Instagram no mostró el formulario de ingreso para @${handle}. Abrí el perfil en Chrome, resolvé el aviso o verificación y reintentá.`
+      });
+      throw new Error('Instagram no mostró el formulario de inicio de sesión en el perfil del cliente. Mirá la ventana de Chrome del cliente: si hay un aviso o verificación, resolvelo y reintentá (captura en ' + path.join(os.tmpdir(), 'ks-chrome-login') + ').');
+    }
     onLog('⌨️ Escribiendo usuario y contraseña…');
     await user.click();
     await user.fill('').catch(() => {});
@@ -495,9 +597,26 @@ export async function loginInstagramOnPage(page, handle, { username, password },
       await sleep(3000);
       const url = page.url();
       const wrong = await page.locator('text=/contraseña.*incorrecta|password.*incorrect|was incorrect/i').first().isVisible().catch(() => false);
-      if (wrong) throw new Error('Instagram dice que la contraseña es incorrecta. Pedile al cliente que la vuelva a cargar en su panel.');
+      if (wrong) {
+        notifyBotHelp({
+          account: handle,
+          bot: 'Inicio de sesión IG',
+          reason: 'login_required',
+          message: `Instagram rechazó la contraseña de @${handle}. Hay que actualizarla en el panel del cliente.`
+        });
+        throw new Error('Instagram dice que la contraseña es incorrecta. Pedile al cliente que la vuelva a cargar en su panel.');
+      }
       if (/challenge|two_factor|checkpoint|auth_platform/i.test(url)) {
-        if (!warned) { onLog('📱 Instagram pide confirmar: el cliente tiene que aprobar el inicio de sesión desde su celular o pasarte el código. Espero hasta 5 minutos…'); warned = true; }
+        if (!warned) {
+          onLog('📱 Instagram pide confirmar: el cliente tiene que aprobar el inicio de sesión desde su celular o pasarte el código. Espero hasta 5 minutos…');
+          notifyBotHelp({
+            account: handle,
+            bot: 'Inicio de sesión IG',
+            reason: 'challenge',
+            message: `Instagram pidió confirmar el ingreso de @${handle} (aprobación desde el celular o código). El bot espera hasta 5 minutos.`
+          });
+          warned = true;
+        }
         continue;
       }
       if (/onetap|accounts\/login\/?$/.test(url) === false || /onetap/.test(url)) {
@@ -507,6 +626,7 @@ export async function loginInstagramOnPage(page, handle, { username, password },
         }
         current = await detectChromeInstagramAccount(page);
         if (current && current.toLowerCase() === handle.toLowerCase()) {
+          resolveBotHelp({ account: handle });
           onLog(`✅ Sesión iniciada: @${handle} quedó conectada en su perfil de Chrome.`);
           return { ok: true };
         }
@@ -549,16 +669,17 @@ export async function loginClientInChrome(client, { username, password }, onLog 
  * Deja abierto el perfil de Chrome del cliente (lo abre solo si hace falta) y espera a que su Playwriter se conecte.
  * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
  */
-export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null, minimized = false } = {}) {
+export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null, minimized } = {}) {
   const { findExtensionForAccount, daemonStatus } = await import('./playwriter-helper.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
   const profileName = client.chromeProfile?.name || chromeProfileNameFor(client);
+  const doMinimize = shouldMinimizeBotChrome(minimized);
   let id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false }).catch(() => null);
   if (id) { resolvePlaywriterSetup(client); return id; }
   const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
   const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
-  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}${minimized ? ' (minimizado)' : ''}…`);
-  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut, minimized });
+  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}${doMinimize ? ' (minimizado)' : ''}…`);
+  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut, minimized: doMinimize });
   if (!opened?.skipped) onOpenedWindow?.(profileName);
   const until = Date.now() + waitMs;
   while (Date.now() < until) {

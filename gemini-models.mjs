@@ -38,5 +38,6 @@ export function shouldTryNextModel(status, message = '') {
   return [408, 429, 500, 502, 503, 504].includes(status) || isRetiredModelError(status, message);
 }
 
+export function isModelRetired(model) { return retired.has(model); }
 export function markModelRetired(model) { retired.add(model); }
 export function resetRetiredModels() { retired.clear(); }

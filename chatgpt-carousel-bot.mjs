@@ -138,7 +138,8 @@ export async function buildChatgptCarouselPlan({
   sheets = 1,
   slideCount,
   archetype = '',
-  avoidTopics = []
+  avoidTopics = [],
+  avoidArchetypes = []
 } = {}) {
   const sheetCount = Math.max(1, Math.min(2, Number(sheets) || (Number(slideCount) >= 7 ? 2 : 1)));
   const totalSlides = sheetCount * 4;
@@ -147,7 +148,7 @@ export async function buildChatgptCarouselPlan({
   const handle = rawHandle ? `@${rawHandle}` : '';
   const niche = str(client.niche || 'emprendimiento', 100);
   const brandTone = str(client.tone || client.brandTone || 'directo, humano y con criterio', 120);
-  const chosenArch = pickEditorialArchetype(niche, archetype);
+  const chosenArch = pickEditorialArchetype(niche, archetype, { exclude: avoidArchetypes });
 
   const avoidList = (Array.isArray(avoidTopics) ? avoidTopics : []).map(t => str(t, 120).toLowerCase()).filter(Boolean).slice(0, 12);
   const problemList = (Array.isArray(problems) ? problems : [])
@@ -254,7 +255,7 @@ export async function buildChatgptCarouselPlan({
         totalSlides,
         sheetCount
       }),
-      profile: 'quality',
+      profile: 'creative',
       json: true,
       temperature: 0.65,
       maxTokens: 1200,
@@ -459,7 +460,7 @@ export async function runChatgptCarouselBot(opts = {}) {
   }
 
   const { chromium } = await import('@xmorse/playwright-core');
-  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
+  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
   const releaseTurn = await acquireChromeTurn(`chatgpt-carousel @${account}`, { log });
   let browser = null;
   let tracker = null;
@@ -469,11 +470,15 @@ export async function runChatgptCarouselBot(opts = {}) {
   try {
     await ensurePlaywriterReady({ log, account });
     const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     context = browser.contexts()[0];
     if (!context) throw new Error('No encontré la ventana de Chrome del perfil del cliente.');
     tracker = trackOpenedTabs(context);
     page = await context.newPage();
+    if (process.env.KS_MINIMIZE_CHROME !== '0' && extId && wasOpenedByBot(extId)) {
+      await minimizeChromeWindow(context, page, { log });
+    }
     log(`🪟 Usando el perfil de Chrome del cliente (KS-${account}) para ChatGPT.`);
   } catch (err) {
     if (browser) await browser.close().catch(() => {});
@@ -487,9 +492,14 @@ export async function runChatgptCarouselBot(opts = {}) {
     await sleep(3000);
     const gate = await detectAuthOrChallenge(page);
     if (gate) {
-      log(gate === 'challenge'
-        ? `🔐 ChatGPT pidió una verificación humana en el perfil KS-${account}. Completala manualmente en esa ventana y volvé a intentar.`
-        : `🔐 El perfil KS-${account} no tiene sesión en chatgpt.com. Iniciá sesión con la cuenta de ChatGPT del cliente en esa ventana (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`);
+      const msg = gate === 'challenge'
+        ? `ChatGPT pidió verificación humana en el perfil KS-${account}. Abrí Chrome para completarla.`
+        : `El perfil KS-${account} necesita iniciar sesión en ChatGPT (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`;
+      log(`🔐 ${msg}`);
+      try {
+        const { notifyBotHelp } = await import('./chrome-profiles.mjs');
+        notifyBotHelp({ account, bot: 'ChatGPT', reason: gate === 'challenge' ? 'challenge' : 'login_required', message: msg });
+      } catch {}
       await page.bringToFront().catch(() => {});
       const until = Date.now() + LOGIN_WAIT_MS;
       let ready = false;
@@ -502,6 +512,10 @@ export async function runChatgptCarouselBot(opts = {}) {
         keepLoginTab = page;
         return CHATGPT_EXIT.NEEDS_LOGIN;
       }
+      try {
+        const { resolveBotHelp } = await import('./chrome-profiles.mjs');
+        resolveBotHelp({ account, bot: 'ChatGPT' });
+      } catch {}
       log('✅ Sesión de ChatGPT lista: queda guardada en el perfil del cliente.');
     }
 
