@@ -178,3 +178,41 @@ test('findPendingCarouselFolders ordena placas 01..04 aunque vengan invertidas p
   assert.equal(folders.length, 1);
   assert.deepEqual(folders[0].items.map(u => u.id), ['1', '2', '3', '4']);
 });
+
+test('splitCarouselGridSheet elimina marco blanco exterior y cruz descentrada', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-frame-test-'));
+  try {
+    const w = 2000;
+    const h = 2500;
+    const border = 30;
+    // Cruz descentrada a x=1040, y=1210 (en vez de 1000, 1250)
+    const sx = 1040;
+    const sy = 1210;
+    const svg = `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="0" width="${w}" height="${h}" fill="#ffffff"/>
+      <rect x="${border}" y="${border}" width="${sx - border - 8}" height="${sy - border - 8}" fill="#141416"/>
+      <rect x="${sx + 8}" y="${border}" width="${w - border - sx - 8}" height="${sy - border - 8}" fill="#1c1f26"/>
+      <rect x="${border}" y="${sy + 8}" width="${sx - border - 8}" height="${h - border - sy - 8}" fill="#22252a"/>
+      <rect x="${sx + 8}" y="${sy + 8}" width="${w - border - sx - 8}" height="${h - border - sy - 8}" fill="#111318"/>
+    </svg>`;
+    const input = path.join(dir, 'framed.png');
+    await sharp(Buffer.from(svg)).png().toFile(input);
+
+    const slides = await splitCarouselGridSheet(input, path.join(dir, 'out'), { startIndex: 1 });
+    assert.equal(slides.length, 4);
+    for (const s of slides) {
+      const { data, info } = await sharp(s.file).raw().toBuffer({ resolveWithObject: true });
+      const ch = info.channels;
+      const isWhite = (x, y) => {
+        const off = (y * info.width + x) * ch;
+        return data[off] > 235 && data[off + 1] > 235 && data[off + 2] > 235;
+      };
+      assert.equal(isWhite(2, 2), false, `borde sup-izq sin blanco en placa ${s.slide}`);
+      assert.equal(isWhite(info.width - 3, 2), false, `borde sup-der sin blanco en placa ${s.slide}`);
+      assert.equal(isWhite(2, info.height - 3), false, `borde inf-izq sin blanco en placa ${s.slide}`);
+      assert.equal(isWhite(info.width - 3, info.height - 3), false, `borde inf-der sin blanco en placa ${s.slide}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
