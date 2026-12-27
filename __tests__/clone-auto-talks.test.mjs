@@ -141,10 +141,16 @@ test('voz fija: misma persona, misma voz (Avatar y MI clon)', () => {
   assert.ok(av.includes(avatarVoiceCode('c1')));
   assert.match(av, /selfi/);
   assert.ok(av.includes(AVATAR_SCENE_CLOSERS[1].gesture));
-  assert.match(av, /Nunca sin remera/); // los cierres salían sin remera: la ropa va fija en todo video del avatar
+  assert.match(av, /remera blanca lisa/); // la ropa va fija en todo video del avatar (sin disparadores negativos en Gemini)
+  const banned = /persona real|mismo rostro|tatuajes|torso|sin remera|fotorrealista|voz real|foto de perfil|idénticos a la foto|pijama/i;
+  assert.doesNotMatch(av, banned);
+  const avKeep = buildAvatarVideoPrompt({ hooks: ['a uno', 'b dos', 'c tres'], businessName: 'Karen', niche: 'marketing', voiceSeed: 'c1', angle: 'selfie_lateral', mood: 'inspirador', keepPhoto: true });
+  assert.doesNotMatch(avKeep, banned);
+  assert.doesNotMatch(avKeep, /para la marca Karen/i);
   const cl = buildCloneVideoPrompt({ phrases: ['hola che'], voiceSeed: 'c1', angle: 'escritorio' });
   assert.ok(cl.includes(avatarVoiceCode('c1')));
   assert.match(cl, /escritorio/);
+  assert.doesNotMatch(cl, banned);
 });
 
 test('frases de MI clon: banco grande, propias primero y las quitadas no vuelven', () => {

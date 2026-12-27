@@ -419,7 +419,7 @@ export function buildLockedVoiceLine({ seed = '', voiceStyle = '', language = ''
   const style = AVATAR_VOICE_STYLES[normalizeAvatarVoice(voiceStyle)].prompt;
   const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
   const traits = [VOICE_PITCH[h % 3], VOICE_TIMBRE[(h >>> 3) % 4], VOICE_PACE[(h >>> 7) % 3]].join(', ');
-  return `Voz fija de esta persona (${avatarVoiceCode(seed)}): la voz real que corresponde a la persona de la foto (mismo género y edad aparente), ${traits}, actitud ${style}, hablando en ${lang}. Usá EXACTAMENTE esta misma voz, timbre, tono, acento y velocidad en todos los videos de esta persona: no la cambies ni la alternes entre videos ni entre frases.`;
+  return `Estilo de voz (${avatarVoiceCode(seed)}): voz natural y constante, ${traits}, actitud ${style}, hablando en ${lang}. Mantené el mismo tono, timbre, ritmo y acento durante todo el video y entre frases.`;
 }
 
 /** Frases por video: un video de ~10 s trae 3 ganchos de ~3 s con pausas para cortarlos. */
@@ -442,10 +442,10 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
  * sea el lugar, para que las frases de videos distintos se puedan intercalar en un mismo reel sin que cambie la
  * ropa. Antes copiaba la ropa de la foto y salían tomas con remera gris, negra o con cadena.
  */
-export const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas ni textos en la tela, prolija y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo, los tatuajes y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
+export const AVATAR_WARDROBE_LINE = 'Vestimenta: lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, estampas ni textos en la tela, prolija y bien puesta, con peinado cuidado. Sin prendas encima ni accesorios llamativos. Mantiene esta misma remera blanca durante todo el video para que los clips se puedan unir con continuidad.';
 
 /** Para sumar videos a un look viejo (otra ropa): se mantiene la ropa de la foto en vez de la remera blanca. */
-export const AVATAR_KEEP_OUTFIT_LINE = 'Vestimenta (obligatoria, igual en TODO el video): exactamente la misma ropa de la foto de referencia: mismas prendas, mismos colores y mismos accesorios (gorra, campera, buzo o lo que tenga). No la cambies, no le agregues ni le saques nada. La cara, el pelo, los tatuajes y los rasgos quedan idénticos a la foto. Así estos clips se pueden unir con los otros clips de esa misma ropa.';
+export const AVATAR_KEEP_OUTFIT_LINE = 'Vestimenta: mantiene la misma ropa, colores y accesorios que se ven en la imagen adjunta durante todo el video, sin cambios, para dar continuidad con los demás clips.';
 
 export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [], roles = null, keepOutfit = false, keepPhoto = false } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
@@ -461,32 +461,32 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
   const closing = closersInstruction(Array.isArray(closers) ? closers : []);
   const hasMixedRoles = Array.isArray(roles) && roles.length > 0 && roles.some(r => r && r !== 'hook');
   const total = n > 1 ? `de aproximadamente ${Math.max(6, n * 3 + 1)} segundos` : 'de aproximadamente 3 segundos';
-  const brand = `${businessName ? ` para la marca ${businessName}` : ''}${nicheLabel !== 'general' ? ` (nicho ${nicheLabel})` : ''}`;
+  const brand = nicheLabel !== 'general' ? ` sobre ${nicheLabel}` : '';
   const script = n > 1
     ? [
-      `El video tiene que servir para sacar ${n} clips separados de unos 3 segundos cada uno: la persona dice ${n} frases ${hasMixedRoles ? '' : 'gancho '}distintas${brand}, una por vez, en este orden:`,
+      `El video tiene que servir para sacar ${n} clips separados de unos 3 segundos cada uno: el presentador dice ${n} frases ${hasMixedRoles ? '' : 'gancho '}distintas${brand}, una por vez, en este orden:`,
       phrases.map((p, i) => `${i + 1}) "${p}"`).join(' '),
-      `Al terminar cada frase, la persona se queda callada, quieta y mirando a cámara con la boca cerrada durante una pausa breve (alrededor de medio segundo a un segundo) y recién después empieza la siguiente, para poder cortar los clips justo en esas pausas. Cada frase dura unos 3 segundos y se entiende sola. No agregues otras palabras, saludos ni frases entre medio.`
+      `Al terminar cada frase, hace una pausa breve (alrededor de medio segundo a un segundo) en silencio, mirando a cámara con la boca cerrada y en postura calma, y recién después empieza la siguiente, para poder cortar los clips justo en esas pausas. Cada frase dura unos 3 segundos y se entiende sola. No agregues otras palabras, saludos ni frases entre medio.`
     ].join(' ')
-    : `Es ${hasMixedRoles ? 'una frase corta' : 'un gancho de entrada'} para armar reels largos con texto después: la persona dice la frase "${phrases[0]}"${brand}.`;
+    : `Es ${hasMixedRoles ? 'una frase corta' : 'un gancho de entrada'} para armar reels con texto después: dice la frase "${phrases[0]}"${brand}.`;
   return [
-    'Usá la foto de perfil adjunta como referencia exacta de la persona real (mismo rostro, rasgos, tatuajes y expresión natural).',
+    'Animá la escena a partir de la imagen adjunta, manteniendo el estilo visual y una expresión natural y cercana.',
     (keepOutfit || keepPhoto) ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
     cam
-      ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Aunque la foto de referencia muestre solo la cara, las manos entran en cuadro cuando gesticula.`
-      : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
-    'La persona habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos y realistas, sin exagerar y sin deformar la cara ni las manos. En cada pausa entre frases baja las manos y se queda quieta.',
+      ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Dejá espacio en el encuadre para que las manos entren en cuadro al gesticular.`
+      : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos visibles en cuadro).`,
+    'Habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala suavemente hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos, medidos y expresivos. En cada pausa entre frases baja las manos y se queda en calma.',
     keepPhoto
-      ? 'Mantené exactamente el mismo lugar, fondo, iluminación y ambiente de la foto de referencia durante todo el video, sin cambiar el entorno ni el estilo visual.'
+      ? 'Mantené el mismo lugar, fondo, iluminación y ambiente de la imagen adjunta durante todo el video.'
       : place ? locationInstruction(place) : cam && cam.id.startsWith('selfie')
-        ? 'Fondo real, ordenado y prolijo acorde al ángulo (oficina, living ordenado o calle), suavemente desenfocado por la cámara del celular, luz natural. Mismo encuadre, luz y fondo durante todo el video.'
+        ? 'Fondo ordenado y prolijo acorde al ángulo (oficina, living ordenado o calle), suavemente desenfocado por la cámara del celular, luz natural. Mismo encuadre, luz y fondo durante todo el video.'
         : 'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga. Mismo encuadre, luz y fondo durante todo el video.',
     moodInstruction(md),
     script,
     closing,
-    `La persona mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con labios bien sincronizados y audio limpio, sin música de fondo.`,
+    `Mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con labios bien sincronizados y audio limpio, sin música de fondo.`,
     voiceLine,
-    `Sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraStyle}`
+    `Sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.${extraStyle}`
   ].filter(Boolean).join(' ');
 }
 

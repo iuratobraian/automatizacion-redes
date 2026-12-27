@@ -288,8 +288,8 @@ export function pickAvatarScene(n = 0, { angle = '', location = '', mood = '', n
 export function locationInstruction(loc, niche = '') {
   const l = typeof loc === 'string' ? findAvatarLocation(loc, niche) : loc;
   if (!l) return '';
-  if (l.scenario) return `Escenario: la persona está en ${l.prompt}. Todo se ve real y creíble: el fondo puede estar un poco desenfocado, pero se tiene que reconocer dónde está y a qué se dedica. La persona habla siempre de frente a la cámara. Mismo encuadre, luz y fondo durante todo el video.`;
-  return `Lugar: la persona está en ${l.prompt}. El fondo se ve real y ordenado, suavemente desenfocado para que no distraiga. Mismo encuadre, luz y fondo durante todo el video.`;
+  if (l.scenario) return `Escenario: la persona está en ${l.prompt}. Todo se ve natural y creíble: el fondo puede estar un poco desenfocado, pero se tiene que reconocer dónde está y a qué se dedica. La persona habla siempre de frente a la cámara. Mismo encuadre, luz y fondo durante todo el video.`;
+  return `Lugar: la persona está en ${l.prompt}. El fondo se ve ordenado y natural, suavemente desenfocado para que no distraiga. Mismo encuadre, luz y fondo durante todo el video.`;
 }
 
 /** Instrucción del estilo (actitud) para el prompt. */
@@ -299,7 +299,7 @@ export function moodInstruction(md) {
 }
 
 // Copia local exacta de AVATAR_WARDROBE_LINE (avatar-hooks.mjs importa avatar-scenes.mjs; evitar ciclo ESM).
-const AVATAR_WARDROBE_LINE = 'Vestimenta (obligatoria, igual en TODOS los videos): la persona lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, sin estampas ni textos en la tela, prolija y bien puesta. Aunque en la foto de referencia tenga otra ropa, en el video la cambiás por esta remera blanca; la cara, el pelo, los tatuajes y los rasgos quedan idénticos a la foto. El lugar puede cambiar, la remera blanca no: nada encima (ni campera, ni buzo, ni camisa abierta), sin cadenas, collares ni accesorios llamativos. Nunca sin remera ni con el torso o los hombros descubiertos, nunca en musculosa, pijama, ropa de playa, de gimnasio o de entrecasa. Peinado prolijo. La misma remera blanca durante todo el video, así los clips se pueden unir entre sí.';
+const AVATAR_WARDROBE_LINE = 'Vestimenta: lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, estampas ni textos en la tela, prolija y bien puesta, con peinado cuidado. Sin prendas encima ni accesorios llamativos. Mantiene esta misma remera blanca durante todo el video para que los clips se puedan unir con continuidad.';
 
 /**
  * Prompt para clip reutilizable de presencia silenciosa (~10 s, boca cerrada):
@@ -311,28 +311,23 @@ export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const pos = position === 'top' ? 'top' : position === 'center' ? 'center' : 'bottom';
   const gestureLine = pos === 'bottom'
-    ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma real y cada tanto señala con el dedo índice hacia ARRIBA (como indicando el contenido o el texto que se explica arriba en pantalla), alternando con gestos suaves y medidos con las manos.'
+    ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y cada tanto señala con el dedo índice hacia ARRIBA (como indicando el contenido o el texto que se explica arriba en pantalla), alternando con gestos suaves y medidos con las manos.'
     : pos === 'top'
-      ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma real y cada tanto señala con el dedo índice hacia ABAJO (como indicando el contenido o el texto que se explica abajo en pantalla), alternando con gestos suaves y medidos con las manos.'
-      : 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma real y hace gestos suaves y medidos con las manos, ideal para mostrar mientras se explica una idea con texto o voz en off.';
+      ? 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y cada tanto señala con el dedo índice hacia ABAJO (como indicando el contenido o el texto que se explica abajo en pantalla), alternando con gestos suaves y medidos con las manos.'
+      : 'Mira a cámara con expresión natural, serena y cercana; asiente suavemente con la cabeza validando la idea, parpadea de forma natural y hace gestos suaves y medidos con las manos, ideal para mostrar mientras se explica una idea con texto o voz en off.';
   return [
+    'Animá la escena a partir de la imagen adjunta, manteniendo el estilo visual y una expresión serena y natural.',
     keepPhoto
-      ? 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, tatuajes, ropa, accesorios y señas particulares).'
-      : 'Usá la foto adjunta solo como referencia facial exacta de la persona real (rostro, rasgos, corte de pelo, tatuajes y señas particulares).',
-    keepPhoto
-      ? 'Mantené exactamente la misma ropa, accesorios y estilo de la foto adjunta durante todo el video, sin cambiar nada.'
+      ? 'Mantené la misma ropa y accesorios de la imagen adjunta durante todo el video.'
       : AVATAR_WARDROBE_LINE,
-    keepPhoto
-      ? ''
-      : 'Ignorá por completo la ropa, accesorios o el torso descubierto de la foto adjunta: la persona siempre aparece vestida con la remera blanca lisa obligatoria.',
     cam
       ? `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${angleInstruction(cam)}`
       : 'Creá un video vertical 9:16 de aproximadamente 10 segundos en plano medio (pecho y hombros, con manos visibles cuando acompañan suavemente), encuadre fijo.',
     keepPhoto
-      ? 'Mantené exactamente el mismo lugar, fondo, iluminación y ambiente de la foto adjunta durante todo el video, sin cambiar el entorno.'
-      : 'Fondo interior moderno, limpio y suavemente difuminado (bokeh suave) con luz suave y pareja durante todo el video. NO copies playa, exteriores ni el fondo de la foto adjunta.',
+      ? 'Mantené el mismo lugar, fondo, iluminación y ambiente de la imagen adjunta durante todo el video.'
+      : 'Fondo interior moderno, limpio y suavemente difuminado (bokeh suave) con luz suave y pareja durante todo el video.',
     'SIN HABLAR: la persona mantiene la boca cerrada durante todo el video, sin diálogo, sin murmullos ni audio hablado.',
     gestureLine,
-    'Sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.'
+    'Sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.'
   ].filter(Boolean).join(' ');
 }

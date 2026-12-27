@@ -415,18 +415,18 @@ function cloneScriptInstruction(list, lang, unit = 'frase') {
       `La persona dice exactamente estas ${n} palabras o expresiones cortas, una por vez y en orden, en ${lang}:`,
       list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
       'Cada una se dice clara, a ritmo de charla, con entonación neutra y pareja, como si estuviera en medio de una oración (sin bajar el tono como al terminar una frase; solo las que tienen signos de pregunta van con tono de pregunta), sin alargarla ni agregarle nada.',
-      'Regla clave para cortar: entre una y otra la persona cierra la boca, vuelve a la misma postura neutra de la foto (mirando fijo a cámara, cabeza quieta, hombros relajados) y hace una pausa en silencio de alrededor de 0.7 segundos.'
+      'Regla clave para cortar: entre una y otra la persona cierra la boca, vuelve a la misma postura neutra inicial (mirando fijo a cámara, cabeza quieta, hombros relajados) y hace una pausa en silencio de alrededor de 0.7 segundos.'
     ].join(' ');
   }
   return n > 1
     ? [
       `La persona dice exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
       list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
-      'Regla clave de continuidad: al empezar y al terminar cada frase, la persona vuelve a la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada) y hace una pausa silenciosa clara de alrededor de 0.7 segundos entre frase y frase para poder cortar justo en esas pausas.'
+      'Regla clave de continuidad: al empezar y al terminar cada frase, la persona vuelve a la misma postura neutra inicial (mirando fijo a cámara, hombros relajados, boca suavemente cerrada) y hace una pausa silenciosa clara de alrededor de 0.7 segundos entre frase y frase para poder cortar justo en esas pausas.'
     ].join(' ')
     : [
       `La persona dice exactamente esta frase en ${lang}, sin sobreactuar: "${list[0]}".`,
-      'Al empezar y al terminar la frase, la persona mantiene la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada).'
+      'Al empezar y al terminar la frase, la persona mantiene la misma postura neutra inicial (mirando fijo a cámara, hombros relajados, boca suavemente cerrada).'
     ].join(' ');
 }
 
@@ -456,16 +456,14 @@ export function buildCloneVideoPrompt({
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const approxSec = unit === 'palabra' && n > 3 ? '10 segundos' : n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
   const avatarLook = look === 'avatar';
-  const refLine = matchAvatarWardrobe
-    ? 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, tatuajes y señas particulares).'
-    : 'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa, tatuajes y señas particulares).';
+  const refLine = 'Animá la escena a partir de la imagen adjunta, manteniendo el estilo visual y una expresión natural y cercana.';
   const wardrobeLine = matchAvatarWardrobe ? AVATAR_WARDROBE_LINE : '';
 
   if (avatarLook) {
     // Las tomas de una charla se unen: mismo fondo y luz de la foto en todas (sin cambiar de lugar) y la remera del Avatar.
     const bg = matchAvatarWardrobe
-      ? 'manteniendo el mismo fondo y la misma luz de la foto adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).'
-      : 'manteniendo el mismo fondo, la misma luz y la misma ropa de la foto adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).';
+      ? 'manteniendo el mismo fondo y la misma luz de la imagen adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).'
+      : 'manteniendo el mismo fondo, la misma luz y la misma ropa de la imagen adjunta y el mismo encuadre durante toda la toma (las tomas se unen entre sí: no cambies de lugar).';
     return [
       refLine,
       cam
@@ -475,16 +473,16 @@ export function buildCloneVideoPrompt({
       cloneScriptInstruction(list, lang),
       'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
       voiceLine,
-      'Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.'
+      'Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.'
     ].filter(Boolean).join(' ');
   }
 
   const bgInstruction = matchAvatarWardrobe
-    ? 'con un fondo interior moderno, limpio y suavemente difuminado, iluminación cálida y pareja, y encuadre fijo durante todo el video (NO copies el fondo ni la ropa de playa o exterior de la foto adjunta), para que todos los clips se unan con continuidad total con el Avatar.'
+    ? 'con un fondo interior moderno, limpio y suavemente difuminado, iluminación cálida y pareja, y encuadre fijo durante todo el video, para que todos los clips se unan con continuidad.'
     : cam && keepBackground
-    ? 'manteniendo el mismo fondo, la misma luz y la misma ropa de la foto adjunta, y el mismo encuadre durante toda la toma (para unir clips con continuidad).'
+    ? 'manteniendo el mismo fondo, la misma luz y la misma ropa de la imagen adjunta, y el mismo encuadre durante toda la toma (para unir clips con continuidad).'
     : keepBackground
-    ? 'manteniendo exactamente el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la foto adjunta (NO cambies el fondo ni muevas la cámara ni el encuadre, para poder unir clips con continuidad total).'
+    ? 'manteniendo el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la imagen adjunta (para poder unir clips con continuidad).'
     : 'con un fondo de estudio profesional moderno y suavemente difuminado, iluminación cálida y limpia, manteniendo el mismo fondo, ropa y encuadre fijo durante todo el video para poder unir clips con continuidad.';
 
   const scriptInstruction = cloneScriptInstruction(list, lang, unit);
@@ -504,7 +502,7 @@ export function buildCloneVideoPrompt({
       ? 'Mientras habla mueve apenas la cabeza (casi quieta, sin gestos de manos) para que los cortes entre palabras no se noten. No agregues otras palabras, saludos ni frases entre medio.'
       : 'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
     voiceLine,
-    `Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
+    `Labios bien sincronizados, audio limpio, sin música de fondo, sin subtítulos, sin captions, sin texto en pantalla ni texto superpuesto, sin marcas de agua, estética natural de video grabado con celular.${extraTone}`
   ].filter(Boolean).join(' ');
 }
 

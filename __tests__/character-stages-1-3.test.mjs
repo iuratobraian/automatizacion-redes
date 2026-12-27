@@ -65,6 +65,9 @@ test('buildSilentPresencePrompt genera prompt sin diálogo, boca cerrada, ~10 s 
   assert.match(prompt, /10 segundos/i);
   assert.match(prompt, /boca cerrada/i);
   assert.match(prompt, /sin di[aá]logo|sin hablar/i);
+  const banned = /persona real|mismo rostro|tatuajes|torso|sin remera|fotorrealista|voz real|foto de perfil|idénticos a la foto|pijama/i;
+  assert.doesNotMatch(prompt, banned);
+  assert.doesNotMatch(buildSilentPresencePrompt({ angle: 'plano_medio', language: 'es-AR', look: 'avatar', keepPhoto: true }), banned);
 });
 
 test('AssistantDirector.pickCues y AvatarAutopilot.pickAvatarPhraseClips excluyen clips de silencio', () => {
