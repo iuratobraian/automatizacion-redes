@@ -3650,7 +3650,7 @@
     const revealBlockDur = Number(o.revealDuration) > 0.2
       ? clamp(Number(o.revealDuration), 0.3, duration)
       : Math.max(0.6, duration - revealStart - 0.3);
-    const hookExplicitEnd = !textZones && Number(o.hookDuration) > 0.2 ? hookStart + Number(o.hookDuration) : null;
+    const hookExplicitEnd = Number(o.hookDuration) > 0.2 ? hookStart + Number(o.hookDuration) : null;
     const revealExplicitEnd = Number(o.revealDuration) > 0.2 ? revealStart + Number(o.revealDuration) : null;
     const effect = o.transition || 'fade-up';
     const textEffect = o.textEffect || 'clean';

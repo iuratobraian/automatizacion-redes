@@ -283,6 +283,8 @@
     raf: 0,
     scrubT: 0,
     tlZoom: 1,
+    tlMediaCollapsed: (() => { try { return localStorage.getItem('fabrica_tl_media_collapsed') === '1'; } catch { return false; } })(),
+    tlMediaCompact: (() => { try { return localStorage.getItem('fabrica_tl_media_compact') === '1'; } catch { return false; } })(),
     searchQuery: '',
     projectName: 'Proyecto de reels',
     // Edición directa en vista previa
@@ -3874,9 +3876,10 @@
       const start = Number.isFinite(Number(cfg.hookStart)) && cfg.hookStart !== '' && cfg.hookStart !== null && cfg.hookStart !== undefined
         ? clamp(Number(cfg.hookStart), 0, Math.max(0.1, totalDur - 0.5))
         : 0.08;
+      // En reel-renderer.js, si no hay hookDuration explícito (ni autoLongTiming), el gancho permanece visible hasta el final.
       const dur = Number(cfg.hookDuration) > 0.2
         ? clamp(Number(cfg.hookDuration), 0.3, totalDur - start)
-        : clamp(Math.max(0.8, defaultRevealStart - start + 0.2), 0.5, totalDur - start);
+        : Math.max(0.5, totalDur - start);
       return { start, dur, end: Math.min(totalDur, start + dur), totalDur };
     }
     if (layerKey === 'reveal') {
@@ -4089,8 +4092,8 @@
             lastLeadStart = nextStart;
           }
 
-          const leftPct = clamp((nextStart / totalDur) * 100, 0, 95);
-          const widthPct = clamp((nextDur / totalDur) * 100, 5, 100 - leftPct);
+          const leftPct = clamp((nextStart / totalDur) * 100, 0, 99.6);
+          const widthPct = clamp((nextDur / totalDur) * 100, 0.4, 100 - leftPct);
           s.bar.style.left = `${leftPct}%`;
           s.bar.style.width = `${widthPct}%`;
           if (s.timeSpan && !s.tr.key.startsWith('audio:')) {
@@ -4213,10 +4216,11 @@
     const totalDur = Math.max(3, effectiveReelDuration(state.current));
     if (hint) hint.textContent = `0.0s — ${totalDur.toFixed(1)}s`;
 
+    const getTlLabelOffset = () => (window.innerWidth <= 720 ? 116 : 156);
     const zoom = clamp(Number(state.tlZoom) || 1, 1, 20);
     const baseW = Math.max((container.clientWidth || 820) - 20, 560);
     const stageWidthPx = Math.round(baseW * zoom);
-    const laneWidthPx = Math.max(200, stageWidthPx - 106);
+    const laneWidthPx = Math.max(200, stageWidthPx - getTlLabelOffset());
     if ($('tlZoomRange')) $('tlZoomRange').value = String(zoom);
     if ($('tlZoomVal')) $('tlZoomVal').textContent = `${Math.round(zoom * 100)}%`;
 
@@ -4308,22 +4312,58 @@
     const clips = getClipsForRow(state.current);
     const speed = Number(value(state.current, 'speed')) || 1;
 
-    // 2. Pista visual de Clips
+    // 2. Pista visual de Medios (Fotos y Videos separados por fila o vista compacta)
     const cutTimestamps = [];
     if (clips.length > 0) {
-      const clipRowEl = document.createElement('div');
-      clipRowEl.className = 'layer-track-row';
-      const clipLbl = document.createElement('div');
-      clipLbl.className = 'layer-track-label';
-      clipLbl.textContent = '🎬 Clips';
+      const photosCount = clips.filter(c => c.type === 'image').length;
+      const videosCount = clips.length - photosCount;
+      const mediaHead = document.createElement('div');
+      mediaHead.className = 'tl-media-group-head';
+
+      const useCompactMedia = Boolean(state.tlMediaCollapsed || state.tlMediaCompact);
+      const collapseBtn = document.createElement('button');
+      collapseBtn.type = 'button';
+      collapseBtn.className = 'tl-media-toggle-btn';
+      collapseBtn.textContent = `${useCompactMedia ? '▸' : '▼'} Medios (${clips.length}: ${photosCount} foto${photosCount === 1 ? '' : 's'}, ${videosCount} video${videosCount === 1 ? '' : 's'})`;
+      collapseBtn.title = useCompactMedia ? 'Expandir filas de fotos y videos' : 'Colapsar filas de fotos y videos en una sola línea';
+      collapseBtn.onclick = e => {
+        e.stopPropagation();
+        if (useCompactMedia) {
+          state.tlMediaCollapsed = false;
+          state.tlMediaCompact = false;
+        } else {
+          state.tlMediaCollapsed = true;
+        }
+        try {
+          localStorage.setItem('fabrica_tl_media_collapsed', state.tlMediaCollapsed ? '1' : '0');
+          localStorage.setItem('fabrica_tl_media_compact', state.tlMediaCompact ? '1' : '0');
+        } catch {}
+        renderLayersTimeline();
+      };
+
+      const viewToggle = document.createElement('button');
+      viewToggle.type = 'button';
+      viewToggle.className = `tl-media-chip-btn${state.tlMediaCompact ? ' is-on' : ''}`;
+      viewToggle.textContent = state.tlMediaCompact ? 'Vista: Compacta' : 'Vista: Separadas';
+      viewToggle.title = 'Alternar entre una fila por foto/video o una sola fila compacta';
+      viewToggle.onclick = e => {
+        e.stopPropagation();
+        state.tlMediaCompact = !state.tlMediaCompact;
+        if (!state.tlMediaCompact) state.tlMediaCollapsed = false;
+        try {
+          localStorage.setItem('fabrica_tl_media_compact', state.tlMediaCompact ? '1' : '0');
+          localStorage.setItem('fabrica_tl_media_collapsed', state.tlMediaCollapsed ? '1' : '0');
+        } catch {}
+        renderLayersTimeline();
+      };
+
       const pauseToggle = document.createElement('button');
       pauseToggle.type = 'button';
-      pauseToggle.className = 'tl-pause-toggle' + (row.cfg?.interleaveTemplate === true ? ' is-on' : '');
+      pauseToggle.className = `tl-media-chip-btn tl-pause-toggle${row.cfg?.interleaveTemplate === true ? ' is-on' : ''}`;
       pauseToggle.textContent = row.cfg?.interleaveTemplate === true ? '▧ Pausas ✓' : '▧ + Pausas';
       pauseToggle.title = row.cfg?.interleaveTemplate === true
         ? 'Quitar las plantillas-pausa entre clips'
         : 'Intercalar una plantilla entre cada clip (video → plantilla → imagen → plantilla). Cada pausa puede tener su plantilla y su texto.';
-      pauseToggle.style.cssText = 'display:block;margin-top:4px;font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer';
       pauseToggle.onclick = e => {
         e.stopPropagation();
         const on = row.cfg?.interleaveTemplate !== true;
@@ -4333,47 +4373,31 @@
         changed();
         toast(on ? '▧ Pausas activadas: tocá cada barra ▧ para elegir su plantilla y su texto' : 'Pausas entre clips quitadas');
       };
-      clipLbl.append(pauseToggle);
-      const clipLane = document.createElement('div');
-      clipLane.className = 'layer-track-lane';
 
-      let acc = 0;
-      clips.forEach((clip, idx) => {
-        const eff = clipEffectiveDuration(clip, speed);
-        if (idx > 0) cutTimestamps.push({ idx, t: acc, clip });
-        const seg = document.createElement('button');
-        seg.type = 'button';
-        seg.className = `layer-bar layer-clip-seg${idx === state.selectedClipIdx ? ' active' : ''}${state.selectedClipIndices.has(idx) ? ' is-multi-selected' : ''}`;
-        const leftPct = clamp((acc / totalDur) * 100, 0, 99.8);
-        const rawWidthPct = (eff / totalDur) * 100;
-        const widthPct = clamp(rawWidthPct, 0.15, 100 - leftPct);
-        const widthPx = (widthPct / 100) * laneWidthPx;
-        if (widthPx < 28) seg.classList.add('is-compact');
-        else if (widthPx < 72) seg.classList.add('is-tight');
-        seg.style.left = `${leftPct}%`;
-        seg.style.width = `${widthPct}%`;
-        seg.title = `Clip #${idx + 1} (${eff.toFixed(1)}s) — Clic para ir al inicio · Ctrl+Clic para seleccionar varios`;
-        const segTxt = document.createElement('span');
-        segTxt.className = 'layer-bar-text';
-        segTxt.textContent = `#${idx + 1} · ${eff.toFixed(1)}s`;
-        const leftHandle = document.createElement('span');
-        leftHandle.className = 'layer-handle left';
-        leftHandle.title = 'Ajustar inicio del clip';
-        const clipDelBtn = document.createElement('span');
-        clipDelBtn.className = 'layer-bar-del';
-        clipDelBtn.textContent = '✕';
-        clipDelBtn.title = `Eliminar Clip #${idx + 1}`;
-        clipDelBtn.addEventListener('pointerdown', e => e.stopPropagation());
-        clipDelBtn.onclick = e => {
-          e.stopPropagation();
-          removeClip(idx);
-        };
-        const rightHandle = document.createElement('span');
-        rightHandle.className = 'layer-handle right';
-        rightHandle.title = 'Ajustar final del clip';
-        seg.append(leftHandle, segTxt, clipDelBtn, rightHandle);
-        const segStart = acc;
-        setupLayerBarInteraction(seg, clipLane, {
+      mediaHead.append(collapseBtn, viewToggle, pauseToggle);
+      bodyWrap.append(mediaHead);
+
+      const adjustClipDur = (idx, delta) => {
+        const realClips = ensureRowClips(state.current);
+        const target = realClips[idx];
+        if (!target) return;
+        if (target.type === 'image') {
+          const cur = Number(target.duration) || 1.8;
+          target.duration = Number(clamp(cur + delta, 0.4, 30).toFixed(2));
+        } else {
+          const full = clipSourceDuration(target);
+          const factor = speed * clipSpeedOf(target);
+          const s0 = Number(target.trimStart) || 0;
+          const e0 = Number(target.trimEnd) > 0 ? Number(target.trimEnd) : full;
+          target.trimEnd = Number(clamp(e0 + delta * factor, s0 + 0.3, Math.max(s0 + 0.3, full)).toFixed(2));
+        }
+        renderClipTimeline();
+        drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(state.current)));
+        changed();
+      };
+
+      const bindClipSegEvents = (seg, lane, clip, idx, segStart, eff) => {
+        setupLayerBarInteraction(seg, lane, {
           key: `clip:${idx}`, start: segStart, dur: eff, draggable: true,
           onTimingChange: (nextStart, nextDur, mode) => {
             const factor = speed * clipSpeedOf(clip);
@@ -4390,12 +4414,20 @@
           onMoveEnd: nextStart => {
             if (clips.length < 2) return;
             const center = nextStart + eff * 0.5;
+            const entries = mediaTimelineEntries(state.current);
             let cursor = 0;
             let targetIdx = clips.length - 1;
-            for (let k = 0; k < clips.length; k++) {
-              const d = clipEffectiveDuration(clips[k], speed);
-              if (center < cursor + d) { targetIdx = k; break; }
-              cursor += d;
+            let bestDist = Infinity;
+            for (const entry of entries) {
+              const mid = cursor + entry.duration * 0.5;
+              if (entry.kind === 'media') {
+                const dist = Math.abs(center - mid);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  targetIdx = entry.clipIndex;
+                }
+              }
+              cursor += entry.duration;
             }
             if (targetIdx !== idx) {
               moveClip(idx, targetIdx - idx);
@@ -4405,7 +4437,6 @@
             }
           }
         }, totalDur);
-        seg.title = `Clip #${idx + 1} · usa los bordes para recortar · doble clic abre el recortador · Shift+doble clic divide`;
         seg.ondblclick = e => {
           e.preventDefault();
           state.selectedClipIdx = idx;
@@ -4432,74 +4463,152 @@
           renderClipTimeline();
           drawCurrent(clamp(segStart + 0.05, 0, totalDur));
         };
-        clipLane.append(seg);
-        acc += eff;
-        if (row.cfg?.interleaveTemplate === true && idx < clips.length - 1) {
-          const gapCfg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg?.templateGap) || 2.1, 0.8, 4.5));
-          if (!gapCfg.enabled) return;
-          const gap = gapCfg.duration;
-          const segKey = `template:${gapCfg.id}`;
-          const templateSeg = document.createElement('button');
-          templateSeg.type = 'button';
-          templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === segKey ? ' is-selected' : ''}`;
-          templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 99.8)}%`;
-          templateSeg.style.width = `${clamp((gap / totalDur) * 100, 0.2, 100 - (acc / totalDur) * 100)}%`;
-          templateSeg.title = 'Plantilla entre medios · clic para editar o ✕ para eliminar';
-          templateSeg.innerHTML = '<span class="layer-bar-text"></span><span class="tpl-seg-del" title="Eliminar esta plantilla entre clips">✕</span>';
-          templateSeg.querySelector('.layer-bar-text').textContent = `▧ ${templateSegmentLabel(gapCfg, row)}`;
-          const templateStart = acc;
-          templateSeg.onclick = e => {
-            if (e.target?.closest?.('.tpl-seg-del')) {
-              e.stopPropagation();
-              gapCfg.enabled = false;
-              if (state.selectedTimelineLayer === segKey) state.selectedTimelineLayer = null;
-              renderLayersTimeline();
-              drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(i)));
-              changed();
-              toast('Plantilla entre clips eliminada');
-              return;
-            }
-            state.selectedTimelineLayer = segKey;
-            renderLayersTimeline();
-            drawCurrent(clamp(templateStart + 0.05, 0, totalDur));
+      };
+
+      const makeClipBar = (clip, idx, segStart, eff, showRange) => {
+        const isImg = clip.type === 'image';
+        const kindCls = isImg ? 'layer-clip-photo' : 'layer-clip-video';
+        const seg = document.createElement('button');
+        seg.type = 'button';
+        seg.className = `layer-bar layer-clip-seg ${kindCls} clip-tone-${idx % 4}${idx === state.selectedClipIdx ? ' active' : ''}${state.selectedClipIndices.has(idx) ? ' is-multi-selected' : ''}`;
+        const leftPct = clamp((segStart / totalDur) * 100, 0, 99.6);
+        const widthPct = clamp((eff / totalDur) * 100, 0.4, 100 - leftPct);
+        const widthPx = (widthPct / 100) * laneWidthPx;
+        if (widthPx < 28) seg.classList.add('is-compact');
+        else if (widthPx < 72) seg.classList.add('is-tight');
+        seg.style.left = `${leftPct}%`;
+        seg.style.width = `${widthPct}%`;
+        const segEnd = Math.min(totalDur, segStart + eff);
+        seg.title = `${isImg ? 'Foto' : 'Video'} #${idx + 1} (${segStart.toFixed(1)}s–${segEnd.toFixed(1)}s · ${eff.toFixed(1)}s) · usa los bordes para recortar · doble clic enfoca · Shift+doble clic divide`;
+        const segTxt = document.createElement('span');
+        segTxt.className = 'layer-bar-text';
+        segTxt.textContent = showRange
+          ? `#${idx + 1} · ${segStart.toFixed(1)}s–${segEnd.toFixed(1)}s (${eff.toFixed(1)}s)`
+          : `#${idx + 1} · ${eff.toFixed(1)}s`;
+        const leftHandle = document.createElement('span');
+        leftHandle.className = 'layer-handle left';
+        leftHandle.title = 'Ajustar inicio del clip';
+        const clipDelBtn = document.createElement('span');
+        clipDelBtn.className = 'layer-bar-del';
+        clipDelBtn.textContent = '✕';
+        clipDelBtn.title = `Eliminar ${isImg ? 'Foto' : 'Video'} #${idx + 1}`;
+        clipDelBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        clipDelBtn.onclick = e => {
+          e.stopPropagation();
+          removeClip(idx);
+        };
+        const rightHandle = document.createElement('span');
+        rightHandle.className = 'layer-handle right';
+        rightHandle.title = 'Ajustar final del clip';
+        seg.append(leftHandle, segTxt, clipDelBtn, rightHandle);
+        return seg;
+      };
+
+      if (useCompactMedia) {
+        const clipRowEl = document.createElement('div');
+        clipRowEl.className = 'layer-track-row';
+        const clipLbl = document.createElement('div');
+        clipLbl.className = 'layer-track-label';
+        clipLbl.textContent = `🎞 Medios (${clips.length})`;
+        const clipLane = document.createElement('div');
+        clipLane.className = 'layer-track-lane';
+        let acc = 0;
+        clips.forEach((clip, idx) => {
+          const eff = clipEffectiveDuration(clip, speed);
+          if (idx > 0) cutTimestamps.push({ idx, t: acc, clip });
+          const seg = makeClipBar(clip, idx, acc, eff, false);
+          bindClipSegEvents(seg, clipLane, clip, idx, acc, eff);
+          clipLane.append(seg);
+          acc += eff;
+          if (row.cfg?.interleaveTemplate === true && idx < clips.length - 1) {
+            const gapCfg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg?.templateGap) || 2.1, 0.8, 4.5));
+            if (gapCfg.enabled) acc += gapCfg.duration;
+          }
+        });
+        clipRowEl.append(clipLbl, clipLane);
+        bodyWrap.append(clipRowEl);
+      } else {
+        let acc = 0;
+        clips.forEach((clip, idx) => {
+          const eff = clipEffectiveDuration(clip, speed);
+          const isImg = clip.type === 'image';
+          if (idx > 0) cutTimestamps.push({ idx, t: acc, clip });
+
+          const rowEl = document.createElement('div');
+          rowEl.className = `layer-track-row tl-media-row${idx === state.selectedClipIdx ? ' is-selected-row' : ''}`;
+
+          const lbl = document.createElement('div');
+          lbl.className = `layer-track-label tl-media-label ${isImg ? 'is-photo' : 'is-video'}`;
+
+          const topLine = document.createElement('div');
+          topLine.className = 'tl-media-label-top';
+
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.className = 'tl-multi-chk';
+          chk.checked = state.selectedClipIndices.has(idx);
+          chk.title = 'Seleccionar varios medios';
+          chk.onchange = () => {
+            if (chk.checked) state.selectedClipIndices.add(idx);
+            else state.selectedClipIndices.delete(idx);
+            renderClipTimeline();
           };
-          clipLane.append(templateSeg);
-          acc += gap;
-        }
-      });
-      if (row.cfg?.interleaveTemplate === true && acc < totalDur - 0.1) {
-        const tailCfg = templateSegmentConfig(row, 'tail', totalDur - acc);
-        if (tailCfg.enabled) {
-          const tailKey = `template:${tailCfg.id}`;
-          const templateSeg = document.createElement('button');
-          templateSeg.type = 'button';
-          templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === tailKey ? ' is-selected' : ''}`;
-          templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
-          templateSeg.style.width = `${clamp((tailCfg.duration / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
-          templateSeg.title = 'Plantilla después del último medio · clic para editar o ✕ para eliminar';
-          templateSeg.innerHTML = '<span class="layer-bar-text"></span><span class="tpl-seg-del" title="Eliminar este cierre de plantilla">✕</span>';
-          templateSeg.querySelector('.layer-bar-text').textContent = `▧ cierre · ${templateSegmentLabel(tailCfg, row)}`;
-          const tailStart = acc;
-          templateSeg.onclick = e => {
-            if (e.target?.closest?.('.tpl-seg-del')) {
-              e.stopPropagation();
-              tailCfg.enabled = false;
-              if (state.selectedTimelineLayer === tailKey) state.selectedTimelineLayer = null;
-              renderLayersTimeline();
-              drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(i)));
-              changed();
-              toast('Cierre de plantilla eliminado');
-              return;
-            }
-            state.selectedTimelineLayer = tailKey;
-            renderLayersTimeline();
-            drawCurrent(clamp(tailStart + 0.05, 0, totalDur));
+
+          const thumbSrc = isImg ? (state.images[clip.mediaIndex]?.url || state.images[clip.mediaIndex]?.img?.src || '') : '';
+          let thumbEl;
+          if (isImg && thumbSrc) {
+            thumbEl = document.createElement('img');
+            thumbEl.className = 'tl-media-thumb';
+            thumbEl.src = thumbSrc;
+            thumbEl.alt = '';
+          } else {
+            thumbEl = document.createElement('span');
+            thumbEl.className = `tl-media-thumb is-badge ${isImg ? 'is-photo' : 'is-video'}`;
+            thumbEl.textContent = isImg ? '🖼️' : '🎬';
+          }
+
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'tl-media-name';
+          nameSpan.textContent = `${isImg ? 'Foto' : 'Video'} #${idx + 1}`;
+          topLine.append(chk, thumbEl, nameSpan);
+
+          const quickRow = document.createElement('div');
+          quickRow.className = 'tl-media-quick';
+          const mkMini = (txt, title, disabled, onClick) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'tl-qbtn';
+            b.textContent = txt;
+            b.title = title;
+            b.disabled = disabled;
+            b.addEventListener('pointerdown', e => e.stopPropagation());
+            b.onclick = e => { e.stopPropagation(); onClick(); };
+            return b;
           };
-          clipLane.append(templateSeg);
-        }
+          quickRow.append(
+            mkMini('↑', 'Subir orden', idx === 0, () => moveClip(idx, -1)),
+            mkMini('↓', 'Bajar orden', idx >= clips.length - 1, () => moveClip(idx, 1)),
+            mkMini('−', 'Acortar 0.5s', false, () => adjustClipDur(idx, -0.5)),
+            mkMini('+', 'Alargar 0.5s', false, () => adjustClipDur(idx, 0.5))
+          );
+
+          lbl.append(topLine, quickRow);
+
+          const lane = document.createElement('div');
+          lane.className = 'layer-track-lane';
+          const seg = makeClipBar(clip, idx, acc, eff, true);
+          bindClipSegEvents(seg, lane, clip, idx, acc, eff);
+          lane.append(seg);
+
+          rowEl.append(lbl, lane);
+          bodyWrap.append(rowEl);
+          acc += eff;
+          if (row.cfg?.interleaveTemplate === true && idx < clips.length - 1) {
+            const gapCfg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg?.templateGap) || 2.1, 0.8, 4.5));
+            if (gapCfg.enabled) acc += gapCfg.duration;
+          }
+        });
       }
-      clipRowEl.append(clipLbl, clipLane);
-      bodyWrap.append(clipRowEl);
     }
 
     // 3. Pistas de Textos y Capas
@@ -4546,29 +4655,35 @@
         start,
         dur: entry.duration,
         cls: 'layer-template-seg',
-        draggable: true,
+        draggable: false,
         onTimingChange: (ns, nd) => {
           if (segment) {
             segment.duration = Number(nd.toFixed(2));
-            segment.start = Number(ns.toFixed(2));
           }
         }
       });
       mediaCursor += entry.duration;
     });
 
-    (row.cfg?.extraTexts || []).forEach((blk, bIdx) => {
+    let phraseNum = 0;
+    let extraHookNum = 1;
+    let extraRevNum = 1;
+    (row.cfg?.extraTexts || []).forEach((blk) => {
+      const isPhrase = String(blk.id || '').startsWith('gp_txt_');
       const isHk = blk.kind === 'hook';
       const bStart = clamp(Number(blk.start) || 0, 0, Math.max(0, totalDur - 0.3));
       const bDur = clamp(Number(blk.duration) || 2.5, 0.3, totalDur - bStart);
+      if (isPhrase) phraseNum++;
+      else if (isHk) extraHookNum++;
+      else extraRevNum++;
       tracks.push({
         key: `extra:${blk.id}`,
-        icon: isHk ? '🔥' : '💬',
-        label: isHk ? `Gancho #${bIdx + 2}` : `Rev. #${bIdx + 2}`,
-        text: blk.text || (isHk ? '(Gancho extra)' : '(Revelación extra)'),
+        icon: isPhrase ? '💬' : (isHk ? '🔥' : '💬'),
+        label: isPhrase ? `Frase #${phraseNum}` : (isHk ? `Gancho #${extraHookNum}` : `Rev. #${extraRevNum}`),
+        text: blk.text || (isPhrase ? '(Frase)' : isHk ? '(Gancho extra)' : '(Revelación extra)'),
         start: bStart,
         dur: bDur,
-        cls: isHk ? 'layer-hook' : 'layer-reveal',
+        cls: isPhrase ? 'layer-phrase' : (isHk ? 'layer-hook' : 'layer-reveal'),
         draggable: true,
         onTimingChange: (ns, nd) => { blk.start = ns; blk.duration = nd; }
       });
@@ -4627,115 +4742,166 @@
       });
     }
 
+    const CATEGORY_META = [
+      { id: 'text', icon: '💬', label: 'Textos / Frases' },
+      { id: 'motion', icon: '✨', label: 'Motion' },
+      { id: 'template', icon: '▧', label: 'Plantillas' },
+      { id: 'emoji', icon: '😄', label: 'Emojis' },
+      { id: 'beat', icon: '💥', label: 'Mensajes' },
+      { id: 'ks', icon: '🎨', label: 'Capas KS' },
+      { id: 'brand', icon: '🏷', label: 'Marca / Logo' },
+      { id: 'sub', icon: '📝', label: 'Subtítulos' },
+      { id: 'other', icon: '🧩', label: 'Otros' }
+    ];
+    const classifyTrack = key => {
+      const k = String(key || '');
+      if (k === 'hook' || k === 'reveal' || k.startsWith('extra:')) return 'text';
+      if (k.startsWith('dynamicfx:')) return 'motion';
+      if (k.startsWith('template:')) return 'template';
+      if (k.startsWith('emoji:')) return 'emoji';
+      if (k.startsWith('beat:')) return 'beat';
+      if (k.startsWith('ks:')) return 'ks';
+      if (k === 'badge' || k === 'watermark' || k === 'logo') return 'brand';
+      if (k.startsWith('sub:')) return 'sub';
+      return 'other';
+    };
+    const packCategoryLanes = items => {
+      const sorted = [...items].sort((a, b) => (a.start - b.start) || (b.dur - a.dur));
+      const lanes = [];
+      sorted.forEach(item => {
+        const end = item.start + item.dur;
+        let placed = false;
+        for (const ln of lanes) {
+          if (ln.lastEnd <= item.start + 0.05) {
+            ln.items.push(item);
+            ln.lastEnd = Math.max(ln.lastEnd, end);
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) lanes.push({ items: [item], lastEnd: end });
+      });
+      return lanes;
+    };
+
+    const groupedTracks = new Map();
     tracks.forEach(tr => {
-      const rowEl = document.createElement('div');
-      rowEl.className = 'layer-track-row';
+      const cat = classifyTrack(tr.key);
+      if (!groupedTracks.has(cat)) groupedTracks.set(cat, []);
+      groupedTracks.get(cat).push(tr);
+    });
 
-      const lbl = document.createElement('div');
-      lbl.className = 'layer-track-label';
-      if (tr.draggable) {
-        const chk = document.createElement('input');
-        chk.type = 'checkbox';
-        chk.className = 'tl-multi-chk';
-        chk.checked = state.selectedTimelineLayers.has(tr.key);
-        chk.title = 'Seleccionar varios elementos para acortar o estirar juntos';
-        chk.onchange = () => {
-          if (chk.checked) state.selectedTimelineLayers.add(tr.key);
-          else state.selectedTimelineLayers.delete(tr.key);
-          renderLayersTimeline();
-        };
-        lbl.append(chk, document.createTextNode(`${tr.icon} ${tr.label}`));
-      } else {
-        lbl.textContent = `${tr.icon} ${tr.label}`;
-      }
+    CATEGORY_META.forEach(meta => {
+      const items = groupedTracks.get(meta.id);
+      if (!items || !items.length) return;
+      const lanes = packCategoryLanes(items);
 
-      const lane = document.createElement('div');
-      lane.className = 'layer-track-lane';
+      lanes.forEach((ln, laneIdx) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'layer-track-row';
 
-      const bar = document.createElement('div');
-      bar.role = 'button';
-      bar.tabIndex = 0;
-      const isMultiSel = state.selectedTimelineLayers.has(tr.key);
-      bar.className = `layer-bar ${tr.cls}${tr.draggable ? ' is-draggable' : ''}${state.selectedTimelineLayer === tr.key ? ' active' : ''}${isMultiSel ? ' is-multi-selected' : ''}`;
-      const leftPct = clamp((tr.start / totalDur) * 100, 0, 94);
-      const widthPct = clamp((tr.dur / totalDur) * 100, 6, 100 - leftPct);
-      bar.style.left = `${leftPct}%`;
-      bar.style.width = `${widthPct}%`;
-      bar.title = tr.draggable
-        ? `Arrastra para mover o usa los bordes para recortar ${tr.label} · Ctrl+Clic o casilla para seleccionar varios`
-        : `Clic para editar ${tr.label}`;
+        const lbl = document.createElement('div');
+        lbl.className = 'layer-track-label';
+        const suffix = lanes.length > 1
+          ? (laneIdx === 0 ? '' : ` · ${laneIdx + 1}`)
+          : (items.length > 1 ? ` (${items.length})` : '');
+        lbl.textContent = `${meta.icon} ${meta.label}${suffix}`;
+        lbl.title = `${meta.label}${suffix} (${ln.items.length} elemento${ln.items.length === 1 ? '' : 's'} en esta línea)`;
 
-      if (tr.draggable) {
-        const hLeft = document.createElement('span');
-        hLeft.className = 'layer-handle left';
-        hLeft.title = 'Arrastra para ajustar inicio';
-        bar.append(hLeft);
-      }
+        const lane = document.createElement('div');
+        lane.className = 'layer-track-lane';
 
-      const mainSpan = document.createElement('span');
-      mainSpan.className = 'layer-bar-text';
-      mainSpan.textContent = tr.text;
+        ln.items.forEach(tr => {
+          const bar = document.createElement('div');
+          bar.role = 'button';
+          bar.tabIndex = 0;
+          const isMultiSel = state.selectedTimelineLayers.has(tr.key);
+          bar.className = `layer-bar ${tr.cls}${tr.draggable ? ' is-draggable' : ''}${state.selectedTimelineLayer === tr.key ? ' active' : ''}${isMultiSel ? ' is-multi-selected' : ''}`;
+          const leftPct = clamp((tr.start / totalDur) * 100, 0, 99.6);
+          const widthPct = clamp((tr.dur / totalDur) * 100, 0.4, 100 - leftPct);
+          const widthPx = (widthPct / 100) * laneWidthPx;
+          if (widthPx < 36) bar.classList.add('is-compact');
+          else if (widthPx < 84) bar.classList.add('is-tight');
+          bar.style.left = `${leftPct}%`;
+          bar.style.width = `${widthPct}%`;
+          bar.title = tr.draggable
+            ? `${tr.label}: ${tr.text}\n${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s · Arrastra para mover o bordes para recortar · Ctrl+Clic para seleccionar varios`
+            : `${tr.label}: ${tr.text} · Clic para editar`;
 
-      const timeSpan = document.createElement('span');
-      timeSpan.className = 'layer-bar-time';
-      timeSpan.textContent = `${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s`;
+          if (tr.draggable) {
+            const hLeft = document.createElement('span');
+            hLeft.className = 'layer-handle left';
+            hLeft.title = 'Arrastra para ajustar inicio';
+            bar.append(hLeft);
+          }
 
-      bar.append(mainSpan, timeSpan);
-      const isDeletable = /^(extra|template|emoji|dynamicfx|beat|ks|audio|sub):/.test(tr.key) || ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key);
-      if (isDeletable) {
-        const delBtn = document.createElement('span');
-        delBtn.className = 'layer-bar-del';
-        delBtn.textContent = '✕';
-        delBtn.title = `Eliminar ${tr.label}`;
-        delBtn.addEventListener('pointerdown', e => e.stopPropagation());
-        delBtn.onclick = e => {
-          e.stopPropagation();
-          deleteTimelineItem(tr.key);
-        };
-        bar.append(delBtn);
-      }
-      if (tr.draggable) {
-        const hRight = document.createElement('span');
-        hRight.className = 'layer-handle right';
-        hRight.title = 'Arrastra para ajustar duración';
-        bar.append(hRight);
-        renderedTimelineBars.set(tr.key, {
-          bar,
-          tr,
-          applyTiming: (ns, nd, m) => {
-            if (typeof tr.onTimingChange === 'function') tr.onTimingChange(ns, nd, m);
-            else if (tr.key === 'hook' || tr.key === 'reveal') {
-              row.cfg ??= {};
-              row.cfg[tr.key === 'hook' ? 'hookStart' : 'revealStart'] = ns;
-              row.cfg[tr.key === 'hook' ? 'hookDuration' : 'revealDuration'] = nd;
+          const mainSpan = document.createElement('span');
+          mainSpan.className = 'layer-bar-text';
+          mainSpan.textContent = tr.text;
+
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'layer-bar-time';
+          timeSpan.textContent = `${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s`;
+
+          bar.append(mainSpan, timeSpan);
+          const isDeletable = /^(extra|template|emoji|dynamicfx|beat|ks|audio|sub):/.test(tr.key) || ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key);
+          if (isDeletable) {
+            const delBtn = document.createElement('span');
+            delBtn.className = 'layer-bar-del';
+            delBtn.textContent = '✕';
+            delBtn.title = `Eliminar ${tr.label}`;
+            delBtn.addEventListener('pointerdown', e => e.stopPropagation());
+            delBtn.onclick = e => {
+              e.stopPropagation();
+              deleteTimelineItem(tr.key);
+            };
+            bar.append(delBtn);
+          }
+          if (tr.draggable) {
+            const hRight = document.createElement('span');
+            hRight.className = 'layer-handle right';
+            hRight.title = 'Arrastra para ajustar duración';
+            bar.append(hRight);
+            renderedTimelineBars.set(tr.key, {
+              bar,
+              tr,
+              applyTiming: (ns, nd, m) => {
+                if (typeof tr.onTimingChange === 'function') tr.onTimingChange(ns, nd, m);
+                else if (tr.key === 'hook' || tr.key === 'reveal') {
+                  row.cfg ??= {};
+                  row.cfg[tr.key === 'hook' ? 'hookStart' : 'revealStart'] = ns;
+                  row.cfg[tr.key === 'hook' ? 'hookDuration' : 'revealDuration'] = nd;
+                }
+              }
+            });
+            setupLayerBarInteraction(bar, lane, tr, totalDur);
+          }
+
+          bar.onclick = e => {
+            if (tr.draggable && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+              if (state.selectedTimelineLayers.has(tr.key)) state.selectedTimelineLayers.delete(tr.key);
+              else {
+                if (!state.selectedTimelineLayers.size && state.selectedTimelineLayer) state.selectedTimelineLayers.add(state.selectedTimelineLayer);
+                state.selectedTimelineLayers.add(tr.key);
+              }
+              renderLayersTimeline();
+              return;
             }
-          }
+            state.selectedTimelineLayer = tr.key;
+            if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || tr.key.startsWith('dynamicfx:') || window.StudioItems?.parseKey(tr.key)) {
+              state.selectedElement = tr.key;
+              syncQuickPreviewControls();
+            }
+            renderLayersTimeline();
+            drawCurrent(clamp(tr.start + (tr.key.startsWith('beat:') ? 0.45 : 0.12), 0, totalDur));
+          };
+
+          lane.append(bar);
         });
-        setupLayerBarInteraction(bar, lane, tr, totalDur);
-      }
 
-      bar.onclick = e => {
-        if (tr.draggable && (e.ctrlKey || e.metaKey || e.shiftKey)) {
-          if (state.selectedTimelineLayers.has(tr.key)) state.selectedTimelineLayers.delete(tr.key);
-          else {
-            if (!state.selectedTimelineLayers.size && state.selectedTimelineLayer) state.selectedTimelineLayers.add(state.selectedTimelineLayer);
-            state.selectedTimelineLayers.add(tr.key);
-          }
-          renderLayersTimeline();
-          return;
-        }
-        state.selectedTimelineLayer = tr.key;
-        if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || tr.key.startsWith('dynamicfx:') || window.StudioItems?.parseKey(tr.key)) {
-          state.selectedElement = tr.key;
-          syncQuickPreviewControls();
-        }
-        renderLayersTimeline();
-        drawCurrent(clamp(tr.start + (tr.key.startsWith('beat:') ? 0.45 : 0.12), 0, totalDur));
-      };
-
-      lane.append(bar);
-      rowEl.append(lbl, lane);
-      bodyWrap.append(rowEl);
+        rowEl.append(lbl, lane);
+        bodyWrap.append(rowEl);
+      });
     });
 
     // Helper para posicionar marcadores SFX sin desbordar los bordes ni salirse del final del timeline
@@ -7647,6 +7813,7 @@
     if ($('tlPlayBtn')) {
       $('tlPlayBtn').onclick = () => startPreview();
     }
+    const getTlZoomOffset = () => (window.innerWidth <= 720 ? 116 : 156);
     const setTimelineZoom = (nextZoom) => {
       const box = $('layersTimeline');
       const total = Math.max(3, effectiveReelDuration(state.current) || 8);
@@ -7654,7 +7821,7 @@
       state.tlZoom = clamp(Math.round(Number(nextZoom) * 4) / 4, 1, 20);
       renderLayersTimeline();
       if (box) {
-        const laneW = Math.max(200, box.scrollWidth - 106);
+        const laneW = Math.max(200, box.scrollWidth - getTlZoomOffset());
         box.scrollLeft = Math.max(0, ratio * laneW - box.clientWidth * 0.45);
       }
     };
@@ -7678,12 +7845,17 @@
           $('layersTimeline').scrollLeft += e.deltaY || e.deltaX;
           return;
         }
+        const box = $('layersTimeline');
+        const hasVertScroll = box.scrollHeight > box.clientHeight + 4;
+        if (!e.ctrlKey && !e.metaKey && hasVertScroll) {
+          return; // con muchas filas, rueda sola hace scroll vertical; Ctrl/Cmd + rueda hace zoom
+        }
         if (Math.abs(e.deltaY) > 0) {
           e.preventDefault();
-          const box = $('layersTimeline');
+          const offset = getTlZoomOffset();
           const rect = box.getBoundingClientRect();
-          const cursorX = clamp(e.clientX - rect.left - 106, 0, Math.max(1, box.clientWidth - 106));
-          const oldLaneW = Math.max(200, box.scrollWidth - 106);
+          const cursorX = clamp(e.clientX - rect.left - offset, 0, Math.max(1, box.clientWidth - offset));
+          const oldLaneW = Math.max(200, box.scrollWidth - offset);
           const anchorRatio = clamp((box.scrollLeft + cursorX) / oldLaneW, 0, 1);
           const curZoom = Number(state.tlZoom) || 1;
           const factor = e.deltaY < 0 ? 1.22 : (1 / 1.22);
@@ -7692,7 +7864,7 @@
             state.tlZoom = clamp(curZoom + (e.deltaY < 0 ? 0.25 : -0.25), 1, 20);
           }
           renderLayersTimeline();
-          const newLaneW = Math.max(200, box.scrollWidth - 106);
+          const newLaneW = Math.max(200, box.scrollWidth - offset);
           box.scrollLeft = Math.max(0, anchorRatio * newLaneW - cursorX);
         }
       }, { passive: false });
