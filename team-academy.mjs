@@ -20,7 +20,10 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PROJECT_ROOT = fs.existsSync(path.join(__dirname, '.agent')) ? __dirname : process.cwd();
+const ROOT_CANDIDATE = path.resolve(__dirname, '..');
+const PROJECT_ROOT = fs.existsSync(path.join(ROOT_CANDIDATE, '.agent'))
+  ? ROOT_CANDIDATE
+  : (fs.existsSync(path.join(process.cwd(), '.agent')) ? process.cwd() : __dirname);
 
 export const DEFAULT_ACADEMY_PATH = path.join(PROJECT_ROOT, '.agent', 'team-academy.json');
 export const MAX_LESSONS_PER_ROLE = 12;
@@ -51,7 +54,13 @@ export const MENTOR_MAP = {
   'bruno-acosta': ['tomas-herrera', 'sofia-mendoza'],
   'tomas-herrera': ['valentina-rios', 'diego-ferreyra', 'bruno-acosta'],
   'diego-ferreyra': ['tomas-herrera', 'valentina-rios'],
-  'lucas-cabrera': ['bruno-acosta']
+  'camila-duarte': ['sofia-mendoza', 'bruno-acosta'],
+  'renata-silva': ['tomas-herrera', 'sofia-mendoza'],
+  'mateo-alvarez': ['martin-pereyra', 'valentina-rios'],
+  'julieta-morales': ['lucia-navarro', 'valentina-rios'],
+  'nicolas-vega': ['julieta-morales', 'lucia-navarro'],
+  'lucia-navarro': ['martin-pereyra', 'bruno-acosta'],
+  'lucas-cabrera': ['bruno-acosta', 'tomas-herrera']
 };
 
 /** Estándar profesional senior por rol: conocimiento real del oficio, concreto y aplicable. */
@@ -117,9 +126,14 @@ export const ROLE_CRAFT = {
     'Evitá stock reconocible (gente sonriendo a cámara, apretones de manos); buscá textura real, manos trabajando, pantallas, lugares.'
   ],
   ads_specialist: [
-    'Anuncio: gancho en 2 s, problema reconocible, prueba concreta, oferta clara y un solo llamado a la acción.',
-    'Probar variantes de gancho con el mismo cuerpo: el gancho es lo que más mueve el costo.',
-    'Respetar políticas de Meta: sin promesas de ganancia, sin "antes/después" engañoso, sin señalar atributos personales del usuario.'
+    'Meta Ads (estructura profesional): separar campañas por objetivo (reconocimiento, tráfico/mensajes, conversión), usar 1–2 conjuntos amplios/intereses limpios y testear 3 ganchos distintos con el mismo cuerpo.',
+    'Google Ads (búsqueda y Performance Max): agrupar palabras clave por intención comercial real, separar concordancias, agregar concordancias negativas desde el día 1 y cuidar coherencia anuncio → página de destino.',
+    'Creativo que convierte: gancho en ≤2 s, problema reconocible, prueba concreta, oferta clara y un solo llamado a la acción.',
+    'Lectura profesional de métricas: evaluar CTR (interés del gancho), CPC/CPM (costo de atención), frecuencia (fatiga creativa > 2.5–3), CPA/costo por mensaje y ROAS real antes de pausar o escalar.',
+    'Regla de optimización: nunca tocar una campaña a ciegas; primero diagnosticar dónde se cae (¿no frenan? cambiar creativo; ¿clic sin mensaje? ajustar oferta o destino; ¿frecuencia alta? renovar anuncio).',
+    'Estudio de mercado: analizar ángulos de la competencia, objeciones reales en comentarios/DMs y estacionalidad antes de definir presupuesto y mensaje.',
+    'Escalar con criterio: subir presupuesto de a 20–30% por vez en ganadores estables; apagar lo que gasta sin intención después de suficiente muestra.',
+    'Cumplir políticas de Meta y Google: sin promesas de ganancia, sin antes/después engañoso y sin señalar atributos personales sensibles.'
   ],
   dm_assistant: [
     'Responder primero a lo que la persona preguntó, en 1–2 frases, y después hacer UNA pregunta que avance la conversación.',
@@ -210,15 +224,19 @@ export function addLesson(role, text, { from = '', kind = 'mentoria', filePath =
   const cleanRole = String(role || '').trim();
   const clean = String(text || '').replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').slice(0, 240);
   if (!cleanRole || clean.length < 15) return null;
+  if (/(here'?s a thinking process|<think>|analyze the user'?s request|step-by-step reasoning)/i.test(clean)) return null;
   const data = readAcademy(filePath);
   const bucket = roleBucket(data, cleanRole);
   const at = now.toISOString();
   const weight = kind === 'falla' ? 2 : 1;
-  const similar = bucket.lessons.find(l => lessonSimilarity(l.text, clean) >= 0.6);
+  const similar = bucket.lessons.find(l => lessonSimilarity(l.text, clean) >= 0.55);
   let entry;
+  let xpGain = weight;
   if (similar) {
     similar.hits = (Number(similar.hits) || 1) + 1;
-    similar.score = (Number(similar.score) || 0) + weight;
+    // Evitar que repetir la misma falla 15 veces infle artificialmente el nivel del rol
+    xpGain = similar.hits <= 3 ? 1 : 0;
+    similar.score = (Number(similar.score) || 0) + (similar.hits <= 5 ? weight : 0);
     similar.updatedAt = at;
     if (from && !(similar.teachers || []).includes(from)) similar.teachers = [...(similar.teachers || []), from].slice(-5);
     entry = similar;
@@ -235,7 +253,7 @@ export function addLesson(role, text, { from = '', kind = 'mentoria', filePath =
     };
     bucket.lessons.push(entry);
   }
-  bucket.xp += weight;
+  bucket.xp += xpGain;
   sortAndPrune(bucket);
   data.updatedAt = at;
   try { writeAcademy(data, filePath); } catch {}

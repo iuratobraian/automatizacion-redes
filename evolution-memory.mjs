@@ -20,6 +20,62 @@ export const DEFAULT_EVOLUTION_PATH = path.join(PROJECT_ROOT, '.agent', 'evoluti
 const MAX_EVENTS = 60;
 const MAX_BRAIN_RULES = 30;
 
+const STOPWORDS_ES = new Set([
+  'para', 'como', 'esta', 'este', 'esto', 'estos', 'estas', 'sobre', 'entre',
+  'pero', 'porque', 'cuando', 'donde', 'quien', 'cual', 'todo', 'toda', 'todos',
+  'todas', 'cada', 'solo', 'mas', 'menos', 'algo', 'nada', 'aqui', 'alla',
+  'siempre', 'nunca', 'antes', 'despues', 'luego', 'ahora', 'pieza', 'piezas',
+  'regla', 'validada', 'grabada', 'valido', 'aprobado', 'aprobada', 'bloqueamos',
+  'bloquea', 'automatico', 'automaticamente', 'directo', 'instante', 'cualquier',
+  'supera', 'superen', 'superan', 'tiene', 'tienen', 'tenga', 'sin', 'con', 'que',
+  'del', 'las', 'los', 'una', 'uno', 'unas', 'unos', 'por', 'sus', 'mis', 'tus'
+]);
+
+const THINKING_LEAK_RE = /(here'?s a thinking process|<think>|analyze the user'?s request|step-by-step reasoning|drafting response|final output:|reasoning process)/i;
+
+export function isThinkingLeakOrGarbage(text = '') {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length < 15) return true;
+  if (/^[.\-–—_*#]+$/.test(s)) return true;
+  if (THINKING_LEAK_RE.test(s)) return true;
+  return false;
+}
+
+function ruleTokens(text = '') {
+  return new Set(
+    String(text || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9ñ\s]/g, ' ')
+      .split(/\s+/)
+      .filter(w => (w.length >= 4 || /^\d+$/.test(w)) && !STOPWORDS_ES.has(w))
+  );
+}
+
+export function ruleSimilarity(a = '', b = '') {
+  const A = ruleTokens(a);
+  const B = ruleTokens(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  for (const w of A) if (B.has(w)) inter++;
+  return inter / (A.size + B.size - inter);
+}
+
+function numericConstraintFingerprint(text = '') {
+  const s = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const hasHalfSec = /\b0[.,]5\s*s\b|\bmedio\s+segundo\b|\b0[.,]5\s*segundos?\b/.test(s);
+  const has20Chars = /\b20\s*(caracteres|letras|chars?)\b/.test(s);
+  if (hasHalfSec && has20Chars) return 'hook_0.5s_20chars';
+  return '';
+}
+
+function isPlaceholderViralPayload(payload = {}) {
+  const summary = String(payload?.summary || '').replace(/[.\s…-]/g, '');
+  const hooks = Array.isArray(payload?.hooks)
+    ? payload.hooks.map(h => String(h || '').replace(/[.\s…-]/g, '')).filter(Boolean)
+    : [];
+  return !summary && !hooks.length;
+}
+
 function emptyState() {
   return {
     version: 2,
@@ -56,10 +112,11 @@ export function getEvolutionState({ filePath = DEFAULT_EVOLUTION_PATH } = {}) {
 }
 
 export function recordEvolutionEvent(kind, payload = {}, { filePath = DEFAULT_EVOLUTION_PATH } = {}) {
-  const state = getEvolutionState({ filePath });
-  const now = new Date().toISOString();
   const safeKind = String(kind || 'general').slice(0, 40);
   const safePayload = payload && typeof payload === 'object' ? { ...payload } : { note: String(payload || '') };
+  if (safeKind === 'viral_intelligence' && isPlaceholderViralPayload(safePayload)) return null;
+  const state = getEvolutionState({ filePath });
+  const now = new Date().toISOString();
   const entry = {
     id: `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     kind: safeKind,
@@ -82,12 +139,19 @@ export function recordBrainRule({
   source = 'supervision'
 } = {}, { filePath = DEFAULT_EVOLUTION_PATH } = {}) {
   const clean = String(rule || '').replace(/\s+/g, ' ').trim().slice(0, 220);
-  if (!clean || clean.length < 12) return null;
+  if (isThinkingLeakOrGarbage(clean)) return null;
   const state = getEvolutionState({ filePath });
   const now = new Date().toISOString();
   const norm = clean.toLowerCase();
-  // Evitar duplicar exactamente la misma regla; si ya existe, actualizar fecha
-  const existingIdx = state.brainRules.findIndex(r => String(r?.rule || '').toLowerCase() === norm);
+  const fp = numericConstraintFingerprint(clean);
+  // Evitar duplicados exactos y semánticos (si repite la misma idea o la misma restricción numérica, se refuerza)
+  const existingIdx = state.brainRules.findIndex(r => {
+    const existingText = String(r?.rule || '');
+    if (existingText.toLowerCase() === norm) return true;
+    const existingFp = numericConstraintFingerprint(existingText);
+    if (fp && existingFp && fp === existingFp) return true;
+    return ruleSimilarity(existingText, clean) >= 0.42;
+  });
   if (existingIdx >= 0) {
     state.brainRules[existingIdx].updatedAt = now;
     state.brainRules[existingIdx].hits = (Number(state.brainRules[existingIdx].hits) || 1) + 1;
@@ -112,10 +176,42 @@ export function recordBrainRule({
   return entry;
 }
 
+export function sanitizeBrainRules({ filePath = DEFAULT_EVOLUTION_PATH } = {}) {
+  const state = getEvolutionState({ filePath });
+  const kept = [];
+  let removed = 0;
+  for (const r of state.brainRules) {
+    const text = String(r?.rule || '').replace(/\s+/g, ' ').trim();
+    if (isThinkingLeakOrGarbage(text)) { removed++; continue; }
+    const fp = numericConstraintFingerprint(text);
+    const dup = kept.find(k => {
+      if (k.rule.toLowerCase() === text.toLowerCase()) return true;
+      const kFp = numericConstraintFingerprint(k.rule);
+      if (fp && kFp && fp === kFp) return true;
+      return ruleSimilarity(k.rule, text) >= 0.42;
+    });
+    if (dup) {
+      dup.hits = (Number(dup.hits) || 1) + (Number(r.hits) || 1);
+      if (String(r.updatedAt || '') > String(dup.updatedAt || '')) dup.updatedAt = r.updatedAt;
+      removed++;
+      continue;
+    }
+    kept.push({ ...r, rule: text, hits: Number(r.hits) || 1 });
+  }
+  const cleanedEvents = state.events.filter(e => !(e?.kind === 'viral_intelligence' && isPlaceholderViralPayload(e)));
+  const removedEvents = state.events.length - cleanedEvents.length;
+  state.brainRules = kept.slice(0, MAX_BRAIN_RULES);
+  state.events = cleanedEvents;
+  state.updatedAt = new Date().toISOString();
+  try { writeAtomic(filePath, state); } catch {}
+  return { keptRules: state.brainRules.length, removedRules: removed, removedEvents };
+}
+
 export function getActiveBrainRules({ niche = '', limit = 8, filePath = DEFAULT_EVOLUTION_PATH } = {}) {
   const state = getEvolutionState({ filePath });
   const target = String(niche || '').trim().toLowerCase();
-  const all = Array.isArray(state.brainRules) ? state.brainRules : [];
+  const all = (Array.isArray(state.brainRules) ? state.brainRules : [])
+    .filter(r => !isThinkingLeakOrGarbage(r?.rule));
   const filtered = target
     ? all.filter(r => !r?.niche || r.niche.toLowerCase().includes(target) || target.includes(r.niche.toLowerCase()))
     : all;

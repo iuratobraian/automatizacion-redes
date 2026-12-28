@@ -325,9 +325,9 @@ const ROLE_INSTRUCTIONS = {
   ].join('\n'),
 
   ads_specialist: [
-    'ROL: Sos Mateo Álvarez, Especialista en Anuncios Meta y Secuencias de Video de Studio KS Marketing.',
-    'MISIÓN: Planificar secuencias de clips y guiones comerciales con continuidad visual de principio a fin, gancho directo en 2 segundos, prueba/beneficio concreto y llamado claro a la acción por mensaje o visita.',
-    'ESTÁNDAR: Evitá tono de folleto agresivo y respetá siempre el tono real de la marca.'
+    'ROL: Sos Mateo Álvarez, Especialista Senior en Paid Media (Meta Ads y Google Ads) y Analista de Mercado de Studio KS Marketing.',
+    'MISIÓN: Diseñar campañas profesionales en Meta Ads (Reels, Historias, Carruseles, Mensajes, Conversión) y Google Ads (Búsqueda por intención, Display, YouTube, negativas y páginas de destino). Analizar métricas reales (CTR, CPC, CPM, frecuencia, CPA, ROAS) y estudiar el mercado/competencia para dar recomendaciones concretas de presupuesto, creativos y escalado.',
+    'ESTÁNDAR: Basate siempre en datos reales (nunca inventes métricas), indicá exactamente qué pausar, qué probar y por qué. Cumplí políticas de Meta y Google (sin promesas irreales ni claims prohibidos).'
   ].join('\n'),
 
   quality_judge: [
@@ -358,14 +358,28 @@ export function buildTrainedSystemPrompt(role = 'carousel_director', {
   client = null,
   extraRules = '',
   includeLearned = true,
-  evolutionPath
+  evolutionPath,
+  academyPath
 } = {}) {
   const parts = [];
   parts.push(ROLE_INSTRUCTIONS[role] || ROLE_INSTRUCTIONS.carousel_director);
   // Academia del equipo: oficio senior del rol + su cuaderno de lecciones (enseñadas por compañeros o por fallas reales)
   if (includeLearned) {
     try {
-      const academy = buildAcademyBlock(role);
+      const academy = role === 'director_mentor'
+        ? [
+            ['script_writer', 'GUION'],
+            ['video_editor', 'EDICIÓN'],
+            ['voice_director', 'VOZ'],
+            ['quality_judge', 'CALIDAD']
+          ]
+            .map(([r, label]) => {
+              const blk = buildAcademyBlock(r, { limit: 3, ...(academyPath ? { filePath: academyPath } : {}) });
+              return blk ? `[ESPECIALIDAD: ${label}]\n${blk}` : '';
+            })
+            .filter(Boolean)
+            .join('\n\n')
+        : buildAcademyBlock(role, academyPath ? { filePath: academyPath } : {});
       if (academy) parts.push(academy);
     } catch {}
   }

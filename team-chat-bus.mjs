@@ -16,7 +16,10 @@ import { runPeerMentoring, learnFromFailures } from './team-academy.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PROJECT_ROOT = fs.existsSync(path.join(__dirname, '.agent')) ? __dirname : process.cwd();
+const ROOT_CANDIDATE = path.resolve(__dirname, '..');
+const PROJECT_ROOT = fs.existsSync(path.join(ROOT_CANDIDATE, '.agent'))
+  ? ROOT_CANDIDATE
+  : (fs.existsSync(path.join(process.cwd(), '.agent')) ? process.cwd() : __dirname);
 
 export const DEFAULT_TEAM_CHAT_PATH = path.join(PROJECT_ROOT, '.agent', 'team-chat-history.json');
 const MAX_MESSAGES = 300;
@@ -301,6 +304,7 @@ export async function runGrowthRoundtable({
     } catch {}
   }
   // Academia: mentoría cruzada entre especialidades (cada lección queda en el cuaderno del aprendiz)
+  const academyPath = path.join(path.dirname(filePath), 'team-academy.json');
   let mentoring = [];
   try {
     mentoring = await runPeerMentoring({
@@ -311,10 +315,11 @@ export async function runGrowthRoundtable({
         { fromId: 'bruno-acosta', ...bruno }
       ],
       callLlmFn,
-      buildPrompt: role => buildTrainedSystemPrompt(role),
+      buildPrompt: role => buildTrainedSystemPrompt(role, { evolutionPath, academyPath }),
       post: (from, text, tag, engine) => push(from, text, tag, engine),
       directory: CHAT_DIRECTORY,
-      maxPairs: 2
+      maxPairs: 3,
+      filePath: academyPath
     });
   } catch {}
   try {
@@ -357,10 +362,12 @@ export async function runBrainSupervision({
     contextNote ? `Conversación reciente: ${String(contextNote).slice(0, 500)}` : ''
   ].filter(Boolean).join(' ');
 
+  const existingRules = getActiveBrainRules({ niche: cleanNiche === 'general' ? '' : cleanNiche, limit: 6, ...(evolutionPath ? { filePath: evolutionPath } : {}) }).map(r => r.rule);
+  const avoidLine = existingRules.length ? ` Reglas YA grabadas (NO repetir la misma idea ni 0,5s/20 caracteres): ${existingRules.map(r => r.slice(0, 110)).join(' | ')}.` : '';
   const gem = await askAgent({
     agentId: 'gemini-boss', roleKey: 'system_auditor', profile: 'creative',
-    context: summaryCtx,
-    instruction: 'Como Gemini (Director General), escribí en 1 frase clara UNA regla operativa nueva para que el cerebro principal mejore y reduzca fallas en el próximo lote.',
+    context: summaryCtx + avoidLine,
+    instruction: 'Como Gemini (Director General), escribí en 1 frase clara UNA regla operativa NUEVA (distinta a las ya grabadas) sobre retención, ritmo, historia, apoyo visual, audio o cierre para mejorar el próximo lote. No escribas tu razonamiento interno ni inglés.',
     callLlmFn,
     fallback: failCount > 0
       ? `Regla activa: antes de armar un lote de ${cleanNiche}, validar que cada guion coincida con el rubro y que el material visual esté completo para bajar errores.`
@@ -370,8 +377,8 @@ export async function runBrainSupervision({
 
   const claude = await askAgent({
     agentId: 'claude-boss', roleKey: 'quality_judge', profile: 'quality_judge',
-    context: `${summaryCtx} Propuesta de Gemini: "${gem.text}"`,
-    instruction: 'Como Claude (Jefe de Control), validá y afiná esa regla en 1 frase concreta (sin nombres de archivos ni tecnicismos) lista para quedar grabada en el cerebro principal.',
+    context: `${summaryCtx}${avoidLine} Propuesta de Gemini: "${gem.text}"`,
+    instruction: 'Como Claude (Jefe de Control), validá y afiná esa regla en 1 frase concreta en español (sin nombres de archivos, sin tecnicismos y sin razonamiento interno) lista para quedar grabada en el cerebro principal.',
     callLlmFn,
     fallback: `Validado y grabado en el cerebro: no publicar piezas con texto duplicado, pausas muertas ni puntaje menor a 80.`
   });
@@ -476,7 +483,8 @@ export async function replyToOwnerMessage({
   db = {},
   queueItems = [],
   callLlmFn = callFreeLlmApi,
-  filePath = DEFAULT_TEAM_CHAT_PATH
+  filePath = DEFAULT_TEAM_CHAT_PATH,
+  evolutionPath
 } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return null;
@@ -485,24 +493,43 @@ export async function replyToOwnerMessage({
   // Si pedís ronda/charla/viral/aprender, se dispara el Círculo de Crecimiento real
   if (/ronda|charla|reuni[oó]n|aprend|viral|f[oó]rmula/i.test(clean)) {
     const niche = db?.clients?.[0]?.niche || 'trading';
-    const rt = await runGrowthRoundtable({ niche, topic: clean, db, queueItems, callLlmFn, filePath });
+    const rt = await runGrowthRoundtable({ niche, topic: clean, db, queueItems, callLlmFn, filePath, evolutionPath });
     return { userMsg, replies: rt.messages, roundtable: true };
+  }
+
+  // Si es una orden o mejora concreta del dueño, se guarda como REGLA REAL activa en el cerebro
+  let savedOwnerRule = null;
+  if (/regla|siempre|nunca|no usen|usen|eviten|prioricen|mejor|cambien|agregu|enfoque|estilo|gancho|cierre|subt[ií]tulo|ritmo|audio|guion|prohib/i.test(clean) && clean.length >= 15) {
+    try {
+      savedOwnerRule = recordBrainRule({
+        rule: clean,
+        niche: '',
+        area: 'general',
+        supervisedBy: 'Dueño (orden directa)',
+        source: 'orden-dueño'
+      }, evolutionPath ? { filePath: evolutionPath } : undefined);
+    } catch {}
   }
 
   const recent = readTeamChat({ limit: 8, filePath }).messages
     .map(m => `${m.name}: ${m.text}`)
     .join('\n');
+  const ruleNote = savedOwnerRule
+    ? ' Esta orden YA quedó grabada como regla activa en el cerebro principal para todas las IAs.'
+    : '';
   const replyObj = await askAgent({
     agentId: 'gemini-boss',
     roleKey: 'system_auditor',
     profile: 'creative',
-    context: `Mensajes recientes del equipo:\n${recent}\nClientes activos: ${(db?.clients || []).length}.`,
-    instruction: `El dueño acaba de escribir: "${clean}". Respondé como Gemini (Director General) coordinando al equipo en 1 o 2 frases claras y accionables.`,
+    context: `Mensajes recientes del equipo:\n${recent}\nClientes activos: ${(db?.clients || []).length}.${ruleNote}`,
+    instruction: `El dueño acaba de escribir: "${clean}". Respondé como Gemini (Director General) coordinando al equipo en 1 o 2 frases claras y accionables.${savedOwnerRule ? ' Confirmá explícitamente que la regla ya quedó guardada para todo el equipo.' : ''}`,
     callLlmFn,
-    fallback: `Recibido. Ya lo paso a la mesa de trabajo con Sofía, Valentina y Bruno para aplicarlo en la próxima tanda sin frenar la producción.`
+    fallback: savedOwnerRule
+      ? `Recibido y grabado en el cerebro principal: todo el equipo ya va a aplicar esta indicación en la próxima tanda.`
+      : `Recibido. Ya lo paso a la mesa de trabajo con Sofía, Valentina y Bruno para aplicarlo en la próxima tanda sin frenar la producción.`
   });
-  const bossMsg = postTeamMessage({ from: 'gemini-boss', text: replyObj.text, tag: 'coordinación', engine: replyObj.engine, filePath });
-  return { userMsg, replies: bossMsg ? [bossMsg] : [], roundtable: false };
+  const bossMsg = postTeamMessage({ from: 'gemini-boss', text: replyObj.text, tag: savedOwnerRule ? 'regla' : 'coordinación', engine: replyObj.engine, filePath });
+  return { userMsg, replies: bossMsg ? [bossMsg] : [], roundtable: false, savedRule: savedOwnerRule };
 }
 
 export function shouldRunDailyRoundtable(now = new Date(), filePath = DEFAULT_TEAM_CHAT_PATH) {

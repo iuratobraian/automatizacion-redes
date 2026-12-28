@@ -204,19 +204,24 @@ export function mountViralHunterRoutes(app, deps) {
       try {
         const aiInsights = await buildViralNicheIntelligence({ niche, items: merged.items, prevInsights: merged.aiInsights });
         if (aiInsights) {
-          const fresh = store.get(niche);
-          fresh.aiInsights = aiInsights;
-          store.save(fresh);
-          recordEvolutionEvent('viral_intelligence', {
-            niche,
-            hooks: (aiInsights.winningHooks || []).slice(0, 3),
-            summary: String(aiInsights.trendSummary || '').slice(0, 180)
-          });
-          try {
-            const topHook = (aiInsights.winningHooks || [])[0] || '';
-            const chatMsg = `Hallazgos virales nuevos en "${niche}": ${String(aiInsights.trendSummary || '').slice(0, 240)}${topHook ? ` · Gancho fuerte: "${String(topHook).slice(0, 140)}"` : ''}`;
-            postChatFn?.({ from: 'martin-pereyra', text: chatMsg, tag: 'viral', filePath: chatFilePath });
-          } catch {}
+          const cleanSummary = String(aiInsights.trendSummary || '').replace(/[.\s…-]/g, '');
+          const realHooks = (aiInsights.winningHooks || []).filter(h => String(h || '').replace(/[.\s…-]/g, '').length >= 8);
+          if (cleanSummary.length >= 12 || realHooks.length) {
+            const fresh = store.get(niche);
+            fresh.aiInsights = aiInsights;
+            store.save(fresh);
+            recordEvolutionEvent('viral_intelligence', {
+              niche,
+              hooks: realHooks.slice(0, 3),
+              summary: String(aiInsights.trendSummary || '').slice(0, 180)
+            });
+            try {
+              const topHook = realHooks[0] || '';
+              const shortNiche = String(niche || '').slice(0, 48);
+              const chatMsg = `Hallazgos virales nuevos en "${shortNiche}": ${String(aiInsights.trendSummary || '').slice(0, 240)}${topHook ? ` · Gancho fuerte: "${String(topHook).slice(0, 140)}"` : ''}`;
+              postChatFn?.({ from: 'martin-pereyra', text: chatMsg, tag: 'viral', filePath: chatFilePath });
+            } catch {}
+          }
         }
       } catch (aiErr) {
         log(`🧠 Virales "${niche}": inteligencia diaria omitida (${aiErr.message})`);

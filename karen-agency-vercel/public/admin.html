@@ -2546,6 +2546,7 @@
             <option value="story">◎ Guardar en Historias</option>
             <option value="logo_business">🏢 Guardar en Logo / Negocio</option>
           </select>
+          <input id="adminGPhotosAlbumName" placeholder="Nombre de la carpeta (opcional, ej: Sesión Verano)..." style="flex:1; min-width:180px;" />
           <input id="adminGPhotosNotes" placeholder="Etiqueta o notas opcional (ej: Sesión Karen)..." style="flex:1; min-width:180px;" />
         </div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
@@ -6085,16 +6086,43 @@
         $('adminGalleryCountBadge').textContent = `${uploads.length} ${uploads.length === 1 ? 'archivo' : 'archivos'}`;
       }
 
+      const albumTitleByUrl = new Map((c.googlePhotosSyncAlbums || []).map(a => [a.url, a.albumName || '']));
+      const folderKeyOf = (u) => {
+        if (!u) return '';
+        if (activeCarouselFormat === 'photo_bank') {
+          if (u.bankFolderId) return u.bankFolderId;
+          if (u.googlePhotosAlbumUrl) {
+            const s = String(u.googlePhotosAlbumUrl);
+            let h = 2166136261;
+            for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+            return `album_url_${h.toString(36)}`;
+          }
+          return u.groupId || '';
+        }
+        return u.groupId || '';
+      };
+      const folderNameOf = (u) => {
+        if (!u) return '';
+        if (activeCarouselFormat === 'photo_bank' && (u.bankFolderId || u.googlePhotosAlbumUrl)) {
+          return u.bankFolderName || albumTitleByUrl.get(u.googlePhotosAlbumUrl) || 'Álbum de fotos';
+        }
+        return u.groupName || u.bankFolderName || 'Carpeta Carrusel';
+      };
+      const isAlbumFolderItem = (u) => Boolean(u && (activeCarouselFormat === 'photo_bank' && (u.bankFolderId || u.googlePhotosAlbumUrl)));
+
       const breadcrumb = $('adminGalleryFolderBreadcrumb');
       if (activeAdminGalleryFolderId) {
-        const folderItems = uploads.filter(u => u.groupId === activeAdminGalleryFolderId);
+        const folderItems = uploads.filter(u => folderKeyOf(u) === activeAdminGalleryFolderId);
         if (!folderItems.length) {
           activeAdminGalleryFolderId = null;
           breadcrumb?.classList.add('hidden');
         } else {
           breadcrumb?.classList.remove('hidden');
-          if ($('adminGalleryFolderTitle')) $('adminGalleryFolderTitle').textContent = `📁 ${folderItems[0].groupName || 'Carpeta Carrusel'}`;
+          const isAlbumOpen = isAlbumFolderItem(folderItems[0]);
+          if ($('adminGalleryFolderTitle')) $('adminGalleryFolderTitle').textContent = `📁 ${folderNameOf(folderItems[0])}`;
           if ($('adminGalleryFolderCount')) $('adminGalleryFolderCount').textContent = `${folderItems.length} archivo(s)`;
+          if ($('sendAdminFolderToReadyBtn')) $('sendAdminFolderToReadyBtn').classList.toggle('hidden', isAlbumOpen);
+          if ($('sendAdminFolderToComposerBtn')) $('sendAdminFolderToComposerBtn').classList.toggle('hidden', isAlbumOpen);
           $('reusableCarouselBox').innerHTML = folderItems.map(u => renderAdminThumbCard(u)).join('');
           window._adminClassicGalleryItems = folderItems;
           if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = folderItems.length === 0;
@@ -6108,9 +6136,10 @@
       const folders = new Map();
       const loose = [];
       for (const u of uploads) {
-        if (u.groupId) {
-          if (!folders.has(u.groupId)) folders.set(u.groupId, []);
-          folders.get(u.groupId).push(u);
+        const fkey = folderKeyOf(u);
+        if (fkey) {
+          if (!folders.has(fkey)) folders.set(fkey, []);
+          folders.get(fkey).push(u);
         } else {
           loose.push(u);
         }
@@ -6118,20 +6147,31 @@
 
       const folderHtml = [...folders.entries()].map(([gid, items]) => {
         const cover = items[0];
+        const isAlbum = isAlbumFolderItem(cover);
+        const fName = folderNameOf(cover);
         const coverEl = cover.type === 'video' && window.karenPostMediaHtml
           ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
-          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+          : `<img src="${cover.url}" alt="${escapeHtml(fName)}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+        const dndAttrs = isAlbum
+          ? ''
+          : ` ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._adminDraggingUploadId||''; window._adminDraggingUploadId=''; const ids=did&&selectedUploadIds.has(did)?[...selectedUploadIds]:(did?[did]:[]); if(ids.length) addAdminUploadsToCarousel(ids, '${escapeHtml(gid)}');"`;
+        const titleAttr = isAlbum
+          ? `Abrir álbum «${escapeHtml(fName)}» (${items.length} archivos)`
+          : `Abrir carpeta de carrusel (${items.length} archivos) · Arrastrá fotos acá para sumarlas`;
+        const subLabel = isAlbum
+          ? `Álbum · ${items.length} ${items.length === 1 ? 'archivo' : 'archivos'} →`
+          : `Carpeta Carrusel →`;
         return `
-          <div class="gallery-folder-pro" onclick="openAdminGalleryFolder('${escapeHtml(gid)}')" ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._adminDraggingUploadId||''; window._adminDraggingUploadId=''; const ids=did&&selectedUploadIds.has(did)?[...selectedUploadIds]:(did?[did]:[]); if(ids.length) addAdminUploadsToCarousel(ids, '${escapeHtml(gid)}');" title="Abrir carpeta de carrusel (${items.length} archivos) · Arrastrá fotos acá para sumarlas">
+          <div class="gallery-folder-pro" data-folder-key="${escapeHtml(gid)}" onclick="openAdminGalleryFolder(this.dataset.folderKey)"${dndAttrs} title="${titleAttr}">
             <div class="gallery-folder-cover">
               ${coverEl}
               <div class="gallery-card-scrim"></div>
             </div>
             <div class="gallery-folder-foot">
               <div style="font-size:11.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${escapeHtml(cover.groupName || 'Carrusel')}
+                ${escapeHtml(fName)}
               </div>
-              <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">Carpeta Carrusel →</div>
+              <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">${subLabel}</div>
             </div>
           </div>`;
       }).join('');
@@ -9115,20 +9155,23 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               photosUrl,
-              targetFormat: $('adminGPhotosFormat')?.value || 'feed',
+              targetFormat: $('adminGPhotosFormat')?.value || 'photo_bank',
+              albumName: ($('adminGPhotosAlbumName')?.value || '').trim(),
               notes: ($('adminGPhotosNotes')?.value || '').trim()
             })
           });
           if (!res.success) throw new Error(res.error || 'No se pudo importar el álbum.');
+          const folderHint = res.albumName ? ` en la carpeta «${res.albumName}»` : '';
           const msg = res.count > 0
-            ? `✅ Se importaron ${res.count} foto(s) nuevas (de ${res.totalFound} encontradas en el álbum).`
-            : `ℹ️ Álbum revisado (${res.totalFound} fotos encontradas): todas ya estaban en la galería.`;
+            ? `✅ Se importaron ${res.count} foto(s) nuevas${folderHint} (de ${res.totalFound} encontradas en el álbum).`
+            : `ℹ️ Álbum revisado (${res.totalFound} fotos encontradas): todas ya estaban en la galería${folderHint}.`;
           if (resBox) {
             resBox.textContent = msg;
             resBox.classList.remove('hidden');
           }
           showToast(msg);
           if (res.count > 0 && $('adminGPhotosUrlInput')) $('adminGPhotosUrlInput').value = '';
+          if (res.count > 0 && $('adminGPhotosAlbumName')) $('adminGPhotosAlbumName').value = '';
           await loadOverview(true);
         } catch (err) {
           showToast(explainFetchError(err));
@@ -12965,11 +13008,13 @@
 <script src="/agency-assets/pwa.js?v=20261223a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261227a"></script>
+<script src="/agency-assets/admin-design.js?v=20261228b"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
 <script src="/agency-assets/admin-sala.js?v=20261227d"></script>
-<script src="/agency-assets/team-chat-widget.js?v=20261227c"></script>
+<script src="/agency-assets/whatsapp-panel.js?v=20261228a"></script>
+<script src="/agency-assets/team-chat-widget.js?v=20261228b"></script>
+<script src="/agency-assets/idea-bank-widget.js?v=20261228e"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>

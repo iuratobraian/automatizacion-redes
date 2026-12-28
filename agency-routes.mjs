@@ -108,7 +108,7 @@ import {
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { ensureInstagramMp4 } from './video-compat.mjs';
-import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl, readGooglePhotosAlbum } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
+import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl, readGooglePhotosAlbum } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import {
   buildSignedUploadParams,
   getCloudinaryAccounts,
@@ -144,6 +144,25 @@ import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitLine 
 import { createSalaTrabajoService } from './sala-trabajo.mjs';
 import { callOpenCodeCli } from './llm-router.mjs';
 import { postTeamMessage, readTeamChat, runGrowthRoundtable, runPostProductionDebrief, runBrainSupervision, replyToOwnerMessage, shouldRunDailyRoundtable, shouldRunContinuousRoundtable } from './team-chat-bus.mjs';
+import {
+  listIdeas as listVideoIdeas,
+  addIdea as addVideoIdea,
+  updateIdea as updateVideoIdea,
+  deleteIdea as deleteVideoIdea,
+  buildDirectorBlueprint,
+  generateIdeasForProfile,
+  reviewIdeasWithAI
+} from './video-idea-bank.mjs';
+import {
+  analyzeClientGrowth,
+  getClientGrowthSnapshot
+} from './growth-metrics-advisor.mjs';
+import {
+  normalizeWhatsappConfig,
+  publicWhatsappConfig,
+  generateWhatsappReply,
+  sendWhatsappCloudText
+} from './whatsapp-service.mjs';
 import { buildMetaCarouselSheets } from './meta-ai-carousel-bot.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
@@ -2285,7 +2304,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   // ── 2C-bis. AUTO-SYNC DE ÁLBUMES DE GOOGLE PHOTOS ──────────────────────
-  async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'photo_bank', notes = '', processingMode = 'edit' } = {}) {
+  async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'photo_bank', notes = '', processingMode = 'edit', albumName = '' } = {}) {
     const cleanUrl = String(photosUrl || '').trim();
     if (!cleanUrl || !/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(cleanUrl)) {
       throw new Error('Link inválido. Pegá un enlace compartido de Google Photos (photos.app.goo.gl/... o photos.google.com/share/...).');
@@ -2312,7 +2331,36 @@ export function mountAgencyRoutes(app, orchestrator) {
     const validFormat = ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(targetFormat) ? targetFormat : 'photo_bank';
     const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
     client.uploads = Array.isArray(client.uploads) ? client.uploads : [];
+    client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
+
+    const existingAlbum = client.googlePhotosSyncAlbums.find(a => a.url === cleanUrl);
+    const existingForAlbum = client.uploads.find(u => u.googlePhotosAlbumUrl === cleanUrl && u.bankFolderId);
+    const parsedTitle = parseGooglePhotosAlbumTitle(html);
+    const explicitAlbumName = String(albumName || '').trim().slice(0, 80);
+    const rawNotes = String(notes || '').trim();
+    const cleanNotes = /^importado desde\s+(álbum de\s+|album de\s+)?google photos\b/i.test(rawNotes) ? '' : rawNotes;
+    const resolvedFolderId = existingAlbum?.folderId || existingForAlbum?.bankFolderId || googlePhotosAlbumFolderId(cleanUrl);
+    const resolvedAlbumName = (
+      explicitAlbumName ||
+      parsedTitle ||
+      existingAlbum?.albumName ||
+      existingForAlbum?.bankFolderName ||
+      cleanNotes ||
+      'Álbum Google Photos'
+    ).slice(0, 80);
+
     const existingBaseUrls = new Set(client.uploads.map(u => String(u.url || '').split('=')[0]).filter(Boolean));
+    if (validFormat === 'photo_bank') {
+      const hasRealName = Boolean(resolvedAlbumName && resolvedAlbumName !== 'Álbum Google Photos');
+      for (const u of client.uploads) {
+        if (u.googlePhotosAlbumUrl !== cleanUrl || (u.targetFormat || 'feed') !== 'photo_bank') continue;
+        if (!u.bankFolderId) u.bankFolderId = resolvedFolderId;
+        if (!u.bankFolderName || explicitAlbumName || (hasRealName && u.bankFolderName === 'Álbum Google Photos')) {
+          u.bankFolderName = resolvedAlbumName;
+        }
+      }
+    }
+
     const imported = [];
     for (const baseUrl of baseUrls) {
       if (existingBaseUrls.has(baseUrl)) continue;
@@ -2323,6 +2371,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         id: `up_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         googlePhotosId: photoId,
         googlePhotosAlbumUrl: cleanUrl,
+        ...(validFormat === 'photo_bank' ? { bankFolderId: resolvedFolderId, bankFolderName: resolvedAlbumName } : {}),
         filename: `gphotos_${photoId.slice(0, 10)}.${mediaType === 'video' ? 'mp4' : 'jpg'}`,
         url: googlePhotosMediaUrl(baseUrl, mediaType),
         provider: 'google-photos',
@@ -2343,15 +2392,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     // Lo ya importado como foto chica (o como captura de un video) pasa a su versión buena
     if (albumItems.length) repairGooglePhotosItems(client, albumItems);
 
-    client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
     if (Array.isArray(client.googlePhotosSyncDisabledUrls)) {
       client.googlePhotosSyncDisabledUrls = client.googlePhotosSyncDisabledUrls.filter(u => u !== cleanUrl);
     }
-    const existingAlbum = client.googlePhotosSyncAlbums.find(a => a.url === cleanUrl);
     if (existingAlbum) {
       existingAlbum.lastSyncedAt = nowIso;
       existingAlbum.lastCount = imported.length;
       existingAlbum.totalFound = baseUrls.length;
+      existingAlbum.folderId = resolvedFolderId;
+      existingAlbum.albumName = resolvedAlbumName;
       delete existingAlbum.lastError;
       if (targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(targetFormat)) existingAlbum.targetFormat = validFormat;
       if (notes) existingAlbum.notes = String(notes).slice(0, 500);
@@ -2359,6 +2408,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     } else {
       client.googlePhotosSyncAlbums.unshift({
         url: cleanUrl,
+        folderId: resolvedFolderId,
+        albumName: resolvedAlbumName,
         targetFormat: validFormat,
         notes: String(notes || '').slice(0, 500),
         processingMode: mode,
@@ -2377,13 +2428,13 @@ export function mountAgencyRoutes(app, orchestrator) {
         clientId: client.id,
         clientName: client.businessName,
         type: 'new_upload',
-        message: `${client.businessName} importó ${imported.length} foto(s) nueva(s) desde Google Photos.`,
+        message: `${client.businessName} importó ${imported.length} foto(s) nueva(s) desde "${resolvedAlbumName}" (Google Photos).`,
         read: false,
         createdAt: nowIso
       });
     }
     saveAgencyDB(db);
-    return { imported, totalFound: baseUrls.length };
+    return { imported, totalFound: baseUrls.length, albumName: resolvedAlbumName, folderId: resolvedFolderId };
   }
 
   async function runGooglePhotosSyncForClient(db, client) {
@@ -2395,6 +2446,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         known.add(u.googlePhotosAlbumUrl);
         client.googlePhotosSyncAlbums.push({
           url: u.googlePhotosAlbumUrl,
+          folderId: u.bankFolderId || googlePhotosAlbumFolderId(u.googlePhotosAlbumUrl),
+          albumName: u.bankFolderName || '',
           targetFormat: u.targetFormat || 'photo_bank',
           notes: u.notes || '',
           processingMode: u.processingMode || 'edit',
@@ -2409,7 +2462,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         const { imported } = await importGooglePhotosAlbum(db, client, album.url, {
           targetFormat: album.targetFormat || 'photo_bank',
           notes: album.notes || '',
-          processingMode: album.processingMode || 'edit'
+          processingMode: album.processingMode || 'edit',
+          albumName: album.albumName && album.albumName !== 'Álbum Google Photos' ? album.albumName : ''
         });
         importedCount += imported.length;
       } catch (err) {
@@ -13615,6 +13669,275 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
 
+  // ═══════════════════════════════════════════════════════════════
+  // 🎬 Banco Vivo de Ideas y Guiones por Perfil (listos para el Director)
+  // ═══════════════════════════════════════════════════════════════
+  const ideaBankPath = path.join(DATA_DIR, 'video-idea-bank.json');
+  let ideaBankBusy = false;
+
+  app.get('/api/agency/admin/idea-bank', (req, res) => {
+    try {
+      const clientId = String(req.query?.clientId || '').trim();
+      const niche = String(req.query?.niche || '').trim();
+      const status = String(req.query?.status || '').trim();
+      const limit = Number(req.query?.limit) || 100;
+      return res.json({ success: true, ...listVideoIdeas({ clientId, niche, status, limit, filePath: ideaBankPath }) });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/idea-bank', (req, res) => {
+    try {
+      const body = req.body || {};
+      const entry = addVideoIdea(body, { filePath: ideaBankPath });
+      if (!entry) return res.status(400).json({ success: false, error: 'Falta título o gancho (o ya existe un guion con ese gancho en el perfil).' });
+      return res.json({ success: true, idea: entry });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.patch('/api/agency/admin/idea-bank/:id', (req, res) => {
+    try {
+      const updated = updateVideoIdea(req.params.id, req.body || {}, { filePath: ideaBankPath });
+      if (!updated) return res.status(404).json({ success: false, error: 'Idea o guion no encontrado.' });
+      return res.json({ success: true, idea: updated });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete('/api/agency/admin/idea-bank/:id', (req, res) => {
+    try {
+      const ok = deleteVideoIdea(req.params.id, { filePath: ideaBankPath });
+      if (!ok) return res.status(404).json({ success: false, error: 'Idea o guion no encontrado.' });
+      return res.json({ success: true, removed: true });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/idea-bank/generate', async (req, res) => {
+    if (ideaBankBusy) return res.status(429).json({ success: false, error: 'El equipo ya está generando ideas en este momento.' });
+    ideaBankBusy = true;
+    try {
+      const db = readAgencyDB();
+      const clients = Array.isArray(db?.clients) ? db.clients : [];
+      const targetId = String(req.body?.clientId || '').trim();
+      const count = Math.max(1, Math.min(5, Number(req.body?.count) || 3));
+      const targets = targetId ? clients.filter(c => c.id === targetId) : clients;
+      if (!targets.length) return res.status(404).json({ success: false, error: 'No se encontró el perfil.' });
+      const results = [];
+      for (const client of targets) {
+        try {
+          const out = await generateIdeasForProfile({ client, count, filePath: ideaBankPath });
+          results.push({ clientId: client.id, clientName: client.name || client.businessName, added: out.added.length, model: out.model });
+        } catch (clientErr) {
+          results.push({ clientId: client.id, clientName: client.name || client.businessName, added: 0, error: clientErr.message });
+        }
+      }
+      return res.json({ success: true, results });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    } finally {
+      ideaBankBusy = false;
+    }
+  });
+
+  app.post('/api/agency/admin/idea-bank/review', async (req, res) => {
+    if (ideaBankBusy) return res.status(429).json({ success: false, error: 'El equipo ya está revisando guiones en este momento.' });
+    ideaBankBusy = true;
+    try {
+      const clientId = String(req.body?.clientId || '').trim();
+      const limit = Math.max(1, Math.min(15, Number(req.body?.limit) || 10));
+      const out = await reviewIdeasWithAI({ clientId, limit, filePath: ideaBankPath });
+      return res.json({ success: true, ...out });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    } finally {
+      ideaBankBusy = false;
+    }
+  });
+
+  app.post('/api/agency/admin/idea-bank/:id/send-to-director', (req, res) => {
+    try {
+      const list = listVideoIdeas({ limit: 250, filePath: ideaBankPath });
+      const idea = list.ideas.find(i => i.id === req.params.id);
+      if (!idea) return res.status(404).json({ success: false, error: 'Idea no encontrada.' });
+      if (idea.status === 'descartada') return res.status(400).json({ success: false, error: 'Esta idea está descartada. Cambiale el estado antes de enviarla.' });
+      if (!idea.hook && !(idea.beats || []).length) return res.status(400).json({ success: false, error: 'La idea no tiene gancho ni bloques de guion cargados.' });
+      const targetFormat = String(req.body?.format || idea.format || 'reel').trim();
+      const blueprint = buildDirectorBlueprint(idea, targetFormat);
+      updateVideoIdea(idea.id, { status: 'aprobada', format: blueprint.format }, { filePath: ideaBankPath });
+      return res.json({ success: true, blueprint });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/idea-bank/:id/produce', (req, res) => {
+    try {
+      const list = listVideoIdeas({ limit: 250, filePath: ideaBankPath });
+      const idea = list.ideas.find(i => i.id === req.params.id);
+      if (!idea) return res.status(404).json({ success: false, error: 'Idea no encontrada.' });
+      if (idea.status === 'descartada') return res.status(400).json({ success: false, error: 'Esta idea está descartada.' });
+      if (!idea.hook && !(idea.beats || []).length) return res.status(400).json({ success: false, error: 'La idea no tiene gancho ni guion.' });
+      const target = String(req.body?.target || idea.format || 'reel').toLowerCase() === 'carrusel' ? 'carrusel' : 'reel';
+      const blueprint = buildDirectorBlueprint(idea, target);
+      updateVideoIdea(idea.id, { status: 'aprobada', format: target }, { filePath: ideaBankPath });
+      return res.json({ success: true, target, sector: blueprint.targetSector, blueprint });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/idea-bank/from-prompt', async (req, res) => {
+    try {
+      const prompt = String(req.body?.prompt || '').trim();
+      if (!prompt || prompt.length < 5) return res.status(400).json({ success: false, error: 'Contame de qué querés el reel o carrusel.' });
+      const format = String(req.body?.format || 'reel').toLowerCase() === 'carrusel' ? 'carrusel' : 'reel';
+      const db = readAgencyDB();
+      const client = (db?.clients || []).find(c => c.id === String(req.body?.clientId || '').trim()) || { id: '', name: 'Estudio', niche: String(req.body?.niche || 'general') };
+      const out = await generateIdeasForProfile({
+        client: { ...client, niche: `${client.niche || 'general'} — Pedido puntual: ${prompt}` },
+        count: 1,
+        filePath: ideaBankPath
+      });
+      const idea = out.added[0];
+      if (!idea) return res.status(500).json({ success: false, error: 'El equipo no pudo armar el guion en este momento. Probá de nuevo.' });
+      updateVideoIdea(idea.id, { format, title: prompt.slice(0, 90), source: 'pedido_fabrica' }, { filePath: ideaBankPath });
+      const blueprint = buildDirectorBlueprint({ ...idea, format }, format);
+      return res.json({ success: true, idea: { ...idea, format }, blueprint, model: out.model });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 💬 WhatsApp Business Cloud API (Meta) + Agente Julieta Morales
+  // ═══════════════════════════════════════════════════════════════
+  app.get('/api/agency/admin/clients/:id/whatsapp', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    return res.json({
+      success: true,
+      whatsapp: publicWhatsappConfig(client.whatsappConfig),
+      recentLog: Array.isArray(client.whatsappLog) ? client.whatsappLog.slice(0, 20) : []
+    });
+  });
+
+  app.put('/api/agency/admin/clients/:id/whatsapp', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    client.whatsappConfig = normalizeWhatsappConfig(req.body || {}, client.whatsappConfig);
+    saveAgencyDB(db);
+    return res.json({ success: true, whatsapp: publicWhatsappConfig(client.whatsappConfig) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/whatsapp/test-reply', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+      const message = String(req.body?.message || '').trim();
+      if (!message) return res.status(400).json({ success: false, error: 'Escribí un mensaje de prueba.' });
+      const out = await generateWhatsappReply({ client, incomingText: message, history: req.body?.history || [] });
+      return res.json({ success: true, ...out });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Verificación de webhook oficial de Meta WhatsApp
+  app.get('/api/agency/whatsapp/webhook', (req, res) => {
+    const mode = req.query['hub.mode'];
+    const token = req.query['hub.verify_token'];
+    const challenge = req.query['hub.challenge'];
+    const db = readAgencyDB();
+    const matches = (db.clients || []).some(c => c.whatsappConfig?.verifyToken && c.whatsappConfig.verifyToken === token)
+      || token === (process.env.WHATSAPP_VERIFY_TOKEN || 'ks_whatsapp_verify');
+    if (mode === 'subscribe' && matches) return res.status(200).send(String(challenge || ''));
+    return res.sendStatus(403);
+  });
+
+  // Recepción de mensajes reales de WhatsApp → respuesta automática con Julieta si el cliente lo tiene habilitado
+  app.post('/api/agency/whatsapp/webhook', async (req, res) => {
+    res.sendStatus(200);
+    try {
+      const entry = req.body?.entry?.[0]?.changes?.[0]?.value;
+      const phoneNumberId = String(entry?.metadata?.phone_number_id || '');
+      const msg = entry?.messages?.[0];
+      if (!phoneNumberId || !msg || msg.type !== 'text') return;
+      const from = String(msg.from || '');
+      const incomingText = String(msg.text?.body || '').trim();
+      if (!from || !incomingText) return;
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.whatsappConfig?.enabled && c.whatsappConfig?.phoneNumberId === phoneNumberId);
+      if (!client || !client.whatsappConfig?.autoReply) return;
+      const out = await generateWhatsappReply({ client, incomingText });
+      if (out.reply && client.whatsappConfig.accessToken) {
+        await sendWhatsappCloudText({
+          phoneNumberId,
+          accessToken: client.whatsappConfig.accessToken,
+          to: from,
+          text: out.reply
+        });
+      }
+      client.whatsappLog = [
+        { at: new Date().toISOString(), from, incoming: incomingText, reply: out.reply, handoff: out.handoff },
+        ...(Array.isArray(client.whatsappLog) ? client.whatsappLog : [])
+      ].slice(0, 60);
+      saveAgencyDB(db);
+    } catch {}
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 📊 Asesor Diario de Métricas Reales y Plan de Publicación
+  // ═══════════════════════════════════════════════════════════════
+  const growthHistoryPath = path.join(DATA_DIR, 'growth-metrics-history.json');
+
+  app.get('/api/agency/admin/growth-advisor', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const clients = Array.isArray(db?.clients) ? db.clients : [];
+      const clientId = String(req.query?.clientId || '').trim();
+      if (clientId) {
+        const client = clients.find(c => c.id === clientId);
+        if (!client) return res.status(404).json({ success: false, error: 'Perfil no encontrado.' });
+        return res.json({ success: true, ...getClientGrowthSnapshot(clientId, { client, filePath: growthHistoryPath }) });
+      }
+      const all = clients.map(c => ({
+        clientId: c.id,
+        clientName: c.name || c.businessName,
+        ...getClientGrowthSnapshot(c.id, { client: c, filePath: growthHistoryPath })
+      }));
+      return res.json({ success: true, clients: all });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/growth-advisor/analyze', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const clients = Array.isArray(db?.clients) ? db.clients : [];
+      const targetId = String(req.body?.clientId || '').trim();
+      const targets = targetId ? clients.filter(c => c.id === targetId) : clients;
+      if (!targets.length) return res.status(404).json({ success: false, error: 'Perfil no encontrado.' });
+      const results = [];
+      for (const client of targets) {
+        const entry = await analyzeClientGrowth({ client, filePath: growthHistoryPath, useAI: req.body?.useAI !== false });
+        results.push({ clientId: client.id, clientName: client.name || client.businessName, entry });
+      }
+      return res.json({ success: true, results });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   const checkContinuousRoundtable = () => {
     if (roundtableBusy) return;
     try {
@@ -13628,6 +13951,24 @@ export function mountAgencyRoutes(app, orchestrator) {
       const pickClient = clients.length ? clients[hourSlot % clients.length] : null;
       const niche = String(pickClient?.niche || 'trading').trim();
       runGrowthRoundtable({ niche, db, queueItems, filePath: teamChatPath })
+        .then(async () => {
+          if (pickClient && !ideaBankBusy) {
+            ideaBankBusy = true;
+            try {
+              const snap = listVideoIdeas({ clientId: pickClient.id, filePath: ideaBankPath });
+              const readyCount = (snap.counts?.lista || 0) + (snap.counts?.aprobada || 0);
+              if (readyCount < 3) {
+                await generateIdeasForProfile({ client: pickClient, count: 2, filePath: ideaBankPath });
+              }
+              // Auto-revisión y auto-aprobación (80+ aprobada y rutada a su sector; <65 en revisión)
+              await reviewIdeasWithAI({ clientId: pickClient.id, limit: 8, filePath: ideaBankPath });
+              // Estudio diario de métricas reales guardado en el historial de aprendizaje
+              await analyzeClientGrowth({ client: pickClient, filePath: growthHistoryPath, useAI: true });
+            } finally {
+              ideaBankBusy = false;
+            }
+          }
+        })
         .catch(() => {})
         .finally(() => { roundtableBusy = false; });
     } catch {

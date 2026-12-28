@@ -100,6 +100,14 @@ oc_run() { # oc_run <agente> <prompt> <modelo1> [modelo2...]
 # que hacían que el pool respondiera "request too large". No lee archivos: la consigna debe traer el texto.
 pool_run() { # pool_run <prompt> <modelo1> [modelo2...]
   local prompt="$1"; shift
+  local diff_ctx=""
+  diff_ctx="$(git diff -- ':!*.lock' ':!*.json' 2>/dev/null | head -c 14000 || true)"
+  if [ -n "$diff_ctx" ]; then
+    prompt="${prompt}
+
+--- CAMBIOS ACTUALES (git diff, recortado a 14k chars) ---
+${diff_ctx}"
+  fi
   POOL_PROMPT="$prompt" timeout "$TIMEOUT" python3 - "$@" <<'PY'
 import json, os, sys, urllib.request
 cfg = json.load(open(os.path.expanduser('~/.config/opencode/opencode.json')))

@@ -179,9 +179,11 @@
           </div>
         </div>`;
     }).join('');
-    if (nearBottom || body.dataset.lastRoom !== S.room) {
-      body.scrollTop = body.scrollHeight;
+    if (nearBottom || body.dataset.lastRoom !== S.room || S.forceScroll) {
+      S.forceScroll = false;
       body.dataset.lastRoom = S.room;
+      body.scrollTop = body.scrollHeight;
+      requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
     }
   }
 
@@ -210,6 +212,7 @@
     if (!ROOMS.some(r => r.id === room)) return;
     S.room = room;
     S.messages = [];
+    S.forceScroll = true;
     render();
     refresh();
   }
@@ -289,6 +292,7 @@
       S.open = !S.open;
       if (S.open) {
         S.unread = 0;
+        S.forceScroll = true;
         S.lastSeenId = S.messages[S.messages.length - 1]?.id || '';
         refresh();
       }
