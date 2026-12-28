@@ -13,9 +13,84 @@ const GOOGLE_PHOTOS_RE = /^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\//i;
 const ITEM_SPLIT_RE = /(?=\["AF1Q[\w-]+",\["https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/)/;
 const ITEM_URL_RE = /^\["AF1Q[\w-]+",\["(https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]+)/;
 const VIDEO_MARK = '"76647426":';
+const GENERIC_ALBUM_TITLE_RE = /^(google\s*(fotos|photos)|[aá]lbum compartido|shared album|new photo by .+|[aá]lbum)$/i;
 
 export const GOOGLE_PHOTO_SIZE = '=s2560-no';
 export const GOOGLE_VIDEO_SUFFIX = '=dv';
+
+const HTML_NAMED_ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—',
+  aacute: 'á', Aacute: 'Á', eacute: 'é', Eacute: 'É', iacute: 'í', Iacute: 'Í',
+  oacute: 'ó', Oacute: 'Ó', uacute: 'ú', Uacute: 'Ú', ntilde: 'ñ', Ntilde: 'Ñ',
+  uuml: 'ü', Uuml: 'Ü'
+};
+
+function decodeHtmlEntities(str) {
+  return String(str || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, ent) => {
+    if (ent[0] === '#') {
+      const code = ent[1] === 'x' || ent[1] === 'X' ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    }
+    if (Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, ent)) return HTML_NAMED_ENTITIES[ent];
+    const lower = ent.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, lower)) return HTML_NAMED_ENTITIES[lower];
+    return match;
+  });
+}
+
+function cleanAlbumTitle(raw) {
+  const txt = decodeHtmlEntities(raw)
+    .replace(/\s*[-·—|]\s*Google\s+(Fotos|Photos)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!txt || GENERIC_ALBUM_TITLE_RE.test(txt)) return '';
+  return txt.slice(0, 80);
+}
+
+/**
+ * Extrae el nombre del álbum compartido desde el HTML de Google Fotos (og:title o <title>).
+ * Devuelve '' si no encuentra un nombre real.
+ */
+export function parseGooglePhotosAlbumTitle(html) {
+  const text = String(html || '');
+  const metaMatches = text.match(/<meta\b[^>]*property=(?:"og:title"|'og:title')[^>]*>/gi) || [];
+  for (const tag of metaMatches) {
+    const contentMatch = tag.match(/\bcontent="([^"]+)"/i) || tag.match(/\bcontent='([^']+)'/i);
+    if (contentMatch?.[1]) {
+      const t = cleanAlbumTitle(contentMatch[1]);
+      if (t) return t;
+    }
+  }
+  const titleTag = text.match(/<title\b[^>]*>([^<]+)<\/title>/i);
+  if (titleTag?.[1]) {
+    const t = cleanAlbumTitle(titleTag[1]);
+    if (t) return t;
+  }
+  return '';
+}
+
+/**
+ * ID estable de carpeta para un álbum de Google Fotos, basado en su enlace.
+ * Así al volver a sincronizar el mismo álbum, las fotos nuevas caen en la misma carpeta.
+ */
+export function googlePhotosAlbumFolderId(albumUrl) {
+  let norm = String(albumUrl || '').trim();
+  try {
+    const u = new URL(norm);
+    norm = `${u.protocol}//${u.hostname.toLowerCase()}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+  } catch {
+    norm = norm.replace(/\/+$/, '');
+  }
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < norm.length; i++) {
+    const c = norm.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return `album_gp_${h1.toString(36)}${h2.toString(36)}`;
+}
 
 export function isGooglePhotosUrl(url) {
   return GOOGLE_PHOTOS_RE.test(String(url || '').trim());
@@ -103,7 +178,7 @@ export async function readGooglePhotosAlbum(rawUrl, { fetchImpl = globalThis.fet
     thumb: `${base}=w300-h480-c`,
     url: googlePhotosMediaUrl(base, type)
   }));
-  return { items, total: found.length };
+  return { items, total: found.length, albumTitle: parseGooglePhotosAlbumTitle(html) };
 }
 
 /**

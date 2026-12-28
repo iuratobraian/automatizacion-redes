@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems,
+  parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId,
+  googlePhotosMediaUrl, repairGooglePhotosItems,
   publishableGooglePhotosUrl, isGooglePhotosVideoUrl
 } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
 
@@ -83,4 +84,41 @@ test('readGooglePhotosAlbum lista el álbum sin salir de Google Fotos', async ()
   const evil = async () => ({ status: 302, ok: false, headers: { get: () => 'http://169.254.169.254/' } });
   await assert.rejects(readGooglePhotosAlbum('https://photos.app.goo.gl/abc', { fetchImpl: evil }), /no lleva a un álbum/);
   await assert.rejects(readGooglePhotosAlbum('https://example.com/x'), /Link inválido/);
+});
+
+test('extrae el nombre real del álbum y genera un ID de carpeta estable', () => {
+  assert.equal(
+    parseGooglePhotosAlbumTitle('<meta property="og:title" content="Sesi&oacute;n Verano 2026 - Google Fotos">'),
+    'Sesión Verano 2026'
+  );
+  assert.equal(
+    parseGooglePhotosAlbumTitle('<meta property="og:title" content="Fotos Café &amp; Brunch - Google Fotos">'),
+    'Fotos Café & Brunch'
+  );
+  assert.equal(
+    parseGooglePhotosAlbumTitle('<meta content="Evento &#39;VIP&#39; - Google Photos" property="og:title">'),
+    "Evento 'VIP'"
+  );
+  assert.equal(
+    parseGooglePhotosAlbumTitle('<meta content="Evento \'VIP\' - Google Photos" property="og:title">'),
+    "Evento 'VIP'"
+  );
+  assert.equal(
+    parseGooglePhotosAlbumTitle('<meta property="og:title" content="Raro &#1114112; &amp;lt;tag&amp;gt; - Google Fotos">'),
+    'Raro &lt;tag&gt;'
+  );
+  assert.equal(
+    parseGooglePhotosAlbumTitle('<html><head><title>Catálogo Invierno · Google Fotos</title></head></html>'),
+    'Catálogo Invierno'
+  );
+  assert.equal(parseGooglePhotosAlbumTitle('<meta property="og:title" content="Google Fotos">'), '');
+  assert.equal(parseGooglePhotosAlbumTitle('<title>Álbum compartido - Google Photos</title>'), '');
+  assert.equal(parseGooglePhotosAlbumTitle('<html>sin titulo</html>'), '');
+
+  const idA1 = googlePhotosAlbumFolderId('https://photos.app.goo.gl/AbCdEf123');
+  const idA2 = googlePhotosAlbumFolderId('https://PHOTOS.APP.GOO.GL/AbCdEf123/');
+  const idB = googlePhotosAlbumFolderId('https://photos.app.goo.gl/OtroAlbum456');
+  assert.match(idA1, /^album_gp_[a-z0-9]+$/);
+  assert.equal(idA1, idA2);
+  assert.notEqual(idA1, idB);
 });
