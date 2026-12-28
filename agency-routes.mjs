@@ -13851,6 +13851,40 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
 
+  // Guía interactiva paso a paso con Lucas Cabrera para conectar WhatsApp real
+  app.post('/api/agency/admin/clients/:id/whatsapp/guide', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+      const question = String(req.body?.question || 'Guiame paso a paso para conectar WhatsApp real.').trim();
+      const pub = publicWhatsappConfig(client.whatsappConfig);
+      const missing = [];
+      if (!pub.enabled) missing.push('activar la casilla "Habilitar sector WhatsApp"');
+      if (!pub.phoneNumberId) missing.push('Phone Number ID');
+      if (!pub.wabaId) missing.push('WABA ID');
+      if (!pub.hasAccessToken) missing.push('Token de acceso oficial de Meta');
+      const systemPrompt = buildTrainedSystemPrompt('system_auditor', {
+        extraRules: 'Sos Lucas Cabrera acompañando al dueño paso a paso para conectar un número REAL de WhatsApp Business (API Oficial de Meta) en este panel. Hablá en español rioplatense claro, cálido, práctico, SIN jerga complicada. Respondé en 3 a 5 líneas cortas concretas indicando exactamente el próximo clic o dato que falta.'
+      });
+      const userPrompt = [
+        `Cliente: ${client.businessName || client.name}.`,
+        `Estado actual: ${pub.connected ? 'CONECTADO' : 'Faltan datos'}.`,
+        missing.length ? `Pendiente: ${missing.join(', ')}.` : 'Todo cargado, falta solo verificar el webhook en Meta Developers y mandar un mensaje de prueba.',
+        `Webhook URL: https://autredes.vercel.app/api/agency/whatsapp/webhook (o la dirección pública de tu puente). Verify token: ${pub.verifyToken}.`,
+        `Pregunta del dueño: "${question}"`
+      ].join('\n');
+      const ai = await callFreeLlmApi({ systemPrompt, userPrompt, profile: 'fast', temperature: 0.45, maxTokens: 320, timeoutMs: 20_000 });
+      const reply = String(ai?.text || '').trim()
+        || (missing.length
+          ? `Vamos paso a paso 😊 Ahora mismo te falta cargar: ${missing.join(', ')}. Entrá a developers.facebook.com → tu App → WhatsApp → Configuración de la API, copiá esos datos, pegalos a la izquierda y tocá "Guardar configuración".`
+          : '¡Ya tenés todo cargado! Solo falta pegar la URL del webhook y el token de verificación en developers.facebook.com y mandarte un mensaje de prueba.');
+      return res.json({ success: true, reply, missing, connected: pub.connected });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // Verificación de webhook oficial de Meta WhatsApp
   app.get('/api/agency/whatsapp/webhook', (req, res) => {
     const mode = req.query['hub.mode'];

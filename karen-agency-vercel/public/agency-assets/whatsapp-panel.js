@@ -31,6 +31,7 @@
       } catch {}
 
       const history = [];
+      const guideHistory = [];
       const render = (notice = '') => {
         el.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
@@ -73,6 +74,25 @@
               ${recentLog.length ? `<div style="font-size:11.5px;color:#334155"><strong>Últimos mensajes reales (${recentLog.length}):</strong> ${recentLog.slice(0, 3).map(l => `<div>• ${esc(l.from)}: "${esc(l.incoming)}" → "${esc(l.reply)}"</div>`).join('')}</div>` : ''}
             </div>
           </div>
+          <div style="margin-top:16px;padding:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+              <strong style="font-size:13.5px;color:#1e3a8a">🧭 Asistente de conexión paso a paso (Lucas Cabrera)</strong>
+              <span style="font-size:11px;color:#1d4ed8;font-weight:700">${cfg.connected ? 'Listo y conectado ✓' : 'Te acompaña hasta dejarlo andando'}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-bottom:10px;font-size:11.5px;color:#1e3a8a">
+              <div style="padding:6px 9px;border-radius:8px;background:#fff;border:1px solid #dbeafe">${cfg.enabled ? '✅' : '1️⃣'} Habilitar WhatsApp</div>
+              <div style="padding:6px 9px;border-radius:8px;background:#fff;border:1px solid #dbeafe">${cfg.phoneNumberId ? '✅' : '2️⃣'} Phone Number ID</div>
+              <div style="padding:6px 9px;border-radius:8px;background:#fff;border:1px solid #dbeafe">${cfg.wabaId ? '✅' : '3️⃣'} WABA ID</div>
+              <div style="padding:6px 9px;border-radius:8px;background:#fff;border:1px solid #dbeafe">${cfg.hasAccessToken ? '✅' : '4️⃣'} Token oficial Meta</div>
+            </div>
+            <div id="ksWspGuideBox" style="min-height:70px;max-height:170px;overflow-y:auto;padding:9px;border-radius:9px;background:#fff;border:1px solid #dbeafe;font-size:12px;color:#0f172a;display:flex;flex-direction:column;gap:6px;margin-bottom:8px">
+              ${guideHistory.length ? guideHistory.map(m => `<div style="align-self:${m.role === 'user' ? 'flex-end' : 'flex-start'};background:${m.role === 'user' ? '#dbeafe' : '#f1f5f9'};padding:6px 9px;border-radius:8px;max-width:88%;white-space:pre-wrap">${esc(m.text)}</div>`).join('') : '<div style="color:#475569">Preguntame cualquier duda mientras conectás tu número real (ej: “¿dónde encuentro el Phone Number ID?”).</div>'}
+            </div>
+            <form id="ksWspGuideForm" style="display:flex;gap:6px">
+              <input name="q" placeholder="Ej: Guiame desde cero para conectar este WhatsApp real" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid #93c5fd;font-size:12px;background:#fff" />
+              <button type="submit" style="padding:8px 12px;border-radius:8px;border:none;background:#1d4ed8;color:#fff;font-weight:700;font-size:12px;cursor:pointer">Preguntar a Lucas</button>
+            </form>
+          </div>
         `;
 
         el.querySelector('#ksWspForm').onsubmit = async e => {
@@ -113,6 +133,24 @@
             render();
           } catch (err) {
             history.push({ role: 'assistant', text: `Error probando respuesta: ${err.message}` });
+            render();
+          }
+        };
+
+        el.querySelector('#ksWspGuideForm').onsubmit = async e => {
+          e.preventDefault();
+          const q = String(new FormData(e.target).get('q') || '').trim() || 'Guiame paso a paso para conectar WhatsApp real.';
+          guideHistory.push({ role: 'user', text: q });
+          render();
+          try {
+            const out = await apiReq(`/api/agency/admin/clients/${encodeURIComponent(client.id)}/whatsapp/guide`, {
+              method: 'POST',
+              body: JSON.stringify({ question: q })
+            });
+            guideHistory.push({ role: 'assistant', text: out.reply });
+            render();
+          } catch (err) {
+            guideHistory.push({ role: 'assistant', text: `Error: ${err.message}` });
             render();
           }
         };

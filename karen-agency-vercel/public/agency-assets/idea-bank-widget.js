@@ -570,6 +570,7 @@
 
   async function mountInline(el, client) {
     if (!el || !client?.id) return;
+    let expanded = false;
     let tab = 'ideas';
     let ideasData = { ideas: [], counts: {} };
     let growthData = null;
@@ -662,18 +663,30 @@
       }
 
       el.innerHTML = `
-        <div style="padding:12px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#f8fafc">
-          <div style="display:flex;gap:7px;flex-wrap:wrap">
-            ${tabBtn('ideas', '🎬 Ideas y Guiones', '#92400e', '#fef3c7')}
+        <div id="ksInlHeader" style="padding:10px 16px;border-bottom:${expanded ? '1px solid #e2e8f0' : 'none'};display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#f8fafc;cursor:pointer">
+          <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+            ${tabBtn('ideas', `🎬 Ideas y Guiones (${(counts.aprobada || 0) + (counts.lista || 0)})`, '#92400e', '#fef3c7')}
             ${tabBtn('plan', '📊 Plan Diario (Métricas)', '#1e40af', '#dbeafe')}
             ${tabBtn('wsp', '💬 WhatsApp', '#166534', '#dcfce7')}
           </div>
-          ${msg ? `<span style="font-size:11.5px;font-weight:700;color:#059669">${esc(msg)}</span>` : ''}
+          <div style="display:flex;align-items:center;gap:8px">
+            ${msg ? `<span style="font-size:11.5px;font-weight:700;color:#059669">${esc(msg)}</span>` : ''}
+            <button type="button" id="ksInlToggleBtn" style="padding:5px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:11.5px;font-weight:700;cursor:pointer">${expanded ? 'Ocultar ▴' : 'Abrir ▾'}</button>
+          </div>
         </div>
-        <div style="padding:14px 16px">${body}</div>
+        ${expanded ? `<div style="padding:14px 16px">${body}</div>` : ''}
       `;
 
-      el.querySelectorAll('[data-inl-tab]').forEach(b => { b.onclick = () => { tab = b.dataset.inlTab; msg = ''; draw(); }; });
+      el.querySelector('#ksInlToggleBtn')?.addEventListener('click', e => { e.stopPropagation(); expanded = !expanded; draw(); });
+      el.querySelector('#ksInlHeader')?.addEventListener('click', e => { if (e.target.closest('button')) return; expanded = !expanded; draw(); });
+      el.querySelectorAll('[data-inl-tab]').forEach(b => {
+        b.onclick = e => {
+          e.stopPropagation();
+          if (expanded && tab === b.dataset.inlTab) expanded = false;
+          else { tab = b.dataset.inlTab; expanded = true; }
+          msg = ''; draw();
+        };
+      });
       el.querySelector('#ksInlGenBtn')?.addEventListener('click', async () => {
         msg = 'Generando ideas…'; draw();
         await apiReq('/api/agency/admin/idea-bank/generate', { method: 'POST', body: JSON.stringify({ clientId: client.id, count: 2 }) }).catch(() => {});
