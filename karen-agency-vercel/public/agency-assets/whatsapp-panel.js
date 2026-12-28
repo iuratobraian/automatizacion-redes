@@ -74,10 +74,10 @@
               ${recentLog.length ? `<div style="font-size:11.5px;color:#334155"><strong>Últimos mensajes reales (${recentLog.length}):</strong> ${recentLog.slice(0, 3).map(l => `<div>• ${esc(l.from)}: "${esc(l.incoming)}" → "${esc(l.reply)}"</div>`).join('')}</div>` : ''}
             </div>
           </div>
-          <div style="margin-top:16px;padding:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe">
+          ${cfg.connected ? '' : `<div style="margin-top:16px;padding:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe">
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
               <strong style="font-size:13.5px;color:#1e3a8a">🧭 Asistente de conexión paso a paso (Lucas Cabrera)</strong>
-              <span style="font-size:11px;color:#1d4ed8;font-weight:700">${cfg.connected ? 'Listo y conectado ✓' : 'Te acompaña hasta dejarlo andando'}</span>
+              <span style="font-size:11px;color:#1d4ed8;font-weight:700">Te acompaña hasta dejarlo andando</span>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-bottom:10px;font-size:11.5px;color:#1e3a8a">
               <div style="padding:6px 9px;border-radius:8px;background:#fff;border:1px solid #dbeafe">${cfg.enabled ? '✅' : '1️⃣'} Habilitar WhatsApp</div>
@@ -92,7 +92,7 @@
               <input name="q" placeholder="Ej: Guiame desde cero para conectar este WhatsApp real" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid #93c5fd;font-size:12px;background:#fff" />
               <button type="submit" style="padding:8px 12px;border-radius:8px;border:none;background:#1d4ed8;color:#fff;font-weight:700;font-size:12px;cursor:pointer">Preguntar a Lucas</button>
             </form>
-          </div>
+          </div>`}
         `;
 
         el.querySelector('#ksWspForm').onsubmit = async e => {
@@ -137,7 +137,8 @@
           }
         };
 
-        el.querySelector('#ksWspGuideForm').onsubmit = async e => {
+        const guideForm = el.querySelector('#ksWspGuideForm');
+        if (guideForm) guideForm.onsubmit = async e => {
           e.preventDefault();
           const q = String(new FormData(e.target).get('q') || '').trim() || 'Guiame paso a paso para conectar WhatsApp real.';
           guideHistory.push({ role: 'user', text: q });

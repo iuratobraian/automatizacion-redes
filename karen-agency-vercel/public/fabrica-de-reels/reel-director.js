@@ -1109,9 +1109,8 @@
     window.DirectorBrain?.forget(window.DirectorBrain.reelKey(row, i));
     const plan = planFor(row);
     if (!row.cfg?.reelLength && window.__reelsDirectorLength) row.cfg = { ...(row.cfg || {}), reelLength: window.__reelsDirectorLength() };
-    // Estilo: «charla» si el reel tiene UN video propio de alguien hablando (como el ejemplo de referencia);
-    // si no se escucha a nadie, sigue con el estilo de tarjetas sobre B-roll.
-    const style = row.cfg?.directorStyle || 'auto';
+    // Por defecto el Director siempre usa las plantillas de estilo Editorial; las demás quedan disponibles si se eligen manualmente.
+    const style = row.cfg?.directorStyle || 'editorial';
     // Material del cliente al día ANTES de mirar los videos propios (para descartar los usados o en la papelera)
     await fetchClientMedia(b.clientId?.()).catch(() => []);
     const own = ownVideoIndexes(row);

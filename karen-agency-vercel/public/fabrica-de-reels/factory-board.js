@@ -245,8 +245,9 @@
     const quickBtns = box.querySelector('.fb-quick-btns');
     if (quickBtns) {
       const startBtn = !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar reels con el Director</button>' : '';
+      const carBtn = !busy ? '<button type="button" class="mini-btn" data-fb-carousel title="Armar un carrusel completo por láminas con el equipo IA" style="background:#2563eb;color:#fff;border-color:#2563eb;">🖼️ Armar carrusel</button>' : '';
       const retryBtn = failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 ${failed.length}</button>` : '';
-      quickBtns.innerHTML = `${startBtn}${retryBtn}`;
+      quickBtns.innerHTML = `${startBtn}${carBtn}${retryBtn}`;
     }
 
     const bodyEl = box.querySelector('.fb-body');
@@ -287,8 +288,7 @@
       </li>`;
     }).join('');
     bodyEl.innerHTML = `${directorPanel(rows, busy)}${feedHtml}<div class="fb-head"><strong>🏭 AI Video Factory · producción del lote</strong>
-        <span class="fb-progress">${sum.done}/${sum.total} listos${sum.failed ? ` · ${sum.failed} para revisar` : ''}</span>
-        ${failed.length && !busy ? `<button type="button" class="mini-btn" data-fb-retry-all>🔁 Reintentar ${failed.length} fallido(s)</button>` : ''}</div>
+        <span class="fb-progress">${sum.done}/${sum.total} listos${sum.failed ? ` · ${sum.failed} para revisar` : ''}</span></div>
       <div class="fb-chips">${chips}</div>
       <ol class="fb-list">${list}</ol>`;
   }
@@ -332,8 +332,7 @@
       + `${B.best.length ? `<p class="fb-meta">Le funciona: ${B.best.map(fmt).join(', ')}${B.worst.length ? ` · evita: ${B.worst.map(fmt).join(', ')}` : ''}</p>` : ''}`
       + `${rbLine}`
       + `${lessons.length ? `<p class="fb-meta">${lessons.map(esc).join(' ')}</p>` : ''}` : '';
-    const startBtn = !busy ? '<button type="button" class="mini-btn accent-mini" data-fb-start>🎬 Armar reels con el Director</button>' : '';
-    return `<div class="fb-director"><div class="fb-head"><strong>🎬 Director${client ? ` · ${esc(client)}` : ''} · rubro ${esc(topicLabel)}</strong><span class="fb-progress">${state}</span>${startBtn}</div>
+    return `<div class="fb-director"><div class="fb-head"><strong>🎬 Director${client ? ` · ${esc(client)}` : ''} · rubro ${esc(topicLabel)}</strong><span class="fb-progress">${state}</span></div>
       ${on ? `<p class="fb-meta">Estilo <b>${esc(STYLE_LABEL[style] || style)}</b> · duración <b>${len}</b>${voice ? ` · ${esc(VOICE_LABEL[voice] || voice)}` : ''}</p>` : ''}
       ${nowLine}${offLine}${brain}</div>`;
   }
@@ -371,6 +370,9 @@
       }
       else if (t.dataset.fbRetry != null) retry([Number(t.dataset.fbRetry)]);
       else if (t.dataset.fbStart != null) { setExpanded(true); render(); Promise.resolve(window.ReelDirector?.start?.()).then(render); }
+      else if (t.dataset.fbCarousel != null) {
+        if (typeof window.__ksOpenCarouselPrompt === 'function') window.__ksOpenCarouselPrompt();
+      }
       else if (t.dataset.fbTopic != null) {
         const n = window.__reelsFactory?.replaceScriptsForClient?.();
         if (n) studio()?.toast?.(`🔄 ${n} guion(es) nuevos del rubro del cliente`);
