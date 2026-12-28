@@ -13799,6 +13799,79 @@ export function mountAgencyRoutes(app, orchestrator) {
       const format = String(req.body?.format || 'reel').toLowerCase() === 'carrusel' ? 'carrusel' : 'reel';
       const db = readAgencyDB();
       const client = (db?.clients || []).find(c => c.id === String(req.body?.clientId || '').trim()) || { id: '', name: 'Estudio', niche: String(req.body?.niche || 'general') };
+
+      if (format === 'carrusel') {
+        const nicheLabel = String(client.niche || req.body?.niche || 'general').trim();
+        const sysPrompt = [
+          `Sos el estratega editorial de carruseles para Instagram de una agencia profesional.`,
+          `Tu objetivo es crear carruseles ESTÁTICOS de feed (5 a 6 láminas) que generen RETENCIÓN REAL: que la gente deslice hasta el final, aprenda algo concreto, lo guarde y lo comparta.`,
+          `Estructura obligatoria:`,
+          `- Lámina 1 (Portada): título claro y potente que plantee un problema real, un mito común o una promesa concreta que invite a deslizar.`,
+          `- Láminas 2 a 4 (Desarrollo): explicá los puntos importantes del tema. Contá la problemática real, por qué pasa y cómo solucionarlo paso a paso con consejos accionables.`,
+          `- Última lámina (Resumen): síntesis breve + invitación natural a guardar el carrusel o contar su experiencia en comentarios.`,
+          `Reglas estrictas:`,
+          `- PROHIBIDO usar palabras internas de guion como "Gancho", "Hook", "Giro", "Prueba", "Costo", "Agitación", "CTA", "Cierre" como título o etiqueta visible.`,
+          `- PROHIBIDO decir "reel" o "video": esto es un carrusel estático de imágenes para feed.`,
+          `- PROHIBIDO inventar cifras, ganancias o porcentajes falsos (ej: "+150%", "perdiste $2.000").`,
+          `- Español rioplatense claro, directo, humano y fácil de leer en celular.`,
+          `- Cada lámina lleva una frase principal corta (máx. 10-12 palabras), una bajada clara (1 línea opcional que explique el punto) y una búsqueda breve en inglés (imageQuery) para una foto limpia SIN TEXTO en Pixabay/Pexels (o "" si queda mejor sin foto).`,
+          `Respondé SOLO JSON válido con esta forma exacta:`,
+          `{"title":"...","hook":"...","cta":"...","caption":"...","slides":[{"slide":1,"role":"Portada","headline":"...","sub":"...","imageQuery":"..."}]}`
+        ].join('\n');
+        const userPrompt = `Rubro: ${nicheLabel}\nCliente: ${client.name || 'Marca'}\nPedido: ${prompt}\nArmá un carrusel de 5 láminas de alto valor y retención.`;
+        const llmRes = await callFreeLlmApi({
+          systemPrompt: sysPrompt,
+          userPrompt,
+          profile: 'fast',
+          maxTokens: 1100,
+          temperature: 0.7,
+          timeoutMs: 25_000
+        }).catch(() => null);
+        const rawText = String(llmRes?.text || llmRes?.content || '').trim();
+        let parsed = null;
+        try {
+          const m = rawText.match(/\{[\s\S]*\}/);
+          if (m) parsed = JSON.parse(m[0]);
+        } catch {}
+        if (parsed && Array.isArray(parsed.slides) && parsed.slides.length >= 2) {
+          const forbiddenRole = /^(gancho|hook|giro|prueba|costo|agitaci[oó]n|cta|cierre)$/i;
+          const cleanSlides = parsed.slides.slice(0, 8).map((s, idx) => {
+            const rawRole = String(s.role || '').trim();
+            const safeRole = rawRole && !forbiddenRole.test(rawRole)
+              ? rawRole
+              : (idx === 0 ? 'Portada' : idx === parsed.slides.length - 1 ? 'Resumen' : `Punto ${idx}`);
+            return {
+              slide: idx + 1,
+              role: safeRole,
+              headline: String(s.headline || s.title || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').trim(),
+              sub: String(s.sub || s.body || '').trim(),
+              imageQuery: String(s.imageQuery || '').trim()
+            };
+          }).filter(s => s.headline);
+          if (cleanSlides.length >= 2) {
+            const hookTitle = String(parsed.hook || parsed.title || cleanSlides[0].headline).trim();
+            const blueprint = {
+              format: 'carrusel',
+              targetSector: 'carruseles',
+              title: String(parsed.title || hookTitle).slice(0, 90),
+              hook: hookTitle,
+              script: cleanSlides.map(s => `${s.headline}${s.sub ? ` — ${s.sub}` : ''}`).join('\n'),
+              slides: cleanSlides,
+              beats: cleanSlides.map((s, idx) => ({
+                role: s.role,
+                text: s.headline,
+                sub: s.sub,
+                visual: s.imageQuery
+              })),
+              cta: String(parsed.cta || 'Guardá este carrusel para tenerlo a mano cuando lo necesites.').replace(/\breel\b/gi, 'carrusel'),
+              caption: String(parsed.caption || '').replace(/\breel\b/gi, 'carrusel'),
+              niche: nicheLabel
+            };
+            return res.json({ success: true, idea: { title: blueprint.title, format: 'carrusel' }, blueprint, model: llmRes?.model || 'equipo IA' });
+          }
+        }
+      }
+
       const out = await generateIdeasForProfile({
         client: { ...client, niche: `${client.niche || 'general'} — Pedido puntual: ${prompt}` },
         count: 1,

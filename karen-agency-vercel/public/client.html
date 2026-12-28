@@ -2294,15 +2294,39 @@
         $('clientMoveSelectedSelect').classList.toggle('hidden', selectedGroupUploadIds.size < 1);
       }
 
+      const albumTitleByUrl = new Map((clientData?.googlePhotosSyncAlbums || []).map(a => [a.url, a.albumName || '']));
+      const folderKeyOf = (u) => {
+        if (!u) return '';
+        if (galleryFormatFilter === 'photo_bank') {
+          if (u.bankFolderId) return u.bankFolderId;
+          if (u.googlePhotosAlbumUrl) {
+            const s = String(u.googlePhotosAlbumUrl);
+            let h = 2166136261;
+            for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+            return `album_url_${h.toString(36)}`;
+          }
+          return u.groupId || '';
+        }
+        return u.groupId || '';
+      };
+      const folderNameOf = (u) => {
+        if (!u) return '';
+        if (galleryFormatFilter === 'photo_bank' && (u.bankFolderId || u.googlePhotosAlbumUrl)) {
+          return u.bankFolderName || albumTitleByUrl.get(u.googlePhotosAlbumUrl) || 'Álbum de fotos';
+        }
+        return u.groupName || u.bankFolderName || 'Carpeta Carrusel';
+      };
+      const isAlbumFolderItem = (u) => Boolean(u && galleryFormatFilter === 'photo_bank' && (u.bankFolderId || u.googlePhotosAlbumUrl));
+
       const breadcrumb = $('galleryFolderBreadcrumb');
       if (activeGalleryFolderId) {
-        const folderItems = items.filter(u => u.groupId === activeGalleryFolderId);
+        const folderItems = items.filter(u => folderKeyOf(u) === activeGalleryFolderId);
         if (!folderItems.length) {
           activeGalleryFolderId = null;
           breadcrumb?.classList.add('hidden');
         } else {
           breadcrumb?.classList.remove('hidden');
-          if ($('galleryFolderTitle')) $('galleryFolderTitle').textContent = `📁 ${folderItems[0].groupName || 'Carpeta Carrusel'}`;
+          if ($('galleryFolderTitle')) $('galleryFolderTitle').textContent = `📁 ${folderNameOf(folderItems[0])}`;
           if ($('galleryFolderCount')) $('galleryFolderCount').textContent = `${folderItems.length} archivo(s)`;
           window._visibleGalleryItems = folderItems;
           $('mediaCarousel').innerHTML = folderItems.map(u => renderSingleUploadCard(u)).join('');
@@ -2315,9 +2339,10 @@
       const folderGroups = new Map();
       const looseItems = [];
       for (const u of items) {
-        if (u.groupId) {
-          if (!folderGroups.has(u.groupId)) folderGroups.set(u.groupId, []);
-          folderGroups.get(u.groupId).push(u);
+        const fkey = folderKeyOf(u);
+        if (fkey) {
+          if (!folderGroups.has(fkey)) folderGroups.set(fkey, []);
+          folderGroups.get(fkey).push(u);
         } else {
           looseItems.push(u);
         }
@@ -2325,20 +2350,31 @@
 
       const folderCardsHtml = [...folderGroups.entries()].map(([gid, groupItems]) => {
         const cover = groupItems[0];
+        const isAlbum = isAlbumFolderItem(cover);
+        const fName = folderNameOf(cover);
         const coverEl = cover.type === 'video' && window.karenPostMediaHtml
           ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
-          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+          : `<img src="${cover.url}" alt="${escapeHtml(fName)}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+        const dndAttrs = isAlbum
+          ? ''
+          : ` ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._clientDraggingUploadId||''; window._clientDraggingUploadId=''; const ids=did&&selectedGroupUploadIds.has(did)?[...selectedGroupUploadIds]:(did?[did]:[]); if(ids.length) addClientUploadsToCarousel(ids, '${escapeHtml(gid)}');"`;
+        const titleAttr = isAlbum
+          ? `Abrir álbum «${escapeHtml(fName)}» (${groupItems.length} archivos)`
+          : `Abrir carpeta de carrusel (${groupItems.length} archivos) · Arrastrá fotos acá para sumarlas`;
+        const subLabel = isAlbum
+          ? `Álbum · ${groupItems.length} ${groupItems.length === 1 ? 'archivo' : 'archivos'} →`
+          : `Carpeta Carrusel →`;
         return `
-          <div class="gallery-folder-pro" onclick="openGalleryFolder('${escapeHtml(gid)}')" ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._clientDraggingUploadId||''; window._clientDraggingUploadId=''; const ids=did&&selectedGroupUploadIds.has(did)?[...selectedGroupUploadIds]:(did?[did]:[]); if(ids.length) addClientUploadsToCarousel(ids, '${escapeHtml(gid)}');" title="Abrir carpeta de carrusel (${groupItems.length} archivos) · Arrastrá fotos acá para sumarlas">
+          <div class="gallery-folder-pro" data-folder-key="${escapeHtml(gid)}" onclick="openGalleryFolder(this.dataset.folderKey)"${dndAttrs} title="${titleAttr}">
             <div class="gallery-folder-cover">
               ${coverEl}
               <div class="gallery-card-scrim"></div>
             </div>
             <div class="gallery-folder-foot">
               <div style="font-size:11.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${escapeHtml(cover.groupName || 'Carrusel')}
+                ${escapeHtml(fName)}
               </div>
-              <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">Carpeta Carrusel →</div>
+              <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">${subLabel}</div>
             </div>
           </div>`;
       }).join('');
@@ -2355,7 +2391,7 @@
           : '';
         combined = carSection + looseSection;
       }
-      const fmtNames = { feed: 'Feed / Carruseles', story: 'Historias', reel: 'Reels', logo_business: 'Logo' };
+      const fmtNames = { feed: 'Feed / Carruseles', story: 'Historias', reel: 'Reels', logo_business: 'Logo', photo_bank: 'Banco de Fotos' };
       const whereTxt = galleryFormatFilter !== 'all' ? ` en <b>${fmtNames[galleryFormatFilter] || galleryFormatFilter}</b>` : '';
       $('mediaCarousel').innerHTML = combined || `<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Aún no subiste archivos${whereTxt}. Tocá <b>Subir Material</b> y elegí esa carpeta.</div>`;
     }
@@ -4590,7 +4626,8 @@
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         if (res.provider === 'google-photos') {
-          showToast(res.count > 0 ? `📸 ${res.count} foto(s) importadas desde Google Photos` : 'ℹ️ Todas las fotos del álbum ya estaban en tu galería');
+          const folderHint = res.albumName ? ` en la carpeta «${res.albumName}»` : '';
+          showToast(res.count > 0 ? `📸 ${res.count} foto(s) importadas en Banco de Fotos${folderHint}` : `ℹ️ Todas las fotos del álbum ya estaban en tu galería${folderHint}`);
         } else {
           showToast(res.count > 0 ? `✅ ${res.count} archivo(s) importados y carpeta vinculada para auto-sincronización` : '✅ Carpeta vinculada (sin archivos nuevos pendientes)');
         }

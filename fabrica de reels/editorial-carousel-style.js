@@ -304,25 +304,28 @@
     return { brandName: brandName.slice(0, 26), handle: handle.slice(0, 30) };
   }
 
-  const KICKERS_MIDDLE = ['CLAVE', 'ERROR', 'REALIDAD', 'SOLUCIÓN', 'PASO', 'OJO', 'DETALLE'];
+  const KICKERS_MIDDLE = ['PUNTO CLAVE', 'PROBLEMA', 'SOLUCIÓN', 'CONSEJO', 'PASO', 'ERROR COMÚN', 'DETALLE'];
+  const JARGON_KICKER_RE = /^(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre|carrusel.*l[aá]minas|l[aá]mina\s*\d*)$/i;
 
   function inferKicker(beat = {}, slideIdx = 0, totalSlides = 1, row = {}) {
+    const staticCar = isStaticCarousel(row, row?.directorPlan);
     const explicit = cleanText(beat.kicker || '');
-    if (explicit) return explicit.toUpperCase().slice(0, 22);
+    if (explicit && !JARGON_KICKER_RE.test(explicit)) return explicit.toUpperCase().slice(0, 22);
     if (slideIdx === 0) {
+      if (staticCar) return '';
       const p = cleanText(row.badge || row.pillar || row.topic || '');
-      if (p && p.length <= 20) return p.toUpperCase();
-      return 'CLAVE';
+      if (p && p.length <= 20 && !JARGON_KICKER_RE.test(p)) return p.toUpperCase();
+      return '';
     }
     const isLast = slideIdx >= totalSlides - 1 || beat.kind === 'cta' || beat.kind === 'close' || beat.kind === 'gift';
-    if (isLast) return beat.kind === 'gift' ? 'REGALO' : (beat.variant === 'guardar' ? 'GUARDALO' : 'DEBATE');
+    if (isLast) return beat.kind === 'gift' ? 'REGALO' : (beat.variant === 'guardar' ? 'PARA GUARDAR' : 'RESUMEN');
     const txt = String(beat.text || beat.rawText || beat.headline || '').toLowerCase();
     if (/error|no pid|no hac|evit|mal|nunca|perder|pierd/.test(txt)) return 'ERROR';
     if (/mito|mentira|falso|te dijeron/.test(txt)) return 'MITO';
     if (/soluci|exig|paso|hac[eé]|regla|aplic|us[aá]|defin/.test(txt)) return 'SOLUCIÓN';
     if (/\d+\s*%/.test(txt)) return 'DATO';
     if (/¿|\?/.test(txt)) return 'PREGUNTA';
-    return KICKERS_MIDDLE[(slideIdx - 1) % KICKERS_MIDDLE.length];
+    return staticCar ? `PUNTO ${slideIdx}` : KICKERS_MIDDLE[(slideIdx - 1) % KICKERS_MIDDLE.length];
   }
 
   function trimNoDangle(str = '', maxLen = 68) {
@@ -608,6 +611,16 @@
     });
   }
 
+  function isStaticCarousel(row, plan) {
+    return Boolean(
+      row?.cfg?.isCarousel ||
+      row?.cfg?.staticCarousel ||
+      row?.format === 'carousel' ||
+      plan?.isCarousel ||
+      plan?.staticCarousel
+    );
+  }
+
   function buildSlidesFromBeats(beats = [], row = {}, { keyword = '' } = {}) {
     const slideBeats = beats.filter(b => b && b.kind !== 'avatar' && b.kind !== 'template');
     const groups = [];
@@ -632,9 +645,10 @@
       const isLast = idx === total - 1;
       const { headline, subline } = splitHeadlineAndSub(g.rawText, g.rawSub, g.rawVoice);
       let pill = '';
+      const staticModeEarly = isStaticCarousel(row, row?.directorPlan);
       if (isLast || g.kind === 'cta' || g.kind === 'close' || g.kind === 'gift') {
         if (g.kind === 'gift' || (keyword && /coment/i.test(`${headline} ${subline}`))) pill = `Comentá «${keyword || 'INFO'}»`;
-        else if (g.variant === 'guardar' || /guard/i.test(`${headline} ${subline}`)) pill = 'Guardá este reel';
+        else if (g.variant === 'guardar' || /guard/i.test(`${headline} ${subline}`)) pill = staticModeEarly ? 'Guardá este carrusel' : 'Guardá este reel';
         else if (g.variant === 'seguir' || /seguim/i.test(`${headline} ${subline}`)) pill = 'Seguime para más';
         else pill = 'Comentá y contanos';
       }
@@ -650,12 +664,14 @@
         ctaHint: !isLast ? 'Seguí →' : ''
       };
     });
+    const staticMode = isStaticCarousel(row, row?.directorPlan);
     const varied = assignVariety(rawSlides, {
       globalLayout: row?.cfg?.editorialLayout || 'auto',
-      globalTransition: row?.cfg?.editorialTransition || 'auto',
+      globalTransition: staticMode ? 'none' : (row?.cfg?.editorialTransition || 'auto'),
       seed: hashStr(`${row?.id || ''}|${row?.hook || ''}|${Number(row?.__buildNonce) || 0}`)
     });
-    return applySlideOverrides(varied, row?.cfg?.editorialOverrides);
+    const out = applySlideOverrides(varied, row?.cfg?.editorialOverrides);
+    return staticMode ? out.map(s => ({ ...s, transition: 'none' })) : out;
   }
 
   function readingDuration(text = '', sub = '', min = 2.8, max = 4.8) {
@@ -925,10 +941,11 @@
     const brand = resolveBrand(row, opts);
     const beats = Array.isArray(plan.beats) ? plan.beats : [];
     const curBeat = beats.find(x => t >= (Number(x.start) || 0) && t < (Number(x.start) || 0) + (Number(x.dur) || 0)) || beats[beats.length - 1];
-    const overlayLayout = activeAvatarOverlayLayout(row, t);
+    const staticCar = isStaticCarousel(row, plan);
+    const overlayLayout = staticCar ? 'none' : activeAvatarOverlayLayout(row, t);
 
-    // 1) Avatar hablando a pantalla completa: cara 100 % limpia + subtítulos editoriales abajo
-    if (curBeat?.kind === 'avatar' || (!curBeat && overlayLayout === 'full-avatar')) {
+    // 1) Avatar hablando a pantalla completa: cara 100 % limpia + subtítulos editoriales abajo (NUNCA en carruseles estáticos)
+    if (!staticCar && (curBeat?.kind === 'avatar' || (!curBeat && overlayLayout === 'full-avatar'))) {
       const subsOn = root.StudioAudio?.subtitlesOn?.() !== false;
       const skipCloneSub = Boolean(curBeat?.isCloneWord || curBeat?.skipAutoSubs);
       let text = '';
@@ -946,13 +963,17 @@
     const slides = Array.isArray(plan.editorialSlides) && plan.editorialSlides.length
       ? plan.editorialSlides
       : buildSlidesFromBeats(beats, row, { keyword: plan.keyword });
-    const slide = slides.find(s => t >= s.start - 0.05 && t <= s.end + 0.05)
-      || (slides.length && t <= slides[slides.length - 1].end + 0.6 ? slides[slides.length - 1] : null);
+    const slide = staticCar
+      ? (slides.find(s => t >= s.start && t < s.end) || slides[slides.length - 1] || null)
+      : (slides.find(s => t >= s.start - 0.05 && t <= s.end + 0.05)
+        || (slides.length && t <= slides[slides.length - 1].end + 0.6 ? slides[slides.length - 1] : null));
     if (!slide) return false;
 
-    const breatheEnabled = row?.cfg?.editorialBreathe !== false;
+    const breatheEnabled = staticCar ? false : (row?.cfg?.editorialBreathe !== false);
     const holdRatio = Number(row?.cfg?.editorialHoldRatio) || 0.64;
-    const phaseInfo = computeSlidePhase(slide, t, { breatheEnabled, holdRatio });
+    const phaseInfo = staticCar
+      ? { phase: 'hold', p: 1, visible: true }
+      : computeSlidePhase(slide, t, { breatheEnabled, holdRatio });
 
     // En fase BREATHE: cero velo ni texto — solo video real respirando + firma sutilísima
     if (!phaseInfo.visible) {
@@ -971,7 +992,9 @@
       return true;
     }
 
-    const tx = transitionParams(slide.transition || 'fade-rise', phaseInfo.phase, phaseInfo.p, W, H);
+    const tx = staticCar
+      ? { alpha: 1, dx: 0, dy: 0, scale: 1, clipRect: null }
+      : transitionParams(slide.transition || 'fade-rise', phaseInfo.phase, phaseInfo.p, W, H);
     const isSplitBottom = overlayLayout === 'split-bottom';
     const isSplitSide = overlayLayout === 'split-side';
     const layout = (isSplitBottom || isSplitSide) ? 'classic-left' : (slide.layout || 'classic-left');
@@ -989,43 +1012,63 @@
     }
     ctx.globalAlpha = tx.alpha;
 
+    const solidNoBg = Boolean(staticCar && (row?.cfg?.carouselNoBg || !Array.isArray(row?.clips) || !row.clips.length));
+    const vTop = solidNoBg ? 1 : theme.veilTop;
+    const vBot = solidNoBg ? 1 : theme.veilBottom;
+
     // Velo / panel editorial según el diseño de esta placa
     if (isSplitBottom) {
       const gv = ctx.createLinearGradient(0, 0, 0, H * 0.56);
-      gv.addColorStop(0, hexToRgba(theme.bgDeep, Math.min(0.95, theme.veilTop + 0.12)));
-      gv.addColorStop(0.85, hexToRgba(theme.bgBase, theme.veilBottom));
-      gv.addColorStop(1, hexToRgba(theme.bgBase, 0));
+      gv.addColorStop(0, hexToRgba(theme.bgDeep, Math.min(0.95, vTop + 0.12)));
+      gv.addColorStop(0.85, hexToRgba(theme.bgBase, vBot));
+      gv.addColorStop(1, hexToRgba(theme.bgBase, solidNoBg ? 1 : 0));
       ctx.fillStyle = gv;
-      ctx.fillRect(0, 0, W, H * 0.56);
+      ctx.fillRect(0, 0, W, solidNoBg ? H : H * 0.56);
     } else if (isSplitSide) {
       const gh = ctx.createLinearGradient(0, 0, W * 0.62, 0);
-      gh.addColorStop(0, hexToRgba(theme.bgDeep, Math.min(0.96, theme.veilTop + 0.14)));
-      gh.addColorStop(0.80, hexToRgba(theme.bgBase, theme.veilBottom));
-      gh.addColorStop(1, hexToRgba(theme.bgBase, 0));
+      gh.addColorStop(0, hexToRgba(theme.bgDeep, Math.min(0.96, vTop + 0.14)));
+      gh.addColorStop(0.80, hexToRgba(theme.bgBase, vBot));
+      gh.addColorStop(1, hexToRgba(theme.bgBase, solidNoBg ? 1 : 0));
       ctx.fillStyle = gh;
-      ctx.fillRect(0, 0, W * 0.62, H);
+      ctx.fillRect(0, 0, solidNoBg ? W : W * 0.62, H);
     } else if (isBottomCard) {
-      // Mitad superior 100 % video libre; tarjeta editorial limpia desde ~45 % hacia abajo
-      const gc = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.52);
-      gc.addColorStop(0, hexToRgba(theme.bgBase, 0));
-      gc.addColorStop(1, hexToRgba(theme.bgBase, theme.veilBottom));
-      ctx.fillStyle = gc;
-      ctx.fillRect(0, H * 0.34, W, H * 0.20);
-      ctx.fillStyle = hexToRgba(theme.bgDeep, Math.min(0.96, theme.veilBottom + 0.04));
-      ctx.fillRect(0, H * 0.50, W, H * 0.50);
+      if (solidNoBg) {
+        const gFull = ctx.createLinearGradient(0, 0, 0, H);
+        gFull.addColorStop(0, theme.bgDeep);
+        gFull.addColorStop(1, theme.bgBase);
+        ctx.fillStyle = gFull;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        // Mitad superior 100 % foto libre; tarjeta editorial limpia desde ~45 % hacia abajo
+        const gc = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.52);
+        gc.addColorStop(0, hexToRgba(theme.bgBase, 0));
+        gc.addColorStop(1, hexToRgba(theme.bgBase, vBot));
+        ctx.fillStyle = gc;
+        ctx.fillRect(0, H * 0.34, W, H * 0.20);
+        ctx.fillStyle = hexToRgba(theme.bgDeep, Math.min(0.96, vBot + 0.04));
+        ctx.fillRect(0, H * 0.50, W, H * 0.50);
+      }
     } else if (isTopHero) {
-      // Zona inferior libre para el video; velo elegante solo en la mitad superior
-      const gt = ctx.createLinearGradient(0, 0, 0, H * 0.60);
-      gt.addColorStop(0, hexToRgba(theme.bgDeep, Math.min(0.95, theme.veilTop + 0.14)));
-      gt.addColorStop(0.75, hexToRgba(theme.bgBase, theme.veilBottom * 0.9));
-      gt.addColorStop(1, hexToRgba(theme.bgBase, 0));
-      ctx.fillStyle = gt;
-      ctx.fillRect(0, 0, W, H * 0.60);
+      if (solidNoBg) {
+        const gFull = ctx.createLinearGradient(0, 0, 0, H);
+        gFull.addColorStop(0, theme.bgDeep);
+        gFull.addColorStop(1, theme.bgBase);
+        ctx.fillStyle = gFull;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        // Zona inferior libre para la foto; velo elegante solo en la mitad superior
+        const gt = ctx.createLinearGradient(0, 0, 0, H * 0.60);
+        gt.addColorStop(0, hexToRgba(theme.bgDeep, Math.min(0.95, vTop + 0.14)));
+        gt.addColorStop(0.75, hexToRgba(theme.bgBase, vBot * 0.9));
+        gt.addColorStop(1, hexToRgba(theme.bgBase, 0));
+        ctx.fillStyle = gt;
+        ctx.fillRect(0, 0, W, H * 0.60);
+      }
     } else {
       const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, hexToRgba(theme.bgDeep, theme.veilTop));
-      g.addColorStop(0.55, hexToRgba(theme.bgBase, (theme.veilTop + theme.veilBottom) / 2));
-      g.addColorStop(1, hexToRgba(theme.bgDeep, theme.veilBottom));
+      g.addColorStop(0, hexToRgba(theme.bgDeep, vTop));
+      g.addColorStop(0.55, hexToRgba(theme.bgBase, (vTop + vBot) / 2));
+      g.addColorStop(1, hexToRgba(theme.bgDeep, vBot));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
       const rg = ctx.createRadialGradient(W * 0.72, H * 0.42, W * 0.05, W * 0.72, H * 0.42, W * 0.85);
@@ -1112,10 +1155,10 @@
       + (subLines.length ? ruleGap + subGap + subLines.length * subLineH : 0)
       + (slide.pill ? W * 0.048 + pillH : 0);
 
-    const safeTop = isBottomCard ? H * 0.565 : (isSplitBottom ? H * 0.145 : (isTopHero ? H * 0.165 : H * 0.21));
-    const safeBottom = isBottomCard ? H * 0.785 : (isSplitBottom ? H * 0.46 : (isTopHero ? H * 0.51 : H * 0.74));
+    const safeTop = isBottomCard ? H * 0.545 : (isSplitBottom ? H * 0.145 : (isTopHero ? H * 0.165 : H * 0.21));
+    const safeBottom = isBottomCard ? H * 0.745 : (isSplitBottom ? H * 0.46 : (isTopHero ? H * 0.51 : H * 0.72));
     const availH = Math.max(contentH, safeBottom - safeTop);
-    let y = safeTop + Math.max(0, (availH - contentH) * (isTopHero || isBottomCard ? 0.15 : 0.45));
+    let y = safeTop + Math.max(0, (availH - contentH) * (isTopHero || isBottomCard ? 0.12 : 0.42));
 
     // Franja vertical de acento en diseño `split-band`
     if (isSplitBand) {
@@ -1159,10 +1202,12 @@
     }
 
     if (slide.pill && !isSplitBottom) {
-      y += W * 0.048;
-      const drawnPillH = drawPill(ctx, theme, slide.pill, left, y, maxW, W, isCentered);
+      y += W * 0.042;
+      const maxPillY = H * 0.785 - pillH;
+      const pillY = Math.min(y, maxPillY);
+      const drawnPillH = drawPill(ctx, theme, slide.pill, left, pillY, maxW, W, isCentered);
       if (hb) {
-        hb[`edslide:${slide.index}:pill`] = { x: Math.max(0, left - 10), y: Math.max(0, y - 6), w: Math.min(W, maxW * 0.85), h: (drawnPillH || pillH) + 12 };
+        hb[`edslide:${slide.index}:pill`] = { x: Math.max(0, left - 10), y: Math.max(0, pillY - 6), w: Math.min(W, maxW * 0.85), h: (drawnPillH || pillH) + 12 };
       }
     }
 

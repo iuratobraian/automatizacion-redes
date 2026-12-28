@@ -20,7 +20,8 @@ export function isAiGeneratedCarouselFolder(items = [], groupId = '') {
 function isCarouselImage(u) {
   if (!u || u.status === 'trashed' || !u.url) return false;
   if (u.type === 'video') return false;
-  if (u.category === 'avatar' || u.category === 'mi_clon' || u.isAvatarHook || u.isCloneVideo) return false;
+  if (u.isCloneVideo) return false;
+  // Videos del avatar nunca entran en carruseles; las imágenes estáticas del avatar sí pueden usarse y variar.
   if (u.targetFormat === 'reel' || u.targetFormat === 'story' || u.targetFormat === 'logo_business' || u.targetFormat === 'photo_bank') return false;
   return Boolean(u.groupId && !SPECIAL_FOLDERS.has(u.groupId));
 }

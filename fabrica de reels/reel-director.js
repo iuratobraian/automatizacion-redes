@@ -18,6 +18,7 @@
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const words = s => String(s || '').trim().split(/\s+/).filter(Boolean);
+  const isCarouselRow = r => Boolean(r?.cfg?.isCarousel || r?.cfg?.staticCarousel || r?.format === 'carousel' || r?.directorPlan?.isCarousel || r?.directorPlan?.staticCarousel);
   const FONT = '"Plus Jakarta Sans", "Inter", system-ui, sans-serif';
   const used = { pixabay: new Set(), client: new Set() };
   let clientMediaCache = null;
@@ -1094,6 +1095,109 @@
     return 'cinematic';
   }
 
+  async function prepareStaticCarousel(i, row, plan, log) {
+    const b = bridge();
+    const ECS = window.EditorialCarouselStyle;
+    const SLIDE_DUR = 3;
+    const existingBeats = Array.isArray(row?.directorPlan?.beats) && row.directorPlan.beats.length
+      ? row.directorPlan.beats
+      : (ECS?.buildEditorialPlanBeats ? ECS.buildEditorialPlanBeats(row, plan) : (plan?.beats || []));
+    let acc = 0;
+    const beats = existingBeats.map((bt, idx) => {
+      const start = acc;
+      acc += SLIDE_DUR;
+      return {
+        ...bt,
+        kind: bt?.kind === 'avatar' ? 'screen' : (bt?.kind || (idx === 0 ? 'hook' : 'screen')),
+        start,
+        dur: SLIDE_DUR,
+        transition: 'none'
+      };
+    });
+
+    // Solo fotos limpias de Pixabay/Pexels (o sin fondo si el usuario lo eligió); NUNCA videos ni placas viejas con texto del cliente.
+    row.clips = [];
+    const wantNoBg = Boolean(row.cfg?.carouselNoBg);
+    if (!wantNoBg && window.ReelStudio?.state?.images) {
+      const usedIds = new Set();
+      const byUrl = new Map();
+      const need = Math.max(1, beats.length);
+      for (let k = 0; k < need; k++) {
+        const bt = beats[k] || {};
+        const q = String(bt.imageQuery || bt.visual || phraseQuery(bt.text || row.hook || '', row, k) || 'minimal workspace dark').trim();
+        const hits = await pixabayVideos(q, 1, seedOf(`${row.id || ''}|${row.hook || ''}|${k}`), row, 'photo', bt.text || row.hook || '').catch(() => []);
+        const picked = hits?.[0];
+        if (!picked?.url) continue;
+        usedIds.add(String(picked.id));
+        used.pixabay.add(String(picked.id));
+        let mediaIndex = byUrl.has(picked.url) ? byUrl.get(picked.url) : -1;
+        if (mediaIndex < 0) {
+          const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(picked.url)}`;
+          const imgEl = await new Promise(resolve => {
+            const el = new Image();
+            el.crossOrigin = 'anonymous';
+            el.onload = () => resolve(el);
+            el.onerror = () => {
+              const direct = new Image();
+              direct.crossOrigin = 'anonymous';
+              direct.onload = () => resolve(direct);
+              direct.onerror = () => resolve(null);
+              direct.src = picked.url;
+            };
+            el.src = proxyUrl;
+          });
+          if (!imgEl) continue;
+          mediaIndex = window.ReelStudio.state.images.length;
+          window.ReelStudio.state.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: picked.url, img: imgEl, width: imgEl.naturalWidth || 1080, height: imgEl.naturalHeight || 1350 });
+          byUrl.set(picked.url, mediaIndex);
+        }
+        row.clips.push({ type: 'image', mediaIndex, duration: SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
+      }
+    }
+
+    row.avatarMode = false;
+    row.format = 'carousel';
+    row.cfg = {
+      ...(row.cfg || {}),
+      isCarousel: true,
+      staticCarousel: true,
+      director: true,
+      directorStyle: 'editorial',
+      editorialMode: true,
+      editorialBreathe: false,
+      editorialTransition: 'none',
+      sceneTransition: 'none',
+      clipTransition: 'none',
+      clipSfx: 'none',
+      textSfx: 'none',
+      bgEffect: 'none',
+      colorGrade: 'none',
+      dynamicFx: [],
+      stickers: [],
+      interleaveTemplate: false,
+      beatsOn: false,
+      beats: []
+    };
+    row.directorPlan = {
+      style: 'editorial',
+      isCarousel: true,
+      staticCarousel: true,
+      editorialMode: true,
+      allowSilent: true,
+      editable: true,
+      hookSource: row.hook || '',
+      keyword: '',
+      beats,
+      total: Math.max(SLIDE_DUR, acc)
+    };
+    const attached = ECS?.attachToPlan?.(row) || null;
+    if (Array.isArray(row.directorPlan.editorialSlides)) {
+      row.directorPlan.editorialSlides.forEach(s => { s.transition = 'none'; });
+    }
+    log?.(`🖼️ Carrusel estático listo (${beats.length} láminas, sin transiciones ni videos del avatar${row.clips.length ? `, ${row.clips.length} imágenes` : ''}).`);
+    return { ok: true, total: row.directorPlan.total, style: 'editorial', isCarousel: true, theme: attached?.theme?.id || '' };
+  }
+
   async function prepare(i, { log } = {}) {
     const b = bridge();
     const row = b?.row(i);
@@ -1108,6 +1212,10 @@
     delete row.__dirSnapshot; // la foto vieja no sirve para el plan nuevo
     window.DirectorBrain?.forget(window.DirectorBrain.reelKey(row, i));
     const plan = planFor(row);
+    // Los carruseles de feed son siempre estáticos: sin videos del avatar, sin B-roll de video y sin transiciones.
+    if (isCarouselRow(row)) {
+      return prepareStaticCarousel(i, row, plan, log);
+    }
     if (!row.cfg?.reelLength && window.__reelsDirectorLength) row.cfg = { ...(row.cfg || {}), reelLength: window.__reelsDirectorLength() };
     // Por defecto el Director siempre usa las plantillas de estilo Editorial; las demás quedan disponibles si se eligen manualmente.
     const style = row.cfg?.directorStyle || 'editorial';

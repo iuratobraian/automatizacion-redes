@@ -1265,7 +1265,65 @@
     $('watermarkSizeVal').textContent = `${state.watermarkSize} px`;
   }
 
+  function getCarouselSlides(row) {
+    if (!row) return [];
+    if (Array.isArray(row.directorPlan?.editorialSlides) && row.directorPlan.editorialSlides.length) {
+      return row.directorPlan.editorialSlides;
+    }
+    if (Array.isArray(row.directorPlan?.beats) && row.directorPlan.beats.length) {
+      return row.directorPlan.beats.map((b, idx) => ({
+        index: idx + 1,
+        start: Number(b.start) || idx * 3,
+        end: (Number(b.start) || idx * 3) + (Number(b.dur) || 3)
+      }));
+    }
+    return [];
+  }
+
+  function syncCarouselPreviewButtons() {
+    const row = state.rows[state.current] || null;
+    const isCar = isCarouselRow(row);
+    const prevBtn = $('carPrevSlideBtn');
+    const nextBtn = $('carNextSlideBtn');
+    const noBgBtn = $('carNoBgBtn');
+    if (prevBtn) prevBtn.hidden = !isCar;
+    if (nextBtn) nextBtn.hidden = !isCar;
+    if (noBgBtn) {
+      noBgBtn.hidden = !isCar;
+      if (isCar) {
+        const noBg = Boolean(row?.cfg?.carouselNoBg);
+        noBgBtn.textContent = noBg ? '🖼 Con fotos' : '🎨 Sin fondo';
+        noBgBtn.title = noBg
+          ? 'Buscar fotos limpias de Pixabay/Pexels para cada lámina'
+          : 'Usar fondo editorial limpio sin imagen';
+      }
+    }
+    if (isCar && nextBtn) {
+      const slides = getCarouselSlides(row);
+      const t = Number(state.scrubT) || 0;
+      const curIdx = slides.findIndex(s => t >= Number(s.start) && t < Number(s.end));
+      const shown = curIdx >= 0 ? curIdx + 1 : 1;
+      nextBtn.textContent = slides.length ? `Siguiente (${shown}/${slides.length}) →` : 'Siguiente →';
+    }
+  }
+
+  function stepCarouselSlide(delta = 1) {
+    const row = state.rows[state.current] || null;
+    if (!isCarouselRow(row)) return;
+    cancelPlay();
+    const slides = getCarouselSlides(row);
+    if (!slides.length) return;
+    const t = Number(state.scrubT) || 0;
+    let curIdx = slides.findIndex(s => t >= Number(s.start) && t < Number(s.end));
+    if (curIdx < 0) curIdx = 0;
+    const nextIdx = (curIdx + delta + slides.length) % slides.length;
+    const targetT = Number(slides[nextIdx].start) || 0;
+    drawCurrent(targetT);
+    syncCarouselPreviewButtons();
+  }
+
   function syncQuickPreviewControls() {
+    syncCarouselPreviewButtons();
     const i = state.rows.length ? state.current : 0;
     const isRev = state.selectedElement === 'reveal';
     if ($('quickFontTargetLbl')) $('quickFontTargetLbl').textContent = isRev ? 'Fuente Rev.' : 'Fuente';
@@ -1531,14 +1589,26 @@
       const badges = document.createElement('span');
       badges.className = 'row-badges';
 
+      const isCarRow = isCarouselRow(r);
       const curStyle = value(i, 'style');
       const tplTag = document.createElement('span');
       tplTag.className = 'pill-tag';
-      const tplObj = P.templateById[curStyle];
-      const favPrefix = state.favorites.includes(curStyle) ? '★ ' : '';
-      tplTag.textContent = r.premiumEvaluation
-        ? `✨ ${r.premiumEvaluation.archetypeLabel} · ${r.premiumEvaluation.average}/10`
-        : (favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo'));
+      if (isCarRow) {
+        const nSlides = Array.isArray(r.directorPlan?.editorialSlides) && r.directorPlan.editorialSlides.length
+          ? r.directorPlan.editorialSlides.length
+          : (Array.isArray(r.directorPlan?.beats) && r.directorPlan.beats.length ? r.directorPlan.beats.length : (Array.isArray(r.clips) ? r.clips.length : 0));
+        tplTag.style.background = '#2563eb';
+        tplTag.style.color = '#fff';
+        tplTag.style.fontWeight = '700';
+        tplTag.textContent = nSlides > 0 ? `🧩 CARRUSEL · ${nSlides} láminas` : '🧩 CARRUSEL';
+        rowEl.classList.add('is-carousel-row');
+      } else {
+        const tplObj = P.templateById[curStyle];
+        const favPrefix = state.favorites.includes(curStyle) ? '★ ' : '';
+        tplTag.textContent = r.premiumEvaluation
+          ? `✨ ${r.premiumEvaluation.archetypeLabel} · ${r.premiumEvaluation.average}/10`
+          : (favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo'));
+      }
       badges.append(tplTag);
 
       if (Array.isArray(r.clips) && r.clips.length > 0) {
@@ -2147,9 +2217,17 @@
     return state._storyPass ? Math.min(total, 15) : total;
   }
 
+  function isCarouselRow(row) {
+    return Boolean(row?.cfg?.isCarousel || row?.cfg?.staticCarousel || row?.format === 'carousel' || row?.directorPlan?.isCarousel || row?.directorPlan?.staticCarousel);
+  }
+
   function ensureRowClips(i) {
     const row = state.rows[i];
     if (!row) return [];
+    if (isCarouselRow(row)) {
+      row.clips = Array.isArray(row.clips) ? row.clips.filter(c => c && c.type === 'image') : [];
+      return row.clips;
+    }
     if (!Array.isArray(row.clips) || !row.clips.length) {
       const vIdx = videoIndexFor(i);
       if (vIdx >= 0 && state.videos[vIdx]) {
@@ -2481,6 +2559,13 @@
     pauseAllClipVideos();
     releaseClipVideosExcept(i);
 
+    if (isCarouselRow(state.rows[i])) {
+      video.pause();
+      video.removeAttribute('src');
+      state.activeVideoUrl = '';
+      return Promise.resolve();
+    }
+
     if (clips.length > 0) {
       video.pause();
       return preloadReelVideos(i);
@@ -2511,7 +2596,27 @@
     }
 
     const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
+    const isCarMedia = isCarouselRow(state.rows[i]);
     const { clipIndex, clip, prevClip, clipLocalT, clipDur, transitionProgress } = info;
+    // En carruseles estáticos: nunca videos, nunca transiciones ni efectos.
+    if (isCarMedia) {
+      pauseAllClipVideos();
+      if (!video.paused) video.pause();
+      prevFrameReady = false;
+      state.activeTimelineClipIdx = clipIndex;
+      const noBg = Boolean(state.rows[i]?.cfg?.carouselNoBg);
+      const staticImg = !noBg && clip?.type === 'image' ? (state.images[clip.mediaIndex]?.img || null) : null;
+      return {
+        current: staticImg,
+        prev: null,
+        transition: 'none',
+        transitionProgress: 1,
+        clipTime: 0,
+        clipDuration: clipDur,
+        clipIndex,
+        isStaticCarousel: true
+      };
+    }
     // El avatar se ve entero y quieto: sin transiciones que lo mezclen ni efectos de cámara
     const avatarNow = isAvatarClip(clip);
     // …salvo que el Director pida que el avatar entre o salga con transición (allowAvatarTransition)
@@ -5675,6 +5780,7 @@
     if (state.exporting && !renderOpts.exporting) return;
     state.scrubT = t;
     const row = state.rows[state.current] || null;
+    const isStaticCar = isCarouselRow(row);
     const o = state.rows.length
       ? options(state.current)
       : { ...state.base, handle: state.handle, watermarkSize: state.watermarkSize };
@@ -5684,7 +5790,7 @@
     const hitBoxes = {};
 
     // Sonido dinámico al aparecer gancho o revelación/cartel (respetando tiempos de la línea de tiempo)
-    if ((state.playing || renderOpts.exporting) && SFX && o.textSfx && o.textSfx !== 'none' && row) {
+    if (!isStaticCar && (state.playing || renderOpts.exporting) && SFX && o.textSfx && o.textSfx !== 'none' && row) {
       const hookStart = getLayerTiming(state.current, 'hook').start;
       const revealStart = getLayerTiming(state.current, 'reveal').start;
       const phase = t < Math.max(0.02, hookStart) ? '' : t < revealStart ? 'hook' : 'reveal';
@@ -5701,7 +5807,7 @@
     }
 
     // Disparar SFX libres colocados por el creador en la línea de tiempo
-    if ((state.playing || renderOpts.exporting) && SFX && Array.isArray(row?.cfg?.customSfx) && row.cfg.customSfx.length) {
+    if (!isStaticCar && (state.playing || renderOpts.exporting) && SFX && Array.isArray(row?.cfg?.customSfx) && row.cfg.customSfx.length) {
       state.firedCustomSfxIds ||= new Set();
       if (t < 0.05) state.firedCustomSfxIds.clear();
       const vol = clamp(Number(o.sfxVolume ?? 0.75), 0, 1);
@@ -5742,7 +5848,7 @@
     // (cola + control de calidad), así hay un solo constructor y no dos pisándose.
     // Solo si el usuario lo pidió EN ESTA SESIÓN (al recargar no arranca solo a generar).
     // Los reels "solo fotos limpias" (cleanPhotosOnly) nunca disparan Director automático.
-    if (row && !row.cfg?.cleanPhotosOnly && state.directorMode === true && window.__reelsDirectorArmed === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
+    if (row && !isStaticCar && !row.cfg?.cleanPhotosOnly && state.directorMode === true && window.__reelsDirectorArmed === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
       row.__dirTried = true;
       window.__reelsFactory?.produceRows?.().catch(() => {});
     }
@@ -5766,7 +5872,9 @@
         onDrawKsForeground: c => { try { window.ReelDirector.draw(c, row, t, R.W, R.H, { accent: o.accent, handle: state.handle, hitBoxes: renderOpts.exporting ? null : hitBoxes }); } catch (err) { console.warn('[Director]', err); } }
       });
       const isEditorialReel = Boolean(row?.directorPlan?.editorialMode);
-      if (!isEditorialReel) {
+      if (isStaticCar) {
+        // Carrusel estático para feed: solo imágenes + placas, sin efectos ni stickers animados.
+      } else if (!isEditorialReel) {
         (row.cfg.dynamicFx || []).forEach(fx => {
           try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
         });
@@ -5801,9 +5909,9 @@
           });
       if (subBoxD) hitBoxes.subtitle = subBoxD;
       if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
-      if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
-      if (!renderOpts.exporting && !renderOpts.measuring) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
-      if (!renderOpts.measuring && !renderOpts.exporting) scheduleLayoutOrganize();
+      if (!renderOpts.still && !isStaticCar) window.StudioAudio?.sync(t, renderOpts);
+      if (!renderOpts.exporting && !renderOpts.measuring) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); syncCarouselPreviewButtons(); }
+      if (!renderOpts.measuring && !renderOpts.exporting && !isStaticCar) scheduleLayoutOrganize();
       return hitBoxes;
     }
 
@@ -5983,8 +6091,15 @@
     $('play').textContent = '❚❚ Pausar';
     $('play').classList.add('is-playing');
     if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '❚❚';
-    await loadVideo(state.current);
-    await window.StudioAudio?.prepare();
+    const isCarPreview = isCarouselRow(state.rows[state.current]);
+    if (!isCarPreview) {
+      await loadVideo(state.current);
+      await window.StudioAudio?.prepare();
+    } else {
+      pauseAllClipVideos();
+      video.pause();
+      prevFrameReady = false;
+    }
     if (!state.playing) return;
 
     const dur = effectiveReelDuration(state.current);
@@ -5993,12 +6108,12 @@
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
 
-    if (video.src || hasMultiClips(state.current) || window.StudioAudio?.hasAudio(state.current)) {
+    if (!isCarPreview && (video.src || hasMultiClips(state.current) || window.StudioAudio?.hasAudio(state.current))) {
       ensureAudioGraph(true);
       setAudioMonitor(true);
     }
 
-    if (!state.rows[state.current]?.clips?.length && video.src) {
+    if (!isCarPreview && !state.rows[state.current]?.clips?.length && video.src) {
       try { video.currentTime = startOffset % (video.duration || dur); } catch (_) {}
       video.play().catch(() => {});
     }
@@ -9153,6 +9268,26 @@
     $('prev').onclick = () => go(state.current - 1);
     $('next').onclick = () => go(state.current + 1);
     $('play').onclick = startPreview;
+    if ($('carPrevSlideBtn')) $('carPrevSlideBtn').onclick = () => stepCarouselSlide(-1);
+    if ($('carNextSlideBtn')) $('carNextSlideBtn').onclick = () => stepCarouselSlide(1);
+    if ($('carNoBgBtn')) {
+      $('carNoBgBtn').onclick = async () => {
+        const row = state.rows[state.current];
+        if (!isCarouselRow(row)) return;
+        row.cfg = { ...(row.cfg || {}), carouselNoBg: !row.cfg?.carouselNoBg };
+        if (row.cfg.carouselNoBg) {
+          row.clips = [];
+        } else if (!row.clips?.length && window.ReelDirector?.prepare) {
+          $('carNoBgBtn').disabled = true;
+          $('carNoBgBtn').textContent = '⏳ Buscando…';
+          try { await window.ReelDirector.prepare(state.current); } catch {}
+          $('carNoBgBtn').disabled = false;
+        }
+        syncCarouselPreviewButtons();
+        drawCurrent(state.scrubT || 0);
+        changed();
+      };
+    }
 
     if ($('testTextSfx')) {
       $('testTextSfx').onclick = () => {
@@ -10107,7 +10242,7 @@
       }
       const getTodo = () => state.rows.map((r, i) => i).filter(i => {
         const r = state.rows[i];
-        if (!r || isPlaceholderRow(r) || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion real no hay nada que armar
+        if (!r || isCarouselRow(r) || isPlaceholderRow(r) || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion real (o es carrusel estático) no hay nada que armar como reel
         // Lo ya armado no se rehace (solo con «Armar todos»); tampoco lo que está grabado
         if (r.production?.stage === 'entregado' && !force) return false;
         return force || !r.directorPlan?.beats?.length;

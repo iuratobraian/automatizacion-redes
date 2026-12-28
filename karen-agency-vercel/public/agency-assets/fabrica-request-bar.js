@@ -55,52 +55,192 @@
     try { window.__reelsSetDirectorMode?.(true); } catch {}
   }
 
-  function applyEditorialStyleToCarouselRows(startIdx, count) {
+  const STATIC_SLIDE_DUR = 3;
+  const BAD_STOCK_PHOTO_RE = /\b(text|quote|poster|flyer|banner|infographic|template|mockup|watermark|logo|icon|emoji|cartoon|illustration|vector|3d|render|meme|typography|font|lettering|signage|newspaper|magazine cover|screenshot|chart label)\b/i;
+
+  function buildStockPhotoQuery(slide = {}, topicLabel = '', idx = 0) {
+    const explicit = String(slide.imageQuery || slide.visual || '').trim();
+    if (explicit && explicit.length >= 3 && explicit.length <= 60) return explicit;
+    const raw = `${topicLabel || ''} ${slide.headline || ''} ${slide.sub || ''}`.toLowerCase();
+    if (/trading|bolsa|invers|finanz|dinero|stop\s*loss|cripto|btc|forex|mercado/.test(raw)) {
+      return ['stock market chart dark', 'trader laptop night', 'financial desk minimal', 'finance analysis workspace', 'business notebook desk'][idx % 5];
+    }
+    if (/salud|medic|clinica|psicol|terap|mental|ansied|estres/.test(raw)) {
+      return ['calm minimalist morning', 'person journaling peaceful', 'wellness light room', 'peaceful coffee desk', 'mindfulness sunlight'][idx % 5];
+    }
+    if (/fit|gym|entren|rutina|ejercicio/.test(raw)) {
+      return ['gym workout minimal', 'fitness training portrait', 'athletic running morning', 'dumbbell dark gym', 'active lifestyle'][idx % 5];
+    }
+    if (/estetic|piel|belleza|spa|skincare/.test(raw)) {
+      return ['minimalist skincare bottle', 'beauty spa aesthetic', 'clean facial care', 'natural light vanity', 'wellness aesthetic'][idx % 5];
+    }
+    if (/marketing|redes|venta|cliente|negocio|emprend/.test(raw)) {
+      return ['modern workspace laptop', 'creative desk minimal', 'business planning coffee', 'smartphone dark aesthetic', 'entrepreneur desk'][idx % 5];
+    }
+    return ['minimalist dark desk', 'modern workspace aesthetic', 'clean architecture light', 'calm office morning', 'abstract minimal shadow'][idx % 5];
+  }
+
+  async function searchCleanStockPhotos(query, usedIds = new Set(), page = 1) {
+    const q = String(query || '').trim();
+    if (!q) return [];
+    const qs = new URLSearchParams({ q, kind: 'photo', page: String(page), orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
+    const data = await apiReq(`/api/agency/admin/pixabay/search?${qs.toString()}`).catch(() => ({}));
+    const items = (data.items || []).filter(it => {
+      const sid = String(it?.id ?? '');
+      const tags = String(it?.tags || '').toLowerCase();
+      if (!it?.url || !sid || usedIds.has(sid)) return false;
+      if (it.kind && it.kind !== 'photo') return false;
+      if (BAD_STOCK_PHOTO_RE.test(tags)) return false;
+      return true;
+    });
+    return items.sort((a, b) => {
+      const va = Number(a.height) >= Number(a.width) ? 1 : 0;
+      const vb = Number(b.height) >= Number(b.width) ? 1 : 0;
+      return vb - va;
+    });
+  }
+
+  async function attachStaticImagesToCarouselRow(row, slideCount, topicLabel = '') {
+    if (!row || !slideCount) return 0;
+    if (row.cfg?.carouselNoBg) {
+      row.clips = [];
+      try { window.ReelStudio?.drawCurrent?.(0); } catch {}
+      return 0;
+    }
+    const st = window.ReelStudio?.state;
+    if (!st || !Array.isArray(st.images)) return 0;
+    try {
+      const slides = Array.isArray(row.directorPlan?.editorialSlides) && row.directorPlan.editorialSlides.length
+        ? row.directorPlan.editorialSlides
+        : (Array.isArray(row.directorPlan?.beats) ? row.directorPlan.beats : []);
+      const usedIds = new Set();
+      const loadedByUrl = new Map();
+      const clips = [];
+      for (let k = 0; k < slideCount; k++) {
+        const s = slides[k] || {};
+        const q = buildStockPhotoQuery(s, topicLabel, k);
+        let hits = await searchCleanStockPhotos(q, usedIds, 1 + (k % 2));
+        if (!hits.length) hits = await searchCleanStockPhotos(buildStockPhotoQuery({}, topicLabel, k + 1), usedIds, 1);
+        const picked = hits[0];
+        if (!picked?.url) continue;
+        usedIds.add(String(picked.id));
+        let mediaIndex = loadedByUrl.has(picked.url) ? loadedByUrl.get(picked.url) : -1;
+        if (mediaIndex < 0) {
+          const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(picked.url)}`;
+          const img = await new Promise(resolve => {
+            const el = new Image();
+            el.crossOrigin = 'anonymous';
+            el.onload = () => resolve(el);
+            el.onerror = () => {
+              const direct = new Image();
+              direct.crossOrigin = 'anonymous';
+              direct.onload = () => resolve(direct);
+              direct.onerror = () => resolve(null);
+              direct.src = picked.url;
+            };
+            el.src = proxyUrl;
+          });
+          if (!img) continue;
+          mediaIndex = st.images.length;
+          st.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: picked.url, img, width: img.naturalWidth || img.width || 1080, height: img.naturalHeight || img.height || 1350, stockSource: picked.source || 'pixabay' });
+          loadedByUrl.set(picked.url, mediaIndex);
+        }
+        clips.push({
+          type: 'image',
+          mediaIndex,
+          duration: STATIC_SLIDE_DUR,
+          transition: 'none',
+          sfx: 'none',
+          bgEffect: 'none'
+        });
+      }
+      // Si no se encontraron fotos limpias, queda con fondo editorial sólido (sin texto viejo ni videos).
+      if (clips.length && (!Array.isArray(row.clips) || !row.clips.length)) {
+        row.clips = clips;
+        try { window.ReelStudio?.drawCurrent?.(0); } catch {}
+        return clips.length;
+      }
+    } catch {}
+    return 0;
+  }
+
+  function applyEditorialStyleToCarouselRow(rowIndex, slides, bp) {
     const ECS = window.EditorialCarouselStyle;
     const rows = window.ReelStudio?.state?.rows;
-    if (!ECS || typeof ECS.pickTheme !== 'function' || !Array.isArray(rows) || count <= 0) return null;
-    const clientId = String(window.ReelStudio?.state?.clientContext?.id || '');
-    const firstRow = rows[startIdx] || {};
-    const theme = ECS.pickTheme({
-      clientId,
-      archetype: firstRow.archetype || 'editorial_magazine',
-      preferred: firstRow.cfg?.editorialTheme || '',
-      seed: `car|${firstRow.id || ''}|${firstRow.hook || ''}`
+    const r = Array.isArray(rows) ? rows[rowIndex] : null;
+    if (!r) return null;
+    const cid = String(window.ReelStudio?.state?.clientContext?.id || '');
+    const theme = ECS && typeof ECS.pickTheme === 'function'
+      ? ECS.pickTheme({
+          clientId: cid,
+          archetype: r.archetype || 'editorial_magazine',
+          preferred: r.cfg?.editorialTheme || '',
+          seed: `car|${r.id || ''}|${r.hook || ''}`
+        })
+      : null;
+    const list = Array.isArray(slides) && slides.length
+      ? slides
+      : [{ slide: 1, role: 'Portada', headline: r.hook || '' }];
+    let acc = 0;
+    const beats = list.map((s, idx) => {
+      const isFirst = idx === 0;
+      const isLast = idx === list.length - 1;
+      const start = acc;
+      acc += STATIC_SLIDE_DUR;
+      return {
+        kind: isFirst ? 'hook' : (isLast ? 'close' : 'screen'),
+        stage: isFirst ? 'hook' : (isLast ? 'cta' : 'body'),
+        kicker: isFirst ? '' : (isLast ? 'PARA GUARDAR' : String(s.role || `PUNTO ${idx}`).replace(/^(gancho|hook|giro|prueba|costo|agitaci[oó]n|cta|cierre)$/i, `PUNTO ${idx}`).toUpperCase()),
+        text: String(s.headline || r.hook || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').trim(),
+        sub: String(s.sub || (isLast ? (bp?.cta || r.cta || '') : '')).replace(/\breel\b/gi, 'carrusel').trim(),
+        imageQuery: String(s.imageQuery || s.visual || '').trim(),
+        start,
+        dur: STATIC_SLIDE_DUR,
+        transition: 'none'
+      };
     });
-    if (!theme) return null;
-    for (let k = 0; k < count; k++) {
-      const idx = startIdx + k;
-      const r = rows[idx];
-      if (!r) continue;
-      r.cfg = {
-        ...(r.cfg || {}),
-        isCarousel: true,
-        director: true,
-        directorStyle: 'editorial',
-        editorialMode: true,
-        editorialTheme: theme.id,
-        accent: theme.accent
-      };
-      const rawBeats = typeof ECS.buildEditorialPlanBeats === 'function'
-        ? ECS.buildEditorialPlanBeats(r, {})
-        : [];
-      const beats = Array.isArray(rawBeats) && rawBeats.length
-        ? rawBeats
-        : [{ kind: 'screen', stage: k === 0 ? 'hook' : 'body', text: r.hook || '', sub: r.reveal || '', start: 0, dur: 4 }];
-      r.directorPlan = {
-        style: 'editorial',
-        editorialMode: true,
-        allowSilent: true,
-        editable: true,
-        hookSource: r.hook || '',
-        keyword: '',
-        beats,
-        total: Math.max(4, beats.reduce((acc, b) => acc + (Number(b?.dur) || 0), 0))
-      };
-      try { ECS.attachToPlan?.(r, { preferredTheme: theme.id }); } catch {}
+    r.format = 'carousel';
+    r.clips = Array.isArray(r.clips) ? r.clips.filter(c => c && c.type === 'image') : [];
+    r.cfg = {
+      ...(r.cfg || {}),
+      isCarousel: true,
+      staticCarousel: true,
+      director: true,
+      directorStyle: 'editorial',
+      editorialMode: true,
+      editorialBreathe: false,
+      editorialTransition: 'none',
+      sceneTransition: 'none',
+      clipTransition: 'none',
+      clipSfx: 'none',
+      textSfx: 'none',
+      bgEffect: 'none',
+      colorGrade: 'none',
+      dynamicFx: [],
+      stickers: [],
+      interleaveTemplate: false,
+      beatsOn: false,
+      beats: [],
+      ...(theme ? { editorialTheme: theme.id, accent: theme.accent } : {})
+    };
+    r.directorPlan = {
+      style: 'editorial',
+      isCarousel: true,
+      staticCarousel: true,
+      editorialMode: true,
+      allowSilent: true,
+      editable: true,
+      hookSource: r.hook || '',
+      keyword: '',
+      beats,
+      total: Math.max(STATIC_SLIDE_DUR, acc)
+    };
+    try { ECS?.attachToPlan?.(r, theme ? { preferredTheme: theme.id } : {}); } catch {}
+    if (Array.isArray(r.directorPlan?.editorialSlides)) {
+      r.directorPlan.editorialSlides.forEach(sl => { sl.transition = 'none'; });
     }
-    const lastIdx = Math.max(0, startIdx + count - 1);
-    try { ECS.rebuildAndRedraw?.(rows[lastIdx], lastIdx); } catch {}
+    try { ECS?.rebuildAndRedraw?.(r, rowIndex); } catch {}
+    try { window.ReelStudio?.refreshAll?.(); } catch {}
     try { window.ReelStudio?.drawCurrent?.(0); } catch {}
     return theme;
   }
@@ -167,7 +307,7 @@
     const isCar = bp.format === 'carrusel';
     const kindBtn = document.querySelector(`#outKindGroup [data-kind="${isCar ? 'carousel' : 'reel'}"]`);
     if (kindBtn) kindBtn.click();
-    enableDirectorMode();
+    if (!isCar) enableDirectorMode();
 
     const beats = Array.isArray(bp.beats) ? bp.beats : [];
     const slides = Array.isArray(bp.slides) ? bp.slides : [];
@@ -180,38 +320,61 @@
     let rowIndex = -1;
     let theme = null;
     if (window.ReelsFactory?.appendRows) {
-      const beforeLen = window.ReelStudio?.state?.rows?.length || 0;
-      if (isCar && slides.length >= 2) {
-        const rows = slides.map((s, idx) => ({
-          badge: `LÁMINA ${idx + 1}`,
-          hook: String(s.headline || '').trim() || hookText,
-          reveal: idx === slides.length - 1 ? String(bp.cta || '') : '',
+      if (isCar) {
+        const slideList = slides.length >= 2
+          ? slides
+          : [{ slide: 1, role: 'Portada', headline: hookText || bp.title || 'Carrusel Editorial' }];
+        added = window.ReelsFactory.appendRows([{
+          badge: `CARRUSEL · ${slideList.length} LÁMINAS`,
+          hook: String(bp.hook || bp.title || slideList[0]?.headline || 'Carrusel Editorial').trim(),
+          reveal: String(bp.cta || '').trim(),
           description,
-          cta: idx === slides.length - 1 ? String(bp.cta || '') : '',
+          cta: String(bp.cta || ''),
           format: 'carousel',
-          cfg: { isCarousel: true, director: true, directorStyle: 'editorial', editorialMode: true }
-        }));
-        added = window.ReelsFactory.appendRows(rows) || 0;
+          avatarMode: false,
+          clips: [],
+          cfg: {
+            isCarousel: true,
+            staticCarousel: true,
+            director: true,
+            directorStyle: 'editorial',
+            editorialMode: true,
+            editorialBreathe: false,
+            editorialTransition: 'none',
+            sceneTransition: 'none',
+            clipTransition: 'none',
+            clipSfx: 'none',
+            textSfx: 'none',
+            bgEffect: 'none',
+            colorGrade: 'none',
+            dynamicFx: [],
+            stickers: [],
+            interleaveTemplate: false
+          }
+        }]) || 0;
+        if (added > 0) {
+          rowIndex = Math.max(0, (window.ReelStudio?.state?.rows?.length || 1) - 1);
+          if (window.KSLayer?.setFormat) {
+            try { window.KSLayer.setFormat('feed', { silent: true }); } catch {}
+          }
+          theme = applyEditorialStyleToCarouselRow(rowIndex, slideList, bp);
+          const createdRow = window.ReelStudio?.state?.rows?.[rowIndex];
+          if (createdRow) {
+            attachStaticImagesToCarouselRow(createdRow, slideList.length, bp.niche || niche || '').catch(() => {});
+          }
+        }
       } else if (hookText) {
         added = window.ReelsFactory.appendRows([{
-          badge: isCar ? 'CARRUSEL' : 'EDITORIAL',
+          badge: 'EDITORIAL',
           hook: hookText,
           reveal: revealText,
           description,
           cta: String(bp.cta || ''),
           beats: beats.map(b => b.text).filter(Boolean),
-          cfg: isCar
-            ? { isCarousel: true, director: true, directorStyle: 'editorial', editorialMode: true }
-            : { director: true, directorStyle: 'editorial', editorialMode: true }
+          cfg: { director: true, directorStyle: 'editorial', editorialMode: true }
         }]) || 0;
-      }
-      if (added > 0) {
-        rowIndex = Math.max(0, (window.ReelStudio?.state?.rows?.length || 1) - 1);
-        if (isCar) {
-          if (window.KSLayer?.setFormat) {
-            try { window.KSLayer.setFormat('feed', { silent: true }); } catch {}
-          }
-          theme = applyEditorialStyleToCarouselRows(beforeLen, added);
+        if (added > 0) {
+          rowIndex = Math.max(0, (window.ReelStudio?.state?.rows?.length || 1) - 1);
         }
       }
     }
@@ -391,11 +554,11 @@
       ? rawBody.split(/(?<=[.!?])\s+|\n+|·/).map(s => s.trim()).filter(s => s.length > 8).slice(0, 3)
       : [];
     const slides = [
-      { slide: 1, role: 'Portada', headline: title },
-      { slide: 2, role: 'Idea 1', headline: chunks[0] || `El error más común en ${topicLabel} que frena tus resultados.` },
-      { slide: 3, role: 'Idea 2', headline: chunks[1] || 'Simplificá tu proceso: menos ruido y más foco en lo que funciona.' },
-      { slide: 4, role: 'Idea 3', headline: chunks[2] || 'Medí cada cambio con datos reales antes de volver a ajustar.' },
-      { slide: 5, role: 'Cierre', headline: 'Guardalo para aplicarlo hoy mismo.' }
+      { slide: 1, role: 'Portada', headline: title, sub: `Lo clave que conviene entender hoy sobre ${topicLabel}.` },
+      { slide: 2, role: 'Problema', headline: chunks[0] || `El error más común en ${topicLabel} que frena tus resultados.`, sub: 'Muchas veces no es falta de esfuerzo, sino falta de criterio claro.' },
+      { slide: 3, role: 'Solución', headline: chunks[1] || 'Definí una regla simple y respetala antes de decidir.', sub: 'Eso baja el ruido y te ayuda a sostener consistencia.' },
+      { slide: 4, role: 'Paso clave', headline: chunks[2] || 'Revisá qué funcionó y qué no antes de cambiar de plan.', sub: 'Ajustar con hechos reales rinde más que improvisar.' },
+      { slide: 5, role: 'Resumen', headline: 'Guardalo para volver a revisarlo cuando lo necesites.', sub: '¿Cuál de estos puntos te cuesta más aplicar hoy?' }
     ];
     return {
       format: 'carrusel',
@@ -461,9 +624,10 @@
       const outEl = document.getElementById('ksReqOutput');
       if (outEl) showBlueprint(bp, outEl, { added });
       if (added > 0) {
-        sayBoth(`✅ Carrusel Editorial listo (${added} láminas${theme?.name ? ` · ${theme.name}` : ''}) · ${modelLabel}.`);
+        const slideCount = Array.isArray(bp?.slides) ? bp.slides.length : 0;
+        sayBoth(`✅ Carrusel Editorial listo (${slideCount ? `${slideCount} láminas` : '1 carrusel'}${theme?.name ? ` · ${theme.name}` : ''}) · ${modelLabel}.`);
         try {
-          window.DirectorTeamLog?.push?.('Director', 'Dirección', `Carrusel Editorial listo con ${added} láminas.`, 'ok');
+          window.DirectorTeamLog?.push?.('Director', 'Dirección', `Carrusel Editorial listo${slideCount ? ` con ${slideCount} láminas` : ''}.`, 'ok');
         } catch {}
       } else {
         sayBoth('⚠️ No se pudo agregar el carrusel a la lista.');

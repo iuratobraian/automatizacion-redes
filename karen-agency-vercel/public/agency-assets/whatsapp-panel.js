@@ -18,6 +18,33 @@
     return d;
   }
 
+  const WA_APP_ID = '774728925442791';
+  const WA_EMBEDDED_CONFIG_ID = '1019039360858666';
+
+  function loadFbSdk() {
+    return new Promise((resolve, reject) => {
+      if (window.FB) {
+        try { window.FB.init({ appId: WA_APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v21.0' }); } catch {}
+        return resolve(window.FB);
+      }
+      window.fbAsyncInit = function () {
+        try {
+          window.FB.init({ appId: WA_APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v21.0' });
+          resolve(window.FB);
+        } catch (err) { reject(err); }
+      };
+      if (document.getElementById('facebook-jssdk')) return;
+      const js = document.createElement('script');
+      js.id = 'facebook-jssdk';
+      js.src = 'https://connect.facebook.net/es_LA/sdk.js';
+      js.async = true;
+      js.defer = true;
+      js.crossOrigin = 'anonymous';
+      js.onerror = () => reject(new Error('No se pudo cargar el inicio de sesión de Meta.'));
+      document.head.appendChild(js);
+    });
+  }
+
   window.KSWhatsapp = {
     async mount(el, client) {
       if (!el || !client?.id) return;
@@ -47,6 +74,13 @@
             <span style="padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;background:${cfg.connected ? '#dcfce7' : '#fef3c7'};color:${cfg.connected ? '#166534' : '#92400e'}">${cfg.connected ? '● Conectado' : 'Listo para conectar'}</span>
           </div>
           ${notice ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:600">${esc(notice)}</div>` : ''}
+          ${cfg.connected ? '' : `<div style="margin-bottom:14px;padding:13px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+            <div>
+              <strong style="font-size:13.5px;color:#14532d;display:block">Conexión rápida con QR (sin borrar tu WhatsApp Business)</strong>
+              <span style="font-size:12px;color:#166534">Iniciá sesión con Meta y vinculá tu número escaneando el QR desde la app del celular.</span>
+            </div>
+            <button type="button" id="ksWspQrConnectBtn" style="padding:9px 15px;border-radius:999px;border:none;background:#16a34a;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap">📲 Conectar WhatsApp con QR</button>
+          </div>`}
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
             <form id="ksWspForm" style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0">
               <strong style="font-size:13.5px;color:#0f172a">Conexión API Oficial</strong>
@@ -94,6 +128,70 @@
             </form>
           </div>`}
         `;
+
+        const qrBtn = el.querySelector('#ksWspQrConnectBtn');
+        if (qrBtn) {
+          qrBtn.onclick = async () => {
+            qrBtn.disabled = true;
+            qrBtn.textContent = 'Abriendo Meta…';
+            let capturedWabaId = '';
+            let capturedPhoneId = '';
+            const onMsg = ev => {
+              if (!/facebook\.com$/i.test(String(ev.origin || '').replace(/^https?:\/\//, ''))) return;
+              try {
+                const payload = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+                if (payload?.type === 'WA_EMBEDDED_SIGNUP' && payload?.event === 'FINISH') {
+                  capturedWabaId = String(payload.data?.waba_id || '');
+                  capturedPhoneId = String(payload.data?.phone_number_id || '');
+                }
+              } catch {}
+            };
+            window.addEventListener('message', onMsg);
+            try {
+              const FB = await loadFbSdk();
+              FB.login(async resp => {
+                window.removeEventListener('message', onMsg);
+                qrBtn.disabled = false;
+                qrBtn.textContent = '📲 Conectar WhatsApp con QR';
+                if (!resp?.authResponse?.code && !capturedPhoneId) {
+                  render('No se completó la vinculación en Meta.');
+                  return;
+                }
+                if (capturedPhoneId || capturedWabaId) {
+                  try {
+                    const out = await apiReq(`/api/agency/admin/clients/${encodeURIComponent(client.id)}/whatsapp`, {
+                      method: 'PUT',
+                      body: JSON.stringify({
+                        enabled: true,
+                        autoReply: true,
+                        wabaId: capturedWabaId || cfg.wabaId,
+                        phoneNumberId: capturedPhoneId || cfg.phoneNumberId
+                      })
+                    });
+                    cfg = out.whatsapp;
+                    render('WhatsApp vinculado desde Meta. Verificá que quede el token oficial activo para responder en vivo.');
+                  } catch (err) { render(`Error guardando datos de Meta: ${err.message}`); }
+                } else {
+                  render('Autorización recibida en Meta. Revisá que la verificación del negocio esté completa.');
+                }
+              }, {
+                config_id: WA_EMBEDDED_CONFIG_ID,
+                response_type: 'code',
+                override_default_response_type: true,
+                extras: {
+                  setup: {},
+                  featureType: 'whatsapp_business_app_onboarding',
+                  sessionInfoVersion: 3
+                }
+              });
+            } catch (err) {
+              window.removeEventListener('message', onMsg);
+              qrBtn.disabled = false;
+              qrBtn.textContent = '📲 Conectar WhatsApp con QR';
+              render(`No se pudo abrir Meta: ${err.message}`);
+            }
+          };
+        }
 
         el.querySelector('#ksWspForm').onsubmit = async e => {
           e.preventDefault();

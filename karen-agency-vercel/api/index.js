@@ -34,7 +34,7 @@ import {
   uploadBase64ToCloudinaryShared
 } from './_shared/cloudinary.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
-import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
+import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas, polishReelScripts } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
 import { parseAvatarPhrasesHeader, cleanAvatarPhrases } from './_shared/content-performance.mjs';
@@ -1641,6 +1641,46 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+});
+
+// 💬 Verificación oficial del Webhook de WhatsApp Business (Meta Cloud API)
+app.get('/api/agency/whatsapp/webhook', async (req, res) => {
+  const mode = String(req.query['hub.mode'] || '');
+  const token = String(req.query['hub.verify_token'] || '');
+  const challenge = String(req.query['hub.challenge'] || '');
+  let matches = token === (process.env.WHATSAPP_VERIFY_TOKEN || 'ks_whatsapp_verify');
+  if (!matches && token) {
+    try {
+      const db = await readDB();
+      matches = (db?.clients || []).some(c => c.whatsappConfig?.verifyToken && c.whatsappConfig.verifyToken === token);
+    } catch {}
+  }
+  if (mode === 'subscribe' && matches) {
+    return res.status(200).type('text/plain; charset=utf-8').send(challenge);
+  }
+  return res.sendStatus(403);
+});
+
+// Recepción de eventos de WhatsApp Business (ACK inmediato 200 requerido por Meta)
+app.post('/api/agency/whatsapp/webhook', async (req, res) => {
+  res.sendStatus(200);
+  try {
+    const entry = req.body?.entry?.[0]?.changes?.[0]?.value;
+    const phoneNumberId = String(entry?.metadata?.phone_number_id || '');
+    const msg = entry?.messages?.[0];
+    if (!phoneNumberId || !msg || msg.type !== 'text') return;
+    const db = await readDB();
+    const client = (db?.clients || []).find(c => c.whatsappConfig?.enabled && c.whatsappConfig?.phoneNumberId === phoneNumberId);
+    if (!client) return;
+    const from = String(msg.from || '');
+    const incomingText = String(msg.text?.body || '').trim();
+    if (!from || !incomingText) return;
+    client.whatsappLog = [
+      { at: new Date().toISOString(), from, incoming: incomingText, reply: '', handoff: false },
+      ...(Array.isArray(client.whatsappLog) ? client.whatsappLog : [])
+    ].slice(0, 60);
+    await saveDB(db);
+  } catch {}
 });
 
 app.get('/api/agency/meta/callback', async (req, res) => {
@@ -5789,7 +5829,7 @@ async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', pro
   return imported;
 }
 
-async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'photo_bank', notes = '', processingMode = 'edit' } = {}) {
+async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'photo_bank', notes = '', processingMode = 'edit', albumName = '' } = {}) {
   const cleanUrl = String(photosUrl || '').trim();
   if (!cleanUrl || !/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(cleanUrl)) {
     throw new Error('Link inválido. Pegá un enlace compartido de Google Photos (photos.app.goo.gl/... o photos.google.com/share/...).');
@@ -5824,12 +5864,40 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   const validFormat = ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(targetFormat) ? targetFormat : 'photo_bank';
   const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
   client.uploads = Array.isArray(client.uploads) ? client.uploads : [];
+  client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
+
+  const existingAlbum = client.googlePhotosSyncAlbums.find(a => a.url === cleanUrl);
+  const existingForAlbum = client.uploads.find(u => u.googlePhotosAlbumUrl === cleanUrl && u.bankFolderId);
+  const parsedTitle = parseGooglePhotosAlbumTitle(html);
+  const explicitAlbumName = String(albumName || '').trim().slice(0, 80);
+  const rawNotes = String(notes || '').trim();
+  const cleanNotes = /^importado desde\s+(álbum de\s+|album de\s+)?google photos\b/i.test(rawNotes) ? '' : rawNotes;
+  const resolvedFolderId = existingAlbum?.folderId || existingForAlbum?.bankFolderId || googlePhotosAlbumFolderId(cleanUrl);
+  const resolvedAlbumName = (
+    explicitAlbumName ||
+    parsedTitle ||
+    existingAlbum?.albumName ||
+    existingForAlbum?.bankFolderName ||
+    cleanNotes ||
+    'Álbum Google Photos'
+  ).slice(0, 80);
 
   const existingBaseUrls = new Set(
     client.uploads
       .map(u => String(u.url || '').split('=')[0])
       .filter(Boolean)
   );
+
+  if (validFormat === 'photo_bank') {
+    const hasRealName = Boolean(resolvedAlbumName && resolvedAlbumName !== 'Álbum Google Photos');
+    for (const u of client.uploads) {
+      if (u.googlePhotosAlbumUrl !== cleanUrl || (u.targetFormat || 'feed') !== 'photo_bank') continue;
+      if (!u.bankFolderId) u.bankFolderId = resolvedFolderId;
+      if (!u.bankFolderName || explicitAlbumName || (hasRealName && u.bankFolderName === 'Álbum Google Photos')) {
+        u.bankFolderName = resolvedAlbumName;
+      }
+    }
+  }
 
   const imported = [];
   for (const baseUrl of baseUrls) {
@@ -5841,6 +5909,7 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
       id: generateId('up'),
       googlePhotosId: photoId,
       googlePhotosAlbumUrl: cleanUrl,
+      ...(validFormat === 'photo_bank' ? { bankFolderId: resolvedFolderId, bankFolderName: resolvedAlbumName } : {}),
       filename: `gphotos_${photoId.slice(0, 10)}.${mediaType === 'video' ? 'mp4' : 'jpg'}`,
       url: googlePhotosMediaUrl(baseUrl, mediaType),
       provider: 'google-photos',
@@ -5861,15 +5930,15 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   // Lo ya importado como foto chica (o como captura de un video) pasa a su versión buena
   if (albumItems.length) repairGooglePhotosItems(client, albumItems);
 
-  client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
   if (Array.isArray(client.googlePhotosSyncDisabledUrls)) {
     client.googlePhotosSyncDisabledUrls = client.googlePhotosSyncDisabledUrls.filter(u => u !== cleanUrl);
   }
-  const existingAlbum = client.googlePhotosSyncAlbums.find(a => a.url === cleanUrl);
   if (existingAlbum) {
     existingAlbum.lastSyncedAt = nowIso;
     existingAlbum.lastCount = imported.length;
     existingAlbum.totalFound = baseUrls.length;
+    existingAlbum.folderId = resolvedFolderId;
+    existingAlbum.albumName = resolvedAlbumName;
     delete existingAlbum.lastError;
     if (targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(targetFormat)) {
       existingAlbum.targetFormat = validFormat;
@@ -5879,6 +5948,8 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   } else {
     client.googlePhotosSyncAlbums.unshift({
       url: cleanUrl,
+      folderId: resolvedFolderId,
+      albumName: resolvedAlbumName,
       targetFormat: validFormat,
       notes: String(notes || '').slice(0, 500),
       processingMode: mode,
@@ -5897,14 +5968,14 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
       clientId: client.id,
       clientName: client.businessName,
       type: 'new_upload',
-      message: `${client.businessName} importó ${imported.length} foto(s) desde un álbum de Google Photos.`,
+      message: `${client.businessName} importó ${imported.length} foto(s) desde "${resolvedAlbumName}" (Google Photos).`,
       read: false,
       createdAt: nowIso
     });
   }
   await saveDB(db);
 
-  return { imported, totalFound: baseUrls.length };
+  return { imported, totalFound: baseUrls.length, albumName: resolvedAlbumName, folderId: resolvedFolderId };
 }
 
 async function runGooglePhotosSyncForClient(db, client) {
@@ -5916,6 +5987,8 @@ async function runGooglePhotosSyncForClient(db, client) {
       known.add(u.googlePhotosAlbumUrl);
       client.googlePhotosSyncAlbums.push({
         url: u.googlePhotosAlbumUrl,
+        folderId: u.bankFolderId || googlePhotosAlbumFolderId(u.googlePhotosAlbumUrl),
+        albumName: u.bankFolderName || '',
         targetFormat: u.targetFormat || 'photo_bank',
         notes: u.notes || '',
         processingMode: u.processingMode || 'edit',
@@ -5930,7 +6003,8 @@ async function runGooglePhotosSyncForClient(db, client) {
       const { imported } = await importGooglePhotosAlbum(db, client, album.url, {
         targetFormat: album.targetFormat || 'photo_bank',
         notes: album.notes || '',
-        processingMode: album.processingMode || 'edit'
+        processingMode: album.processingMode || 'edit',
+        albumName: album.albumName && album.albumName !== 'Álbum Google Photos' ? album.albumName : ''
       });
       importedCount += imported.length;
     } catch (err) {
@@ -5950,12 +6024,13 @@ app.post('/api/agency/client/import-drive', async (req, res) => {
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
     const rawUrl = String(req.body?.driveUrl || '').trim();
     if (/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(rawUrl)) {
-      const { imported, totalFound } = await importGooglePhotosAlbum(db, client, rawUrl, {
+      const { imported, totalFound, albumName, folderId } = await importGooglePhotosAlbum(db, client, rawUrl, {
         targetFormat: req.body?.targetFormat,
         notes: req.body?.notes,
-        processingMode: req.body?.processingMode
+        processingMode: req.body?.processingMode,
+        albumName: req.body?.albumName
       });
-      return res.json({ success: true, imported, count: imported.length, totalFound, provider: 'google-photos', driveSyncFolders: client.driveSyncFolders || [] });
+      return res.json({ success: true, imported, count: imported.length, totalFound, albumName, folderId, provider: 'google-photos', driveSyncFolders: client.driveSyncFolders || [] });
     }
     const imported = await handleVercelDriveFolderLink(db, client, rawUrl, req.body?.notes, req.body?.processingMode);
     res.json({ success: true, imported, count: imported.length, driveSyncFolders: client.driveSyncFolders || [] });
@@ -5970,12 +6045,13 @@ app.post('/api/agency/client/import-google-photos', async (req, res) => {
     const db = await readDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-    const { imported, totalFound } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
+    const { imported, totalFound, albumName, folderId } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
       targetFormat: req.body?.targetFormat,
       notes: req.body?.notes,
-      processingMode: req.body?.processingMode
+      processingMode: req.body?.processingMode,
+      albumName: req.body?.albumName
     });
-    res.json({ success: true, imported, count: imported.length, totalFound, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, imported, count: imported.length, totalFound, albumName, folderId, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -6081,12 +6157,13 @@ app.post('/api/agency/admin/clients/:id/import-google-photos', async (req, res) 
     const db = await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const { imported, totalFound } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
+    const { imported, totalFound, albumName, folderId } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
       targetFormat: req.body?.targetFormat,
       notes: req.body?.notes,
-      processingMode: req.body?.processingMode
+      processingMode: req.body?.processingMode,
+      albumName: req.body?.albumName
     });
-    res.json({ success: true, imported, count: imported.length, totalFound, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, imported, count: imported.length, totalFound, albumName, folderId, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
