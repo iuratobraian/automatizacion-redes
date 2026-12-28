@@ -382,13 +382,100 @@
     }
   }
 
+  function buildAutoCarouselFallback(topicLabel, curRow) {
+    const baseHook = String(curRow?.hook || '').trim();
+    const isPlaceholder = !baseHook || /escribe aqu[ií]|^ola$/i.test(baseHook);
+    const title = isPlaceholder ? `Claves reales sobre ${topicLabel}` : baseHook;
+    const rawBody = String(curRow?.development || curRow?.reveal || curRow?.description || '').trim();
+    const chunks = rawBody
+      ? rawBody.split(/(?<=[.!?])\s+|\n+|·/).map(s => s.trim()).filter(s => s.length > 8).slice(0, 3)
+      : [];
+    const slides = [
+      { slide: 1, role: 'Portada', headline: title },
+      { slide: 2, role: 'Idea 1', headline: chunks[0] || `El error más común en ${topicLabel} que frena tus resultados.` },
+      { slide: 3, role: 'Idea 2', headline: chunks[1] || 'Simplificá tu proceso: menos ruido y más foco en lo que funciona.' },
+      { slide: 4, role: 'Idea 3', headline: chunks[2] || 'Medí cada cambio con datos reales antes de volver a ajustar.' },
+      { slide: 5, role: 'Cierre', headline: 'Guardalo para aplicarlo hoy mismo.' }
+    ];
+    return {
+      format: 'carrusel',
+      title,
+      hook: title,
+      slides,
+      cta: String(curRow?.cta || 'Guardá este carrusel y compartilo con quien lo necesite.').trim()
+    };
+  }
+
+  async function buildCarouselAutomatically() {
+    const st = document.getElementById('ksReqStatus');
+    const facSt = document.getElementById('factoryStatus');
+    const carBtn = document.querySelector('#factoryBoard [data-fb-carousel]');
+    const sayBoth = msg => {
+      if (st && msg) st.textContent = msg;
+      if (facSt && msg) facSt.textContent = msg;
+    };
+    if (producing || window.ReelStudio?.state?._batchRunning || window.ReelStudio?.state?.exporting) {
+      sayBoth('⏳ Ya hay una producción en marcha: esperá a que termine.');
+      return;
+    }
+    producing = true;
+    if (carBtn) carBtn.disabled = true;
+    try {
+      await waitForFactoryAndDirector(8000);
+      const studioState = window.ReelStudio?.state || {};
+      const client = studioState.clientContext || {};
+      const topicId = window.__reelsFactory?.clientTopicId?.() || niche || client.topic || client.niche || '';
+      const topicLabel = window.ReelsIdeaLibrary?.themes?.find(x => x.id === topicId)?.label
+        || client.niche
+        || topicId
+        || 'este rubro';
+      const curRow = studioState.rows?.[studioState.current ?? 0] || null;
+      const curHook = String(curRow?.hook || '').trim();
+      const hasRealHook = curHook.length >= 10 && !/escribe aqu[ií]|^ola$/i.test(curHook);
+      const autoPrompt = hasRealHook
+        ? `Armá un carrusel editorial de 5 láminas basado en este tema para ${topicLabel}: ${curHook}`
+        : `Armá un carrusel editorial de 5 láminas práctico y de alto valor para un perfil de ${topicLabel}${client.name ? ` (${client.name})` : ''}.`;
+
+      sayBoth('🖼️ Armando carrusel Editorial automático con el equipo IA…');
+      try {
+        window.DirectorTeamLog?.push?.('Director', 'Dirección', `Armando carrusel Editorial automático sobre ${topicLabel}…`, 'info');
+      } catch {}
+
+      let bp = null;
+      let modelLabel = 'equipo IA';
+      try {
+        const res = await apiReq('/api/agency/admin/idea-bank/from-prompt', {
+          method: 'POST',
+          body: JSON.stringify({ prompt: autoPrompt, format: 'carrusel', clientId: clientId || client.id || '', niche: topicLabel })
+        });
+        bp = res?.blueprint || null;
+        if (res?.model) modelLabel = res.model;
+      } catch {}
+
+      if (!bp || !Array.isArray(bp.slides) || bp.slides.length < 2) {
+        bp = buildAutoCarouselFallback(topicLabel, curRow);
+        modelLabel = 'Director Editorial';
+      }
+
+      const { added, theme } = applyBlueprintToFactory(bp);
+      const outEl = document.getElementById('ksReqOutput');
+      if (outEl) showBlueprint(bp, outEl, { added });
+      if (added > 0) {
+        sayBoth(`✅ Carrusel Editorial listo (${added} láminas${theme?.name ? ` · ${theme.name}` : ''}) · ${modelLabel}.`);
+        try {
+          window.DirectorTeamLog?.push?.('Director', 'Dirección', `Carrusel Editorial listo con ${added} láminas.`, 'ok');
+        } catch {}
+      } else {
+        sayBoth('⚠️ No se pudo agregar el carrusel a la lista.');
+      }
+    } finally {
+      producing = false;
+      if (carBtn) carBtn.disabled = false;
+    }
+  }
+
   window.__ksOpenCarouselPrompt = () => {
-    const bar = document.getElementById('ksFabricaRequestBar');
-    setRequestBarOpen(true, {
-      focus: true,
-      placeholder: 'Ej: Quiero un carrusel de 5 láminas sobre errores de trading…'
-    });
-    bar?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    buildCarouselAutomatically();
   };
 
   function cleanupDuplicateCarouselBtns() {
