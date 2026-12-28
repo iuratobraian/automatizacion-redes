@@ -1,5 +1,5 @@
 // ✨ Barra de pedidos rápidos al equipo IA + "Armar Carrusel" + "Enviar para programar" en la Fábrica de Reels
-// Estilo claro integrado, FUERA de la grilla principal para no romper el diseño de columnas.
+// Ubicada limpiamente DENTRO de la columna derecha (justo arriba de las pestañas 1-4) y crea el reel real con ReelsFactory.appendRows().
 (function () {
   'use strict';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,26 +27,52 @@
   }
 
   function applyBlueprintToFactory(bp) {
-    if (!bp) return;
+    if (!bp) return 0;
     const isCar = bp.format === 'carrusel';
-    // 1. Cambiar el selector "Qué generar" automáticamente
-    const kindTarget = isCar ? 'carousel' : 'reel';
-    const kindBtn = document.querySelector(`#outKindGroup [data-kind="${kindTarget}"]`);
+    const kindBtn = document.querySelector(`#outKindGroup [data-kind="${isCar ? 'carousel' : 'reel'}"]`);
     if (kindBtn) kindBtn.click();
-    // 2. Cargar el texto en el campo de guiones de la Fábrica si está disponible
-    const scriptText = isCar
-      ? (bp.slides || []).map(s => `${s.headline}`).join('\n')
-      : (bp.beats || []).map(b => b.text).join('\n');
-    const pasteBox = document.getElementById('scriptInput') || document.getElementById('bulkScriptsInput') || document.querySelector('textarea[placeholder*="guion" i]');
-    if (pasteBox && scriptText) {
-      pasteBox.value = scriptText;
-      pasteBox.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const beats = Array.isArray(bp.beats) ? bp.beats : [];
+    const slides = Array.isArray(bp.slides) ? bp.slides : [];
+    const hookText = String(bp.hook || bp.title || (beats[0]?.text) || '').trim();
+    const restBeats = beats.slice(1).map(b => b.text).filter(Boolean);
+    const revealText = restBeats.join(' · ') || String(bp.cta || '').trim();
+    const description = [bp.script || '', bp.cta || ''].filter(Boolean).join('\n\n').slice(0, 900);
+
+    let added = 0;
+    if (window.ReelsFactory?.appendRows) {
+      if (isCar && slides.length >= 2) {
+        const rows = slides.map((s, idx) => ({
+          badge: `LÁMINA ${idx + 1}`,
+          hook: String(s.headline || '').trim() || hookText,
+          reveal: idx === slides.length - 1 ? String(bp.cta || '') : '',
+          description,
+          cta: String(bp.cta || ''),
+          format: 'carousel',
+          cfg: { isCarousel: true }
+        }));
+        added = window.ReelsFactory.appendRows(rows) || 0;
+      } else if (hookText) {
+        added = window.ReelsFactory.appendRows([{
+          badge: isCar ? 'CARRUSEL' : 'IA',
+          hook: hookText,
+          reveal: revealText,
+          description,
+          cta: String(bp.cta || ''),
+          beats: beats.map(b => b.text).filter(Boolean),
+          cfg: isCar ? { isCarousel: true } : {}
+        }]) || 0;
+      }
+      if (added > 0 && isCar && window.KSLayer?.setFormat) {
+        try { window.KSLayer.setFormat('feed', { silent: true }); } catch {}
+      }
     }
+    return added;
   }
 
   function showBlueprint(bp, outEl) {
     if (!outEl || !bp) return;
-    applyBlueprintToFactory(bp);
+    const added = applyBlueprintToFactory(bp);
     const isCar = bp.format === 'carrusel';
     const body = isCar
       ? (bp.slides || []).map(s => `<li><strong>Lámina ${s.slide} (${esc(s.role)}):</strong> ${esc(s.headline)}</li>`).join('')
@@ -54,15 +80,15 @@
     outEl.hidden = false;
     outEl.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-        <strong style="color:#0f172a;font-size:13px">${isCar ? '🖼️ Carrusel listo' : '🎬 Reel listo'}: ${esc(bp.hook || bp.title)}</strong>
+        <strong style="color:#0f172a;font-size:12.5px">${isCar ? '🖼️ Carrusel' : '🎬 Reel'} ${added ? 'creado en la Fábrica ✓' : 'listo'}: ${esc(bp.hook || bp.title)}</strong>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" id="ksReqCopyBtn" style="padding:5px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:11.5px;font-weight:600;cursor:pointer">📋 Copiar</button>
-          <button type="button" id="ksReqHideBtn" style="padding:5px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:11.5px;cursor:pointer">Ocultar</button>
+          <button type="button" id="ksReqCopyBtn" style="padding:4px 9px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:11px;font-weight:600;cursor:pointer">📋 Copiar</button>
+          <button type="button" id="ksReqHideBtn" style="padding:4px 9px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:11px;cursor:pointer">Ocultar</button>
         </div>
       </div>
-      <ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.45;color:#1e293b">${body}</ul>
-      ${bp.visualPlan ? `<div style="margin-top:6px;font-size:11.5px;color:#1d4ed8"><strong>Armado visual:</strong> ${esc(bp.visualPlan)}</div>` : ''}
-      ${bp.cta ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d"><strong>Cierre:</strong> ${esc(bp.cta)}</div>` : ''}
+      <ul style="margin:0;padding-left:18px;font-size:11.5px;line-height:1.45;color:#1e293b">${body}</ul>
+      ${bp.visualPlan ? `<div style="margin-top:5px;font-size:11px;color:#1d4ed8"><strong>Armado visual:</strong> ${esc(bp.visualPlan)}</div>` : ''}
+      ${bp.cta ? `<div style="margin-top:3px;font-size:11px;color:#15803d"><strong>Cierre:</strong> ${esc(bp.cta)}</div>` : ''}
     `;
     outEl.querySelector('#ksReqCopyBtn')?.addEventListener('click', async () => {
       const txt = isCar
@@ -75,23 +101,23 @@
 
   function mountRequestBar() {
     if (document.getElementById('ksFabricaRequestBar')) return;
-    // Insertar justo debajo del header superior, FUERA de la grilla principal .workspace / .app
-    const topHeader = document.querySelector('header') || document.body.firstElementChild;
+    // Ubicar DENTRO de la columna derecha, justo arriba de las pestañas (1 Clips y Audio | 2 Guiones | ...)
+    const wsTabs = document.querySelector('.ws-tabs') || document.getElementById('scriptsCard');
     const box = document.createElement('div');
     box.id = 'ksFabricaRequestBar';
-    box.style.cssText = 'display:block;width:calc(100% - 28px);max-width:1600px;margin:8px auto 4px;padding:10px 14px;box-sizing:border-box;border-radius:14px;background:rgba(255,255,255,0.92);border:1px solid rgba(15,23,42,0.1);box-shadow:0 4px 16px rgba(15,23,42,0.05);color:#0f172a;font-family:system-ui,-apple-system,sans-serif;clear:both;position:relative;z-index:20;';
+    box.style.cssText = 'display:block;width:100%;margin:6px 0 8px;padding:9px 12px;box-sizing:border-box;border-radius:14px;background:#fff;border:1px solid rgba(15,23,42,0.09);box-shadow:0 3px 12px rgba(15,23,42,0.04);color:#0f172a;font-family:system-ui,-apple-system,sans-serif;';
     box.innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-        <strong style="font-size:12.5px;color:#0f172a;white-space:nowrap">✨ Pedir al equipo IA:</strong>
-        <input id="ksReqInput" type="text" placeholder="Ej: Quiero un reel sobre la salud mental en la actualidad…" style="flex:1;min-width:220px;padding:7px 11px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12.5px" />
-        <button id="ksReqReelBtn" type="button" style="padding:7px 13px;border-radius:999px;border:none;background:#e11d48;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">🎬 Armar Reel</button>
-        <button id="ksReqCarBtn" type="button" style="padding:7px 13px;border-radius:999px;border:none;background:#2563eb;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">🖼️ Armar Carrusel</button>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px">
+        <strong style="font-size:12px;color:#0f172a;white-space:nowrap">✨ Pedir al equipo IA:</strong>
+        <input id="ksReqInput" type="text" placeholder="Ej: Quiero un reel sobre la salud mental en la actualidad…" style="flex:1;min-width:200px;padding:6px 10px;border-radius:9px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px" />
+        <button id="ksReqReelBtn" type="button" style="padding:6px 12px;border-radius:999px;border:none;background:#e11d48;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap">🎬 Armar Reel</button>
+        <button id="ksReqCarBtn" type="button" style="padding:6px 12px;border-radius:999px;border:none;background:#2563eb;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap">🖼️ Armar Carrusel</button>
       </div>
-      <div id="ksReqStatus" style="font-size:11.5px;color:#475569;margin-top:4px"></div>
-      <div id="ksReqOutput" hidden style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0"></div>
+      <div id="ksReqStatus" style="font-size:11px;color:#475569;margin-top:4px"></div>
+      <div id="ksReqOutput" hidden style="margin-top:7px;padding:9px 11px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0"></div>
     `;
-    if (topHeader && topHeader.parentNode) {
-      topHeader.parentNode.insertBefore(box, topHeader.nextSibling);
+    if (wsTabs && wsTabs.parentNode) {
+      wsTabs.parentNode.insertBefore(box, wsTabs);
     } else {
       document.body.prepend(box);
     }
@@ -102,13 +128,13 @@
       const outEl = box.querySelector('#ksReqOutput');
       const prompt = String(inp.value || '').trim();
       if (prompt.length < 5) { st.textContent = 'Escribí primero qué tema querés armar.'; return; }
-      st.textContent = format === 'carrusel' ? 'Armando carrusel por láminas con el equipo IA…' : 'Armando guion y plan visual del reel con el equipo IA…';
+      st.textContent = format === 'carrusel' ? 'Armando y creando carrusel en la Fábrica…' : 'Armando y creando reel en la Fábrica…';
       try {
         const res = await apiReq('/api/agency/admin/idea-bank/from-prompt', {
           method: 'POST',
           body: JSON.stringify({ prompt, format, clientId, niche })
         });
-        st.textContent = `Listo y guardado (${res.model || 'equipo IA'}).`;
+        st.textContent = `Creado en la Fábrica y guardado en tu banco (${res.model || 'equipo IA'}).`;
         showBlueprint(res.blueprint, outEl);
       } catch (err) {
         st.textContent = `No se pudo armar: ${err.message}`;
@@ -121,7 +147,7 @@
       apiReq(`/api/agency/admin/idea-bank/${encodeURIComponent(initialIdeaId)}/produce`, {
         method: 'POST', body: JSON.stringify({ target: initialFormat })
       }).then(res => {
-        box.querySelector('#ksReqStatus').textContent = `Cargado desde tu banco (${initialFormat}). Modo "${initialFormat}" seleccionado.`;
+        box.querySelector('#ksReqStatus').textContent = `Cargado desde tu banco (${initialFormat}).`;
         showBlueprint(res.blueprint, box.querySelector('#ksReqOutput'));
       }).catch(() => {});
     }
