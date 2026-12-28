@@ -39,37 +39,106 @@ export function youtubeSearchSp({ period = 'todo', shortsOnly = false } = {}) {
 export function ytDlpBin() {
   const env = process.env.YTDLP_PATH;
   if (env && fs.existsSync(env)) return env;
-  const local = path.join(os.homedir(), '.local', 'bin', 'yt-dlp');
-  return fs.existsSync(local) ? local : 'yt-dlp';
+  const binDir = path.join(os.homedir(), '.local', 'bin');
+  for (const name of ['yt-dlp', 'yt-dlp.exe']) {
+    const local = path.join(binDir, name);
+    if (fs.existsSync(local)) return local;
+  }
+  return 'yt-dlp';
 }
 
 let cachedJsRuntimeArgs = null;
-/** Detecta un runtime JS para yt-dlp (evita errores 403 al bajar audio de YouTube). */
+/** Detecta un runtime JS para yt-dlp (evita errores 403 al bajar audio/video de YouTube). */
 function jsRuntimeArgs() {
   if (cachedJsRuntimeArgs) return cachedJsRuntimeArgs;
   const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
-  const hasBin = (name) => pathDirs.some(d => fs.existsSync(path.join(d, name)));
-  const extra = { deno: path.join(os.homedir(), '.deno', 'bin', 'deno'), bun: path.join(os.homedir(), '.bun', 'bin', 'bun') };
-  if (hasBin('deno') || fs.existsSync(extra.deno)) cachedJsRuntimeArgs = ['--js-runtimes', hasBin('deno') ? 'deno' : `deno:${extra.deno}`];
-  else if (hasBin('node')) cachedJsRuntimeArgs = ['--js-runtimes', 'node'];
-  else if (hasBin('bun') || fs.existsSync(extra.bun)) cachedJsRuntimeArgs = ['--js-runtimes', hasBin('bun') ? 'bun' : `bun:${extra.bun}`];
+  const findBin = (name) => {
+    for (const d of pathDirs) {
+      for (const candidate of process.platform === 'win32' ? [`${name}.exe`, name] : [name]) {
+        const full = path.join(d, candidate);
+        if (fs.existsSync(full)) return full;
+      }
+    }
+    return '';
+  };
+  const extra = {
+    deno: path.join(os.homedir(), '.deno', 'bin', process.platform === 'win32' ? 'deno.exe' : 'deno'),
+    bun: path.join(os.homedir(), '.bun', 'bin', process.platform === 'win32' ? 'bun.exe' : 'bun')
+  };
+  if (findBin('deno')) cachedJsRuntimeArgs = ['--js-runtimes', 'deno'];
+  else if (fs.existsSync(extra.deno)) cachedJsRuntimeArgs = ['--js-runtimes', `deno:${extra.deno}`];
+  else if (findBin('node')) cachedJsRuntimeArgs = ['--js-runtimes', 'node'];
+  else if (process.execPath && /node(?:\.exe)?$/i.test(process.execPath) && fs.existsSync(process.execPath)) {
+    cachedJsRuntimeArgs = ['--js-runtimes', `node:${process.execPath}`];
+  } else if (findBin('bun')) cachedJsRuntimeArgs = ['--js-runtimes', 'bun'];
+  else if (fs.existsSync(extra.bun)) cachedJsRuntimeArgs = ['--js-runtimes', `bun:${extra.bun}`];
   else cachedJsRuntimeArgs = [];
   return cachedJsRuntimeArgs;
 }
 
-export async function runYtDlp(args, { timeout = 120_000 } = {}) {
-  try {
-    const { stdout } = await execFileAsync(ytDlpBin(), ['--no-warnings', '--encoding', 'utf-8', ...jsRuntimeArgs(), ...args], {
+const YOUTUBE_403_ERROR_RE = /HTTP Error 403|403:\s*Forbidden|unable to download video data/i;
+const YOUTUBE_URL_ARG_RE = /youtu\.?be/i;
+const YOUTUBE_403_FALLBACK_ARGS = [
+  ['--force-ipv4', '--extractor-args', 'youtube:player_client=android,web'],
+  ['--force-ipv4', '--extractor-args', 'youtube:player_client=ios,mweb'],
+  ['--force-ipv4', '--extractor-args', 'youtube:player_client=tv_embedded,android_vr'],
+  ['--force-ipv4', '--remote-components', 'ejs:github', '--extractor-args', 'youtube:player_client=web,tv']
+];
+
+export function isYoutube403Error(message = '') {
+  return YOUTUBE_403_ERROR_RE.test(String(message || ''));
+}
+
+function formatYtDlpError(err) {
+  const msg = String(err?.stderr || err?.message || '').split('\n').filter(l => /ERROR/.test(l)).pop() || String(err?.message || '').slice(0, 300);
+  const clean = msg.replace(/^.*?ERROR:\s*/, 'yt-dlp: ');
+  const wrapped = new Error(clean);
+  wrapped.stdout = err?.stdout || '';
+  return wrapped;
+}
+
+export async function runYtDlp(args, { timeout = 120_000, execFileImpl = execFileAsync } = {}) {
+  const baseArgs = ['--no-warnings', '--encoding', 'utf-8', ...jsRuntimeArgs()];
+  const bin = ytDlpBin();
+  const isYt = Array.isArray(args) && args.some(a => YOUTUBE_URL_ARG_RE.test(String(a || '')));
+  const hasCustomExtractorArgs = Array.isArray(args) && args.some(a => a === '--extractor-args');
+
+  const execOnce = async (extraArgs = []) => {
+    const { stdout } = await execFileImpl(bin, [...baseArgs, ...extraArgs, ...args], {
       timeout, maxBuffer: 64 * 1024 * 1024
     });
     return stdout;
+  };
+
+  let firstErr;
+  try {
+    return await execOnce();
   } catch (err) {
-    if (err.code === 'ENOENT') throw new Error('Falta yt-dlp. Instalalo: curl -L -o ~/.local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux && chmod +x ~/.local/bin/yt-dlp');
-    const msg = String(err.stderr || err.message || '').split('\n').filter(l => /ERROR/.test(l)).pop() || String(err.message || '').slice(0, 300);
-    const wrapped = new Error(msg.replace(/^.*?ERROR:\s*/, 'yt-dlp: '));
-    wrapped.stdout = err.stdout || '';
-    throw wrapped;
+    if (err?.code === 'ENOENT') throw new Error('Falta yt-dlp. Instalalo: curl -L -o ~/.local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux && chmod +x ~/.local/bin/yt-dlp');
+    firstErr = formatYtDlpError(err);
   }
+
+  // Reintento automático ante 403 / "unable to download video data" en YouTube usando clientes alternativos.
+  if (isYt && !hasCustomExtractorArgs && isYoutube403Error(firstErr.message)) {
+    let lastErr = firstErr;
+    for (const fallbackArgs of YOUTUBE_403_FALLBACK_ARGS) {
+      try {
+        return await execOnce(fallbackArgs);
+      } catch (err) {
+        const formatted = formatYtDlpError(err);
+        // Si el binario viejo no conoce una flag opcional (ej. --remote-components), seguimos al próximo.
+        if (/no such option|unrecognized argument/i.test(formatted.message)) continue;
+        lastErr = formatted;
+        // Si el error dejó de ser 403 (ej. video privado o inexistente), no tiene sentido seguir probando clientes.
+        if (!isYoutube403Error(formatted.message)) throw formatted;
+      }
+    }
+    const hint = new Error(`${lastErr.message} (YouTube bloqueó la descarga. Actualizá yt-dlp en esta PC con "yt-dlp -U" y volvé a intentar.)`);
+    hint.stdout = lastErr.stdout || '';
+    throw hint;
+  }
+
+  throw firstErr;
 }
 
 /** Acepta solo http(s) públicos: evita que se use yt-dlp para leer archivos locales o redes internas. */

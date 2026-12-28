@@ -344,6 +344,24 @@
       if (fmt === 'feed') await document.fonts?.ready; // que la lámina salga con las mismas fuentes que la vista previa
       for (const i of rowsIdx) {
         s.current = i;
+        const rowI = s.rows[i];
+        // Carrusel estático: UNA imagen 1080×1350 por lámina (antes salía una sola imagen por carrusel)
+        const isCar = Boolean(rowI?.cfg?.isCarousel || rowI?.cfg?.staticCarousel || rowI?.format === 'carousel');
+        const carSlides = isCar ? (rowI?.directorPlan?.editorialSlides || rowI?.directorPlan?.beats || []) : [];
+        if (isCar && carSlides.length) {
+          await document.fonts?.ready;
+          for (const sl of carSlides) {
+            const st0 = Number(sl.start) || 0;
+            const dur0 = Number(sl.dur) || Math.max(0.5, (Number(sl.end) || st0 + 3) - st0);
+            RS().drawCurrent(st0 + Math.min(1, dur0 / 2), { exporting: true, still: true, pixelWidth: 1080, pixelHeight: 1920 });
+            const cc = document.createElement('canvas');
+            cc.width = 1080; cc.height = 1350;
+            cc.getContext('2d').drawImage(cv, 0, 285, 1080, 1350, 0, 0, 1080, 1350);
+            const blobC = await new Promise((res, rej) => { try { cc.toBlob(b => b ? res(b) : rej(new Error('vacía')), 'image/jpeg', 0.94); } catch (e) { rej(e); } });
+            out.push(new File([blobC], `carrusel-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
+          }
+          continue;
+        }
         // Fila con plantilla de Feed 4:5: la lámina nativa (la misma de la vista previa, con lo editado ahí y las capas KS)
         const feedStill = fmt === 'feed' && Boolean(s.rows[i]?.cfg?.feedTemplate);
         if (feedStill) await window.FeedEditor?.preloadRow?.(s.rows[i]);
@@ -390,7 +408,7 @@
   const tainted = err => (String(err?.message).includes('Tainted') || err?.name === 'SecurityError') ? 'Una foto no permite exportarse (viene de otro sitio). Subila con «↑ Subir medios».' : err.message;
   async function downloadStills(opts = {}) {
     const idx = opts.rowsIdx || which();
-    const allFeed = idx.length > 0 && idx.every(i => st()?.rows?.[i]?.cfg?.feedTemplate);
+    const allFeed = idx.length > 0 && idx.every(i => Boolean(st()?.rows?.[i]?.cfg?.feedTemplate || st()?.rows?.[i]?.cfg?.isCarousel || st()?.rows?.[i]?.cfg?.staticCarousel || st()?.rows?.[i]?.format === 'carousel'));
     const fmt = opts.format || (allFeed ? 'feed' : null) || (st()?.outKind && st().outKind !== 'both' ? st().outKind : K.format) || 'reel';
     if (!idx.length) return say('No hay láminas o reels para exportar como imagen.');
     say(`Preparando ${idx.length} imagen(es) en formato ${fmt === 'feed' ? 'Feed 4:5' : fmt === 'story' ? 'Historia 9:16' : 'Reel 9:16'}…`);
@@ -407,7 +425,8 @@
     const c = client();
     if (!c) return say('Elegí el cliente (en Diseño → KS+ o abriendo desde el panel) para poder enviárselo.');
     const idx = opts.rowsIdx || which();
-    const fmt = opts.format || (st()?.outKind === 'feed' ? 'feed' : st()?.outKind === 'story' ? 'story' : K.format) || 'feed';
+    const hasCar = idx.some(i => Boolean(st()?.rows?.[i]?.cfg?.isCarousel || st()?.rows?.[i]?.cfg?.staticCarousel || st()?.rows?.[i]?.format === 'carousel'));
+    const fmt = opts.format || (hasCar ? 'feed' : (st()?.outKind === 'feed' ? 'feed' : st()?.outKind === 'story' ? 'story' : K.format)) || 'feed';
     const postFmt = fmt === 'feed' ? 'feed' : 'story';
     if (!idx.length) return say('No hay láminas para enviar.');
     if (postFmt === 'feed' && idx.length > 10) return say('Instagram admite hasta 10 láminas por carrusel: elegí menos.');
@@ -420,7 +439,7 @@
       const first = st().rows[idx[0]]?.cfg?.ksElements?.find(e => e.kind === 'text')?.text || st().rows[idx[0]]?.hook || '';
       const title = String(first || (postFmt === 'feed' ? `Carrusel ${files.length} fotos` : 'Historia')).replace(/\s+/g, ' ').slice(0, 80);
       if (postFmt === 'feed') {
-        await api(`/api/agency/admin/clients/${encodeURIComponent(c.id)}/posts`, { method: 'POST', body: JSON.stringify({ type: 'feed', title, caption: $('kslCaption')?.value || '', mediaUrls: urls, scheduledAt: when, status: 'pending_approval' }) });
+        await api(`/api/agency/admin/clients/${encodeURIComponent(c.id)}/posts`, { method: 'POST', body: JSON.stringify({ type: 'feed', title, caption: $('kslCaption')?.value || st().rows[idx[0]]?.caption || st().rows[idx[0]]?.description || '', mediaUrls: urls, scheduledAt: when, status: 'pending_approval' }) });
       } else {
         for (const u of urls) await api(`/api/agency/admin/clients/${encodeURIComponent(c.id)}/posts`, { method: 'POST', body: JSON.stringify({ type: 'story', title, caption: '', mediaUrl: u, scheduledAt: when, status: 'pending_approval' }) });
       }

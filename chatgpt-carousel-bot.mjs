@@ -21,19 +21,284 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { callFreeLlmApi } from './llm-router.mjs';
 import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { splitCarouselGridSheet } from './carousel-grid-splitter.mjs';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const CHATGPT_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
 const CHATGPT_URL = process.env.CHATGPT_APP_URL || 'https://chatgpt.com/';
 const IMAGE_TIMEOUT_MS = Number(process.env.CHATGPT_IMAGE_TIMEOUT_MS) || 3 * 60_000;
 const LOGIN_WAIT_MS = Number(process.env.CHATGPT_LOGIN_WAIT_MS) || 3 * 60_000;
+const MAX_COOLDOWN_MS = 7 * 24 * 60 * 60_000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
-export const CHATGPT_LIMIT_RE = /(reached|hit).{0,35}(limit|quota)|daily limit|l[ií]mite (diario|de im[aá]genes|alcanzado)|try again (later|tomorrow|in \d+)|volv[eé] a intentar(lo)? (m[aá]s tarde|ma[ñn]ana)|upgrade to (plus|pro).{0,40}(image|create|limit)|no pod[eé]s generar m[aá]s im[aá]genes/i;
+export const CHATGPT_LIMIT_RE = /(reached|hit).{0,35}(limit|quota)|daily limit|l[ií]mite (diario|de im[aá]genes|alcanzado)|try again (later|tomorrow|in \d+)|volv[eé] a intentar(lo)? (m[aá]s tarde|ma[ñn]ana)|upgrade to (plus|pro|business|team).{0,40}(image|create|limit)|prueba gratis de (plus|pro|business|team)|no pod[eé]s generar m[aá]s im[aá]genes|alcanzaste (tu|el) l[ií]mite|l[ií]mite de creaci[oó]n de im[aá]genes|no te quedan (m[aá]s )?generaciones|espera a que se restablezc(a|an)|you'?ve (reached|hit) your (image )?(creation |generation )?limit|no (image )?generations (left|remaining)/i;
+
+const ES_MONTHS = {
+  ene: 0, enero: 0, feb: 1, febrero: 1, mar: 2, marzo: 2, abr: 3, abril: 3,
+  may: 4, mayo: 4, jun: 5, junio: 5, jul: 6, julio: 6, ago: 7, agosto: 7,
+  sep: 8, sept: 8, septiembre: 8, setiembre: 8, oct: 9, octubre: 9,
+  nov: 10, noviembre: 10, dic: 11, diciembre: 11
+};
+const EN_MONTHS = {
+  jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+  may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10,
+  dec: 11, december: 11
+};
+
+function normalizeLimitText(v, max = 600) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v)
+    .replace(/[\u00a0\u202f\u2007]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function to24Hour(rawHour, rawMin, rawAmpm) {
+  let hour = Number(rawHour);
+  const min = rawMin !== undefined && rawMin !== '' ? Number(rawMin) : 0;
+  if (!Number.isFinite(hour) || !Number.isFinite(min) || min < 0 || min > 59) return null;
+  const ap = String(rawAmpm || '').toLowerCase().replace(/[^ap]/g, '');
+  if (ap === 'p') {
+    if (hour < 1 || hour > 12) return null;
+    if (hour < 12) hour += 12;
+  } else if (ap === 'a') {
+    if (hour < 1 || hour > 12) return null;
+    if (hour === 12) hour = 0;
+  } else if (hour < 0 || hour > 23) {
+    return null;
+  }
+  return { hour, min };
+}
+
+export function nextLocalMidnight(now = new Date()) {
+  const d = new Date(now.getTime());
+  d.setHours(24, 0, 0, 0);
+  return d;
+}
+
+export function formatChatgptResetLabel(resetAt, now = new Date()) {
+  const target = resetAt instanceof Date ? resetAt : new Date(resetAt);
+  if (!Number.isFinite(target.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  const hhmm = `${pad(target.getHours())}:${pad(target.getMinutes())}`;
+  const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayKey = dayKey(now);
+  const tomorrow = new Date(now.getTime());
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const targetKey = dayKey(target);
+  if (targetKey === todayKey) return `hoy a las ${hhmm}`;
+  if (targetKey === dayKey(tomorrow)) return `mañana ${pad(target.getDate())}/${pad(target.getMonth() + 1)} a las ${hhmm}`;
+  return `${pad(target.getDate())}/${pad(target.getMonth() + 1)}/${target.getFullYear()} a las ${hhmm}`;
+}
+
+/**
+ * Extrae la fecha y hora exacta en que ChatGPT indica que se restablece el límite de imágenes.
+ * Soporta textos en español e inglés con espacios duros/finos (ej: "mañana a las 12:11\u202fp.m..").
+ */
+export function parseChatgptLimitResetAt(rawText, now = new Date()) {
+  const txt = normalizeLimitText(rawText, 1200);
+  if (!txt) return null;
+  const nowMs = now.getTime();
+  const validFuture = (d) => {
+    const ms = d?.getTime?.();
+    return Number.isFinite(ms) && ms > nowMs && ms - nowMs <= MAX_COOLDOWN_MS ? d : null;
+  };
+
+  // 1. "mañana a las 12:11 p.m." / "hoy a las 14:30"
+  const esRel = txt.match(/\b(ma[ñn]ana|hoy)\s+(?:a\s+las?\s+)(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?(?=$|[\s.,;!?)])/i);
+  if (esRel) {
+    const t = to24Hour(esRel[2], esRel[3], esRel[4]);
+    if (t) {
+      const d = new Date(now.getTime());
+      if (/^ma/i.test(esRel[1])) d.setDate(d.getDate() + 1);
+      d.setHours(t.hour, t.min, 0, 0);
+      const ok = validFuture(d);
+      if (ok) return ok;
+    }
+  }
+
+  // 2. "tomorrow at 12:11 PM" / "today at 2:30 pm"
+  const enRel = txt.match(/\b(tomorrow|today)\s+(?:at\s+)(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?(?=$|[\s.,;!?)])/i);
+  if (enRel) {
+    const t = to24Hour(enRel[2], enRel[3], enRel[4]);
+    if (t) {
+      const d = new Date(now.getTime());
+      if (/^tom/i.test(enRel[1])) d.setDate(d.getDate() + 1);
+      d.setHours(t.hour, t.min, 0, 0);
+      const ok = validFuture(d);
+      if (ok) return ok;
+    }
+  }
+
+  // 3. Fecha explícita en español: "el 29 de diciembre a las 12:11 p.m."
+  const esDate = txt.match(/\b(\d{1,2})\s+de\s+([a-záéíóú]+)(?:\s+de\s+(\d{4}))?(?:\s+a\s+las?\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?)?(?=$|[\s.,;!?)])/i);
+  if (esDate) {
+    const key = esDate[2].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const mon = ES_MONTHS[key];
+    const day = Number(esDate[1]);
+    if (mon !== undefined && day >= 1 && day <= 31) {
+      const year = esDate[3] ? Number(esDate[3]) : now.getFullYear();
+      const t = esDate[4] ? to24Hour(esDate[4], esDate[5], esDate[6]) : { hour: 0, min: 0 };
+      if (t) {
+        const d = new Date(year, mon, day, t.hour, t.min, 0, 0);
+        if (!esDate[3] && d.getTime() <= nowMs) d.setFullYear(year + 1);
+        const ok = validFuture(d);
+        if (ok) return ok;
+      }
+    }
+  }
+
+  // 4. Fecha explícita en inglés: "Dec 29 at 12:11 PM" / "December 29, 2026 at 12:11 PM"
+  const enDate = txt.match(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?(?:\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?)?(?=$|[\s.,;!?)])/i);
+  if (enDate) {
+    const mon = EN_MONTHS[enDate[1].toLowerCase()];
+    const day = Number(enDate[2]);
+    if (mon !== undefined && day >= 1 && day <= 31) {
+      const year = enDate[3] ? Number(enDate[3]) : now.getFullYear();
+      const t = enDate[4] ? to24Hour(enDate[4], enDate[5], enDate[6]) : { hour: 0, min: 0 };
+      if (t) {
+        const d = new Date(year, mon, day, t.hour, t.min, 0, 0);
+        if (!enDate[3] && d.getTime() <= nowMs) d.setFullYear(year + 1);
+        const ok = validFuture(d);
+        if (ok) return ok;
+      }
+    }
+  }
+
+  // 5. Duración relativa: "en 5 horas y 20 minutos", "in 4 hours", "en 45 min", "in 1 day"
+  const relHrs = txt.match(/\b(?:en|in)\s+(\d{1,3})\s*(?:horas?|hours?|hrs?|h)(?:\s+(?:y|and)\s+(\d{1,2})\s*(?:minutos?|minutes?|mins?|m))?(?=$|[\s.,;!?)])/i);
+  if (relHrs) {
+    const ms = (Number(relHrs[1]) * 60 + Number(relHrs[2] || 0)) * 60_000;
+    const d = new Date(nowMs + ms);
+    const ok = validFuture(d);
+    if (ok) return ok;
+  }
+  const relMin = txt.match(/\b(?:en|in)\s+(\d{1,4})\s*(?:minutos?|minutes?|mins?)(?=$|[\s.,;!?)])/i);
+  if (relMin) {
+    const d = new Date(nowMs + Number(relMin[1]) * 60_000);
+    const ok = validFuture(d);
+    if (ok) return ok;
+  }
+  const relDays = txt.match(/\b(?:en|in)\s+(\d{1,2})\s*(?:d[ií]as?|days?)(?=$|[\s.,;!?)])/i);
+  if (relDays) {
+    const d = new Date(nowMs + Number(relDays[1]) * 24 * 60 * 60_000);
+    const ok = validFuture(d);
+    if (ok) return ok;
+  }
+
+  // 6. Hora sola con contexto de restablecimiento: "se restablecen a las 12:11 p.m." / "resets at 12:11 PM"
+  const timeOnly = txt.match(/(?:restablec(?:e|en|er[áa]n?)|resets?|disponible|available|after|despu[eé]s\s+de|volv[eé]\s+a\s+intentar(?:lo)?|try\s+again).{0,35}?(?:a\s+las?|at)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?(?=$|[\s.,;!?)])/i);
+  if (timeOnly) {
+    const t = to24Hour(timeOnly[1], timeOnly[2], timeOnly[3]);
+    if (t) {
+      const d = new Date(now.getTime());
+      d.setHours(t.hour, t.min, 0, 0);
+      if (d.getTime() <= nowMs) d.setDate(d.getDate() + 1);
+      const ok = validFuture(d);
+      if (ok) return ok;
+    }
+  }
+
+  return null;
+}
+
+export function extractChatgptLimitInfo(rawText, now = new Date()) {
+  const txt = normalizeLimitText(rawText, 1200);
+  if (!txt) return null;
+  const m = txt.match(CHATGPT_LIMIT_RE);
+  if (!m) return null;
+  const idx = m.index ?? 0;
+  const start = Math.max(0, idx - 60);
+  const end = Math.min(txt.length, idx + 320);
+  const snippet = txt.slice(start, end).trim();
+  const resetDate = parseChatgptLimitResetAt(snippet, now) || parseChatgptLimitResetAt(txt, now);
+  return {
+    message: snippet.slice(0, 320) || 'Límite diario de imágenes alcanzado en ChatGPT.',
+    resetAt: resetDate ? resetDate.toISOString() : '',
+    resetText: resetDate ? formatChatgptResetLabel(resetDate, now) : ''
+  };
+}
+
+function getLimitStateFile() {
+  return process.env.CHATGPT_LIMIT_STATE_FILE || path.join(__dirname, '.agent', 'chatgpt-image-limits.json');
+}
+
+function readLimitState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(getLimitStateFile(), 'utf8'));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLimitState(state) {
+  const file = getLimitStateFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+function accountKey(account) {
+  return String(account || '').replace(/^@/, '').trim().toLowerCase();
+}
+
+export function getChatgptCooldown(account, now = new Date()) {
+  const key = accountKey(account);
+  if (!key) return null;
+  const entry = readLimitState()[key];
+  if (!entry || !entry.resetAt) return null;
+  const untilMs = Date.parse(entry.resetAt);
+  if (!Number.isFinite(untilMs) || untilMs <= now.getTime()) return null;
+  return {
+    message: str(entry.message, 320) || 'ChatGPT alcanzó su límite de imágenes.',
+    resetAt: new Date(untilMs).toISOString(),
+    resetText: str(entry.resetText, 120) || formatChatgptResetLabel(new Date(untilMs), now)
+  };
+}
+
+export function recordChatgptCooldown(account, info = {}, now = new Date()) {
+  const key = accountKey(account);
+  if (!key) return null;
+  const parsedMs = Date.parse(info?.resetAt || '');
+  const fallback = nextLocalMidnight(now);
+  const untilDate = Number.isFinite(parsedMs) && parsedMs > now.getTime() ? new Date(parsedMs) : fallback;
+  const entry = {
+    message: normalizeLimitText(info?.message, 320) || 'ChatGPT alcanzó su límite de imágenes.',
+    resetAt: untilDate.toISOString(),
+    resetText: normalizeLimitText(info?.resetText, 120) || formatChatgptResetLabel(untilDate, now),
+    recordedAt: now.toISOString()
+  };
+  try {
+    const state = readLimitState();
+    for (const [k, v] of Object.entries(state)) {
+      const ms = Date.parse(v?.resetAt || '');
+      if (!Number.isFinite(ms) || ms <= now.getTime()) delete state[k];
+    }
+    state[key] = entry;
+    writeLimitState(state);
+  } catch {}
+  return entry;
+}
+
+export function clearChatgptCooldown(account) {
+  const key = accountKey(account);
+  if (!key) return;
+  try {
+    const state = readLimitState();
+    if (key in state) {
+      delete state[key];
+      writeLimitState(state);
+    }
+  } catch {}
+}
 
 function str(v, max = 300) {
   return v == null || typeof v === 'object' ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -65,15 +330,33 @@ export function parseChatgptBotStdout(line) {
   }
 }
 
-export function parseChatgptLimitLine(line) {
+export function parseChatgptLimitEvent(line) {
   const m = String(line || '').trim().match(/^LIMIT:(\{.*\})$/);
   if (!m) return null;
   try {
     const obj = JSON.parse(m[1]);
-    return str(obj?.message, 260) || 'Se alcanzó el límite diario de imágenes en ChatGPT.';
+    if (!obj || typeof obj !== 'object') return null;
+    const message = normalizeLimitText(obj.message, 320) || 'Se alcanzó el límite diario de imágenes en ChatGPT.';
+    let resetAt = typeof obj.resetAt === 'string' ? obj.resetAt.trim() : '';
+    let resetText = normalizeLimitText(obj.resetText, 120);
+    if (!resetAt) {
+      const parsed = parseChatgptLimitResetAt(message);
+      if (parsed) {
+        resetAt = parsed.toISOString();
+        resetText = resetText || formatChatgptResetLabel(parsed);
+      }
+    } else if (!resetText) {
+      const parsed = new Date(resetAt);
+      if (Number.isFinite(parsed.getTime())) resetText = formatChatgptResetLabel(parsed);
+    }
+    return { message, resetAt, resetText };
   } catch {
     return null;
   }
+}
+
+export function parseChatgptLimitLine(line) {
+  return parseChatgptLimitEvent(line)?.message || null;
 }
 
 /**
@@ -347,16 +630,43 @@ async function listLargeImageUrls(page) {
   }).catch(() => []);
 }
 
-async function detectLimitText(page) {
+async function detectLimitText(page, { includeAssistantTurns = true } = {}) {
   try {
-    const txt = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll('[data-message-author-role="assistant"], [role="alert"], .text-token-text-error')];
-      return nodes.slice(-4).map(n => n.innerText || '').join('\n').slice(-1000);
-    });
-    if (CHATGPT_LIMIT_RE.test(txt)) {
-      return txt.match(CHATGPT_LIMIT_RE)?.[0] || 'Límite diario de imágenes alcanzado en ChatGPT.';
+    const candidates = await page.evaluate((includeTurns) => {
+      const out = [];
+      const bannerSel = '[role="alert"], [role="dialog"], [role="status"], [data-testid*="toast" i], [data-testid*="rate-limit" i], [data-testid*="limit" i], .text-token-text-error';
+      for (const el of document.querySelectorAll(bannerSel)) {
+        const t = (el.innerText || '').trim();
+        if (t) out.push(t.slice(0, 1200));
+      }
+      if (includeTurns) {
+        const turnSel = '[data-message-author-role="assistant"], [data-testid^="conversation-turn"], article';
+        const turns = [...document.querySelectorAll(turnSel)].slice(-4);
+        for (const el of turns) {
+          if (el.getAttribute('data-message-author-role') === 'user') continue;
+          const clone = el.cloneNode(true);
+          clone.querySelectorAll('[data-message-author-role="user"], #prompt-textarea, textarea').forEach(n => n.remove());
+          const t = (clone.innerText || '').trim();
+          if (t) out.push(t.slice(-1200));
+        }
+        const main = document.querySelector('main');
+        if (main) {
+          const clone = main.cloneNode(true);
+          clone.querySelectorAll('[data-message-author-role="user"], #prompt-textarea, textarea, form').forEach(n => n.remove());
+          const t = (clone.innerText || '').trim();
+          if (t) out.push(t.slice(-1600));
+        }
+      }
+      return out;
+    }, includeAssistantTurns);
+    let best = null;
+    for (const raw of candidates || []) {
+      const info = extractChatgptLimitInfo(raw);
+      if (!info) continue;
+      if (info.resetAt) return info;
+      if (!best) best = info;
     }
-    return null;
+    return best;
   } catch {
     return null;
   }
@@ -459,6 +769,15 @@ export async function runChatgptCarouselBot(opts = {}) {
     return CHATGPT_EXIT.ERROR;
   }
 
+  // Verificar antes de abrir Chrome si la cuenta sigue en pausa por límite de imágenes
+  const activeCooldown = getChatgptCooldown(account);
+  if (activeCooldown) {
+    const label = activeCooldown.resetText || formatChatgptResetLabel(activeCooldown.resetAt);
+    console.log(`LIMIT:${JSON.stringify(activeCooldown)}`);
+    log(`🛑 ChatGPT sigue en pausa por límite de imágenes para KS-${account} hasta ${label}. No se envió ninguna solicitud.`);
+    return CHATGPT_EXIT.LIMIT;
+  }
+
   const { chromium } = await import('@xmorse/playwright-core');
   const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
   const releaseTurn = await acquireChromeTurn(`chatgpt-carousel @${account}`, { log });
@@ -519,6 +838,15 @@ export async function runChatgptCarouselBot(opts = {}) {
       log('✅ Sesión de ChatGPT lista: queda guardada en el perfil del cliente.');
     }
 
+    const preLimit = await detectLimitText(page, { includeAssistantTurns: false });
+    if (preLimit) {
+      const saved = recordChatgptCooldown(account, preLimit);
+      const payload = saved ? { message: saved.message, resetAt: saved.resetAt, resetText: saved.resetText } : preLimit;
+      console.log(`LIMIT:${JSON.stringify(payload)}`);
+      log(`🛑 ChatGPT ya muestra límite de imágenes en pantalla. En pausa hasta ${payload.resetText || 'mañana'}. No se envió la solicitud.`);
+      return CHATGPT_EXIT.LIMIT;
+    }
+
     const seen = new Set(await listLargeImageUrls(page));
     for (let i = 0; i < sheets.length; i++) {
       const sheet = sheets[i];
@@ -527,8 +855,10 @@ export async function runChatgptCarouselBot(opts = {}) {
       await sendPromptToChatgpt(page, sheet.gridPrompt);
       const got = await waitForNewImage(page, seen);
       if (got?.limit) {
-        console.log(`LIMIT:${JSON.stringify({ message: got.limit })}`);
-        log(`🛑 ChatGPT alcanzó el límite diario después de ${savedSlides} placa(s).`);
+        const saved = recordChatgptCooldown(account, got.limit);
+        const payload = saved ? { message: saved.message, resetAt: saved.resetAt, resetText: saved.resetText } : got.limit;
+        console.log(`LIMIT:${JSON.stringify(payload)}`);
+        log(`🛑 ChatGPT alcanzó el límite de imágenes después de ${savedSlides} placa(s). En pausa hasta ${payload.resetText || 'mañana'}.`);
         return CHATGPT_EXIT.LIMIT;
       }
       if (!got?.url) {

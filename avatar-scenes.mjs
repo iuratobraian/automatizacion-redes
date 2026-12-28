@@ -311,7 +311,7 @@ export const AVATAR_CLONE_FRAMING_LINE = 'Encuadre exacto y fijo: cámara a la a
  * Prompt para clip reutilizable de presencia silenciosa (~10 s, boca cerrada):
  * ideal como plano base mientras corre texto en pantalla o voz en off.
  */
-export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar', keepPhoto = false, position = 'bottom' } = {}) {
+export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar', keepPhoto = false, keepOutfit = false, position = 'bottom' } = {}) {
   void language;
   void look;
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
@@ -325,7 +325,7 @@ export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look
     AVATAR_REF_LINE,
     AVATAR_FAITHFUL_LOOK_LINE,
     AVATAR_NO_TEXT_LINE,
-    keepPhoto ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
+    (keepPhoto || keepOutfit) ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
     cam
       ? `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${angleInstruction(cam)}`
       : `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${AVATAR_FRAMING_LINE}`,

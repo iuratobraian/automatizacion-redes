@@ -305,7 +305,7 @@
   }
 
   const KICKERS_MIDDLE = ['PUNTO CLAVE', 'PROBLEMA', 'SOLUCIÓN', 'CONSEJO', 'PASO', 'ERROR COMÚN', 'DETALLE'];
-  const JARGON_KICKER_RE = /^(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre|carrusel.*l[aá]minas|l[aá]mina\s*\d*)$/i;
+  const JARGON_KICKER_RE = /\b(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre|carrusel\b.*l[aá]minas|l[aá]mina\s*\d*)\b/i;
 
   function inferKicker(beat = {}, slideIdx = 0, totalSlides = 1, row = {}) {
     const staticCar = isStaticCarousel(row, row?.directorPlan);
@@ -900,12 +900,13 @@
     });
   }
 
-  function drawPill(ctx, theme, text, x, y, maxW, W, centered = false) {
-    const pillH = Math.round(W * 0.088);
-    const pillFont = Math.round(W * 0.032);
+  function drawPill(ctx, theme, text, x, y, maxW, W, centered = false, scale = 1) {
+    const sc = Math.max(0.6, Math.min(1.8, Number(scale) || 1));
+    const pillH = Math.round(W * 0.088 * sc);
+    const pillFont = Math.round(W * 0.032 * sc);
     ctx.font = `600 ${pillFont}px ${BODY_SANS}`;
-    const iconGap = W * 0.044;
-    const padX = W * 0.044;
+    const iconGap = W * 0.056 * sc;
+    const padX = W * 0.044 * sc;
     const pw = Math.min(maxW, ctx.measureText(text).width + iconGap + padX * 2);
     const px = centered ? (W - pw) / 2 : x;
     drawRoundedRect(ctx, px, y, pw, pillH, pillH / 2);
@@ -915,9 +916,9 @@
     ctx.strokeStyle = theme.pillBorder;
     ctx.stroke();
 
-    const icX = px + padX + W * 0.012;
-    const icY = y + pillH / 2 - W * 0.002;
-    const icR = W * 0.013;
+    const icX = px + padX + W * 0.015 * sc;
+    const icY = y + pillH / 2 - W * 0.001 * sc;
+    const icR = W * 0.0125 * sc;
     ctx.beginPath();
     ctx.arc(icX, icY, icR, Math.PI * 0.85, Math.PI * 2.65);
     ctx.lineTo(icX - icR * 0.95, icY + icR * 1.05);
@@ -930,11 +931,31 @@
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillText(text, px + padX + iconGap, y + pillH / 2 + 1);
-    return pillH;
+    return { h: pillH, x: px, w: pw };
   }
 
   function drawFrame(ctx, row, plan, t, W, H, opts = {}) {
     if (!ctx || !plan) return false;
+    // Carrusel de feed: se diseña dentro de la franja 4:5 (1080×1350) centrada, que es lo que se publica.
+    // Antes se diseñaba en 9:16 y al recortar a 4:5 se cortaban la etiqueta superior y la firma.
+    if (!opts._feedBand && isStaticCarousel(row, plan) && H / W > 1.5) {
+      const bandH = Math.round(W * 1350 / 1080);
+      const offY = Math.round((H - bandH) / 2);
+      ctx.save();
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, offY);
+      ctx.fillRect(0, offY + bandH, W, H - offY - bandH);
+      ctx.translate(0, offY);
+      const hbBefore = opts.hitBoxes ? new Set(Object.keys(opts.hitBoxes)) : null;
+      const r = drawFrame(ctx, row, plan, t, W, bandH, { ...opts, _feedBand: true });
+      ctx.restore();
+      if (hbBefore) {
+        for (const [k, box] of Object.entries(opts.hitBoxes)) {
+          if (!hbBefore.has(k) && box && typeof box.y === 'number') box.y += offY;
+        }
+      }
+      return r;
+    }
     const theme = (plan.editorialTheme && typeof plan.editorialTheme === 'object' && plan.editorialTheme.bgBase)
       ? plan.editorialTheme
       : (THEME_BY_ID[plan.editorialThemeId] || EDITORIAL_THEMES[0]);
@@ -1012,7 +1033,8 @@
     }
     ctx.globalAlpha = tx.alpha;
 
-    const solidNoBg = Boolean(staticCar && (row?.cfg?.carouselNoBg || !Array.isArray(row?.clips) || !row.clips.length));
+    const activeClip = Array.isArray(row?.clips) ? row.clips[Math.max(0, (Number(slide.index) || 1) - 1)] : null;
+    const solidNoBg = Boolean(staticCar && (row?.cfg?.carouselNoBg || !Array.isArray(row?.clips) || !row.clips.length || !activeClip || activeClip.mediaIndex < 0));
     const vTop = solidNoBg ? 1 : theme.veilTop;
     const vBot = solidNoBg ? 1 : theme.veilBottom;
 
@@ -1039,14 +1061,16 @@
         ctx.fillStyle = gFull;
         ctx.fillRect(0, 0, W, H);
       } else {
-        // Mitad superior 100 % foto libre; tarjeta editorial limpia desde ~45 % hacia abajo
-        const gc = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.52);
+        // Mitad superior foto libre; tarjeta editorial con espacio cómodo para titular + bajada + botón + firma
+        const cardTop = staticCar ? 0.44 : 0.50;
+        const gradStart = staticCar ? 0.28 : 0.34;
+        const gc = ctx.createLinearGradient(0, H * gradStart, 0, H * (cardTop + 0.02));
         gc.addColorStop(0, hexToRgba(theme.bgBase, 0));
         gc.addColorStop(1, hexToRgba(theme.bgBase, vBot));
         ctx.fillStyle = gc;
-        ctx.fillRect(0, H * 0.34, W, H * 0.20);
+        ctx.fillRect(0, H * gradStart, W, H * (cardTop + 0.02 - gradStart));
         ctx.fillStyle = hexToRgba(theme.bgDeep, Math.min(0.96, vBot + 0.04));
-        ctx.fillRect(0, H * 0.50, W, H * 0.50);
+        ctx.fillRect(0, H * cardTop, W, H * (1 - cardTop));
       }
     } else if (isTopHero) {
       if (solidNoBg) {
@@ -1088,9 +1112,20 @@
     const left = isSplitBand ? W * 0.115 : W * 0.075;
     const right = W - W * 0.075;
     const maxW = isSplitSide ? W * 0.44 : (W - left - W * 0.075);
-    const headerY = isBottomCard ? H * 0.515 : (isSplitBottom ? H * 0.072 : H * 0.088);
+    const posMap = row?.cfg?.editorialOverrides?.[slide.index]?.pos || {};
+    const pOf = f => {
+      const p = posMap[f] || {};
+      return { dx: Number(p.dx) || 0, dy: Number(p.dy) || 0, scale: clamp(Number(p.scale) || 1, 0.5, 2.2) };
+    };
+    const kickerPos = pOf('kicker');
+    const headPos = pOf('headline');
+    const subPos = pOf('subline');
+    const pillPos = pOf('pill');
+
+    const headerY = (isBottomCard ? H * (staticCar ? 0.468 : 0.515) : (isSplitBottom ? H * 0.072 : H * 0.088)) + kickerPos.dy;
+    const headerX = left + kickerPos.dx;
     const counterText = `${pad2(slide.index)} / ${pad2(slide.total)}`;
-    const kickerSize = Math.round(W * 0.029);
+    const kickerSize = Math.round(W * 0.029 * kickerPos.scale);
 
     // Numeral gigante sutil de fondo en diseño `numbered-editorial`
     if (isNumbered) {
@@ -1109,56 +1144,79 @@
       ctx.textAlign = 'center';
       ctx.font = `700 ${kickerSize}px ${BODY_SANS}`;
       ctx.fillStyle = theme.accent;
-      ctx.fillText(slide.kicker.split('').join('\u200A'), W / 2, headerY);
+      ctx.fillText(slide.kicker.split('').join('\u200A'), W / 2 + kickerPos.dx, headerY);
       ctx.fillStyle = theme.accent;
-      ctx.fillRect(W / 2 - W * 0.045, headerY + kickerSize + W * 0.016, W * 0.09, Math.max(3, W * 0.0045));
+      ctx.fillRect(W / 2 - W * 0.045 + kickerPos.dx, headerY + kickerSize + W * 0.016, W * 0.09, Math.max(3, W * 0.0045));
       ctx.font = `600 ${Math.round(kickerSize * 0.9)}px ${BODY_SANS}`;
       ctx.fillStyle = theme.subtext;
-      ctx.fillText(counterText, W / 2, headerY + kickerSize + W * 0.036);
+      ctx.fillText(counterText, W / 2 + kickerPos.dx, headerY + kickerSize + W * 0.036);
     } else {
       ctx.textAlign = 'left';
       ctx.font = `700 ${kickerSize}px ${BODY_SANS}`;
       ctx.fillStyle = theme.accent;
-      ctx.fillText(slide.kicker.split('').join('\u200A'), left, headerY);
-      ctx.fillRect(left, headerY + kickerSize + W * 0.016, W * 0.068, Math.max(3, W * 0.0045));
+      if (slide.kicker) {
+        ctx.fillText(slide.kicker.split('').join('\u200A'), headerX, headerY);
+        ctx.fillRect(headerX, headerY + kickerSize + W * 0.016, W * 0.068, Math.max(3, W * 0.0045));
+      }
       if (!isSplitSide) {
         ctx.textAlign = 'right';
-        ctx.font = `600 ${kickerSize}px ${BODY_SANS}`;
+        ctx.font = `600 ${Math.round(W * 0.029)}px ${BODY_SANS}`;
         ctx.fillStyle = theme.accent;
-        ctx.fillText(counterText, right, headerY);
+        ctx.fillText(counterText, right, isBottomCard ? H * (staticCar ? 0.468 : 0.515) : (isSplitBottom ? H * 0.072 : H * 0.088));
       }
     }
 
     // Titular + palabra clave destacada
     const hlSet = pickHighlightWords(slide.headline, slide.highlight || (slide.isCover ? (row.highlight || '') : ''));
-    const baseHeadSize = Math.round(W * (isSplitBottom ? 0.072 : (isSplitSide ? 0.066 : (isBottomCard ? 0.082 : 0.098))) * theme.headlineScale);
+    const baseHeadSize = Math.round(W * (isSplitBottom ? 0.072 : (isSplitSide ? 0.066 : (isBottomCard ? (staticCar ? 0.076 : 0.082) : 0.098))) * theme.headlineScale * headPos.scale);
     let headSize = baseHeadSize;
     let lines = [];
     const maxHeadLines = (isSplitBottom || isBottomCard) ? 3 : 4;
     for (let attempt = 0; attempt < 6; attempt++) {
       ctx.font = `${theme.headlineWeight} ${headSize}px ${theme.headlineFont}`;
       lines = wrapLines(ctx, slide.headline, maxW);
-      if (lines.length <= maxHeadLines || headSize <= W * 0.052) break;
+      if (lines.length <= maxHeadLines || headSize <= W * 0.048) break;
       headSize = Math.round(headSize * 0.90);
     }
-    const lineH = headSize * 1.08;
-    const headBlockH = lines.length * lineH;
+    let lineH = headSize * 1.08;
+    let headBlockH = lines.length * lineH;
 
-    const subSize = Math.round(W * (isSplitBottom ? 0.032 : (isSplitSide ? 0.030 : 0.036)));
+    let subSize = Math.round(W * (isSplitBottom ? 0.032 : (isSplitSide ? 0.030 : 0.035)) * subPos.scale);
     ctx.font = `400 ${subSize}px ${theme.subFont}`;
-    const subLines = slide.subline ? wrapLines(ctx, slide.subline, maxW).slice(0, (isSplitBottom || isBottomCard) ? 2 : 3) : [];
-    const subLineH = subSize * 1.38;
-    const ruleGap = W * 0.038;
-    const subGap = W * 0.036;
-    const pillH = slide.pill ? Math.round(W * 0.088) : 0;
-    const contentH = headBlockH
-      + (subLines.length ? ruleGap + subGap + subLines.length * subLineH : 0)
-      + (slide.pill ? W * 0.048 + pillH : 0);
+    let subLines = slide.subline ? wrapLines(ctx, slide.subline, maxW).slice(0, (isSplitBottom || isBottomCard) ? 2 : 3) : [];
+    let subLineH = subSize * 1.36;
+    let ruleGap = W * 0.032;
+    let subGap = W * 0.028;
+    let pillGap = W * 0.040;
+    let pillH = slide.pill ? Math.round(W * 0.088 * pillPos.scale) : 0;
 
-    const safeTop = isBottomCard ? H * 0.545 : (isSplitBottom ? H * 0.145 : (isTopHero ? H * 0.165 : H * 0.21));
-    const safeBottom = isBottomCard ? H * 0.745 : (isSplitBottom ? H * 0.46 : (isTopHero ? H * 0.51 : H * 0.72));
+    const safeTop = isBottomCard ? H * (staticCar ? 0.525 : 0.545) : (isSplitBottom ? H * 0.145 : (isTopHero ? H * 0.165 : H * 0.21));
+    const safeBottom = isBottomCard ? H * (staticCar ? 0.815 : 0.775) : (isSplitBottom ? H * 0.46 : (isTopHero ? H * 0.51 : H * (staticCar ? 0.815 : 0.75)));
+    const maxAvailH = Math.max(120, safeBottom - safeTop);
+
+    const calcContentH = () => headBlockH
+      + (subLines.length ? ruleGap + subGap + subLines.length * subLineH : 0)
+      + (slide.pill && !isSplitBottom ? pillGap + pillH : 0);
+
+    // Ajuste proporcional automático: nunca encimar titular, bajada, botón y firma
+    for (let fit = 0; fit < 6 && calcContentH() > maxAvailH; fit++) {
+      headSize = Math.max(Math.round(W * 0.046), Math.round(headSize * 0.90));
+      ctx.font = `${theme.headlineWeight} ${headSize}px ${theme.headlineFont}`;
+      lines = wrapLines(ctx, slide.headline, maxW);
+      lineH = headSize * 1.06;
+      headBlockH = lines.length * lineH;
+      subSize = Math.max(Math.round(W * 0.026), Math.round(subSize * 0.92));
+      ctx.font = `400 ${subSize}px ${theme.subFont}`;
+      subLines = slide.subline ? wrapLines(ctx, slide.subline, maxW).slice(0, 2) : [];
+      subLineH = subSize * 1.32;
+      ruleGap = Math.max(W * 0.020, ruleGap * 0.88);
+      subGap = Math.max(W * 0.018, subGap * 0.88);
+      pillGap = Math.max(W * 0.026, pillGap * 0.88);
+    }
+
+    const contentH = calcContentH();
     const availH = Math.max(contentH, safeBottom - safeTop);
-    let y = safeTop + Math.max(0, (availH - contentH) * (isTopHero || isBottomCard ? 0.12 : 0.42));
+    let y = safeTop + Math.max(0, (availH - contentH) * (isTopHero || isBottomCard ? 0.14 : 0.38));
 
     // Franja vertical de acento en diseño `split-band`
     if (isSplitBand) {
@@ -1169,16 +1227,17 @@
     ctx.font = `${theme.headlineWeight} ${headSize}px ${theme.headlineFont}`;
     ctx.textBaseline = 'top';
     const hb = opts && opts.hitBoxes ? opts.hitBoxes : null;
-    const headTopY = y;
+    const headTopY = y + headPos.dy;
+    const headX = (isCentered ? W / 2 : left) + headPos.dx;
     if (theme.mode === 'dark') { ctx.shadowColor = 'rgba(0,0,0,0.32)'; ctx.shadowBlur = 12; }
     lines.forEach((ln, li) => {
-      drawHeadlineLine(ctx, ln, isCentered ? W / 2 : left, y + li * lineH, hlSet, theme, isCentered ? 'center' : 'left');
+      drawHeadlineLine(ctx, ln, headX, headTopY + li * lineH, hlSet, theme, isCentered ? 'center' : 'left');
     });
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     if (hb) {
-      hb[`edslide:${slide.index}:headline`] = { x: Math.max(0, left - 12), y: Math.max(0, headTopY - 8), w: Math.min(W, maxW + 24), h: headBlockH + 16 };
-      hb[`edslide:${slide.index}:kicker`] = { x: Math.max(0, left - 10), y: Math.max(0, (isBottomCard ? H * 0.515 : H * 0.095) - 10), w: Math.min(W * 0.55, maxW), h: Math.round(W * 0.085) };
+      hb[`edslide:${slide.index}:headline`] = { x: Math.max(0, left + headPos.dx - 12), y: Math.max(0, headTopY - 8), w: Math.min(W, maxW + 24), h: headBlockH + 16 };
+      hb[`edslide:${slide.index}:kicker`] = { x: Math.max(0, headerX - 10), y: Math.max(0, headerY - 10), w: Math.min(W * 0.65, maxW), h: Math.round(W * 0.075 * kickerPos.scale) };
     }
     y += headBlockH;
 
@@ -1186,41 +1245,42 @@
       y += ruleGap;
       const ruleW = Math.min(maxW, isSplitSide ? maxW * 0.9 : W * 0.44);
       ctx.fillStyle = theme.rule;
-      ctx.fillRect(isCentered ? W / 2 - ruleW / 2 : left, y, ruleW, Math.max(2, W * 0.0028));
+      ctx.fillRect((isCentered ? W / 2 - ruleW / 2 : left) + subPos.dx, y + subPos.dy, ruleW, Math.max(2, W * 0.0028));
       y += subGap;
-      const subTopY = y;
+      const subTopY = y + subPos.dy;
+      const subX = (isCentered ? W / 2 : left) + subPos.dx;
       ctx.font = `400 ${subSize}px ${theme.subFont}`;
       ctx.fillStyle = theme.subtext;
       ctx.textAlign = isCentered ? 'center' : 'left';
       subLines.forEach((sln, si) => {
-        ctx.fillText(sln, isCentered ? W / 2 : left, y + si * subLineH);
+        ctx.fillText(sln, subX, subTopY + si * subLineH);
       });
       if (hb) {
-        hb[`edslide:${slide.index}:subline`] = { x: Math.max(0, left - 12), y: Math.max(0, subTopY - 8), w: Math.min(W, maxW + 24), h: subLines.length * subLineH + 16 };
+        hb[`edslide:${slide.index}:subline`] = { x: Math.max(0, left + subPos.dx - 12), y: Math.max(0, subTopY - 8), w: Math.min(W, maxW + 24), h: subLines.length * subLineH + 16 };
       }
       y += subLines.length * subLineH;
     }
 
     if (slide.pill && !isSplitBottom) {
-      y += W * 0.042;
-      const maxPillY = H * 0.785 - pillH;
-      const pillY = Math.min(y, maxPillY);
-      const drawnPillH = drawPill(ctx, theme, slide.pill, left, pillY, maxW, W, isCentered);
+      y += pillGap;
+      const pillY = y + pillPos.dy;
+      const pillInfo = drawPill(ctx, theme, slide.pill, left + pillPos.dx, pillY, maxW, W, isCentered, pillPos.scale);
       if (hb) {
-        hb[`edslide:${slide.index}:pill`] = { x: Math.max(0, left - 10), y: Math.max(0, pillY - 6), w: Math.min(W, maxW * 0.85), h: (drawnPillH || pillH) + 12 };
+        hb[`edslide:${slide.index}:pill`] = { x: Math.max(0, pillInfo.x - 8), y: Math.max(0, pillY - 6), w: pillInfo.w + 16, h: pillInfo.h + 12 };
       }
     }
 
     // Firma editorial inferior
+    const footerY = staticCar ? H * 0.855 : H * 0.805;
     if (isSplitBottom) {
       drawBrandFooter(ctx, { ...theme, text: '#FFFFFF', subtext: 'rgba(255,255,255,0.82)', mode: 'dark' }, brand, W, H, { y: H * 0.815, alpha: 0.92 });
     } else if (isTopHero) {
       drawBrandFooter(ctx, { ...theme, text: '#FFFFFF', subtext: 'rgba(255,255,255,0.82)', mode: 'dark' }, brand, W, H, {
-        y: H * 0.815, showArrow: !slide.isLast, alpha: 0.90
+        y: footerY, showArrow: !slide.isLast, alpha: 0.90
       });
     } else {
       drawBrandFooter(ctx, theme, brand, W, H, {
-        y: H * 0.805, showArrow: !isSplitSide && !slide.isLast, centered: isCentered, alpha: 1
+        y: footerY, showArrow: !isSplitSide && !slide.isLast, centered: isCentered, alpha: 1
       });
     }
 

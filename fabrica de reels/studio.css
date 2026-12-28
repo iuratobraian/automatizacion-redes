@@ -101,6 +101,13 @@ body.ui-v2 #play.is-playing::before { content: "pause"; }
   background: #0B1C30; color: #F8F9FF; font: 600 11px/1.3 "Plus Jakarta Sans", system-ui, sans-serif; letter-spacing: .1px;
   padding: 5px 9px; border-radius: 8px; box-shadow: var(--md-shadow-md); transition: opacity 140ms ease-out, transform 140ms ease-out; }
 .icon-tip[data-tip]:hover::after, .icon-tip[data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+html[data-ks-ftip] .icon-tip[data-tip]::after,
+html[data-ks-ftip] .out-kind button[data-tip]::after { display: none !important; content: none !important; }
+#ksFloatingTip { position: fixed; z-index: 99999; pointer-events: none; max-width: 270px; width: max-content;
+  background: #0B1C30; color: #F8F9FF; font: 600 11.5px/1.35 "Plus Jakarta Sans", system-ui, sans-serif;
+  padding: 6px 10px; border-radius: 9px; box-shadow: 0 10px 26px rgba(11, 28, 48, 0.28);
+  opacity: 0; transform: translateY(3px); transition: opacity 120ms ease-out, transform 120ms ease-out; text-align: center; }
+#ksFloatingTip.is-open { opacity: 1; transform: translateY(0); }
 /* En la barra superior el tooltip va abajo y alineado a la derecha (no desborda la página). */
 .topbar .icon-tip[data-tip]::after { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; transform: translate(0, -4px); }
 .topbar .icon-tip[data-tip]:hover::after, .topbar .icon-tip[data-tip]:focus-visible::after { transform: translate(0, 0); }

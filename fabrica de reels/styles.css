@@ -424,6 +424,38 @@ canvas {
   color: var(--muted);
 }
 
+/* Botones de carrusel (lámina por lámina) — alto contraste en tema claro y oscuro */
+.car-nav-btn {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--fx-line, var(--line));
+  border-radius: 999px;
+  background: var(--md-surface-ctr, var(--surface-2));
+  color: var(--md-on-surface, var(--ink));
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, transform .14s ease;
+}
+.car-nav-btn:hover { border-color: var(--line-strong); background: var(--md-surface-bright, var(--surface-3)); transform: translateY(-1px); }
+.car-nav-next { background: #2563eb; border-color: #2563eb; color: #fff; }
+.car-nav-next:hover { background: #1d4ed8; border-color: #1d4ed8; }
+.car-nav-bg { font-size: 15px; }
+.car-nav-bg.is-on { border-color: var(--md-primary, var(--green)); }
+.car-slide-counter {
+  font: 700 11.5px "JetBrains Mono", monospace;
+  color: var(--md-on-surface-variant, var(--muted));
+  min-width: 32px;
+  text-align: center;
+}
+.car-nav-btn[hidden],
+.car-slide-counter[hidden] { display: none !important; }
+
 .play-btn {
   border: 0;
   background: var(--green);

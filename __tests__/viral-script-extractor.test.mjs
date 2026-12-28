@@ -8,7 +8,9 @@ import {
   segmentsToSentences,
   toLibraryItems,
   youtubeSearchSp,
-  analyzeAndRewrite
+  analyzeAndRewrite,
+  runYtDlp,
+  isYoutube403Error
 } from '../viral-script-extractor.mjs';
 import { geminiTextModels, resetRetiredModels, shouldTryNextModel } from '../gemini-models.mjs';
 
@@ -149,4 +151,42 @@ test('gemini-models: lista por entorno y reglas de relevo', () => {
   assert.equal(shouldTryNextModel(400, 'model is no longer available'), true);
   assert.equal(shouldTryNextModel(400, 'Invalid JSON payload'), false);
   assert.equal(shouldTryNextModel(403, 'API key not valid'), false);
+});
+
+test('runYtDlp reintenta con clientes alternativos ante HTTP 403 en YouTube', async () => {
+  assert.equal(isYoutube403Error('yt-dlp: unable to download video data: HTTP Error 403: Forbidden'), true);
+  assert.equal(isYoutube403Error('yt-dlp: Video unavailable'), false);
+
+  const calls = [];
+  const out = await runYtDlp(['-j', '--', 'https://www.youtube.com/watch?v=abc123'], {
+    execFileImpl: async (_bin, args) => {
+      calls.push(args);
+      if (calls.length === 1) {
+        const err = new Error('Command failed');
+        err.stderr = 'ERROR: unable to download video data: HTTP Error 403: Forbidden';
+        throw err;
+      }
+      return { stdout: '{"id":"abc123"}' };
+    }
+  });
+  assert.equal(out, '{"id":"abc123"}');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].includes('--extractor-args'));
+  assert.ok(calls[1].some(a => /player_client=android/.test(a)));
+});
+
+test('runYtDlp informa actualizar yt-dlp si todos los clientes devuelven 403', async () => {
+  let attempts = 0;
+  await assert.rejects(
+    runYtDlp(['-j', '--', 'https://youtu.be/abc123'], {
+      execFileImpl: async () => {
+        attempts++;
+        const err = new Error('Command failed');
+        err.stderr = 'ERROR: unable to download video data: HTTP Error 403: Forbidden';
+        throw err;
+      }
+    }),
+    err => /yt-dlp -U/.test(err.message) && /403/.test(err.message)
+  );
+  assert.equal(attempts, 5);
 });

@@ -26,6 +26,7 @@ __pycache__/
 .threads-cookies.json
 media/generated/
 media/profiles/
+media/historias-animadas/
 promo-video-studio/output/
 promo-video-studio/previews/
 # Material generado de las promos (cuadros de render, capturas, vistas previas y audios): se regenera con los scripts

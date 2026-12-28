@@ -26,7 +26,7 @@ import {
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas, pickTalkOpener, normalizeTalkLook, isAvatarTalkClip, clipPhraseText, CLONE_SPEECH_MAX_UNITS, migrateLegacyCloneUploads } from './clone-talks.mjs';
 import { CLONE_WORDS_PER_TAKE, CLONE_WORD_GROUPS, cloneActiveWords, planCloneSpeech, recordedCloneUnits, isCloneWordUnit, speechTokens } from './clone-words.mjs';
-import { normalizeLooks, findLook, ensureWhiteLook, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo, disabledLookIds, takeKeyOf } from './avatar-looks.mjs';
+import { normalizeLooks, findLook, ensureWhiteLook, ensureLookForPhoto, WHITE_LOOK_ID, classifyClientLooks, isAvatarFolderVideo, disabledLookIds, takeKeyOf } from './avatar-looks.mjs';
 import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase, pickAvatarScene, avatarScenariosFor, AVATAR_AUTO_LOCATIONS, buildSilentPresencePrompt } from './avatar-scenes.mjs';
 import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, reviewAutoTalk, buildAutoTalkPrompt, buildAutoTalkReviewPrompt, bankAutoTalk, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR, usesAgencyTalkBank } from './clone-auto-talks.mjs';
 import {
@@ -140,7 +140,16 @@ import { curateStockMedia } from './stock-curator.mjs';
 import { researchNicheProblems, formatNicheProblemsBlock } from './niche-problems.mjs';
 import { findPendingCarouselFolders, generateAutoCarouselsForClient, isAiGeneratedCarouselFolder } from './carousel-director.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
-import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
+import {
+  buildChatgptCarouselPlan,
+  parseChatgptBotStdout,
+  parseChatgptLimitLine,
+  parseChatgptLimitEvent,
+  getChatgptCooldown,
+  recordChatgptCooldown,
+  formatChatgptResetLabel,
+  nextLocalMidnight
+} from './chatgpt-carousel-bot.mjs';
 import { createSalaTrabajoService } from './sala-trabajo.mjs';
 import { callOpenCodeCli } from './llm-router.mjs';
 import { postTeamMessage, readTeamChat, runGrowthRoundtable, runPostProductionDebrief, runBrainSupervision, replyToOwnerMessage, shouldRunDailyRoundtable, shouldRunContinuousRoundtable } from './team-chat-bus.mjs';
@@ -1122,7 +1131,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    app.post('/api/video/normalize', express.raw({ type: '*/*', limit: '350mb' }), async (req, res) => {
+    app.post('/api/video/normalize', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
       if (!buffer.length) return res.status(400).json({ error: 'Video vacío.' });
       const rawName = decodeURIComponent(String(req.headers['x-filename'] || 'reel.webm')).replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -4303,6 +4312,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     groupName = null,
     sizeBytes = null,
     provider = null,
+    driveFileId = null,
     photoEnhancement = null,
     autoCreateReel = true
   }) {
@@ -4312,6 +4322,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       filename: filename || (isVideo ? 'video_estudio.mp4' : 'material_estudio.jpg'),
       url: finalUrl,
       ...(provider ? { provider } : {}),
+      ...(driveFileId ? { driveFileId: String(driveFileId) } : {}),
       ...(Number.isFinite(sizeBytes) ? { sizeBytes } : {}),
       type: isVideo ? 'video' : 'image',
       targetFormat: validFormat,
@@ -5085,7 +5096,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel } = req.body || {};
+      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel, provider, driveFileId } = req.body || {};
       let finalUrl = String(mediaUrl || url || '').trim();
       const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v|avi)(\?.*)?$/i.test(filename || finalUrl || '');
       if (!finalUrl && base64Data) {
@@ -5099,6 +5110,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
+      const isDriveUrl = /drive\.google\.com/i.test(finalUrl);
+      const extractedDriveId = driveFileId || (isDriveUrl ? (finalUrl.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || finalUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || '') : '');
+      const resolvedProvider = provider || (isDriveUrl ? 'google-drive' : null);
+
       const result = registerAdminClientUpload({
         db,
         client,
@@ -5110,6 +5125,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         targetFormat,
         groupId,
         groupName,
+        provider: resolvedProvider,
+        driveFileId: extractedDriveId || null,
         photoEnhancement,
         autoCreateReel: autoCreateReel !== false
       });
@@ -10307,6 +10324,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       voiceStyle: normalizeAvatarVoice(body.voiceStyle !== undefined ? body.voiceStyle : cur.voiceStyle),
       language: normalizeAvatarLanguage(body.language !== undefined ? body.language : cur.language),
       requested: body.requested !== undefined ? Boolean(body.requested) : Boolean(cur.requested),
+      // Fijar remera blanca solo si se activa para este cliente (apagado por defecto: mantiene la ropa de su foto).
+      forceWhiteShirt: body.forceWhiteShirt !== undefined ? Boolean(body.forceWhiteShirt) : Boolean(cur.forceWhiteShirt),
       // Ganchos que ya salieron en un video de Gemini: no se vuelven a pedir
       usedHooks: Array.isArray(body.usedHooks)
         ? markAvatarHooksUsed([], body.usedHooks)
@@ -10384,16 +10403,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     // «Agregar videos a este look»: usa la foto del look (la de siempre si no se pide uno).
     const askedLook = b.lookId ? findLook(client, String(b.lookId)) : null;
     if (b.lookId && !askedLook) return res.status(404).json({ success: false, error: 'Ese look ya no existe.' });
-    // Un look viejo (otra ropa) usa su propia foto y el prompt mantiene esa ropa; el resto sale con remera blanca salvo que se pida mantener la foto.
+    // Un look viejo (otra ropa) usa su propia foto y mantiene esa ropa.
+    // Remera blanca solo si el cliente la tiene fijada (forceWhiteShirt); si no, mantiene la ropa de la foto.
+    const forceWhiteShirt = b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(client.avatarConfig?.forceWhiteShirt);
     const keepPhoto = Boolean(b.keepPhoto);
     const askedKeepOutfit = Boolean(askedLook && askedLook.id !== WHITE_LOOK_ID);
-    const keepOutfit = askedKeepOutfit || keepPhoto;
+    const keepOutfit = askedKeepOutfit || keepPhoto || !forceWhiteShirt;
     if (askedKeepOutfit && !askedLook.photoUrl) return res.status(400).json({ success: false, error: 'Ese look no tiene foto para generar. Tocá «Ordenar looks» para que tome una portada.' });
     const photoUrl = String((askedKeepOutfit ? askedLook.photoUrl : '') || b.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
     if (!photoUrl) {
       return res.status(400).json({ success: false, error: 'Falta la foto de perfil del cliente para generar el Avatar.' });
     }
-    const lookId = askedKeepOutfit ? askedLook.id : ensureWhiteLook(client);
+    const lookId = askedKeepOutfit ? askedLook.id : (forceWhiteShirt ? ensureWhiteLook(client) : ensureLookForPhoto(client, photoUrl));
     saveAgencyDB(db);
     // Gemini corre siempre en el perfil real de Chrome del propio cliente (KS-<usuario>), nunca en el navegador bot:
     // así su sesión de Google y su historial en Gemini quedan guardados y lo va conociendo.
@@ -10451,6 +10472,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           language: b.language || client.avatarConfig?.language || 'es-AR',
           look: 'avatar',
           keepPhoto,
+          keepOutfit,
           position: b.position === 'top' ? 'top' : b.position === 'center' ? 'center' : 'bottom'
         })
       }]
@@ -10617,7 +10639,7 @@ export function mountAgencyRoutes(app, orchestrator) {
                 up.avatarRole = 'silent';
                 up.reusable = true;
                 up.isAvatarHook = false;
-                up.sharedWardrobe = true;
+                up.sharedWardrobe = Boolean(forceWhiteShirt && !keepPhoto && !askedKeepOutfit);
                 up.durationSec = 10;
                 if (jobHook?.location) up.avatarLocation = jobHook.location;
                 if (jobHook?.mood) up.avatarMood = jobHook.mood;
@@ -10811,7 +10833,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
     };
 
-    let db, client, b, photoUrl, freshPhrases, chromeProfile, account, cloneConfig;
+    let db, client, b, photoUrl, freshPhrases, chromeProfile, account, cloneConfig, forceWhiteShirt;
     try {
       const { chromeProfileNameFor } = await import('./chrome-profiles.mjs');
       db = readAgencyDB();
@@ -10821,6 +10843,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
       }
       b = body || {};
+      forceWhiteShirt = b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(client.avatarConfig?.forceWhiteShirt);
       // Usa siempre la misma foto del Avatar elegida por el cliente
       photoUrl = String(client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
       if (!photoUrl) {
@@ -10869,7 +10892,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         // Las palabras van siempre en el mismo plano medio: un texto une palabras de tomas distintas.
         angle: unit === 'palabra' ? null : (findAvatarAngle(b.angle) || pickAvatarAngle(Math.floor((client.cloneConfig?.usedPhrases?.length || 0) / 3))),
         look,
-        unit
+        unit,
+        matchAvatarWardrobe: forceWhiteShirt
       })
     }];
 
@@ -11038,18 +11062,17 @@ export function mountAgencyRoutes(app, orchestrator) {
                 up.avatarPhraseIndex = piece.index;
                 up.avatarPhraseCount = parts.length;
                 up.avatarSourceId = sourceId;
-                up.avatarLookId = WHITE_LOOK_ID; // el prompt del Avatar siempre pone remera blanca
-                up.sharedWardrobe = true;
+                up.avatarLookId = forceWhiteShirt ? (ensureWhiteLook(c2), WHITE_LOOK_ID) : ensureLookForPhoto(c2, photoUrl);
+                up.sharedWardrobe = Boolean(forceWhiteShirt);
               } else if (unit === 'frase') {
-                // Las frases nuevas de MI clon llevan remera blanca unificada (buildCloneVideoPrompt usa matchAvatarWardrobe=true).
                 up.category = 'avatar';
                 up.isCloneVideo = true;
-                up.sharedWardrobe = true;
-                up.avatarLookId = WHITE_LOOK_ID;
+                up.sharedWardrobe = Boolean(forceWhiteShirt);
+                up.avatarLookId = forceWhiteShirt ? (ensureWhiteLook(c2), WHITE_LOOK_ID) : ensureLookForPhoto(c2, photoUrl);
               } else {
                 up.category = 'mi_clon';
                 up.isCloneVideo = true;
-                up.sharedWardrobe = true;
+                up.sharedWardrobe = Boolean(forceWhiteShirt);
               }
               up.cloneType = 'clip';
               up.cloneUnit = unit;
@@ -11280,13 +11303,13 @@ export function mountAgencyRoutes(app, orchestrator) {
           up.category = 'avatar';
           up.avatarTalkVideo = true;
           if (legacy) { up.cloneLegacy = true; up.isCloneVideo = true; }
-          else if (avatarLook) up.sharedWardrobe = true;
+          else if (avatarLook && selected.every(x => x.sharedWardrobe === true || x.avatarLookId === WHITE_LOOK_ID)) up.sharedWardrobe = true;
         } else {
           up.category = 'mi_clon';
           up.isCloneVideo = true;
           // Video unido de palabras sueltas (o compartido Avatar + MI clon): es de MI clon (la migración de lo viejo no lo toca).
           up.cloneUnit = 'palabra';
-          if (sharedLook) up.sharedWardrobe = true;
+          if (sharedLook && selected.every(x => x.sharedWardrobe === true || x.avatarLookId === WHITE_LOOK_ID)) up.sharedWardrobe = true;
         }
         up.cloneType = 'complete';
         up.cloneScript = scriptJoined.slice(0, 1500);
@@ -11485,9 +11508,15 @@ export function mountAgencyRoutes(app, orchestrator) {
   }, 20_000);
   // Un texto de MI clon (kind 'palabras') se graba de a 6 palabras por toma; las charlas de frases, de a 3.
   const talkPerTake = (talk) => (talk?.kind === 'palabras' ? CLONE_WORDS_PER_TAKE : 3);
+  const clientAvatarTalkLookId = (client) => {
+    if (client?.avatarConfig?.forceWhiteShirt) return WHITE_LOOK_ID;
+    const photoUrl = String(client?.avatarConfig?.photoUrl || client?.profilePicUrl || '').trim();
+    const match = photoUrl && normalizeLooks(client?.avatarConfig?.looks).find(l => l.photoUrl === photoUrl);
+    return match?.id || client?.avatarConfig?.currentLookId || WHITE_LOOK_ID;
+  };
 
   function talkView(client, talk) {
-    const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look, kind: talk.kind });
+    const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look, kind: talk.kind, lookId: clientAvatarTalkLookId(client) });
     const missing = missingTalkPhrases(coverage);
     const done = talk.uploadId ? (client.uploads || []).find(u => u.id === talk.uploadId && u.status !== 'trashed') : null;
     const running = cloneTalkRuns.get(client.id) === talk.id;
@@ -11537,7 +11566,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     // Las charlas nuevas son del Avatar; una vieja de MI clon que se edita sigue con sus clips.
     const look = prev ? normalizeTalkLook(prev.look) : 'avatar';
     if (b.withConnectors) {
-      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look }).filter(c => c.uploadId && !c.multi).map(c => c.key));
+      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look, lookId: clientAvatarTalkLookId(client) }).filter(c => c.uploadId && !c.multi).map(c => c.key));
       phrases = buildTalkPhrases({ ideas: parseTalkIdeas(b.script || ''), availableKeys: available, withConnectors: true });
     } else {
       phrases = parseTalkScript(b.script || '');
@@ -11678,7 +11707,14 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client.avatarConfig?.photoUrl && !client.profilePicUrl) {
       return { status: 400, body: { success: false, error: 'Falta la foto del Avatar del cliente. Subila en la carpeta Avatar.' } };
     }
-    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id };
+    const runWhiteShirt = Boolean(client.avatarConfig?.forceWhiteShirt);
+    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id, forceWhiteShirt: runWhiteShirt };
+    const resolveRunLookId = (cl) => {
+      if (runWhiteShirt) return WHITE_LOOK_ID;
+      const pUrl = String(cl?.avatarConfig?.photoUrl || cl?.profilePicUrl || '').trim();
+      const match = pUrl && normalizeLooks(cl?.avatarConfig?.looks).find(l => l.photoUrl === pUrl);
+      return match?.id || cl?.avatarConfig?.currentLookId || WHITE_LOOK_ID;
+    };
     const view = talkView(client, talk);
     cloneTalkRuns.set(clientId, talk.id);
     const words = talk.kind === 'palabras';
@@ -11696,7 +11732,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           const ft = (fc?.cloneTalks || []).find(t => t.id === talk.id);
           if (!fc || !ft) throw new Error('La charla ya no existe.');
           const look = normalizeTalkLook(ft.look);
-          const coverage = talkCoverage(ft.phrases, fc.uploads || [], { look, kind: ft.kind });
+          const coverage = talkCoverage(ft.phrases, fc.uploads || [], { look, kind: ft.kind, lookId: resolveRunLookId(fc) });
           const missing = missingTalkPhrases(coverage);
           if (!missing.length) {
             saveTalkPatch(clientId, talk.id, { status: 'composing', progress: `Uniendo ${coverage.length} ${noun} en un video…` });
@@ -11720,7 +11756,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           });
           if (!result.savedClips) throw new Error(result.error || 'La toma no se guardó.');
           // Si la toma salió sin cortar, sus frases quedan cubiertas por la toma entera: igual avanza.
-          const after = missingTalkPhrases(talkCoverage(ft.phrases, ((readAgencyDB().clients || []).find(c => c.id === clientId)?.uploads) || [], { look, kind: ft.kind })).length;
+          const afterClient = (readAgencyDB().clients || []).find(c => c.id === clientId);
+          const after = missingTalkPhrases(talkCoverage(ft.phrases, afterClient?.uploads || [], { look, kind: ft.kind, lookId: resolveRunLookId(afterClient) })).length;
           if (after >= before) throw new Error(`La toma no cubrió ninguna ${words ? 'palabra' : 'frase'} nueva (revisá que el clon las diga tal cual).`);
         }
       } catch (err) {
@@ -11751,11 +11788,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     autoTalkStarting.add(clientId);
     try { return await startDailyCloneTalkInner(clientId, opts); } finally { autoTalkStarting.delete(clientId); }
   }
-  async function startDailyCloneTalkInner(clientId, { manual = false } = {}) {
+  async function startDailyCloneTalkInner(clientId, { manual = false, topic: requestedTopic = '' } = {}) {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === clientId);
     if (!client) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
     const cfg = normalizeAutoTalks(client.cloneConfig?.autoTalks);
+    const customTopic = String(requestedTopic || '').replace(/\s+/g, ' ').trim().slice(0, 140);
     const saveCfg = (patch) => {
       const d = readAgencyDB();
       const c = (d.clients || []).find(x => x.id === clientId);
@@ -11769,11 +11807,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!manual) saveCfg({ lastRunDay: localDayKey() });
       return { status: 409, body: { success: false, talkId: waiting.id, error: `La charla «${waiting.title}» está esperando tu revisión: confirmala (o editala/borrala) antes de hacer otra.` } };
     }
-    let talk = pendingAutoTalk(client);
+    let talk = customTopic ? null : pendingAutoTalk(client);
     if (talk) saveTalkPatch(clientId, talk.id, { autoAttempts: (Number(talk.autoAttempts) || 0) + 1 });
     if (!talk) {
-      const topic = pickAutoTalkTopic(client, cfg.usedTopics);
-      const knownCoverage = talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look: 'avatar' }).filter(c => c.uploadId && !c.multi);
+      const topic = customTopic || pickAutoTalkTopic(client, cfg.usedTopics);
+      const knownCoverage = talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look: 'avatar', lookId: clientAvatarTalkLookId(client) }).filter(c => c.uploadId && !c.multi);
       const knownPhrases = knownCoverage.map(c => c.phrase);
       // El arranque se elige antes y va en el prompt: la IA escribe su primera frase siguiendo desde ahí.
       const opener = bankAutoTalk(topic) ? '' : pickTalkOpener(new Set(knownCoverage.map(c => c.key)));
@@ -11801,7 +11839,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const d = readAgencyDB();
       const c = (d.clients || []).find(x => x.id === clientId);
       if (!c) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
-      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, c.uploads || [], { look: 'avatar' }).filter(x => x.uploadId && !x.multi).map(x => x.key));
+      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, c.uploads || [], { look: 'avatar', lookId: clientAvatarTalkLookId(c) }).filter(x => x.uploadId && !x.multi).map(x => x.key));
       // Solo el arranque que la IA ya conoce; el cierre lo escribió ella (pegarle otro lo dejaba colgado).
       // Una frase que la IA escribió larga se parte (por oración o coma) para que entre en ~3 s.
       const phrases = buildTalkPhrases({ ideas: [parsed.phrases.flatMap(p => parseTalkScript(p))], availableKeys: available, withConnectors: true, opener, closer: false });
@@ -11850,7 +11888,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       saveAgencyDB(db);
     }
     if (b.runNow === true) {
-      const r = await startDailyCloneTalk(client.id, { manual: true });
+      const topic = String(b.topic || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const r = await startDailyCloneTalk(client.id, { manual: true, topic });
       return res.status(r.status).json(r.body);
     }
     res.json({ success: true, autoTalks: normalizeAutoTalks(client.cloneConfig?.autoTalks) });
@@ -12795,17 +12834,23 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
     const runDailyChatgptCarouselTick = async () => {
       try {
-        const todayLocal = localDay(new Date());
+        const now = new Date();
+        const todayLocal = localDay(now);
         const db = readAgencyDB();
         let picked = null;
         for (const c of db.clients || []) {
           if (!c || c.archived || c.status === 'cancelled' || c.status === 'inactive') continue;
           if (c.autoContentConfig?.autoChatgptCarousels !== true) continue;
-          if (!String(c.igHandle || '').replace(/^@/, '').trim()) continue;
+          const igAcc = String(c.igHandle || '').replace(/^@/, '').trim();
+          if (!igAcc) continue;
           if (activeBrowsers.has(c.id)) continue;
           const cnt = getDailyAiCounts(c.autoContentConfig, todayLocal);
-          const needChatgpt = cnt.chatgpt < DAILY_AI_TARGET_PER_PROVIDER && cnt.chatgptBlockedDate !== todayLocal;
-          const needMeta = cnt.meta < DAILY_AI_TARGET_PER_PROVIDER && cnt.metaBlockedDate !== todayLocal;
+          const chatgptBlock = getAiProviderBlockInfo(c.autoContentConfig, 'chatgpt', igAcc, todayLocal, now);
+          const metaBlock = getAiProviderBlockInfo(c.autoContentConfig, 'meta', igAcc, todayLocal, now);
+          const needChatgpt = cnt.chatgpt < DAILY_AI_TARGET_PER_PROVIDER && !chatgptBlock.blocked;
+          const needMeta = cnt.meta < DAILY_AI_TARGET_PER_PROVIDER && !metaBlock.blocked;
+          // Alternar 1 y 1: le toca a la IA que menos carruseles hizo hoy (empate → ChatGPT)
+          if (needChatgpt && needMeta) { picked = { c, provider: cnt.chatgpt > cnt.meta ? 'meta' : 'chatgpt' }; break; }
           if (needChatgpt) { picked = { c, provider: 'chatgpt' }; break; }
           if (needMeta) { picked = { c, provider: 'meta' }; break; }
         }
@@ -12998,6 +13043,114 @@ export function mountAgencyRoutes(app, orchestrator) {
     return res.json({ success: true, autoContentConfig: client.autoContentConfig });
   });
 
+  function getAiProviderBlockInfo(cfg = {}, provider = 'chatgpt', igAccount = '', today = localDay(new Date()), now = new Date()) {
+    const nowMs = now.getTime();
+    const safeCfg = cfg && typeof cfg === 'object' ? cfg : {};
+    const untilField = `${provider}BlockedUntil`;
+    const resetTextField = `${provider}BlockedResetText`;
+    const reasonField = `${provider}BlockedReason`;
+    const msgField = `${provider}BlockedMessage`;
+
+    let bestUntilMs = 0;
+    let bestResetText = '';
+    let bestReason = '';
+    let bestMessage = '';
+
+    const rawUntil = String(safeCfg[untilField] || '').trim();
+    const dbUntilMs = rawUntil ? Date.parse(rawUntil) : NaN;
+    if (Number.isFinite(dbUntilMs) && dbUntilMs > nowMs) {
+      bestUntilMs = dbUntilMs;
+      bestResetText = String(safeCfg[resetTextField] || '').trim() || formatChatgptResetLabel(new Date(dbUntilMs), now);
+      bestReason = String(safeCfg[reasonField] || 'limit');
+      bestMessage = String(safeCfg[msgField] || '');
+    }
+
+    if (provider === 'chatgpt' && igAccount) {
+      const fileCd = getChatgptCooldown(igAccount, now);
+      if (fileCd) {
+        const fMs = Date.parse(fileCd.resetAt);
+        if (Number.isFinite(fMs) && fMs > nowMs && fMs >= bestUntilMs) {
+          bestUntilMs = fMs;
+          bestResetText = fileCd.resetText || formatChatgptResetLabel(new Date(fMs), now);
+          bestReason = 'limit';
+          bestMessage = fileCd.message || bestMessage;
+        }
+      }
+    }
+
+    if (bestUntilMs > nowMs) {
+      return {
+        blocked: true,
+        until: new Date(bestUntilMs).toISOString(),
+        resetText: bestResetText || formatChatgptResetLabel(new Date(bestUntilMs), now),
+        reason: bestReason || 'limit',
+        message: bestMessage
+      };
+    }
+
+    // Compatibilidad con bloqueo legacy por fecha local (solo si no hubo una hora explícita ya vencida)
+    const hasExpiredUntil = Boolean(rawUntil && Number.isFinite(dbUntilMs) && dbUntilMs <= nowMs);
+    const blockedDate = safeCfg.dailyAiCarouselCounts?.date === today
+      ? safeCfg.dailyAiCarouselCounts?.[`${provider}BlockedDate`]
+      : '';
+    if (!hasExpiredUntil && blockedDate === today) {
+      const fallbackUntil = nextLocalMidnight(now);
+      return {
+        blocked: true,
+        until: fallbackUntil.toISOString(),
+        resetText: formatChatgptResetLabel(fallbackUntil, now),
+        reason: String(safeCfg[reasonField] || 'daily_block'),
+        message: String(safeCfg[msgField] || '')
+      };
+    }
+
+    return { blocked: false, until: '', resetText: '', reason: '', message: '' };
+  }
+
+  function markAiProviderBlocked(clientId, provider, { igAccount = '', code = 3, limitEvent = null, now = new Date() } = {}) {
+    const today = localDay(now);
+    let savedUntil = '';
+    let savedResetText = '';
+    let savedMessage = '';
+    if (code === 3) {
+      const parsedMs = Date.parse(limitEvent?.resetAt || '');
+      const untilDate = Number.isFinite(parsedMs) && parsedMs > now.getTime() ? new Date(parsedMs) : nextLocalMidnight(now);
+      savedUntil = untilDate.toISOString();
+      savedResetText = formatChatgptResetLabel(untilDate, now);
+      savedMessage = String(limitEvent?.message || '').trim() || `Límite diario de imágenes alcanzado en ${provider === 'meta' ? 'Meta AI' : 'ChatGPT'}.`;
+      if (provider === 'chatgpt' && igAccount) {
+        recordChatgptCooldown(igAccount, { message: savedMessage, resetAt: savedUntil, resetText: savedResetText }, now);
+      }
+    }
+    try {
+      const dBlk = readAgencyDB();
+      const cBlk = (dBlk.clients || []).find(x => x.id === clientId);
+      if (cBlk) {
+        const prev = cBlk.autoContentConfig?.dailyAiCarouselCounts?.date === today
+          ? cBlk.autoContentConfig.dailyAiCarouselCounts
+          : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
+        const patch = {
+          ...(cBlk.autoContentConfig || {}),
+          dailyAiCarouselCounts: { ...prev, [`${provider}BlockedDate`]: today }
+        };
+        if (code === 3) {
+          patch[`${provider}BlockedUntil`] = savedUntil;
+          patch[`${provider}BlockedResetText`] = savedResetText;
+          patch[`${provider}BlockedReason`] = 'limit';
+          patch[`${provider}BlockedMessage`] = savedMessage;
+        } else if (code === 2) {
+          const curUntilMs = Date.parse(patch[`${provider}BlockedUntil`] || '');
+          if (!Number.isFinite(curUntilMs) || curUntilMs <= now.getTime()) {
+            patch[`${provider}BlockedReason`] = 'needs_login';
+          }
+        }
+        cBlk.autoContentConfig = patch;
+        saveAgencyDB(dBlk);
+      }
+    } catch {}
+    return { until: savedUntil, resetText: savedResetText, message: savedMessage };
+  }
+
   async function launchChatgptCarouselForClient(clientId, {
     sheets = 1,
     slideCount,
@@ -13022,7 +13175,45 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const normProvider = String(provider || '').trim().toLowerCase();
     const reqProvider = ['chatgpt', 'meta', 'auto'].includes(normProvider) ? normProvider : 'auto';
-    const activeProvider = reqProvider === 'meta' ? 'meta' : 'chatgpt';
+    let activeProvider = reqProvider === 'meta' ? 'meta' : 'chatgpt';
+
+    const nowCheck = new Date();
+    const todayCheck = localDay(nowCheck);
+    const chatgptBlock = getAiProviderBlockInfo(client.autoContentConfig, 'chatgpt', igAccount, todayCheck, nowCheck);
+    const metaBlock = getAiProviderBlockInfo(client.autoContentConfig, 'meta', igAccount, todayCheck, nowCheck);
+    if (reqProvider === 'auto' && activeProvider === 'chatgpt' && chatgptBlock.blocked) {
+      if (!metaBlock.blocked) {
+        activeProvider = 'meta';
+      } else {
+        if (_holdLock) activeBrowsers.delete(client.id);
+        return {
+          ok: false,
+          status: 429,
+          blockedUntil: chatgptBlock.until,
+          resetText: chatgptBlock.resetText,
+          error: `ChatGPT en pausa por límite hasta ${chatgptBlock.resetText} y Meta AI tampoco está disponible ahora.`
+        };
+      }
+    } else if (activeProvider === 'chatgpt' && chatgptBlock.blocked && chatgptBlock.reason === 'limit') {
+      if (_holdLock) activeBrowsers.delete(client.id);
+      return {
+        ok: false,
+        status: 429,
+        blockedUntil: chatgptBlock.until,
+        resetText: chatgptBlock.resetText,
+        error: `ChatGPT alcanzó su límite de imágenes. En pausa hasta ${chatgptBlock.resetText}: no se enviarán más solicitudes hasta esa hora.`
+      };
+    } else if (activeProvider === 'meta' && metaBlock.blocked && metaBlock.reason === 'limit') {
+      if (_holdLock) activeBrowsers.delete(client.id);
+      return {
+        ok: false,
+        status: 429,
+        blockedUntil: metaBlock.until,
+        resetText: metaBlock.resetText,
+        error: `Meta AI alcanzó su límite de imágenes. En pausa hasta ${metaBlock.resetText}: no se enviarán más solicitudes hasta esa hora.`
+      };
+    }
+
     const providerLabel = activeProvider === 'meta' ? 'Meta AI' : 'ChatGPT';
     const providerSite = activeProvider === 'meta' ? 'meta.ai' : 'chatgpt.com';
     const botScript = activeProvider === 'meta' ? 'meta-ai-carousel-bot.mjs' : 'chatgpt-carousel-bot.mjs';
@@ -13131,6 +13322,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     let closedOnce = false;
     const savedImages = [];
     let limitMsg = '';
+    let limitEvent = null;
     let buf = '';
     const onLine = (line) => {
       const img = parseChatgptBotStdout(line);
@@ -13139,10 +13331,11 @@ export function mountAgencyRoutes(app, orchestrator) {
         appendLog(key, `⬇️ Placa ${img.slide} recortada (${Math.round((img.sizeBytes || 0) / 1024)} KB)`);
         return;
       }
-      const lim = parseChatgptLimitLine(line);
-      if (lim) {
-        limitMsg = lim;
-        appendLog(key, `🛑 ${lim}`);
+      const limEvt = parseChatgptLimitEvent(line);
+      if (limEvt) {
+        limitEvent = limEvt;
+        limitMsg = limEvt.message;
+        appendLog(key, `🛑 ${limEvt.message}${limEvt.resetText ? ` (en pausa hasta ${limEvt.resetText})` : ''}`);
         return;
       }
       appendLog(key, line);
@@ -13170,27 +13363,35 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (buf.trim()) { onLine(buf.trim()); buf = ''; }
       const p = activeProcesses.get(key);
       if (p) p.status = code === 0 ? 'completed' : 'error';
-      const willFallbackToMeta = reqProvider === 'auto' && activeProvider === 'chatgpt' && !_fallbackTried && savedImages.length < 2 && (code === 2 || code === 3);
+      const hitLimit = code === 3 || Boolean(limitEvent);
+      const dbFreshChk = readAgencyDB();
+      const cFreshChk = (dbFreshChk.clients || []).find(x => x.id === clientId);
+      const metaNowBlocked = getAiProviderBlockInfo(cFreshChk?.autoContentConfig, 'meta', igAccount, localDay(new Date()), new Date()).blocked;
+      const willFallbackToMeta = reqProvider !== 'meta' && activeProvider === 'chatgpt' && !_fallbackTried && savedImages.length < 2 && (code === 2 || hitLimit) && !metaNowBlocked;
       if (!willFallbackToMeta) {
         activeBrowsers.delete(client.id);
       }
       try {
         // Fallback automático reteniendo el lock: nadie puede tomar el perfil Chrome en el medio
         if (willFallbackToMeta) {
-          const dBlk = readAgencyDB();
-          const cBlk = (dBlk.clients || []).find(x => x.id === clientId);
-          if (cBlk) {
-            const today = localDay(new Date());
-            const prev = cBlk.autoContentConfig?.dailyAiCarouselCounts?.date === today
-              ? cBlk.autoContentConfig.dailyAiCarouselCounts
-              : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
-            cBlk.autoContentConfig = {
-              ...(cBlk.autoContentConfig || {}),
-              dailyAiCarouselCounts: { ...prev, [`${activeProvider}BlockedDate`]: today }
-            };
-            saveAgencyDB(dBlk);
+          const blk = markAiProviderBlocked(clientId, activeProvider, {
+            igAccount,
+            code: hitLimit ? 3 : 2,
+            limitEvent
+          });
+          const reasonLabel = code === 2
+            ? 'falta sesión'
+            : `límite diario${blk.resetText ? ` hasta ${blk.resetText}` : ''}`;
+          if (hitLimit && cFreshChk) {
+            addAdminNotification(dbFreshChk, {
+              clientId: cFreshChk.id,
+              clientName: cFreshChk.businessName || igAccount,
+              type: 'chatgpt_carousel',
+              message: `🛑 ${cFreshChk.businessName || igAccount}: ${providerLabel} alcanzó el límite de imágenes. Queda en pausa hasta ${blk.resetText || 'mañana'} (pasando automáticamente a Meta AI).`
+            });
+            saveAgencyDB(dbFreshChk);
           }
-          setStatus({ state: 'running', topic: plan.topic, message: `ChatGPT no disponible (${code === 2 ? 'falta sesión' : 'límite diario'}). Probando automáticamente con Meta AI…` });
+          setStatus({ state: 'running', topic: plan.topic, message: `ChatGPT no disponible (${reasonLabel}). Probando automáticamente con Meta AI…` });
           const fbRes = await launchChatgptCarouselForClient(clientId, {
             sheets: sheetCount,
             provider: 'meta',
@@ -13202,22 +13403,12 @@ export function mountAgencyRoutes(app, orchestrator) {
           }).catch(err => ({ ok: false, error: err.message }));
           if (!fbRes?.ok) {
             activeBrowsers.delete(client.id);
-            setStatus({ state: 'error', topic: plan.topic, message: `ChatGPT no disponible y falló el paso a Meta AI: ${fbRes?.error || 'error desconocido'}` });
+            setStatus({ state: 'error', topic: plan.topic, message: `ChatGPT no disponible (${reasonLabel}) y falló el paso a Meta AI: ${fbRes?.error || 'error desconocido'}` });
           }
           return;
         }
         if (code === 2) {
-          const dBlk = readAgencyDB();
-          const cBlk = (dBlk.clients || []).find(x => x.id === clientId);
-          if (cBlk) {
-            const today = localDay(new Date());
-            const prev = cBlk.autoContentConfig?.dailyAiCarouselCounts?.date === today ? cBlk.autoContentConfig.dailyAiCarouselCounts : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
-            cBlk.autoContentConfig = {
-              ...(cBlk.autoContentConfig || {}),
-              dailyAiCarouselCounts: { ...prev, [`${activeProvider}BlockedDate`]: today }
-            };
-            saveAgencyDB(dBlk);
-          }
+          markAiProviderBlocked(clientId, activeProvider, { igAccount, code: 2 });
           setStatus({ state: 'needs_login', topic: plan.topic, message: `Iniciá sesión en ${providerSite} en el perfil Chrome "KS-${igAccount}" y volvé a intentar.` });
           const d = readAgencyDB();
           const c3 = (d.clients || []).find(x => x.id === clientId);
@@ -13287,8 +13478,7 @@ export function mountAgencyRoutes(app, orchestrator) {
               : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
             const nextCounts = {
               ...prev,
-              [activeProvider]: (Number(prev[activeProvider]) || 0) + 1,
-              ...(code === 3 ? { [`${activeProvider}BlockedDate`]: today } : {})
+              [activeProvider]: (Number(prev[activeProvider]) || 0) + 1
             };
             const prevArch = Array.isArray(cDone.autoContentConfig?.recentAiArchetypes) ? cDone.autoContentConfig.recentAiArchetypes : [];
             const nextArch = plan.archetype
@@ -13307,8 +13497,9 @@ export function mountAgencyRoutes(app, orchestrator) {
             };
             saveAgencyDB(dDone);
           }
-          if (code === 3) {
-            setStatus({ state: 'limit', topic: plan.topic, message: `Se guardaron ${ordered.length} placas con ${providerLabel} antes del límite diario.` });
+          if (hitLimit) {
+            const blk = markAiProviderBlocked(clientId, activeProvider, { igAccount, code: 3, limitEvent });
+            setStatus({ state: 'limit', topic: plan.topic, message: `Se guardaron ${ordered.length} placas con ${providerLabel} antes del límite. En pausa hasta ${blk.resetText || 'mañana'}.` });
           }
           try {
             const fresh2 = readAgencyDB();
@@ -13335,7 +13526,7 @@ export function mountAgencyRoutes(app, orchestrator) {
               }
               const added = insertNewCarouselsAtomic(clientId, created);
               if (added.length) recordEvolutionEvent('chatgpt_carousel', { clientId, provider: activeProvider, topic: plan.topic, archetype: plan.archetype || '', model: activeModelId || '', slides: ordered.length });
-              if (code !== 3) {
+              if (!hitLimit) {
                 setStatus({
                   state: 'done',
                   topic: plan.topic,
@@ -13357,19 +13548,21 @@ export function mountAgencyRoutes(app, orchestrator) {
           } catch (carErr) {
             setStatus({ state: 'error', topic: plan.topic, message: `Placas guardadas, pero falló el armado: ${carErr.message}` });
           }
-        } else if (code === 3) {
-          const dLim = readAgencyDB();
-          const cLim = (dLim.clients || []).find(x => x.id === clientId);
-          if (cLim) {
-            const today = localDay(new Date());
-            const prev = cLim.autoContentConfig?.dailyAiCarouselCounts?.date === today ? cLim.autoContentConfig.dailyAiCarouselCounts : { date: today, chatgpt: 0, meta: 0, chatgptBlockedDate: '', metaBlockedDate: '' };
-            cLim.autoContentConfig = {
-              ...(cLim.autoContentConfig || {}),
-              dailyAiCarouselCounts: { ...prev, [`${activeProvider}BlockedDate`]: today }
-            };
-            saveAgencyDB(dLim);
+        } else if (hitLimit) {
+          const blk = markAiProviderBlocked(clientId, activeProvider, { igAccount, code: 3, limitEvent });
+          const pauseNote = blk.resetText ? ` En pausa hasta ${blk.resetText}: no se enviarán más solicitudes hasta esa hora.` : '';
+          setStatus({ state: 'limit', topic: plan.topic, message: `${limitMsg || `Esta cuenta de ${providerLabel} alcanzó el límite diario.`}${pauseNote}` });
+          const dNotif = readAgencyDB();
+          const cNotif = (dNotif.clients || []).find(x => x.id === clientId);
+          if (cNotif) {
+            addAdminNotification(dNotif, {
+              clientId: cNotif.id,
+              clientName: cNotif.businessName || igAccount,
+              type: 'chatgpt_carousel',
+              message: `🛑 ${cNotif.businessName || igAccount}: ${providerLabel} alcanzó el límite de imágenes. No se enviarán más pedidos hasta ${blk.resetText || 'mañana'}.`
+            });
+            saveAgencyDB(dNotif);
           }
-          setStatus({ state: 'limit', topic: plan.topic, message: limitMsg || `Esta cuenta de ${providerLabel} alcanzó el límite diario.` });
         } else {
           setStatus({ state: 'error', topic: plan.topic, message: `Solo se obtuvieron ${savedImages.length} placa(s) de ${providerLabel}.` });
         }
@@ -13834,8 +14027,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           if (m) parsed = JSON.parse(m[0]);
         } catch {}
         if (parsed && Array.isArray(parsed.slides) && parsed.slides.length >= 2) {
-          const forbiddenRole = /^(gancho|hook|giro|prueba|costo|agitaci[oó]n|cta|cierre)$/i;
-          const cleanSlides = parsed.slides.slice(0, 8).map((s, idx) => {
+          const forbiddenRole = /\b(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre)\b/i;
+          const cleanSlides = parsed.slides.slice(0, 6).map((s, idx) => {
             const rawRole = String(s.role || '').trim();
             const safeRole = rawRole && !forbiddenRole.test(rawRole)
               ? rawRole
@@ -13843,8 +14036,8 @@ export function mountAgencyRoutes(app, orchestrator) {
             return {
               slide: idx + 1,
               role: safeRole,
-              headline: String(s.headline || s.title || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').trim(),
-              sub: String(s.sub || s.body || '').trim(),
+              headline: String(s.headline || s.title || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel').trim(),
+              sub: String(s.sub || s.body || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel').trim(),
               imageQuery: String(s.imageQuery || '').trim()
             };
           }).filter(s => s.headline);

@@ -22,6 +22,8 @@
       .ksd-pill-input:focus { border-color: #DC1786; }
       .ksd-select-box { width: 100%; height: 38px; padding: 0 28px 0 12px; border-radius: 12px; border: 1px solid rgba(var(--ks-ink-rgb), 0.14); background: var(--ks-navy); color: var(--ks-text); font-size: 12px; font-weight: 600; box-sizing: border-box; }
       .ksd-h-serif { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-weight: 700; color: var(--ks-text); line-height: 1.2; }
+      dialog.ksd-modal:modal { overscroll-behavior: contain; }
+      dialog.ksd-modal::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(4, 7, 18, 0.55); }
       @media (max-width: 640px) { .ksd-mat { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
     `;
     document.head?.appendChild(st);
@@ -57,7 +59,7 @@
   const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['sala', 'Sala de Trabajo'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
-    search: '', matFilter: 'available', matFolder: '', avatarLook: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
+    search: '', matFilter: 'available', matFolder: '', avatarLook: '', avatarLocsOpen: false, matLimit: 40, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false, ajustesSub: 'config',
     pendingSel: new Set(),
@@ -1228,8 +1230,9 @@
     const fixed = Object.keys(avatarSceneBody(c)).length;
     const picked = sc && [...(sc.rubro || []), ...(sc.vida || [])].find(x => x.id === s.location);
     const rotating = !sc ? [] : s.location === 'auto_vida' ? (sc.vida || []) : s.location === 'auto_rubro' ? (sc.rubro || []) : !s.location ? [...(sc.rubro || []), ...(sc.libertad || !sc.rubro?.length ? (sc.vida || []) : [])] : [];
+    const forceWhiteShirt = Boolean(c.avatarConfig?.forceWhiteShirt);
     const preview = keepPhoto
-      ? 'Se mantiene exactamente el lugar, la luz, la ropa, los tatuajes y el estilo de la foto subida (sin imponer remera blanca ni cambiar el fondo).'
+      ? 'Se mantiene exactamente el lugar, la luz, la ropa, los tatuajes y el estilo de la foto subida (sin cambiar el fondo ni la ropa).'
       : picked
         ? `La persona está en ${esc(picked.prompt)}.`
         : rotating.length ? `Cada video usa otro escenario: ${rotating.map(x => esc(x.label)).join(' · ')}.` : 'En automático cada video combina un escenario del rubro, ángulo y estilo distintos.';
@@ -1246,7 +1249,7 @@
       </div>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--ks-text);padding:8px 10px;border-radius:10px;background:${keepPhoto ? 'rgba(245,185,66,0.14)' : 'rgba(var(--ks-ink-rgb),0.04)'};border:1px solid ${keepPhoto ? 'rgba(245,185,66,0.45)' : 'rgba(var(--ks-ink-rgb),0.12)'}">
         <input data-avatar-scene="keepPhoto" type="checkbox"${keepPhoto ? ' checked' : ''} style="width:16px;height:16px;accent-color:#f5b942">
-        <span>📷 Mantener lugar, ropa y estilo de la foto (sin remera blanca)</span>
+        <span>📷 Mantener también el fondo y la luz de la foto${forceWhiteShirt ? ' (sin remera blanca)' : ''}</span>
       </label>
       <div class="ksd-soft-box">
         <div style="font-size:12px;font-weight:700;color:var(--ks-magenta-text,#DC1786);margin-bottom:3px">Prompt del escenario</div>
@@ -1376,6 +1379,7 @@
     const allLocs = [...expected, ...extras];
     const missing = expected.filter(x => !(counts.get(x.id) > 0)).length;
     const active = S.avatarLoc || '';
+    const isOpen = Boolean(S.avatarLocsOpen);
     const chip = (id, label, n, isMissing = false) => {
       const on = active === id;
       const border = on ? 'rgba(245,185,66,0.75)' : isMissing ? 'rgba(244,63,94,0.35)' : 'rgba(var(--ks-ink-rgb),0.14)';
@@ -1384,17 +1388,23 @@
       return `<button type="button" data-a="avatarLocFilter" data-loc="${esc(id)}" style="height:26px;padding:0 9px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">${esc(label)} · ${n}</button>`;
     };
     const noneCount = counts.get('_none') || 0;
+    const totalLocs = allLocs.length + (noneCount ? 1 : 0);
+    const activeLabel = active ? (active === '_none' ? 'Sin lugar' : avatarLocationLabel(c, active)) : '';
     return `<div style="display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.12)">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
         <strong style="font-size:12px;color:var(--ks-text)">📍 Lugares grabados</strong>
         <span style="font-size:11px;color:${missing ? 'var(--ks-rose-text)' : 'var(--ks-green-text)'};font-weight:700">${expected.length ? (missing ? `Faltan ${missing} lugar${missing === 1 ? '' : 'es'}` : 'Todos cubiertos') : `${counts.size - (noneCount ? 1 : 0)} lugar(es)`}</span>
-        ${active ? `<button type="button" data-a="avatarLocFilter" data-loc="" style="margin-left:auto;height:24px;padding:0 8px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.18);background:transparent;color:var(--ks-text-soft);font-size:11px;cursor:pointer">Mostrar todos</button>` : ''}
+        ${active && !isOpen ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:rgba(245,185,66,0.22);border:1px solid rgba(245,185,66,0.55);color:var(--ks-gold-text);font-size:11px;font-weight:700">${esc(activeLabel)}<button type="button" data-a="avatarLocFilter" data-loc="" aria-label="Quitar filtro" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;font-weight:700;line-height:1">×</button></span>` : ''}
+        <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+          ${active && isOpen ? `<button type="button" data-a="avatarLocFilter" data-loc="" style="height:26px;padding:0 9px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.18);background:transparent;color:var(--ks-text-soft);font-size:11px;font-weight:600;cursor:pointer">Mostrar todos</button>` : ''}
+          <button type="button" data-a="avatarLocsToggle" aria-expanded="${isOpen ? 'true' : 'false'}" style="height:26px;padding:0 10px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${isOpen ? 'rgba(245,185,66,0.18)' : 'var(--ks-raised)'};color:var(--ks-gold-text);font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">${isOpen ? 'Ocultar filtro ▴' : `Ver todos (${totalLocs}) ▾`}</button>
+        </div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">
+      ${isOpen ? `<div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid rgba(var(--ks-ink-rgb),0.08)">
         ${chip('', 'Todos', vids.length)}
         ${allLocs.map(x => { const n = counts.get(x.id) || 0; return chip(x.id, x.label, n, n === 0); }).join('')}
         ${noneCount ? chip('_none', 'Sin lugar', noneCount, false) : ''}
-      </div>
+      </div>` : ''}
     </div>`;
   }
   function avatarClipBox(u, i, sel, c = null) {
@@ -1510,7 +1520,7 @@
       if (lookId) {
         return server.byLook?.[lookId] || summarizeAvatarCounts({ gancho: 0, conector: 0, cierre: 0, silent: 0 });
       }
-      if (server.whiteLook) return { ...server.whiteLook, scopeLabel: 'Remera blanca', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
+      if (c.avatarConfig?.forceWhiteShirt && server.whiteLook) return { ...server.whiteLook, scopeLabel: 'Remera blanca', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
       return { ...server, scopeLabel: 'Total', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
     }
     const est = estimateAvatarInventory(avatarItems, lookId);
@@ -1560,7 +1570,7 @@
           <button type="button" data-a="avatarHooksOnly" title="Grabar 3 ganchos de apertura" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🪝 3 ganchos</button>
           <button type="button" data-a="avatarConnectors" title="Grabar 3 conectores/giros para unir ideas" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🔗 3 conectores</button>
           <button type="button" data-a="avatarClosers" title="3 clips de cierre (mano a la cámara, saludo, señalar el botón…) para que el director termine los videos" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">👋 3 cierres</button>
-          <button type="button" data-a="avatarSilent" title="Video de ~10 s sin hablar (remera blanca, boca cerrada, gestos naturales) reutilizable mientras explicás con textos o voz en off" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🤫 Silencio 10 s</button>
+          <button type="button" data-a="avatarSilent" title="Video de ~10 s sin hablar (boca cerrada, gestos naturales) reutilizable mientras explicás con textos o voz en off" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:11px;font-weight:600;cursor:pointer">🤫 Silencio 10 s</button>
         </div>
       </div>`;
   }
@@ -1579,6 +1589,7 @@
     loadAvatarInventory(c);
     const invView = getAvatarInventoryView(c, avatarItems);
     const hasSilent = avatarItems.some(u => u && u.status !== 'trashed' && (u.avatarRole === 'silent' || u.spokenRole === 'silencio'));
+    const forceWhiteShirt = Boolean(cfg.forceWhiteShirt);
     return `
       <div class="ksd-bento-2col">
         <div class="ksd-bento-col">
@@ -1596,7 +1607,7 @@
                     <span style="padding:2px 9px;border-radius:999px;background:var(--ks-raised);color:var(--ks-text);font-size:11px;font-weight:700">${avatarItems.length} clips</span>
                     <span style="padding:2px 9px;border-radius:999px;background:${hasSilent ? 'rgba(16,185,129,0.16)' : 'rgba(245,185,66,0.22)'};color:${hasSilent ? 'var(--ks-green-text)' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700">Silencio 10 s: ${hasSilent ? 'listo' : 'falta'}</span>
                   </div>
-                  <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">3 frases por toma · remera blanca fija · cambio de ángulo automático</div>
+                  <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">3 frases por toma · ${forceWhiteShirt ? 'remera blanca fija' : 'mantiene la ropa de la foto'} · cambio de ángulo automático</div>
                 </div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -1604,6 +1615,13 @@
                 <button type="button" data-a="openFabrica" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(220,23,134,0.28);white-space:nowrap">🎬 Abrir en Fábrica</button>
               </div>
             </div>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer;font-size:12px;font-weight:600;color:var(--ks-text);padding:9px 12px;border-radius:12px;background:${forceWhiteShirt ? 'rgba(16,185,129,0.12)' : 'rgba(var(--ks-ink-rgb),0.04)'};border:1px solid ${forceWhiteShirt ? 'rgba(16,185,129,0.45)' : 'rgba(var(--ks-ink-rgb),0.12)'}">
+              <span style="display:inline-flex;align-items:center;gap:8px">
+                <input id="ksdAvatarWhiteShirt" type="checkbox"${forceWhiteShirt ? ' checked' : ''} style="width:16px;height:16px;accent-color:#10b981">
+                <span>👕 Fijar remera blanca para este cliente</span>
+              </span>
+              <span style="font-size:11px;font-weight:700;color:${forceWhiteShirt ? 'var(--ks-green-text)' : 'var(--ks-text-muted)'}">${forceWhiteShirt ? 'Activada solo acá' : 'Apagada · usa la ropa de su foto'}</span>
+            </label>
             ${renderAvatarBalanceCard(invView)}
             <div class="ksd-grid-2">
               <div class="ksd-soft-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -1636,9 +1654,11 @@
               <button type="button" data-a="avatarAddHook" style="flex:0 0 auto;height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-raised);color:var(--ks-text);font-size:12px;font-weight:700;cursor:pointer">+ Gancho</button>
             </div>
           </section>
+        </div>
+        <div class="ksd-bento-col">
+          ${renderCloneTalksSection(c)}
           ${avatarScenePicker(c)}
         </div>
-        ${renderCloneTalksSection(c)}
       </div>
       ${renderAvatarLooksSection(c, all, sel)}`;
   }
@@ -1834,6 +1854,55 @@
       cloneTalksTimer = setTimeout(() => { if (['folder_avatar', 'folder_mi_clon'].includes(S.matFolder) && S.clientId === c.id) loadCloneTalks(c, { quiet: true }).then(() => g('loadOverview')?.(true)); }, 10000);
     }
   }
+  function openCustomAutoTalkDialog(c, nextTopic = '') {
+    const d = document.createElement('dialog');
+    d.className = 'premium-dialog ksd-modal';
+    d.setAttribute('aria-labelledby', 'ksdAutoTalkModalTitle');
+    d.setAttribute('closedby', 'any');
+    d.style.cssText = 'max-width:480px;width:92vw;padding:20px;background:var(--ks-card);color:var(--ks-text);border:1px solid rgba(245,185,66,.35);border-radius:16px;';
+    d.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:12px;margin:0">
+      <div style="display:flex;align-items:center;gap:8px">
+        <h1 id="ksdAutoTalkModalTitle" class="ksd-h-serif" style="margin:0;font-size:20px;color:var(--ks-gold-text)">Crear charla con IA</h1>
+        <button type="button" data-close-modal aria-label="Cerrar" style="${T.btnGhost};height:32px;padding:0 10px;margin-left:auto">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.45">Escribí el tema específico del que querés que hable la IA. Si lo dejás vacío, usa el próximo tema automático del nicho.</div>
+      ${nextTopic ? `<div style="padding:8px 11px;border-radius:10px;background:var(--ks-raised);font-size:12px;color:var(--ks-text-soft)">Próximo tema sugerido: <strong style="color:var(--ks-text)">${esc(nextTopic)}</strong></div>` : ''}
+      <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--ks-text)">Tema específico (opcional)
+        <input id="ksdAutoTalkTopicInput" type="text" maxlength="140" autofocus placeholder="${esc(nextTopic || 'Ej: El error que más clientes te hace perder')}" class="ksd-pill-input" style="width:100%;flex:none">
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+        <button type="button" data-close-modal style="${T.btnGhost};height:36px;padding:0 14px;border-radius:999px;font-size:12px;font-weight:600">Cancelar</button>
+        <button type="submit" value="create" style="height:36px;padding:0 16px;border-radius:999px;border:0;background:linear-gradient(135deg,#7C5800,#b47d00);color:#fff;font-size:12px;font-weight:700;cursor:pointer">✨ Crear charla con IA</button>
+      </div>
+    </form>`;
+    d.querySelectorAll('[data-close-modal]').forEach(btn => { btn.onclick = () => d.close('cancel'); });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e) => {
+        const r = d.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      d.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+      d.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) d.close(); });
+    }
+    d.addEventListener('close', async () => {
+      const action = d.returnValue;
+      const customTopic = String(d.querySelector('#ksdAutoTalkTopicInput')?.value || '').trim();
+      d.returnValue = '';
+      d.remove();
+      if (action !== 'create') return;
+      try {
+        toast(customTopic ? `🤖 Escribiendo charla con IA sobre «${customTopic}»…` : '🤖 Escribiendo la charla del día con IA…');
+        const payload = customTopic ? { runNow: true, topic: customTopic } : { runNow: true };
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/auto-talks`, { method: 'POST', body: JSON.stringify(payload) }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudo crear la charla');
+        toast(r.review ? `📝 «${r.title || 'Charla'}»: ${r.message}` : `🎙️ «${r.title || 'Charla'}»: ${r.message || 'en marcha'}`);
+      } catch (err) { toast(err.message); }
+      loadCloneTalks(c);
+    }, { once: true });
+    document.body.appendChild(d);
+    d.showModal();
+  }
   const TALK_STATUS = { draft: ['Borrador', 'var(--ks-text-muted)'], review: ['👀 Para revisar', 'var(--ks-violet-text)'],generating: ['⏳ Generando frases', 'var(--ks-gold-text)'], composing: ['🎞️ Uniendo', 'var(--ks-gold-text)'], done: ['✅ Lista', 'var(--ks-green-text)'], error: ['⚠️ Se frenó', 'var(--ks-rose-text)'] };
   /** Estado del bot que crea una charla por día (activar, progreso del «vocabulario», hacer la de hoy). */
   function autoTalksBox(c, entry) {
@@ -1852,7 +1921,7 @@
       <div style="font-size:12px;color:var(--ks-text-soft)">Próximo tema: <strong style="color:var(--ks-text)">${esc(a.nextTopic || '—')}</strong></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <div style="flex:1;height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.12);overflow:hidden"><div style="width:${Math.max(pct, 3)}%;height:100%;border-radius:999px;background:#DC1786"></div></div>
-        <button type="button" data-a="cloneAutoTalkNow" ${running ? 'disabled' : ''} style="flex:0 0 auto;height:30px;padding:0 12px;border-radius:999px;border:0;background:linear-gradient(135deg,#7C5800,#b47d00);color:#fff;font-size:12px;font-weight:700;cursor:pointer;${running ? 'opacity:.5;cursor:not-allowed' : ''}">Hacer una ahora</button>
+        <button type="button" data-a="cloneAutoTalkNow" data-next-topic="${esc(a.nextTopic || '')}" ${running ? 'disabled' : ''} style="flex:0 0 auto;height:30px;padding:0 12px;border-radius:999px;border:0;background:linear-gradient(135deg,#7C5800,#b47d00);color:#fff;font-size:12px;font-weight:700;cursor:pointer;${running ? 'opacity:.5;cursor:not-allowed' : ''}">✨ Crear charla con IA</button>
       </div>
       ${cfg.lastError ? `<div style="font-size:12px;color:var(--ks-rose-text)">Última vez: ${esc(cfg.lastError)}</div>` : ''}
     </div>`;
@@ -2124,6 +2193,23 @@
       const autoCarOn = Boolean(autoCfg.autoCarouselsFromFeed);
       const autoCgptOn = Boolean(autoCfg.autoChatgptCarousels);
       const cgptSt = c.chatgptCarouselStatus || null;
+      const nowMs = Date.now();
+      const fmtBlockUntil = (iso) => {
+        const d = new Date(iso);
+        if (!Number.isFinite(d.getTime())) return '';
+        const pad = n => String(n).padStart(2, '0');
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      };
+      const cgptUntilMs = Date.parse(autoCfg.chatgptBlockedUntil || '');
+      const cgptPaused = Number.isFinite(cgptUntilMs) && cgptUntilMs > nowMs;
+      const cgptPauseLabel = cgptPaused ? (autoCfg.chatgptBlockedResetText || fmtBlockUntil(autoCfg.chatgptBlockedUntil)) : '';
+      const metaUntilMs = Date.parse(autoCfg.metaBlockedUntil || '');
+      const metaPaused = Number.isFinite(metaUntilMs) && metaUntilMs > nowMs;
+      const metaPauseLabel = metaPaused ? (autoCfg.metaBlockedResetText || fmtBlockUntil(autoCfg.metaBlockedUntil)) : '';
+      const cgptPauseBanner = [
+        cgptPaused ? `<div style="padding:8px 12px;border-radius:10px;font-size:12px;background:rgba(245,185,66,0.14);border:1px solid rgba(245,185,66,0.4);color:var(--ks-text)">🛑 <strong>ChatGPT en pausa:</strong> alcanzó su límite de imágenes. No se enviarán más pedidos hasta <strong>${esc(cgptPauseLabel)}</strong>.</div>` : '',
+        metaPaused ? `<div style="padding:8px 12px;border-radius:10px;font-size:12px;background:rgba(245,185,66,0.14);border:1px solid rgba(245,185,66,0.4);color:var(--ks-text)">🛑 <strong>Meta AI en pausa:</strong> alcanzó su límite de imágenes. No se enviarán más pedidos hasta <strong>${esc(metaPauseLabel)}</strong>.</div>` : ''
+      ].filter(Boolean).join('');
       const cgptNote = cgptSt?.message
         ? `<div style="padding:8px 12px;border-radius:10px;font-size:12px;background:${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.14)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)'};border:1px solid ${cgptSt.state === 'needs_login' || cgptSt.state === 'limit' ? 'rgba(245,185,66,0.4)' : cgptSt.state === 'error' ? 'rgba(239,68,68,0.35)' : 'rgba(16,185,129,0.35)'};color:var(--ks-text)">${cgptSt.state === 'running' ? '⏳' : cgptSt.state === 'needs_login' ? '🔐' : cgptSt.state === 'limit' ? '🛑' : cgptSt.state === 'error' ? '⚠️' : '✅'} <strong>${cgptSt.provider === 'meta' ? 'Meta AI' : 'ChatGPT'}:</strong> ${esc(cgptSt.message)}</div>`
         : '';
@@ -2135,13 +2221,14 @@
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="autoCarouselsFromFeed" title="Diseña automáticamente con texto editorial tus carpetas de fotos propias (no toca los de ChatGPT ni Meta AI)" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCarOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCarOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoCarOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCarOn ? '🟢 Auto-Carruseles: ON' : '⏸ Auto-Carruseles: OFF'}</button>
             <button type="button" data-a="toggleAutoContent" data-key="autoChatgptCarousels" title="Genera automáticamente hasta 3 carruseles por día con ChatGPT y 3 con Meta AI (con mejora de calidad automática)" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCgptOn ? 'rgba(139,92,246,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCgptOn ? 'rgba(139,92,246,0.18)' : 'transparent'};color:${autoCgptOn ? 'var(--ks-violet-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCgptOn ? '🟢 Auto-IA 3+3: ON' : '⏸ Auto-IA 3+3: OFF'}</button>
-            <button type="button" data-a="chatgptGenerateCarousel" data-provider="chatgpt" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px" title="Genera 1 hoja 2×2 en ChatGPT y la corta en 4 placas 1080×1350">🎨 ChatGPT 4 placas</button>
-            <button type="button" data-a="chatgptGenerateCarousel" data-provider="meta" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px" title="Genera 1 hoja 2×2 en Meta AI y la corta en 4 placas 1080×1350">✨ Meta AI 4 placas</button>
+            <button type="button" data-a="chatgptGenerateCarousel" data-provider="chatgpt" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px${cgptPaused ? ';opacity:0.55' : ''}" title="${cgptPaused ? `En pausa por límite hasta ${esc(cgptPauseLabel)}` : 'Genera 1 hoja 2×2 en ChatGPT y la corta en 4 placas 1080×1350'}">${cgptPaused ? `⏸ ChatGPT (${esc(cgptPauseLabel)})` : '🎨 ChatGPT 4 placas'}</button>
+            <button type="button" data-a="chatgptGenerateCarousel" data-provider="meta" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px${metaPaused ? ';opacity:0.55' : ''}" title="${metaPaused ? `En pausa por límite hasta ${esc(metaPauseLabel)}` : 'Genera 1 hoja 2×2 en Meta AI y la corta en 4 placas 1080×1350'}">${metaPaused ? `⏸ Meta AI (${esc(metaPauseLabel)})` : '✨ Meta AI 4 placas'}</button>
             <button type="button" data-a="autoGenerateCarousels" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar carruseles ahora</button>
             <button type="button" data-a="photos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🧩 + Nuevo carrusel</button>
             <button type="button" data-a="uploadToFolder" data-cat="feed" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Feed</button>
           </div>
         </div>
+        ${cgptPauseBanner}
         ${cgptNote}
         <div style="display:flex;flex-direction:column;gap:8px">
           <div style="font-size:13px;font-weight:700;color:var(--ks-gold-text)">🧩 Carruseles (${carousels.size}) <span style="font-weight:400;color:var(--ks-text-muted)">· Cada subcarpeta es 1 carrusel</span></div>
@@ -3104,6 +3191,10 @@
         renderScreen();
       } catch (err) { toast(err.message); }
     },
+    avatarLocsToggle: () => {
+      S.avatarLocsOpen = !S.avatarLocsOpen;
+      renderScreen();
+    },
     avatarLocFilter: (el) => {
       S.avatarLoc = String(el.dataset.loc || '');
       renderScreen();
@@ -3164,7 +3255,7 @@
         toast('⚖️ Iniciando tanda equilibrada con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST',
-          body: JSON.stringify({ photoUrl, kind: 'balanced', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+          body: JSON.stringify({ photoUrl, kind: 'balanced', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         invalidateAvatarInventory(c.id);
@@ -3178,7 +3269,7 @@
       try {
         toast('🔗 Generando 3 conectores con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
-          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'connectors', maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'connectors', maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         invalidateAvatarInventory(c.id);
@@ -3192,7 +3283,7 @@
       try {
         toast('👋 Generando 3 cierres de escena con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
-          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         invalidateAvatarInventory(c.id);
@@ -3204,9 +3295,9 @@
       const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
       if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
       try {
-        toast('🤫 Generando video en silencio de 10 s con remera blanca...');
+        toast(c.avatarConfig?.forceWhiteShirt ? '🤫 Generando video en silencio de 10 s con remera blanca...' : '🤫 Generando video en silencio de 10 s...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
-          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'silent', maxVideos: 1, ...avatarSceneBody(c) })
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'silent', maxVideos: 1, forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         invalidateAvatarInventory(c.id);
@@ -3222,7 +3313,7 @@
         toast('🪝 Generando 3 ganchos con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST',
-          body: JSON.stringify({ photoUrl, kind: 'hooks', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+          body: JSON.stringify({ photoUrl, kind: 'hooks', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         invalidateAvatarInventory(c.id);
@@ -3238,7 +3329,7 @@
         toast('⚖️ Iniciando tanda equilibrada con Gemini...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST',
-          body: JSON.stringify({ photoUrl, kind: 'balanced', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', ...avatarSceneBody(c) })
+          body: JSON.stringify({ photoUrl, kind: 'balanced', hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR', forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         invalidateAvatarInventory(c.id);
@@ -3373,15 +3464,9 @@
         });
       }
     },
-    cloneAutoTalkNow: async () => {
+    cloneAutoTalkNow: (el) => {
       const c = clientById(S.clientId); if (!c) return;
-      try {
-        toast('🤖 Escribiendo la charla del día con IA…');
-        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/auto-talks`, { method: 'POST', body: JSON.stringify({ runNow: true }) }, true);
-        if (!r?.success) throw new Error(r?.error || 'No se pudo crear la charla');
-        toast(r.review ? `📝 «${r.title || 'Charla'}»: ${r.message}` : `🎙️ «${r.title || 'Charla'}»: ${r.message || 'en marcha'}`);
-      } catch (err) { toast(err.message); }
-      loadCloneTalks(c);
+      openCustomAutoTalkDialog(c, el?.dataset?.nextTopic || cloneTalksCache.get(c.id)?.auto?.nextTopic || '');
     },
     cloneTalkSave: async () => {
       const c = clientById(S.clientId); if (!c) return;
@@ -4320,13 +4405,31 @@
         if (k === 'keepPhoto') {
           const on = Boolean(e.target.checked);
           setAvatarScene(c.id, { keepPhoto: on });
-          toast(on ? '📷 Se mantiene lugar, ropa y estilo de la foto (sin remera blanca)' : '👕 Volvió el modo con escenario y remera blanca');
+          toast(on ? '📷 Se mantiene también el fondo y la luz de la foto' : '🎬 Volvió el modo con escenario rotativo');
           renderScreen();
           return;
         }
         setAvatarScene(c.id, { [k]: k === 'extra' ? String(e.target.value || '').trim().slice(0, 300) : e.target.value });
         toast(e.target.value ? '🎬 Guardado: los próximos videos usan esto' : '🔀 En automático: cambia en cada video');
         renderScreen();
+        return;
+      }
+      if (e.target.id === 'ksdAvatarWhiteShirt') {
+        const c = clientById(S.clientId);
+        if (!c) return;
+        const on = Boolean(e.target.checked);
+        try {
+          const saved = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ forceWhiteShirt: on }) });
+          if (saved?.success) {
+            c.avatarConfig = saved.avatarConfig;
+            invalidateAvatarInventory(c.id);
+            renderScreen();
+            toast(on ? '👕 Remera blanca fijada solo para este cliente' : '📷 Remera blanca quitada: se mantiene la ropa de su foto');
+          } else throw new Error(saved?.error || 'No se pudo guardar');
+        } catch (err) {
+          e.target.checked = !on;
+          toast(err.message);
+        }
         return;
       }
       if (e.target.id === 'ksdAvatarVoice' || e.target.id === 'ksdAvatarLang') {

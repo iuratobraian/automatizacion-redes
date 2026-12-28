@@ -1127,32 +1127,39 @@
         const q = String(bt.imageQuery || bt.visual || phraseQuery(bt.text || row.hook || '', row, k) || 'minimal workspace dark').trim();
         const hits = await pixabayVideos(q, 1, seedOf(`${row.id || ''}|${row.hook || ''}|${k}`), row, 'photo', bt.text || row.hook || '').catch(() => []);
         const picked = hits?.[0];
-        if (!picked?.url) continue;
+        if (!picked?.url) {
+          row.clips.push({ type: 'image', mediaIndex: -1, duration: SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
+          continue;
+        }
         usedIds.add(String(picked.id));
         used.pixabay.add(String(picked.id));
         let mediaIndex = byUrl.has(picked.url) ? byUrl.get(picked.url) : -1;
         if (mediaIndex < 0) {
           const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(picked.url)}`;
-          const imgEl = await new Promise(resolve => {
+          const loaded = await new Promise(resolve => {
             const el = new Image();
             el.crossOrigin = 'anonymous';
-            el.onload = () => resolve(el);
+            el.onload = () => resolve({ el, src: proxyUrl });
             el.onerror = () => {
               const direct = new Image();
               direct.crossOrigin = 'anonymous';
-              direct.onload = () => resolve(direct);
+              direct.onload = () => resolve({ el: direct, src: picked.url });
               direct.onerror = () => resolve(null);
               direct.src = picked.url;
             };
             el.src = proxyUrl;
           });
-          if (!imgEl) continue;
+          if (!loaded) {
+            row.clips.push({ type: 'image', mediaIndex: -1, duration: SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
+            continue;
+          }
           mediaIndex = window.ReelStudio.state.images.length;
-          window.ReelStudio.state.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: picked.url, img: imgEl, width: imgEl.naturalWidth || 1080, height: imgEl.naturalHeight || 1350 });
+          window.ReelStudio.state.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: loaded.src, img: loaded.el, width: loaded.el.naturalWidth || 1080, height: loaded.el.naturalHeight || 1350 });
           byUrl.set(picked.url, mediaIndex);
         }
         row.clips.push({ type: 'image', mediaIndex, duration: SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
       }
+      if (!row.clips.some(c => c.mediaIndex >= 0)) row.clips = [];
     }
 
     row.avatarMode = false;

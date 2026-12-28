@@ -122,27 +122,33 @@
         let hits = await searchCleanStockPhotos(q, usedIds, 1 + (k % 2));
         if (!hits.length) hits = await searchCleanStockPhotos(buildStockPhotoQuery({}, topicLabel, k + 1), usedIds, 1);
         const picked = hits[0];
-        if (!picked?.url) continue;
+        if (!picked?.url) {
+          clips.push({ type: 'image', mediaIndex: -1, duration: STATIC_SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
+          continue;
+        }
         usedIds.add(String(picked.id));
         let mediaIndex = loadedByUrl.has(picked.url) ? loadedByUrl.get(picked.url) : -1;
         if (mediaIndex < 0) {
           const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(picked.url)}`;
-          const img = await new Promise(resolve => {
+          const loaded = await new Promise(resolve => {
             const el = new Image();
             el.crossOrigin = 'anonymous';
-            el.onload = () => resolve(el);
+            el.onload = () => resolve({ el, src: proxyUrl });
             el.onerror = () => {
               const direct = new Image();
               direct.crossOrigin = 'anonymous';
-              direct.onload = () => resolve(direct);
+              direct.onload = () => resolve({ el: direct, src: picked.url });
               direct.onerror = () => resolve(null);
               direct.src = picked.url;
             };
             el.src = proxyUrl;
           });
-          if (!img) continue;
+          if (!loaded) {
+            clips.push({ type: 'image', mediaIndex: -1, duration: STATIC_SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
+            continue;
+          }
           mediaIndex = st.images.length;
-          st.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: picked.url, img, width: img.naturalWidth || img.width || 1080, height: img.naturalHeight || img.height || 1350, stockSource: picked.source || 'pixabay' });
+          st.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: loaded.src, img: loaded.el, width: loaded.el.naturalWidth || loaded.el.width || 1080, height: loaded.el.naturalHeight || loaded.el.height || 1350, stockSource: picked.source || 'pixabay' });
           loadedByUrl.set(picked.url, mediaIndex);
         }
         clips.push({
@@ -154,11 +160,12 @@
           bgEffect: 'none'
         });
       }
+      const hasAnyRealImg = clips.some(c => c.mediaIndex >= 0);
       // Si no se encontraron fotos limpias, queda con fondo editorial sólido (sin texto viejo ni videos).
-      if (clips.length && (!Array.isArray(row.clips) || !row.clips.length)) {
+      if (hasAnyRealImg && (!Array.isArray(row.clips) || !row.clips.length)) {
         row.clips = clips;
         try { window.ReelStudio?.drawCurrent?.(0); } catch {}
-        return clips.length;
+        return clips.filter(c => c.mediaIndex >= 0).length;
       }
     } catch {}
     return 0;
@@ -190,9 +197,9 @@
       return {
         kind: isFirst ? 'hook' : (isLast ? 'close' : 'screen'),
         stage: isFirst ? 'hook' : (isLast ? 'cta' : 'body'),
-        kicker: isFirst ? '' : (isLast ? 'PARA GUARDAR' : String(s.role || `PUNTO ${idx}`).replace(/^(gancho|hook|giro|prueba|costo|agitaci[oó]n|cta|cierre)$/i, `PUNTO ${idx}`).toUpperCase()),
-        text: String(s.headline || r.hook || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').trim(),
-        sub: String(s.sub || (isLast ? (bp?.cta || r.cta || '') : '')).replace(/\breel\b/gi, 'carrusel').trim(),
+        kicker: isFirst ? '' : (isLast ? 'PARA GUARDAR' : String(s.role || `PUNTO ${idx}`).replace(/.*\b(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre)\b.*/i, `PUNTO ${idx}`).toUpperCase()),
+        text: String(s.headline || r.hook || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel').trim(),
+        sub: String(s.sub || (isLast ? (bp?.cta || r.cta || '') : '')).replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel').trim(),
         imageQuery: String(s.imageQuery || s.visual || '').trim(),
         start,
         dur: STATIC_SLIDE_DUR,
@@ -329,6 +336,7 @@
           hook: String(bp.hook || bp.title || slideList[0]?.headline || 'Carrusel Editorial').trim(),
           reveal: String(bp.cta || '').trim(),
           description,
+          caption: String(bp.caption || description || '').trim(),
           cta: String(bp.cta || ''),
           format: 'carousel',
           avatarMode: false,
@@ -643,40 +651,12 @@
   };
 
   function cleanupDuplicateCarouselBtns() {
-    document.querySelectorAll('[id^="directorBuildCarouselBtn_"]').forEach(el => el.remove());
-  }
-
-  function mountScheduleBtn() {
-    const exportBtn = document.getElementById('export');
-    if (!exportBtn || document.getElementById('ksSendToScheduleBtn')) return;
-    const btn = document.createElement('button');
-    btn.id = 'ksSendToScheduleBtn';
-    btn.type = 'button';
-    btn.className = 'secondary-btn fx-ic icon-tip';
-    btn.textContent = '📤 Enviar para programar';
-    btn.title = 'Envía este reel o carrusel directo a la cola del perfil sin descargarlo a tu compu';
-    btn.onclick = () => {
-      const kindOn = document.querySelector('#outKindGroup .on')?.dataset?.kind || 'reel';
-      const sendClient = document.getElementById('sendClientImagesBtn');
-      const st = document.getElementById('status');
-      if (kindOn === 'carousel' || kindOn === 'feed' || kindOn === 'story') {
-        if (sendClient) { sendClient.click(); return; }
-      }
-      if (typeof window.sendCurrentReelToSchedule === 'function') {
-        window.sendCurrentReelToSchedule();
-      } else if (sendClient && !sendClient.disabled) {
-        sendClient.click();
-      } else if (st) {
-        st.textContent = 'Listo: elegí el perfil y usá "Enviar al cliente" para dejarlo programado sin descargarlo.';
-      }
-    };
-    exportBtn.parentNode?.insertBefore(btn, exportBtn.nextSibling);
+    document.querySelectorAll('[id^="directorBuildCarouselBtn_"], #ksSendToScheduleBtn').forEach(el => el.remove());
   }
 
   function init() {
     mountRequestBar();
     cleanupDuplicateCarouselBtns();
-    mountScheduleBtn();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

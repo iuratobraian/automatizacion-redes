@@ -88,6 +88,66 @@
     e.preventDefault();
     setLayout(root.getAttribute('data-studio-layout') === 'dual' ? 'compact' : 'dual');
   });
+
+  /* ── Tooltip flotante global (nunca se recorta dentro de paneles con scroll) ── */
+  root.setAttribute('data-ks-ftip', '1');
+  var tipEl = null;
+  var activeTipTarget = null;
+  function ensureTipEl() {
+    if (tipEl && tipEl.isConnected) return tipEl;
+    tipEl = document.createElement('div');
+    tipEl.id = 'ksFloatingTip';
+    tipEl.setAttribute('role', 'tooltip');
+    document.body.appendChild(tipEl);
+    return tipEl;
+  }
+  function hideTip() {
+    activeTipTarget = null;
+    if (tipEl) tipEl.classList.remove('is-open');
+  }
+  function showTipFor(target) {
+    if (!target || target.disabled) return hideTip();
+    var text = (target.getAttribute('data-tip') || target.getAttribute('title') || '').trim();
+    if (!text) return hideTip();
+    if (target.hasAttribute('title')) {
+      target.setAttribute('data-tip', target.getAttribute('data-tip') || text);
+      target.removeAttribute('title');
+    }
+    var el = ensureTipEl();
+    activeTipTarget = target;
+    el.textContent = text;
+    el.classList.remove('is-open');
+    var rect = target.getBoundingClientRect();
+    var pad = 8;
+    var tw = el.offsetWidth || 160;
+    var th = el.offsetHeight || 28;
+    var left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(pad, Math.min(window.innerWidth - tw - pad, left));
+    var top = rect.top - th - 8;
+    if (top < pad) top = rect.bottom + 8;
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(top) + 'px';
+    el.classList.add('is-open');
+  }
+  document.addEventListener('pointerover', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('[data-tip],[title]');
+    if (!t) return;
+    if (t === activeTipTarget) return;
+    showTipFor(t);
+  }, true);
+  document.addEventListener('pointerout', function (e) {
+    if (!activeTipTarget) return;
+    var to = e.relatedTarget;
+    if (to && activeTipTarget.contains && activeTipTarget.contains(to)) return;
+    hideTip();
+  }, true);
+  document.addEventListener('focusin', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('[data-tip],[title]');
+    if (t) showTipFor(t);
+  }, true);
+  document.addEventListener('focusout', hideTip, true);
+  document.addEventListener('scroll', hideTip, true);
+  document.addEventListener('pointerdown', hideTip, true);
   window.addEventListener('storage', function (e) {
     if (e.key === LAYOUT_KEY) { root.setAttribute('data-studio-layout', savedLayout()); paintLayout(); ensureDualRightTab(); }
   });

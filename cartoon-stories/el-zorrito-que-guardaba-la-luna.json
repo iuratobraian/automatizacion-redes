@@ -1,0 +1,21 @@
+{
+  "titulo": "El zorrito que guardaba la luna",
+  "estilo": "animación 3D estilo película infantil, colores cálidos, bosque mágico de noche con luciérnagas, luz de luna suave, expresiones exageradas",
+  "idioma": "español latino neutro",
+  "formato": "9:16",
+  "resolucion": "720p",
+  "personajes": [
+    { "nombre": "Tito", "descripcion": "zorrito naranja pequeño, ojos verdes enormes, bufanda roja a rayas, cola esponjosa con la punta blanca", "imagenes": [] },
+    { "nombre": "Abu Búho", "descripcion": "búho anciano gris con anteojos redondos dorados y una bata azul, voz grave y tranquila", "imagenes": [] }
+  ],
+  "escenas": [
+    { "accion": "Primer plano: Tito abraza un frasco de vidrio que brilla con una luz blanca enorme; dentro hay un pedacito de luna. Mira a cámara asustado.", "narracion": "Esta noche, Tito hizo algo que nadie debía hacer.", "dialogo": "", "camara": "acercamiento rápido a la cara de Tito", "duracion": 7 },
+    { "accion": "Plano abierto: el cielo del bosque está completamente negro, sin luna. Los animales salen de sus casas confundidos, con faroles.", "narracion": "Se había llevado la luna… a su casa.", "dialogo": "", "camara": "paneo lento de izquierda a derecha", "duracion": 8 },
+    { "accion": "Tito, escondido bajo su cama con el frasco, tiembla. Las sombras del cuarto tienen formas de monstruos.", "narracion": "Porque Tito le tenía miedo a la oscuridad.", "dialogo": "Tito: ¡Si la luna está conmigo, nada me puede pasar!", "camara": "plano medio, luz del frasco iluminando su cara", "duracion": 8 },
+    { "accion": "Abu Búho entra por la ventana y se sienta en el borde de la cama, con una sonrisa tierna.", "narracion": "", "dialogo": "Abu Búho: Tito, sin la luna, todo el bosque tiene miedo hoy.", "camara": "plano medio de los dos", "duracion": 8 },
+    { "accion": "Giro: Abu Búho apaga su farol y en la oscuridad se ven miles de luciérnagas y los ojos brillantes y amables de todos los animales del bosque.", "narracion": "Y ahí Tito descubrió que la oscuridad estaba llena de amigos.", "dialogo": "", "camara": "la cámara se aleja revelando todo el bosque", "duracion": 9 },
+    { "accion": "Tito abre el frasco en la colina y la luna sube flotando al cielo. Todos los animales aplauden y Tito sonríe, ya sin miedo.", "narracion": "¿Y vos, a qué le tenías miedo de chico? Contámelo.", "dialogo": "", "camara": "contrapicado mientras la luna sube", "duracion": 9 }
+  ],
+  "caption": "Tito se robó la luna porque le tenía miedo a la oscuridad 🌙🦊 ¿A qué le tenías miedo vos de chico?",
+  "hashtags": ["#cuentosinfantiles", "#animacion", "#historiasparadormir", "#cuentoscortos"]
+}

@@ -1288,22 +1288,26 @@
     const noBgBtn = $('carNoBgBtn');
     if (prevBtn) prevBtn.hidden = !isCar;
     if (nextBtn) nextBtn.hidden = !isCar;
+    const counterEl = $('carSlideCounter');
+    if (counterEl) counterEl.hidden = !isCar;
     if (noBgBtn) {
       noBgBtn.hidden = !isCar;
       if (isCar) {
         const noBg = Boolean(row?.cfg?.carouselNoBg);
-        noBgBtn.textContent = noBg ? '🖼 Con fotos' : '🎨 Sin fondo';
+        noBgBtn.textContent = noBg ? '🖼' : '🎨';
+        noBgBtn.classList.toggle('is-on', noBg);
         noBgBtn.title = noBg
-          ? 'Buscar fotos limpias de Pixabay/Pexels para cada lámina'
-          : 'Usar fondo editorial limpio sin imagen';
+          ? 'Volver a usar fotos de Pixabay/Pexels en cada lámina'
+          : 'Usar fondo editorial limpio sin foto';
       }
     }
-    if (isCar && nextBtn) {
+    if (isCar && counterEl) {
       const slides = getCarouselSlides(row);
       const t = Number(state.scrubT) || 0;
       const curIdx = slides.findIndex(s => t >= Number(s.start) && t < Number(s.end));
-      const shown = curIdx >= 0 ? curIdx + 1 : 1;
-      nextBtn.textContent = slides.length ? `Siguiente (${shown}/${slides.length}) →` : 'Siguiente →';
+      const shown = curIdx >= 0 ? curIdx + 1 : (slides.length && t >= Number(slides[slides.length - 1].end) ? slides.length : 1);
+      const txt = slides.length ? `${shown}/${slides.length}` : '';
+      if (counterEl.textContent !== txt) counterEl.textContent = txt;
     }
   }
 
@@ -1360,7 +1364,8 @@
         ? `✦ ${ksObj.kind === 'brandBlock' ? 'Marca' : ksObj.kind === 'button' ? 'Botón' : ksObj.kind === 'badge' ? 'Etiqueta' : ksObj.kind === 'photo' ? 'Foto' : 'Diseño KS+'}`
         : freeItem
           ? window.StudioItems.NAMES[freeItem.kind]
-          : state.selectedElement.startsWith('edslide:') ? 'Placa editorial'
+          : state.selectedElement.startsWith('edslide:')
+            ? ({ kicker: 'Etiqueta', headline: 'Titular', subline: 'Bajada', pill: 'Botón' }[state.selectedElement.split(':')[2]] || 'Lámina')
           : state.selectedElement.startsWith('feed:') ? feedBlockLabel(state.selectedElement)
           : names[state.selectedElement] || state.selectedElement;
       $('selDelete').hidden = !freeItem;
@@ -5768,9 +5773,17 @@
     $('scrubber').value = String(clampedT / Math.max(0.1, dur));
     $('timeLabel').textContent = `${clampedT.toFixed(1)}s / ${dur.toFixed(1)}s`;
     const revealStart = state.rows.length ? getLayerTiming(state.current, 'reveal').start : Math.max(0.85, dur * 0.34);
-    $('phaseLabel').textContent = !state.rows.length
-      ? 'EN VIVO'
-      : clampedT < revealStart ? 'GANCHO' : 'REVELACIÓN';
+    const curRowPhase = state.rows[state.current];
+    if (isCarouselRow(curRowPhase)) {
+      const carSlides = getCarouselSlides(curRowPhase);
+      const sIdx = carSlides.findIndex(s => clampedT >= Number(s.start) && clampedT < Number(s.end));
+      const shown = sIdx >= 0 ? sIdx + 1 : (carSlides.length && clampedT >= Number(carSlides[carSlides.length - 1].end) ? carSlides.length : 1);
+      $('phaseLabel').textContent = carSlides.length ? `LÁMINA ${shown}/${carSlides.length}` : 'CARRUSEL';
+    } else {
+      $('phaseLabel').textContent = !state.rows.length
+        ? 'EN VIVO'
+        : clampedT < revealStart ? 'GANCHO' : 'REVELACIÓN';
+    }
     updateTimelinePlayhead(clampedT, dur);
   }
 
@@ -6954,6 +6967,15 @@
       const fx = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
       if (fx) return fx;
     }
+    if (elKey.startsWith('edslide:')) {
+      const [, sIdx, field] = elKey.split(':');
+      row.cfg ??= {};
+      row.cfg.editorialOverrides ??= {};
+      row.cfg.editorialOverrides[sIdx] ??= {};
+      row.cfg.editorialOverrides[sIdx].pos ??= {};
+      row.cfg.editorialOverrides[sIdx].pos[field] ??= { dx: 0, dy: 0, scale: 1 };
+      return row.cfg.editorialOverrides[sIdx].pos[field];
+    }
     row.cfg ??= {};
     row.cfg.layoutOverrides ??= {};
     row.cfg.layoutOverrides[elKey] ??= { dx: 0, dy: 0, scale: 1 };
@@ -7177,7 +7199,6 @@
       if (!ov) return;
 
       if (dragMode === 'move') {
-        if (dragKey.startsWith('edslide:')) return;
         let nextDx = startOv.dx + (pt.x - startPt.x);
         let nextDy = startOv.dy + (pt.y - startPt.y);
 
@@ -11091,6 +11112,12 @@
         // Reels, historias o ambos (la historia es la misma pieza 9:16 recortada a 15 s)
         const kinds = state.outKind === 'both' ? ['reel', 'story'] : [state.outKind === 'story' ? 'story' : 'reel'];
         for (let i = startIdx; i <= endIdx && !state.stop; i++) {
+          // Carrusel estático de feed: exportar láminas como imágenes JPG 1080×1350 (NO video .mp4).
+          if (isCarouselRow(state.rows[i]) && window.KSLayer?.downloadStills) {
+            status(`🖼 Exportando carrusel ${i + 1} como imágenes 1080×1350…`);
+            await window.KSLayer.downloadStills({ rowsIdx: [i], format: 'feed' });
+            continue;
+          }
          for (const kind of kinds) {
           if (state.stop) break;
           if (!asIs && !manual && state._exportOnlyReady && !['listo', 'entregado'].includes(state.rows[i]?.production?.stage)) {

@@ -2146,6 +2146,53 @@ app.post('/api/agency/client/drive-upload-session', async (req, res) => {
   }
 });
 
+// Permite que el panel admin suba videos grandes (hasta 500 MB) al Google Drive del cliente usando su conexión guardada (sin popup).
+app.post('/api/agency/admin/clients/:id/drive-upload-session', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    const refreshToken = decryptDriveSecret(client.driveRefreshToken);
+    if (!refreshToken) {
+      return res.status(409).json({
+        success: false,
+        code: 'DRIVE_REAUTH_REQUIRED',
+        error: 'Este cliente todavía no conectó Google Drive desde su panel. Pedile que lo conecte una vez para subir videos de hasta 500 MB.'
+      });
+    }
+    const fileSize = Number(req.body?.size || 0);
+    if (!fileSize || fileSize > 500 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: 'El video debe pesar entre 1 byte y 500 MB.' });
+    }
+    const accessToken = await driveAccessTokenFromRefresh(refreshToken);
+    const folder = await createDriveFolderForClient(accessToken, client);
+    if (client.driveFolderId !== folder.id || !client.driveConnectedAt) {
+      client.driveFolderId = folder.id;
+      client.driveFolderName = folder.name;
+      client.driveConnectedAt = client.driveConnectedAt || new Date().toISOString();
+      await saveDB(db);
+    }
+    const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': String(req.body?.mimeType || 'video/mp4'),
+        'X-Upload-Content-Length': String(fileSize)
+      },
+      body: JSON.stringify({ name: String(req.body?.name || 'video.mp4').slice(0, 180), parents: [folder.id] })
+    });
+    const data = await response.json().catch(() => ({}));
+    const sessionUrl = response.headers.get('location');
+    if (!response.ok || !sessionUrl) {
+      return res.status(502).json({ success: false, error: data.error?.message || 'Google Drive no pudo preparar la subida.' });
+    }
+    res.json({ success: true, sessionUrl, folderId: folder.id });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida a Google Drive.' });
+  }
+});
+
 // Preferencia del cliente para mejorar sus fotos antes de subirlas (auto / preguntar / no tocar + filtro)
 app.put('/api/agency/client/photo-settings', async (req, res) => {
   const token = getClientTokenFromReq(req);
@@ -2613,6 +2660,8 @@ function avatarVoicePatch(b = {}, cur = {}) {
     language: AVATAR_LANGUAGE_KEYS.has(l) ? l : 'es-AR',
     // El cliente pidió contenido con su Avatar (desde ahí ve la guía para sacar la foto).
     requested: b.requested !== undefined ? Boolean(b.requested) : Boolean(cur.requested),
+    // Fijar remera blanca por cliente (apagado por defecto: mantiene la ropa de su foto).
+    forceWhiteShirt: b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(cur.forceWhiteShirt),
     // Ganchos ya usados en videos de Gemini (los anota el puente): no se pierden al guardar acá
     usedHooks: Array.isArray(cur.usedHooks) ? cur.usedHooks : []
   };
@@ -3945,7 +3994,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-  const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel } = req.body || {};
+  const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel, driveFileId, provider } = req.body || {};
   let finalUrl = String(mediaUrl || url || '').trim();
   const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v|avi)(\?.*)?$/i.test(filename || finalUrl || '');
   if (!finalUrl && base64Data) {
@@ -3957,12 +4006,17 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   }
   if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
+  const isDriveUrl = /drive\.google\.com/i.test(finalUrl);
+  const extractedDriveId = driveFileId || (isDriveUrl ? (finalUrl.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || finalUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || '') : '');
+  const resolvedProvider = provider || (finalUrl.includes('cloudinary.com') ? 'cloudinary' : (isDriveUrl ? 'google-drive' : 'external'));
+
   const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : (isVideo ? 'reel' : 'feed');
   const uploadItem = {
     id: generateId('up'),
     filename: filename || (isVideo ? 'video_estudio.mp4' : 'material_estudio.jpg'),
     url: finalUrl,
-    provider: finalUrl.includes('cloudinary.com') ? 'cloudinary' : 'external',
+    provider: resolvedProvider,
+    ...(extractedDriveId ? { driveFileId: String(extractedDriveId) } : {}),
     type: isVideo ? 'video' : 'image',
     targetFormat: validFormat,
     groupId: groupId || null,
