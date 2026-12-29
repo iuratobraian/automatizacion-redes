@@ -128,13 +128,13 @@ async function run() {
   log(`Iniciando invitación de @${cleanHandle} en App ${appId}...`);
   // La App de Meta es de Karen: siempre en SU perfil de Chrome, nunca en el del cliente que se invita.
   log(`Usando el perfil de Chrome de la dueña de la App (@${expectedOwner}).`);
-  await ensurePlaywriterReady({ log, account: expectedOwner });
+  await ensurePlaywriterReady({ log, account: expectedOwner, skipInstagram: true, serviceLabel: 'Meta Developers' });
   const releaseTurn = await acquireChromeTurn('meta-tester', { log });
 
   let browser = null;
   let tracker = null;
   try {
-    const cdpUrl = await getPlaywriterCdpUrl({ account: expectedOwner, log });
+    const cdpUrl = await getPlaywriterCdpUrl({ account: expectedOwner, log, skipInstagram: true, serviceLabel: 'Meta Developers' });
     const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await coreChromium.connectOverCDP(cdpUrl);
     const context = browser.contexts()[0];

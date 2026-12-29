@@ -126,7 +126,7 @@ function checkIpRateLimit(req, res, bucketKey, maxHits = 10, windowMs = 10 * 60 
   ipRateBuckets.set(key, entry);
   return true;
 }
-const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:3000,http://localhost:5680,http://127.0.0.1:5680')
+const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://autredes.vercel.app,https://karen-agency-vercel.vercel.app,http://localhost:3000,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
 app.use(cors({
   origin(origin, callback) {
@@ -5133,6 +5133,7 @@ app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
   const action = String(req.body?.action || '').trim();
   const nowIso = new Date().toISOString();
   let updated = 0;
+  let removedUrls = [];
 
   if (action === 'delete') {
     const removed = (client.uploads || []).filter(u => idSet.has(String(u?.id || '')));
@@ -5140,6 +5141,7 @@ app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
     updated = removed.length;
     if (!updated) return res.status(404).json({ success: false, error: 'Material no encontrado' });
     recordUploadTombstones(client, removed, { recordSourceKeys: true });
+    removedUrls = removed.flatMap(u => [u?.url, u?.thumbnailUrl]).filter(Boolean);
   } else {
     const nextStatus = req.body?.status ? String(req.body.status) : '';
     const nextFormat = req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))
@@ -5191,6 +5193,10 @@ app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
   }
 
   await saveDB(db);
+  if (action === 'delete' && removedUrls.length) {
+    const cld = await deleteUnreferencedCloudinaryAssets(db, removedUrls).catch(() => ({ deletedCount: 0, configured: false }));
+    return res.json({ success: true, count: updated, failed: Math.max(0, ids.length - updated), cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured });
+  }
   res.json({ success: true, count: updated, failed: Math.max(0, ids.length - updated) });
 });
 
@@ -7544,7 +7550,7 @@ async function deleteCloudinaryVideoIfConfigured(url) {
   return deleteCloudinaryAssetIfConfigured(url, { env: process.env });
 }
 
-app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
+app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: () => true, limit: '50mb' }), async (req, res) => {
   try {
     const db = await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
@@ -7597,7 +7603,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       if (Array.isArray(jsonPayload.avatarPhrases)) avatarPhrases = cleanAvatarPhrases(jsonPayload.avatarPhrases);
       if (jsonPayload.durationSec) durationSec = Math.min(600, Math.max(0, Number(jsonPayload.durationSec) || 0)) || null;
     } else {
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      const buffer = Buffer.isBuffer(req.body) ? req.body : (typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0));
       if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
 
       rawName = decodeURIComponent(String(req.headers['x-filename'] || `reel_${Date.now()}.webm`)).replace(/[^a-zA-Z0-9._-]/g, '_');

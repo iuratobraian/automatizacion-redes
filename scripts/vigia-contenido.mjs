@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/**
+ * vigia-contenido.mjs — Vigilante silencioso de la producción de contenido (sin IA, cero tokens).
+ * ─────────────────────────────────────────────────────────────
+ * Lo corre un temporizador de systemd cada 30 min. Revisa:
+ *   - que el puente esté vivo;
+ *   - la cola de creación (fallos, trabados, reintentos por PC ocupada);
+ *   - que lo programado esté bien armado (carrusel con láminas, historia/reel con archivo, texto, fecha);
+ *   - publicaciones vencidas sin salir y aprobaciones viejas;
+ *   - cobertura de cada cuenta (días cubiertos de reels/feed/historias según el régimen);
+ *   - dibujos animados trabados.
+ * Escribe .agent/vigia-contenido.json y, SOLO si aparece un problema nuevo, avisa en el chat del equipo
+ * (Claude · Jefe de Control). Si no hay nada nuevo, no hace ruido.
+ *
+ * Uso: node scripts/vigia-contenido.mjs [--quiet]
+ */
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import { coverageFor } from '../queue-organizer.mjs';
+import { postTeamMessage } from '../team-chat-bus.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(here, '..');
+const DATA = fs.existsSync(path.resolve(ROOT, '..', '.agent', 'agency-db.json')) ? path.resolve(ROOT, '..', '.agent') : path.join(ROOT, '.agent');
+const REPORT = path.join(DATA, 'vigia-contenido.json');
+const quiet = process.argv.includes('--quiet');
+const now = Date.now();
+const H = 3600_000;
+
+const readJson = (f, fb) => { try { return JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')); } catch { return fb; } };
+const db = readJson('agency-db.json', { clients: [] });
+const queue = readJson('content-queue.json', { items: [] }).items || [];
+const cartoon = readJson('cartoon.json', {});
+const prev = readJson('vigia-contenido.json', {});
+const problems = [];   // { key, level: 'alta'|'media', text }
+const add = (level, key, text) => problems.push({ level, key, text });
+
+// 1) Puente vivo
+let bridgeUp = false;
+try { bridgeUp = (await fetch('http://127.0.0.1:5680/api/agency/bible', { signal: AbortSignal.timeout(5000) })).ok; } catch {}
+if (!bridgeUp) add('alta', 'puente', 'El puente local (puerto 5680) no responde: no se crea ni se publica nada.');
+
+// 2) Cola de creación
+const recent = queue.filter(i => now - new Date(i.finishedAt || i.createdAt || 0).getTime() < 6 * H);
+const failed = recent.filter(i => i.status === 'failed' || i.status === 'fallback');
+if (failed.length >= 3) add('media', `cola-fallos-${failed.length >= 6 ? 'muchos' : 'varios'}`, `Cola de reels: ${failed.length} fallos en 6 h (último: ${String(failed.at(-1)?.error || '').slice(0, 120)}).`);
+const running = queue.filter(i => i.status === 'running' && now - new Date(i.startedAt || 0).getTime() > 45 * 60_000);
+if (running.length) add('alta', 'cola-trabada', `Cola de reels trabada: ${running.length} tanda(s) "en curso" hace más de 45 min.`);
+const slow = queue.filter(i => i.status === 'pending' && /saltos/.test(i.error || '') && (i.attempts || 0) >= 4);
+if (slow.length) add('media', 'pc-ocupada', `${slow.length} reel(s) llevan 4+ intentos por PC ocupada (grabación a saltos). Conviene liberar la PC un rato.`);
+
+// 3) Contenido programado bien armado + vencidos + cobertura
+const ACTIVE = new Set(['scheduled', 'pending_publish']);
+const coverage = {};
+for (const c of db.clients || []) {
+  const name = c.businessName || c.igHandle || c.id;
+  const posts = c.posts || [];
+  const bad = [];
+  const captions = new Map();
+  let reserve = 0;
+  for (const p of posts) {
+    if (!ACTIVE.has(p.status)) continue;
+    const media = Array.isArray(p.mediaUrls) ? p.mediaUrls.filter(Boolean) : [];
+    const one = p.mediaUrl || p.localFilePath || p.videoUrl || media[0];
+    if (p.type === 'carousel' && media.length < 2) bad.push(`carrusel sin láminas (${p.id})`);
+    else if (!one) bad.push(`${p.type} sin archivo (${p.id})`);
+    if (p.type !== 'story' && !String(p.caption || p.description || '').trim()) bad.push(`${p.type} sin texto (${p.id})`);
+    else if (/Importado desde [áa]lbum|^Publicación$/i.test(String(p.caption || '').trim())) bad.push(`${p.type} con texto de relleno (${p.id})`);
+    if (!p.scheduledAt) { reserve++; continue; } // material de avatar/clon que la Fábrica guarda sin programar: reserva
+    const cap = String(p.caption || '').slice(0, 80).toLowerCase();
+    if (cap.length > 30) { if (captions.has(cap)) bad.push(`texto repetido (${p.id} = ${captions.get(cap)})`); else captions.set(cap, p.id); }
+    if (p.scheduledAt && now - new Date(p.scheduledAt).getTime() > 3 * H) bad.push(`${p.type} vencido sin publicar (${p.scheduledAt.slice(0, 16)})`);
+  }
+  if (bad.length) add('media', `armado-${c.id}-${bad.length}`, `${name}: ${bad.length} pieza(s) con problemas → ${bad.slice(0, 4).join('; ')}`);
+  const staleApproval = posts.filter(p => p.status === 'pending_approval' && p.scheduledAt && new Date(p.scheduledAt).getTime() < now);
+  if (staleApproval.length) add('media', `aprobar-${c.id}-${staleApproval.length}`, `${name}: ${staleApproval.length} pieza(s) esperan aprobación con la fecha ya pasada.`);
+  const cov = coverageFor(c, { now });
+  coverage[name] = { ...cov, reserve };
+  const gaps = ['reel', 'feed', 'story'].filter(k => cov[k].need && cov[k].firstGap < 7 && cov[k].covered <= 2);
+  if (gaps.length) add('media', `cobertura-${c.id}-${gaps.join('')}`, `${name}: poca cobertura esta semana en ${gaps.map(k => `${({ reel: 'reels', feed: 'feed', story: 'historias' })[k]} ${cov[k].covered}/7`).join(', ')}.`);
+}
+
+// 4) Dibujos animados
+for (const [cid, st] of Object.entries(cartoon.clients || {})) {
+  if (!st?.enabled) continue;
+  const name = (db.clients || []).find(c => c.id === cid)?.businessName || cid;
+  if (st.personaje?.estado === 'eligiendo') add('media', `dibujo-personaje-${cid}`, `${name}: los dibujos animados esperan que elijas el personaje.`);
+  const err = (st.historias || []).filter(h => h.estado === 'error');
+  if (err.length) add('media', `dibujo-error-${cid}-${err.length}`, `${name}: ${err.length} capítulo(s) de dibujos con error.`);
+}
+
+// Aviso solo de lo NUEVO (no repetir lo mismo cada media hora)
+const prevKeys = new Set((prev.problems || []).map(p => p.key));
+const fresh = problems.filter(p => !prevKeys.has(p.key));
+const report = {
+  at: new Date(now).toISOString(),
+  bridgeUp,
+  ok: problems.length === 0,
+  problems,
+  newProblems: fresh.map(p => p.key),
+  coverage,
+  queue: { pending: queue.filter(i => i.status === 'pending').length, running: queue.filter(i => i.status === 'running').length, failed6h: failed.length },
+  hash: crypto.createHash('sha1').update(problems.map(p => p.key).join('|')).digest('hex').slice(0, 10)
+};
+const tmp = `${REPORT}.tmp`;
+fs.writeFileSync(tmp, JSON.stringify(report, null, 2));
+fs.renameSync(tmp, REPORT);
+
+// Sin ruido: lo urgente avisa siempre; lo demás, como mucho una vez cada 3 h (lo no avisado queda para la próxima)
+const alta = fresh.some(p => p.level === 'alta');
+const lastPost = new Date(prev.postedAt || 0).getTime();
+const canPost = fresh.length && (alta || now - lastPost > 3 * H);
+if (!canPost && fresh.length) report.newProblems = [], report.problems = problems.filter(p => prevKeys.has(p.key) || p.level === 'alta'), report.postedAt = prev.postedAt;
+else report.postedAt = canPost ? new Date(now).toISOString() : prev.postedAt;
+fs.writeFileSync(tmp, JSON.stringify(report, null, 2));
+fs.renameSync(tmp, REPORT);
+
+if (canPost) {
+  postTeamMessage({
+    from: 'claude-boss',
+    room: 'general',
+    tag: 'control',
+    engine: 'vigía (sin IA)',
+    text: `${alta ? '🚨' : '👀'} Control de contenido: ${fresh.map(p => p.text).join(' · ')}`.slice(0, 880)
+  });
+}
+if (!quiet) console.log(problems.length ? problems.map(p => `[${p.level}] ${p.text}`).join('\n') : '✅ Todo en orden.');

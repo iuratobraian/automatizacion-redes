@@ -59,7 +59,7 @@
   const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['sala', 'Sala de Trabajo'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
-    search: '', matFilter: 'available', matFolder: '', avatarLook: '', avatarLocsOpen: false, matLimit: 40, phoneTab: 'feed', selectMode: false,
+    search: '', matFilter: 'available', matFolder: '', avatarLook: '', avatarLocsOpen: false, matLimit: 14, feedLooseLimit: 14, storyLimit: 14, reelLimit: 14, folderItemsLimit: 14, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false, ajustesSub: 'config',
     pendingSel: new Set(),
@@ -1220,17 +1220,37 @@
     if (window.karenShowVideoPlaceholder) window.karenShowVideoPlaceholder(el, icon, label);
     else el.remove();
   };
-  function uploadCoverMedia(u, style, icon = '🖼️', label = 'Imagen no disponible', eager = true) {
+  const FEED_LOOSE_PAGE_SIZE = 14;
+  function buildLightThumbUrl(url, isVideo = false) {
+    if (window.karenLightThumbUrl) return window.karenLightThumbUrl(url, isVideo);
+    const s = String(url || '').trim();
+    if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return s;
+    if (s.includes('res.cloudinary.com') && !isVideo && s.includes('/image/upload/') && !/\/image\/upload\/[^/]*(c_limit,w_360|w_360,)/i.test(s)) {
+      return s.replace('/image/upload/', '/image/upload/c_limit,w_360,h_360,q_auto:eco,f_auto/');
+    }
+    if (/^https:\/\/lh[3-6]\.googleusercontent\.com\//i.test(s) && !s.includes('?')) {
+      if (/=dv$/i.test(s)) return s.replace(/=dv$/i, '=w360');
+      if (/=(s|w|h)\d+[^/]*$/i.test(s) || /=d$/i.test(s)) return s.replace(/=[^=/]+$/i, '=w360');
+      if (!/=[^/]+$/.test(s)) return `${s}=w360`;
+    }
+    return s;
+  }
+  function uploadCoverMedia(u, style, icon = '🖼️', label = 'Imagen no disponible', eager = false) {
     if (!u) return '';
     const isVideo = u.type === 'video';
     const rawUrl = normalizeAdminMediaUrl(u.url);
     const rawThumb = normalizeAdminMediaUrl(u.thumbnailUrl);
     const videoThumb = isVideo && window.karenVideoThumbUrl ? normalizeAdminMediaUrl(window.karenVideoThumbUrl(rawUrl, rawThumb)) : '';
-    const primary = isVideo ? (videoThumb || rawThumb) : (rawThumb || rawUrl);
-    const alt = isVideo ? '' : ((rawThumb && rawUrl && rawThumb !== rawUrl) ? rawUrl : '');
+    const baseCandidate = isVideo ? (videoThumb || rawThumb) : (rawThumb || rawUrl);
+    const lightPrimary = baseCandidate ? buildLightThumbUrl(baseCandidate, isVideo) : '';
+    const primary = lightPrimary || baseCandidate;
+    // Respaldo automático: si la miniatura optimizada falla, probar la original sin perder la imagen
+    const alt = isVideo
+      ? ((lightPrimary && baseCandidate && lightPrimary !== baseCandidate) ? baseCandidate : '')
+      : ((lightPrimary && rawThumb && lightPrimary !== rawThumb) ? rawThumb : ((lightPrimary && rawUrl && lightPrimary !== rawUrl) ? rawUrl : ((rawThumb && rawUrl && rawThumb !== rawUrl) ? rawUrl : '')));
     const vFallback = isVideo ? rawUrl : '';
     if (primary) {
-      return `<img src="${esc(primary)}" alt="" loading="${eager ? 'eager' : 'lazy'}" referrerpolicy="no-referrer" style="${style}" onerror="window.karenAdminImgError(this, '${esc(alt)}', '${esc(vFallback)}', '${esc(icon)}', '${esc(label)}')">`;
+      return `<img src="${esc(primary)}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${eager ? '' : ' fetchpriority="low"'} referrerpolicy="no-referrer" style="${style}" onerror="window.karenAdminImgError(this, '${esc(alt)}', '${esc(vFallback)}', '${esc(icon)}', '${esc(label)}')">`;
     }
     if (vFallback) {
       return `<video src="${esc(vFallback)}#t=0.5" preload="metadata" muted playsinline style="${style};background:var(--ks-navy)" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '${esc(icon)}', '${esc(label)}')"></video>`;
@@ -1242,7 +1262,7 @@
     const on = order >= 0;
     const isTrashed = u.status === 'trashed';
     const bg = i % 2 ? '#1e2a52' : '#2a1d3f';
-    const media = uploadCoverMedia(u, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px', u.type === 'video' ? '🎬' : '🖼️', u.type === 'video' ? 'Video no disponible' : 'Imagen no disponible', true);
+    const media = uploadCoverMedia(u, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px', u.type === 'video' ? '🎬' : '🖼️', u.type === 'video' ? 'Video no disponible' : 'Imagen no disponible', false);
     const rmBtn = inFolder && !isTrashed ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(var(--ks-ground-rgb),0.82);color:var(--ks-rose-text);font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
     const editBtn = !isTrashed && u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:4px 6px;background:rgba(var(--ks-ground-rgb),.84);color:var(--ks-text);cursor:pointer">✏️</button>` : '';
     const restoreBtn = isTrashed ? `<button type="button" data-a="restorePhoto" data-id="${esc(u.id)}" title="Restaurar desde papelera" style="position:absolute;top:7px;left:38px;z-index:4;border:1px solid rgba(110,231,183,.45);border-radius:7px;padding:4px 6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);cursor:pointer">↩</button>` : '';
@@ -2454,8 +2474,12 @@
       });
       visibleGalleryItems = feedAll;
       visibleGalleryTitle = 'Carpeta Feed';
+      const feedLimit = Math.max(FEED_LOOSE_PAGE_SIZE, Number(S.feedLooseLimit) || FEED_LOOSE_PAGE_SIZE);
+      const shownLooseFeed = looseFeed.slice(0, feedLimit);
+      const feedRemaining = Math.max(0, looseFeed.length - shownLooseFeed.length);
+      const nextBatch = Math.min(FEED_LOOSE_PAGE_SIZE, feedRemaining);
       const carCards = [...carousels.entries()].map(([gid, items], idx) => carouselFolderCard(gid, items, stateOf(items[0]), idx)).join('');
-      const feedCards = looseFeed.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      const feedCards = shownLooseFeed.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
       const autoCfg = c.autoContentConfig || {};
       const autoCarOn = Boolean(autoCfg.autoCarouselsFromFeed);
       const autoCgptOn = Boolean(autoCfg.autoChatgptCarousels);
@@ -2504,21 +2528,26 @@
             : `<div style="padding:18px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.32);border-radius:12px;color:var(--ks-text-muted);font-size:13px">Todavía no hay subcarpetas de carruseles. Tocá «🧩 + Nuevo carrusel» o agrupá fotos.</div>`}
         </div>
         <div style="display:flex;flex-direction:column;gap:8px">
-          <div style="font-size:13px;font-weight:700;color:var(--ks-text-soft)">📷 Fotos y piezas de Feed (${looseFeed.length})</div>
+          <div style="font-size:13px;font-weight:700;color:var(--ks-text-soft)">📷 Fotos y piezas de Feed (${looseFeed.length})${feedRemaining > 0 ? ` <span style="font-weight:400;color:var(--ks-text-muted)">· mostrando ${shownLooseFeed.length} de ${looseFeed.length}</span>` : ''}</div>
           ${feedCards
             ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${feedCards}</div>`
             : `<div style="padding:20px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.14);border-radius:12px;color:var(--ks-text-muted);font-size:13px">No hay fotos sueltas en Feed todavía. Tocá «↑ Subir a Feed».</div>`}
+          ${feedRemaining > 0 ? `<button type="button" data-a="feedLooseMore" style="${T.btnGhost};align-self:center;margin-top:4px">Ver ${nextBatch} más (${feedRemaining} restante${feedRemaining === 1 ? '' : 's'})</button>` : ''}
         </div>`;
     } else if (S.matFolder === 'folder_story') {
       visibleGalleryItems = storyAll;
       visibleGalleryTitle = 'Carpeta Historias';
-      const stCards = storyAll.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      const stLimit = Math.max(FEED_LOOSE_PAGE_SIZE, Number(S.storyLimit) || FEED_LOOSE_PAGE_SIZE);
+      const shownStories = storyAll.slice(0, stLimit);
+      const stRemaining = Math.max(0, storyAll.length - shownStories.length);
+      const stNextBatch = Math.min(FEED_LOOSE_PAGE_SIZE, stRemaining);
+      const stCards = shownStories.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
       const autoStoryOn = Boolean((c.autoContentConfig || {}).autoDailyStories);
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(236,72,153,0.08);border:1px solid rgba(236,72,153,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-text);font-size:15px">◎ Carpeta Historias</strong>
-          <span style="color:var(--ks-text-muted);font-size:13px">(${storyAll.length} archivo${storyAll.length === 1 ? '' : 's'})</span>
+          <span style="color:var(--ks-text-muted);font-size:13px">(${storyAll.length} archivo${storyAll.length === 1 ? '' : 's'}${stRemaining > 0 ? ` · mostrando ${shownStories.length}` : ''})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="autoDailyStories" title="Genera y programa Historias diarias alternando frases limpias y fotos de Pexels/Pixabay, publicadas directo por API oficial" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoStoryOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoStoryOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoStoryOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoStoryOn ? '🟢 Auto-Historias: ON' : '⏸ Auto-Historias: OFF'}</button>
             <button type="button" data-a="autoGenerateStories" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Generar Historias de hoy</button>
@@ -2527,17 +2556,22 @@
         </div>
         ${stCards
           ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${stCards}</div>`
-          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(236,72,153,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay material en Historias. Activá «Auto-Historias», tocá «✨ Generar Historias de hoy» o subí archivos con «↑ Subir a Historias».</div>`}`;
+          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(236,72,153,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay material en Historias. Activá «Auto-Historias», tocá «✨ Generar Historias de hoy» o subí archivos con «↑ Subir a Historias».</div>`}
+        ${stRemaining > 0 ? `<button type="button" data-a="storyMore" style="${T.btnGhost};align-self:center;margin-top:4px">Ver ${stNextBatch} más (${stRemaining} restante${stRemaining === 1 ? '' : 's'})</button>` : ''}`;
     } else if (S.matFolder === 'folder_reel') {
       visibleGalleryItems = reelAll;
       visibleGalleryTitle = 'Carpeta Reels';
-      const rlCards = reelAll.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      const rlLimit = Math.max(FEED_LOOSE_PAGE_SIZE, Number(S.reelLimit) || FEED_LOOSE_PAGE_SIZE);
+      const shownReels = reelAll.slice(0, rlLimit);
+      const rlRemaining = Math.max(0, reelAll.length - shownReels.length);
+      const rlNextBatch = Math.min(FEED_LOOSE_PAGE_SIZE, rlRemaining);
+      const rlCards = shownReels.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
       const autoReelOn = (c.autoContentConfig?.useClientReelsFolder !== false);
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-text);font-size:15px">▶ Carpeta Reels</strong>
-          <span style="color:var(--ks-text-muted);font-size:13px">(${reelAll.length} archivo${reelAll.length === 1 ? '' : 's'})</span>
+          <span style="color:var(--ks-text-muted);font-size:13px">(${reelAll.length} archivo${reelAll.length === 1 ? '' : 's'}${rlRemaining > 0 ? ` · mostrando ${shownReels.length}` : ''})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="useClientReelsFolder" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoReelOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoReelOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoReelOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoReelOn ? '🟢 Auto-Reels: ON' : '⏸ Auto-Reels: OFF'}</button>
             <button type="button" data-a="uploadToFolder" data-cat="reel" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Reels</button>
@@ -2545,17 +2579,22 @@
         </div>
         ${rlCards
           ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${rlCards}</div>`
-          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(16,185,129,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay videos en Reels. Subí material exclusivo para reels con «↑ Subir a Reels».</div>`}`;
+          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(16,185,129,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay videos en Reels. Subí material exclusivo para reels con «↑ Subir a Reels».</div>`}
+        ${rlRemaining > 0 ? `<button type="button" data-a="reelMore" style="${T.btnGhost};align-self:center;margin-top:4px">Ver ${rlNextBatch} más (${rlRemaining} restante${rlRemaining === 1 ? '' : 's'})</button>` : ''}`;
     } else if (S.matFolder && folderItems.length) {
       const fName = folderItems[0].groupName || `Carrusel ${folderItems.length} fotos`;
       const fInfo = stateOf(folderItems[0]);
       visibleGalleryItems = folderItems;
       visibleGalleryTitle = fName;
+      const fiLimit = Math.max(FEED_LOOSE_PAGE_SIZE, Number(S.folderItemsLimit) || FEED_LOOSE_PAGE_SIZE);
+      const shownFolderItems = folderItems.slice(0, fiLimit);
+      const fiRemaining = Math.max(0, folderItems.length - shownFolderItems.length);
+      const fiNextBatch = Math.min(FEED_LOOSE_PAGE_SIZE, fiRemaining);
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-gold-text);font-size:15px">🧩 ${esc(fName)}</strong>
-          <span style="color:var(--ks-text-muted);font-size:13px">(${folderItems.length} fotos)</span>
+          <span style="color:var(--ks-text-muted);font-size:13px">(${folderItems.length} fotos${fiRemaining > 0 ? ` · mostrando ${shownFolderItems.length}` : ''})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" data-a="autoGenerateCarousels" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar con IA</button>
             <button type="button" data-a="carRename" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✏️ Cambiar nombre</button>
@@ -2563,7 +2602,8 @@
             <button type="button" data-a="carPublish" data-gid="${esc(S.matFolder)}" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">${fInfo.state === 'available' ? '🚀 Publicar / Programar' : '🚀 Volver a usar'}</button>
           </div>
         </div>
-        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${folderItems.map((u, i) => matCell(u, i, sel, true, stateOf(u))).join('')}</div>`;
+        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${shownFolderItems.map((u, i) => matCell(u, i, sel, true, stateOf(u))).join('')}</div>
+        ${fiRemaining > 0 ? `<button type="button" data-a="folderItemsMore" style="${T.btnGhost};align-self:center;margin-top:4px">Ver ${fiNextBatch} más (${fiRemaining} restante${fiRemaining === 1 ? '' : 's'})</button>` : ''}`;
     } else {
       if (S.matFolder) S.matFolder = '';
       const folders = new Map();
@@ -3373,7 +3413,7 @@
     if (rawTab === 'estrategia') { S.tab = 'ajustes'; S.ajustesSub = 'estrategia'; }
     else { S.tab = rawTab; S.ajustesSub = 'config'; }
     S.matFolder = rawTab === 'avatar' ? 'folder_avatar' : rawTab === 'miclon' ? 'folder_mi_clon' : '';
-    S.matLimit = 40; S.draft = null; S.calDay = '';
+    S.matLimit = FEED_LOOSE_PAGE_SIZE; S.feedLooseLimit = FEED_LOOSE_PAGE_SIZE; S.storyLimit = FEED_LOOSE_PAGE_SIZE; S.reelLimit = FEED_LOOSE_PAGE_SIZE; S.folderItemsLimit = FEED_LOOSE_PAGE_SIZE; S.draft = null; S.calDay = '';
     S.avatarLoc = '';
     S.dossierGroup = 'base'; S.dossierShowAll = false; S.dossierEditing = {};
     const now = new Date(); S.calY = now.getFullYear(); S.calM = now.getMonth();
@@ -3465,18 +3505,26 @@
     dialog: (el) => $id(el.dataset.id)?.showModal?.(),
     fn: (el) => { const f = g(el.dataset.id); if (typeof f === 'function') f(); },
     tech: () => { techOpen = true; $id('botMonitorDialog')?.classList.remove('hidden'); },
-    matFilter: (el) => { S.matFilter = el.dataset.k; S.matFolder = ''; S.matLimit = 40; renderScreen(); },
-    matMore: () => { S.matLimit += 40; renderScreen(); },
+    matFilter: (el) => { S.matFilter = el.dataset.k; S.matFolder = ''; S.matLimit = FEED_LOOSE_PAGE_SIZE; S.feedLooseLimit = FEED_LOOSE_PAGE_SIZE; S.storyLimit = FEED_LOOSE_PAGE_SIZE; S.reelLimit = FEED_LOOSE_PAGE_SIZE; S.folderItemsLimit = FEED_LOOSE_PAGE_SIZE; renderScreen(); },
+    matMore: () => { S.matLimit = (Number(S.matLimit) || FEED_LOOSE_PAGE_SIZE) + FEED_LOOSE_PAGE_SIZE; renderScreen(); },
+    feedLooseMore: () => { S.feedLooseLimit = (Number(S.feedLooseLimit) || FEED_LOOSE_PAGE_SIZE) + FEED_LOOSE_PAGE_SIZE; renderScreen(); },
+    storyMore: () => { S.storyLimit = (Number(S.storyLimit) || FEED_LOOSE_PAGE_SIZE) + FEED_LOOSE_PAGE_SIZE; renderScreen(); },
+    reelMore: () => { S.reelLimit = (Number(S.reelLimit) || FEED_LOOSE_PAGE_SIZE) + FEED_LOOSE_PAGE_SIZE; renderScreen(); },
+    folderItemsMore: () => { S.folderItemsLimit = (Number(S.folderItemsLimit) || FEED_LOOSE_PAGE_SIZE) + FEED_LOOSE_PAGE_SIZE; renderScreen(); },
     ajustesSub: (el) => { S.ajustesSub = el.dataset.k === 'estrategia' ? 'estrategia' : 'config'; renderScreen(); },
     openFolder: (el) => {
       const gid = el.dataset.gid || '';
       if (gid === 'folder_avatar') { S.avatarLook = ''; return setTab('avatar'); }
       if (gid === 'folder_mi_clon') { S.avatarLook = ''; return setTab('miclon'); }
+      S.feedLooseLimit = FEED_LOOSE_PAGE_SIZE;
+      S.storyLimit = FEED_LOOSE_PAGE_SIZE;
+      S.reelLimit = FEED_LOOSE_PAGE_SIZE;
+      S.folderItemsLimit = FEED_LOOSE_PAGE_SIZE;
       S.matFolder = gid; S.avatarLook = ''; renderScreen();
     },
     closeFolder: () => {
       if (S.tab === 'avatar' || S.tab === 'miclon') return setTab('contenido');
-      S.matFolder = ''; S.avatarLook = ''; renderScreen();
+      S.matFolder = ''; S.avatarLook = ''; S.feedLooseLimit = FEED_LOOSE_PAGE_SIZE; S.storyLimit = FEED_LOOSE_PAGE_SIZE; S.reelLimit = FEED_LOOSE_PAGE_SIZE; S.folderItemsLimit = FEED_LOOSE_PAGE_SIZE; renderScreen();
     },
     avatarLookOpen: (el) => { S.avatarLook = el.dataset.id || ''; g('selectedUploadIds')?.clear?.(); renderScreen(); },
     avatarLookBack: () => { S.avatarLook = ''; g('selectedUploadIds')?.clear?.(); renderScreen(); },
@@ -3972,6 +4020,7 @@
           initialView: list.length > 1 ? 'grid' : 'stage',
           initialFilter: isSpecialFolder ? 'all' : 'available',
           folderId: (S.matFolder && !isSpecialFolder) ? S.matFolder : '',
+          flat: isSpecialFolder,
           title: S.visibleGalleryTitle || 'Material del cliente'
         });
       }
@@ -3989,6 +4038,8 @@
       if (idx >= 0 && window.openAdminGalleryLightbox) {
         window.openAdminGalleryLightbox(list, idx, {
           initialView: 'stage',
+          initialFilter: 'all',
+          flat: true,
           title: S.visibleGalleryTitle || 'Material del cliente'
         });
         return;

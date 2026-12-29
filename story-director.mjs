@@ -136,7 +136,7 @@ const DEFAULT_FALLBACK_QUOTES = {
     { kicker: 'MENTALIDAD', headline: 'La disciplina te lleva adonde la motivación no siempre llega.', subline: 'Hacé lo mínimo incluso los días difíciles.', cta: '' },
     { kicker: 'ENFOQUE', headline: 'Un paso pequeño cada día supera a un plan perfecto que nunca empieza.', subline: 'Avanzá con lo que tenés hoy.', cta: '¿Qué paso vas a dar hoy?' },
     { kicker: 'CONSTANCIA', headline: 'Dentro de un año vas a agradecer haber empezado hoy.', subline: 'Tu futuro se construye en silencio.', cta: '' },
-    { kicker: 'ACTITUD', headline: 'Cambiá la pregunta: en vez de "¿por qué a mí?", preguntate "¿qué aprendo de esto?".', subline: 'Ahí empieza el crecimiento real.', cta: '' }
+    { kicker: 'ACTITUD', headline: 'No te preguntes "¿por qué a mí?". Preguntate "¿qué aprendo?".', subline: 'Ahí empieza el crecimiento real.', cta: '' }
   ]
 };
 

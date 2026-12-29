@@ -49,8 +49,8 @@ export const SYSTEM_CONTROLS_SCHEMA = [
     label: 'Buscador de prospectos (diario)',
     description: 'Recorre hashtags y perfiles para encontrar negocios nuevos; usa API primero y navegador cuando hace falta.',
     usesBrowser: true,
-    defaultEnabled: true,
-    defaultReason: 'Activo: es la fuente principal de clientes nuevos para la agencia.'
+    defaultEnabled: false,
+    defaultReason: 'Suspendido por defecto: abría Instagram en Chrome automáticamente. Podés reactivarlo cuando lo necesites o buscar prospectos por web/IA.'
   },
   {
     key: 'agency_prospect_dms',

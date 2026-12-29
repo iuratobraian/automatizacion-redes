@@ -126,6 +126,40 @@
     return rd.draw(ctx, row, t, W, H, opts);
   }
 
+  /* ---------- Autocorrección en vivo: lo que la autocrítica detecta y se puede arreglar sin rehacer el reel ---------- */
+  const STAGE_RE = /^(?:mostrando|explicando)\s+c[oó]mo\s+/i;
+  const TX_ALT = { avatar: ['zoom-in', 'circle-reveal', 'crossfade', 'slide-up'], broll: ['whip-pan', 'slide-up', 'light-leak', 'zoom-in', 'circle-reveal', 'crossfade'] };
+  const unStage = v => {
+    const t = String(v || '').trim();
+    if (!STAGE_RE.test(t)) return null;
+    const out = t.replace(STAGE_RE, '');
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  };
+
+  /** Arregla en el reel: transiciones repetidas seguidas, indicaciones de guion en pantalla y voz encima del avatar. */
+  function selfCorrect(row, index = 0) {
+    const fixes = [];
+    if (!row) return fixes;
+    const clips = Array.isArray(row.clips) ? row.clips : [];
+    let tx = 0;
+    clips.forEach((c, k) => {
+      if (!k || !c?.transition || c.transition === 'none' || clips[k - 1]?.transition !== c.transition) return;
+      const alt = (c.avatar ? TX_ALT.avatar : TX_ALT.broll).find(t => t !== c.transition && t !== clips[k + 1]?.transition);
+      if (alt) { c.transition = alt; tx++; }
+    });
+    if (tx) fixes.push(`varié ${tx} transición(es) repetida(s)`);
+    let leaks = 0;
+    const scrub = (obj, keys) => keys.forEach(key => { const n = unStage(obj?.[key]); if (n) { obj[key] = n; leaks++; } });
+    (row.directorPlan?.beats || []).forEach(b => scrub(b, ['text', 'templateText']));
+    (row.cfg?.templateSegments || []).forEach(seg => scrub(seg, ['hook', 'reveal']));
+    (row.cfg?.extraTexts || []).forEach(x => scrub(x, ['text']));
+    if (leaks) fixes.push(`limpié ${leaks} indicación(es) de guion («Mostrando cómo…») de la pantalla`);
+    const ve = get('VoiceEdit');
+    const clashes = ve?.voiceClashes?.(row) || 0;
+    if (clashes && ve.fixAvatarOverlap?.(index)) fixes.push(`saqué la voz de encima del avatar en ${clashes} tramo(s)`);
+    return fixes;
+  }
+
   /**
    * Punto único de aprendizaje después de cada reel: evita premios duplicados o dispersos.
    * Coordina DirectorBrain + ReelBrain + autocrítica y foto del plan (DirectorMind).
@@ -173,18 +207,22 @@
       } catch {}
     }
 
+    // Primero corrige lo que se puede arreglar en este mismo reel; después se critica el reel ya corregido
+    let fixes = [];
+    try { fixes = selfCorrect(row, index); } catch {}
     let critiqued = false;
     if (brainKey && mind && row) {
       try {
         const crit = mind.critique(row, brainKey);
+        if (fixes.length) crit.thoughts.splice(1, 0, `Corregí en vivo: ${fixes.join(' · ')}.`);
         if (row.directorPlan) row.directorPlan.thoughts = crit.thoughts;
         row.__dirSnapshot = mind.snapshot(row);
         critiqued = true;
       } catch {}
     }
 
-    return { ok: true, brainKey, rewarded, learnedFeatures, critiqued };
+    return { ok: true, brainKey, rewarded, learnedFeatures, critiqued, fixes };
   }
 
-  return Object.freeze({ status, isOn, summary, plan, prepare, draw, learnOutcome, ensureLearningReady });
+  return Object.freeze({ status, isOn, summary, plan, prepare, draw, learnOutcome, ensureLearningReady, selfCorrect });
 });

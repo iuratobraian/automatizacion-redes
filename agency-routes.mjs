@@ -128,6 +128,7 @@ import { transcribeVideo } from './video-transcribe.mjs';
 import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './viral-script-extractor.mjs';
 import { downloadYoutubeAudio } from './youtube-audio-downloader.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
+import { createQueueOrganizer } from './queue-organizer.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
@@ -246,6 +247,8 @@ const activeBrowsers = new Map();  // key: clientId -> { status, startedAt }
 const activeScrapes = new Set();
 // Cola de creación automática (videos nuevos → Fábrica de Reels en esta PC)
 const contentQueue = createContentQueue(path.join(DATA_DIR, 'content-queue.json'));
+// Organizadora de la cola (agente IA): decide en vivo qué tanda va primero según la cobertura de cada cuenta
+const queueOrganizer = createQueueOrganizer({ dataDir: DATA_DIR, callLlm: callFreeLlmApi, postTeamMessage, log: m => console.warn(m) });
 let contentJobRunning = null; // { ids, clientId, startedAt } mientras la Fábrica oculta trabaja
 // Sesiones del puente: se guardan en disco para que reiniciar el puente no cierre la sesión del admin
 const ADMIN_SESSIONS_FILE = path.join(DATA_DIR, 'admin-sessions.json');
@@ -1186,8 +1189,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    app.post('/api/video/normalize', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+    app.post('/api/video/normalize', express.raw({ type: () => true, limit: '500mb' }), async (req, res) => {
+      const buffer = Buffer.isBuffer(req.body) ? req.body : (typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0));
       if (!buffer.length) return res.status(400).json({ error: 'Video vacío.' });
       const rawName = decodeURIComponent(String(req.headers['x-filename'] || 'reel.webm')).replace(/[^a-zA-Z0-9._-]/g, '_');
       const rawExt = path.extname(rawName) || '.webm';
@@ -2285,7 +2288,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   // ── 2B. SERVIDOR DE VIDEOS / MEDIA SIN PÉRDIDA DE CALIDAD ──────────────
-  app.post('/api/agency/media/upload-raw', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
+  app.post('/api/agency/media/upload-raw', express.raw({ type: () => true, limit: '500mb' }), async (req, res) => {
     try {
       const token = getClientTokenFromReq(req);
       const db = readAgencyDB();
@@ -2302,7 +2305,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const isUrgent = req.headers['x-urgent'] === '1' || req.headers['x-urgent'] === 'true';
       const requestedPublishDate = req.headers['x-requested-date'] ? decodeURIComponent(String(req.headers['x-requested-date'])).slice(0, 40) : null;
       const autoCreateReel = req.headers['x-auto-create-reel'] !== '0' && contentQueueSettings(readAgencyDB()).enabled;
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      const buffer = Buffer.isBuffer(req.body) ? req.body : (typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0));
 
       if (!buffer.length) {
         return res.status(400).json({ success: false, error: 'Archivo vacío.' });
@@ -4854,13 +4857,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     return { upload: uploadItem, autoDraftPost, autoReelTriggered };
   }
 
-  app.post('/api/agency/admin/clients/:id/upload-raw', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
+  app.post('/api/agency/admin/clients/:id/upload-raw', express.raw({ type: () => true, limit: '500mb' }), async (req, res) => {
     try {
       const db = readAgencyDB();
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      const buffer = Buffer.isBuffer(req.body) ? req.body : (typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0));
       if (!buffer.length) {
         return res.status(400).json({ success: false, error: 'Archivo vacío.' });
       }
@@ -10100,9 +10103,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
   // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
-  app.post('/api/agency/admin/fabrica/transcribe', express.raw({ type: '*/*', limit: '300mb' }), async (req, res) => {
+  app.post('/api/agency/admin/fabrica/transcribe', express.raw({ type: () => true, limit: '300mb' }), async (req, res) => {
     try {
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      const buffer = Buffer.isBuffer(req.body) ? req.body : (typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0));
       if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
       const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || process.env.GEMINI_API_KEY || '';
       const out = await transcribeVideo(buffer, { apiKey, duration: Number(req.query.duration) || Infinity });
@@ -10385,8 +10388,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!cfg.enabled && !force) return;
     if (cfg.enabled) scanUploadsForQueue();
     if (activeBrowsers.size > 0) return; // no competir con una publicación ni con un perfil abierto
-    const pending = contentQueue.pending();
+    let pending = contentQueue.pending();
     if (!pending.length) return;
+    // La organizadora decide qué va primero (cobertura de cada cuenta, reparto justo, fallos); nunca frena la cola
+    try { pending = queueOrganizer.order(pending, readAgencyDB()); } catch (e) { console.warn('[ORGANIZADORA]', e.message); }
     // Marca de "ocupado" antes de cualquier espera, para que el próximo ciclo no arranque otra tanda
     contentJobRunning = { ids: [], clientId: pending[0].clientId, startedAt: Date.now(), phase: 'preparando' };
     try {
@@ -10528,6 +10533,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const ids = items.map(i => i.id);
     contentQueue.claim(ids);
     contentJobRunning = { ids, clientId: client.id, startedAt: Date.now(), phase: 'Fábrica renderizando' };
+    try { queueOrganizer.started(client.id); } catch {}
     const key = `${client.id}:content_factory`;
     const browserCfg = resolveClientBrowserConfig(client);
     const args = [
@@ -10552,7 +10558,11 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (!line) continue;
         const m = line.match(/^SAVED:(\{.*\})$/);
         if (m) {
-          try { saved.push(JSON.parse(m[1])); } catch {}
+          try {
+            const parsed = JSON.parse(m[1]);
+            saved.push(parsed);
+            if (!parsed?.ok) appendLog(key, `❌ ${parsed?.filename || 'pieza'}: ${parsed?.error || 'no se guardó'}`);
+          } catch {}
           continue;
         }
         if (/^❌|error/i.test(line)) lastError = line.slice(0, 240);
@@ -10724,8 +10734,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     }
 
+    // Grabación a saltos (la PC estaba cargada y el navegador oculto dibujó pocos cuadros): no es culpa del video ni de
+    // la plantilla. Se reintenta más tarde, cuando la PC esté más libre, en vez de rendirse al método rápido a los 2 intentos
+    // (que además no sirve para clips de avatar). Hasta 6 intentos, con esperas crecientes.
+    const slowRender = saved.some(s => !s.ok && /cuadros\/s|a saltos/i.test(String(s.error || '')));
     for (const it of failedItems) {
       const attempts = contentQueue.list().find(x => x.id === it.id)?.attempts || 1;
+      if (slowRender && attempts < 6) {
+        contentQueue.retryLater([it.id], { error: 'PC ocupada: la grabación salió a saltos; se reintenta con menos carga.', delayMs: Math.min(90, 15 * attempts) * 60_000 });
+        continue;
+      }
       if (attempts >= 2) {
         if (!contentQueueSettings(readAgencyDB()).enabled) {
           contentQueue.finish([it.id], { status: 'failed', error: `${lastError || 'Falló'} (creación automática apagada: no se usa el método rápido)` });
@@ -10750,7 +10768,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       settings: contentQueueSettings(db),
       running: contentJobRunning ? { ...contentJobRunning, clientName: names.get(contentJobRunning.clientId) || '' } : null,
       items,
-      logs
+      logs,
+      organizer: queueOrganizer.snapshot()
     });
   });
 
@@ -13391,13 +13410,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   }
 
-  app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
+  app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: () => true, limit: '500mb' }), async (req, res) => {
     try {
       let db = readAgencyDB();
       let client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      const buffer = Buffer.isBuffer(req.body) ? req.body : (typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0));
       if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
 
       const dirs = getClientProfileMediaDirs(client);
@@ -15993,8 +16012,8 @@ export function mountAgencyRoutes(app, orchestrator) {
             const audited = await auditAndUpgradeBlueprintWithAgents({ blueprint: draftBlueprint, format: 'carrusel', client, prompt });
             const blueprint = audited.blueprint;
             try {
-              postTeamMessage({ room: 'fabrica', fromId: 'valentina-rios', tag: 'guiones', text: `Carrusel armado para ${client.name || 'la cuenta'}: «${blueprint.title}» (${(blueprint.slides || []).length} láminas).`, engine: llmRes?.model || '' });
-              postTeamMessage({ room: 'fabrica', fromId: 'bruno-acosta', tag: 'calidad', text: `Revisión editorial carrusel (${audited.audit.score}/100): ${audited.audit.notes}`, engine: audited.audit.model || '' });
+              postTeamMessage({ room: 'fabrica', from: 'valentina-rios', tag: 'guiones', text: `Carrusel armado para ${client.name || 'la cuenta'}: «${blueprint.title}» (${(blueprint.slides || []).length} láminas).`, engine: llmRes?.model || '' });
+              postTeamMessage({ room: 'fabrica', from: 'bruno-acosta', tag: 'calidad', text: `Revisión editorial carrusel (${audited.audit.score}/100): ${audited.audit.notes}`, engine: audited.audit.model || '' });
             } catch {}
             return res.json({ success: true, idea: { title: blueprint.title, format: 'carrusel' }, blueprint, audit: audited.audit, model: llmRes?.model || 'equipo IA' });
           }
@@ -16031,8 +16050,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         source: 'pedido_fabrica'
       }, { filePath: ideaBankPath });
       try {
-        postTeamMessage({ room: 'fabrica', fromId: 'valentina-rios', tag: 'guiones', text: `Guion ${format} listo para ${client.name || 'la cuenta'}: «${blueprint.hook}».`, engine: out.model || '' });
-        postTeamMessage({ room: 'fabrica', fromId: 'bruno-acosta', tag: 'calidad', text: `Revisión guion (${audited.audit.score}/100): ${audited.audit.notes}`, engine: audited.audit.model || '' });
+        postTeamMessage({ room: 'fabrica', from: 'valentina-rios', tag: 'guiones', text: `Guion ${format} listo para ${client.name || 'la cuenta'}: «${blueprint.hook}».`, engine: out.model || '' });
+        postTeamMessage({ room: 'fabrica', from: 'bruno-acosta', tag: 'calidad', text: `Revisión guion (${audited.audit.score}/100): ${audited.audit.notes}`, engine: audited.audit.model || '' });
       } catch {}
       return res.json({ success: true, idea: { ...idea, format, title: blueprint.title, hook: blueprint.hook }, blueprint, audit: audited.audit, model: out.model });
     } catch (err) {

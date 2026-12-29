@@ -592,14 +592,58 @@
     return Boolean(s && (VIDEO_EXT_RE.test(s) || s.includes('/video/upload/') || GPHOTOS_VIDEO_RE.test(s)));
   };
 
+  window.karenLightThumbUrl = function (url, isVideo = false) {
+    const s = String(url || '').trim();
+    if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return s;
+    // Cloudinary: miniatura ultra-liviana (AVIF/WebP automático, máx 360px, compresión eco tipo Squoosh)
+    if (s.includes('res.cloudinary.com')) {
+      if (isVideo && s.includes('/video/upload/')) {
+        if (/\/video\/upload\/so_auto,f_jpg,w_480,q_75\//i.test(s)) {
+          return s.replace('/video/upload/so_auto,f_jpg,w_480,q_75/', '/video/upload/so_auto,f_jpg,w_360,q_50/');
+        }
+        if (/\/video\/upload\/[^/]*(w_\d+|q_auto|so_)/i.test(s)) return s;
+        return s
+          .replace('/video/upload/', '/video/upload/so_auto,f_jpg,w_360,q_50/')
+          .replace(/\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i, '.jpg$2');
+      }
+      if (!isVideo && s.includes('/image/upload/')) {
+        if (/\/image\/upload\/[^/]*(c_limit,w_360|w_360,)/i.test(s)) return s;
+        return s.replace('/image/upload/', '/image/upload/c_limit,w_360,h_360,q_auto:eco,f_auto/');
+      }
+      return s;
+    }
+    // Google Photos / Google Drive (lh*.googleusercontent.com): miniatura de 360px en lugar de =w1200 u original
+    if (/^https:\/\/lh[3-6]\.googleusercontent\.com\//i.test(s) && !s.includes('?')) {
+      if (/=dv$/i.test(s)) return s.replace(/=dv$/i, '=w360');
+      if (/=(s|w|h)\d+[^/]*$/i.test(s) || /=d$/i.test(s)) {
+        return s.replace(/=[^=/]+$/i, '=w360');
+      }
+      if (!/=[^/]+$/.test(s)) return `${s}=w360`;
+      return s;
+    }
+    // Unsplash: versión liviana en WebP
+    if (/^https:\/\/images\.unsplash\.com\//i.test(s)) {
+      try {
+        const u = new URL(s);
+        u.searchParams.set('w', '360');
+        u.searchParams.set('q', '45');
+        u.searchParams.set('fm', 'webp');
+        u.searchParams.set('auto', 'format');
+        u.searchParams.set('fit', 'crop');
+        return u.toString();
+      } catch {}
+    }
+    return s;
+  };
+
   window.karenVideoThumbUrl = function (url, explicitThumb = '') {
     const exp = String(explicitThumb || '').trim();
-    if (exp && !VIDEO_EXT_RE.test(exp) && !GPHOTOS_VIDEO_RE.test(exp)) return exp;
+    if (exp && !VIDEO_EXT_RE.test(exp) && !GPHOTOS_VIDEO_RE.test(exp)) return window.karenLightThumbUrl(exp, false);
     const s = String(url || '').trim();
-    if (GPHOTOS_VIDEO_RE.test(s)) return s.replace(/=dv$/i, '=w720');
+    if (GPHOTOS_VIDEO_RE.test(s)) return s.replace(/=dv$/i, '=w360');
     if (!s || !s.includes('res.cloudinary.com') || !s.includes('/video/upload/')) return '';
     return s
-      .replace('/video/upload/', '/video/upload/so_auto,f_jpg,w_480,q_75/')
+      .replace('/video/upload/', '/video/upload/so_auto,f_jpg,w_360,q_50/')
       .replace(/\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i, '.jpg$2');
   };
 
@@ -644,20 +688,27 @@
     const alt = String(opts.alt || (isObj ? postOrUrl.title : '') || '').replace(/"/g, '&quot;');
     const escAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;');
 
+    const loadMode = opts.eager ? 'eager' : 'lazy';
+    const prioAttr = opts.eager ? '' : ' fetchpriority="low"';
     if (isVideo) {
       const thumb = window.karenVideoThumbUrl(mediaUrl, explicitThumb);
       if (thumb) {
-      return `<img src="${escAttr(thumb)}" alt="${alt}" loading="eager" referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}')" />`;
+        return `<img src="${escAttr(thumb)}" alt="${alt}" loading="${loadMode}" decoding="async"${prioAttr} referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}')" />`;
       }
       if (mediaUrl) {
         const srcWithT = mediaUrl.includes('#') ? mediaUrl : `${mediaUrl}#t=0.5`;
-        return `<video src="${escAttr(srcWithT)}" preload="metadata" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:var(--ks-navy);" onerror="window.karenShowVideoPlaceholder(this, '🎬', 'Reel')"></video>`;
+        return `<video src="${escAttr(srcWithT)}" preload="none" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:var(--ks-navy);" onerror="window.karenShowVideoPlaceholder(this, '🎬', 'Reel')"></video>`;
       }
       return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,var(--ks-card),var(--ks-raised)); color:var(--ks-text-soft); font-size:11.5px; font-weight:600;"><span style="font-size:18px; line-height:1;">🎬</span><span style="font-size:10px; opacity:.8;">Reel</span></div>`;
     }
 
     if (mediaUrl) {
-      return `<img src="${escAttr(mediaUrl)}" alt="${alt}" loading="eager" referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible')" />`;
+      const lightUrl = window.karenLightThumbUrl ? window.karenLightThumbUrl(explicitThumb || mediaUrl, false) : (explicitThumb || mediaUrl);
+      const fallbackUrl = (lightUrl && lightUrl !== mediaUrl) ? mediaUrl : '';
+      const errHandler = fallbackUrl
+        ? `if(!this.dataset.ksOrigFb){this.dataset.ksOrigFb='1';this.src='${escAttr(fallbackUrl)}';}else{window.karenShowVideoPlaceholder&&window.karenShowVideoPlaceholder(this,'🖼️','Imagen no disponible');}`
+        : `window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible')`;
+      return `<img src="${escAttr(lightUrl || mediaUrl)}" alt="${alt}" loading="${loadMode}" decoding="async"${prioAttr} referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="${errHandler}" />`;
     }
     return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:var(--ks-card); color:var(--ks-text-dim); font-size:14px;">🖼️</div>`;
   };

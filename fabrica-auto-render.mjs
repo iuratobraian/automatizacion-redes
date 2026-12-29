@@ -262,7 +262,7 @@ try {
       const idea = it.idea || {};
       const headers = {
         Authorization: `Bearer ${c.token}`,
-        'Content-Type': it.blob.type || 'video/webm',
+        'Content-Type': String(it.blob.type || 'video/webm').split(';')[0].trim() || 'video/webm',
         'X-Filename': encodeURIComponent(it.filename || `reel_${Date.now()}.webm`),
         'X-Hook': encodeURIComponent(idea.hook || ''),
         'X-Reveal': encodeURIComponent(idea.reveal || ''),

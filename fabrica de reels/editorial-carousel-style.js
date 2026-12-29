@@ -379,7 +379,7 @@
 
   function splitHeadlineAndSub(text = '', fallbackSub = '', voiceText = '') {
     const cleaned = cleanText(text).replace(/^🎁\s*/, '');
-    if (fallbackSub) return { headline: trimNoDangle(cleaned, 62), subline: cleanText(fallbackSub).slice(0, 128) };
+    if (fallbackSub) return { headline: trimNoDangle(cleaned, 62), subline: trimNoDangle(fallbackSub, 128) };
     const parts = cleaned.split(/(?<=[.!?])\s+|\s*[:;—]\s+/).map(s => s.trim()).filter(Boolean);
     if (parts.length >= 2) return { headline: trimNoDangle(parts[0].replace(/[.]+$/, ''), 62), subline: trimNoDangle(parts.slice(1).join(' '), 128) };
     const ws = words(cleaned);
@@ -690,8 +690,9 @@
         index: idx + 1, total,
         start: Number(g.start.toFixed(2)), end: Number(g.end.toFixed(2)), dur: Number(g.dur.toFixed(2)),
         kind: g.kind, kicker,
-        headline: headline || cleanText(row.hook || '').slice(0, 60),
-        subline: cleanText(fallbackSub).slice(0, 128),
+        // Nunca cortar a mitad de palabra ("…pero conecta p"): recorte en palabra entera
+        headline: headline || trimNoDangle(row.hook || '', 72),
+        subline: trimNoDangle(fallbackSub, 128),
         pill, isCover: idx === 0, isLast,
         ctaHint: (!isLast && !storyModeEarly) ? 'Seguí →' : ''
       };

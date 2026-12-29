@@ -11065,7 +11065,7 @@
         const { res } = await localApiFetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/reels-factory/save-production`, {
           method: 'POST',
           headers: {
-            'Content-Type': blob.type || 'video/webm',
+            'Content-Type': String(blob.type || 'video/webm').split(';')[0].trim() || 'video/webm',
             'X-Filename': encodeURIComponent(filename || `${outFormat}_${Date.now()}.webm`),
             'X-Hook': encodeURIComponent(idea?.hook || ''),
             'X-Reveal': encodeURIComponent(idea?.reveal || ''),

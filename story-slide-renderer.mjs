@@ -71,7 +71,15 @@ function wrapLines(text, maxChars = 20, maxLines = 5) {
   const rest = words.slice(used);
   if (rest.length) {
     let last = rest.join(' ');
-    if (last.length > maxChars + 5) last = `${last.slice(0, maxChars + 2).trim()}…`;
+    if (last.length > maxChars + 5) {
+      // Cortar en palabra entera (antes quedaba "est…" a mitad de palabra) y sin comillas/signos colgando
+      let cut = '';
+      for (const w of rest) {
+        if (`${cut} ${w}`.trim().length > maxChars) break;
+        cut = `${cut} ${w}`.trim();
+      }
+      last = `${(cut || rest[0].slice(0, maxChars)).replace(/[\s"“«¿¡,;:(-]+$/, '')}…`;
+    }
     lines.push(last);
   }
   return lines.slice(0, maxLines);
