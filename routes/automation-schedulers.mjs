@@ -19,7 +19,7 @@ import { fetchStockReelClip, STOCK_REEL_GROUP } from '../stock-reel-source.mjs';
 import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import {
   rescheduleMissedPost, canPublishToday, dayKey as regimeDayKey, nextSlots as regimeNextSlots,
-  slotKind as regimeSlotKind
+  slotKind as regimeSlotKind, autoApprovePendingPost
 } from '../publishing-regimes.mjs';
 import { localDay } from '../prospect-messages.mjs';
 import { buildDailyExecutiveSummary, recordEvolutionEvent } from '../evolution-memory.mjs';
@@ -74,6 +74,12 @@ export function mountAutomationSchedulers(app, deps) {
           const clientHasApi = Boolean(client.metaInstagram?.accessToken || client.metaInstagramConnected || client.composioConnected);
           if (!canClientPublishOrAutomate(client, { forPublishing: true }).ready || (!client.igConnected && !clientHasApi) || activeBrowsers.has(client.id) || !computeClientBotConfig(client).autoPublisher) continue;
           for (const post of client.posts || []) {
+            // Sin aprobación manual: lo que quedó "para aprobar" se programa solo (salvo cliente con revisión activada)
+            const approved = autoApprovePendingPost(client, post, { now: nowMs });
+            if (approved) {
+              changed = true;
+              console.log(`[AUTO-APROBADO] ${client.businessName}: "${(post.title || post.id).slice(0, 40)}" programado para ${approved.to}`);
+            }
             // No salió a tiempo (PC apagada, bot cortado, reintentos agotados): pasa al próximo horario libre
             const moved = rescheduleMissedPost(client, post, { now: nowMs, ...missedOpts });
             if (moved) {

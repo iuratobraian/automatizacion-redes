@@ -240,7 +240,7 @@ export function mountMetaAiRoutes(app, deps) {
                 caption: copy?.caption || up.notes || '',
                 mediaUrl: up.url, mediaUrls: [up.url], sourceUploadId: up.id,
                 scheduledAt: slots[i], autoPublish: true,
-                status: cfgQ.autoPublish ? 'scheduled' : 'pending_approval',
+                status: (cfgQ.autoPublish || fc.requireApproval !== true) ? 'scheduled' : 'pending_approval',
                 createdByAgent: `Régimen ${regimeFor(fc).label} · completar el día`,
                 likes: 0, comments: 0
               };

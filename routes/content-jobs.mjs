@@ -285,7 +285,7 @@ export function mountContentJobs(app, deps) {
             pieces.forEach((p, i) => {
               if (decisions[i] === 'redo') { p.status = 'discarded'; p.discardReason = 'Gemini: calidad baja, se rehace'; p.autoPublish = false; }
               else if (decisions[i] === 'approve') { p.status = 'scheduled'; p.autoPublish = true; p.approvedBy = 'gemini'; }
-              else p.status = 'pending_approval';
+              else { p.status = p.scheduledAt ? approvalStatus(client) : 'pending_approval'; if (p.status === 'scheduled') p.autoPublish = true; }
             });
             for (const uid of [uploadId, ...extraMembers]) {
               const up = (client.uploads || []).find(u => u.id === uid);
@@ -301,8 +301,10 @@ export function mountContentJobs(app, deps) {
             for (const p of pieces) { p.status = 'scheduled'; p.autoPublish = true; p.approvedBy = 'gemini'; }
             counts.approved++;
           } else {
+            // Sin aprobación manual (salvo cliente con revisión activada): la dudosa también se programa
             for (const p of pieces) {
-              p.status = 'pending_approval';
+              p.status = p.scheduledAt ? approvalStatus(client) : 'pending_approval';
+              if (p.status === 'scheduled') p.autoPublish = true;
               if (p.quality && p.quality.score < gate.minScore) p.needsAttention = true;
             }
             counts.held++;

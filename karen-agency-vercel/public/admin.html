@@ -3460,7 +3460,10 @@
       try {
         const res = await fetch(`${bridge()}/api/agency/bridge/status`, { signal: AbortSignal.timeout(3500) }).then(r => r.json());
         if (res.connected) {
+          const wasOnline = bridgeOnline;
           bridgeOnline = true;
+          // El Inicio se dibuja antes de esta respuesta: sin redibujar queda "PC apagada" con la PC encendida
+          if (!wasOnline && document.querySelector('.ksx-sync')) { try { window.ksdRenderScreen?.(); } catch {} }
           $('bridgeStatusBadge').textContent = `🟢 PC Local Conectada (${res.port || 5680})`;
           $('bridgeStatusBadge').className = 'badge badge-success';
           if ($('floatingBridgeDot')) $('floatingBridgeDot').textContent = '🟢';
@@ -5252,6 +5255,8 @@
     function safeAdminMediaUrl(raw) {
       const s = String(raw || '').trim();
       if (!s) return '';
+      // Archivos locales del puente: piden token, un <img> no manda el header
+      if (/^\/(agency-uploads|media)\//i.test(s) && typeof window.karenResolveMediaUrl === 'function') return window.karenResolveMediaUrl(s);
       if (/^(https?:\/\/|\/|blob:|data:image\/)/i.test(s)) return s;
       return '';
     }

@@ -373,6 +373,33 @@ export function rescheduleSlotFor(client = {}, post = {}, { now = Date.now(), mi
 }
 
 /**
+ * Sin aprobación manual: si el cliente NO pide revisar antes (`requireApproval !== true`), una publicación
+ * con fecha que quedó "para aprobar" pasa sola a programada. No toca las que el cliente pidió cambiar ni
+ * las que no tienen fecha (material de Avatar suelto). Si su horario ya pasó, toma el próximo libre
+ * para que no salgan todas juntas. Devuelve { from, to } si la aprobó, o null.
+ */
+export function autoApprovePendingPost(client = {}, post = {}, { now = Date.now() } = {}) {
+  if (client.requireApproval === true) return null;
+  if (post.status !== 'pending_approval' || !post.scheduledAt) return null;
+  if (post.clientApproval === 'changes' || post.publishedAt) return null;
+  const from = post.scheduledAt;
+  let to = from;
+  const due = Date.parse(from);
+  if (!Number.isFinite(due) || due <= now) {
+    to = rescheduleSlotFor(client, post, { now }) || new Date(now + 15 * 60_000).toISOString();
+  }
+  Object.assign(post, {
+    status: 'scheduled',
+    autoPublish: true,
+    scheduledAt: to,
+    approvedBy: post.approvedBy || 'auto',
+    autoApprovedAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString()
+  });
+  return { from, to };
+}
+
+/**
  * Revisa una publicación y, si no salió, la pasa al próximo horario libre.
  * Devuelve { reason, from, to } si la reprogramó, o null.
  * Si el régimen no tiene horario para ese tipo, una que solo se atrasó se publica ya (como antes)

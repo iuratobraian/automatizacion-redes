@@ -1147,6 +1147,11 @@
     const driveFile = s.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i) || s.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([A-Za-z0-9_-]+)/i);
     if (driveFile) return `https://lh3.googleusercontent.com/d/${driveFile[1]}=w1200`;
     if (/^http:\/\/res\.cloudinary\.com\//i.test(s)) return s.replace(/^http:/i, 'https:');
+    // Archivos locales (/agency-uploads, /media/...): el puente pide token y un <img> no manda el header,
+    // así que se resuelven igual que en el portal (token en la URL y dirección del puente si hace falta).
+    if (/^\/(agency-uploads|media)\//i.test(s) && typeof window.karenResolveMediaUrl === 'function') {
+      return window.karenResolveMediaUrl(s);
+    }
     return s;
   }
   function pickLatestFolderCover(items) {
@@ -1318,6 +1323,7 @@
         <div style="flex:1;min-width:0;font-size:12px;font-weight:700;color:var(--ks-gold-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(name)}">${esc(name)}</div>
         <button type="button" data-a="carRename" data-gid="${esc(gid)}" title="Cambiar nombre" style="width:26px;height:26px;border-radius:7px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:transparent;color:var(--ks-text-soft);font-size:12px;cursor:pointer;flex:0 0 auto">✏️</button>
         <button type="button" data-a="carAdd" data-gid="${esc(gid)}" title="Agregar fotos" style="width:26px;height:26px;border-radius:7px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:transparent;color:var(--ks-text-soft);font-size:13px;font-weight:700;cursor:pointer;flex:0 0 auto">+</button>
+        <button type="button" data-a="carDelete" data-gid="${esc(gid)}" title="Eliminar carrusel" style="width:26px;height:26px;border-radius:7px;border:1px solid rgba(251,113,133,.42);background:transparent;color:var(--ks-rose-text);font-size:12px;cursor:pointer;flex:0 0 auto">🗑️</button>
         <button type="button" data-a="carPublish" data-gid="${esc(gid)}" title="${info?.state === 'available' ? 'Publicar o programar' : 'Volver a usar'}" style="width:26px;height:26px;border-radius:7px;border:0;background:rgba(245,185,66,0.2);color:var(--ks-gold-text);font-size:12px;cursor:pointer;flex:0 0 auto">🚀</button>
       </div>
     </div>`;
@@ -2615,6 +2621,7 @@
             <button type="button" data-a="autoGenerateCarousels" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar con IA</button>
             <button type="button" data-a="carRename" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✏️ Cambiar nombre</button>
             <button type="button" data-a="carAdd" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">+ Agregar fotos</button>
+            <button type="button" data-a="carDelete" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px;color:var(--ks-rose-text);border-color:rgba(251,113,133,.42)">🗑️ Eliminar carrusel</button>
             <button type="button" data-a="carPublish" data-gid="${esc(S.matFolder)}" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">${fInfo.state === 'available' ? '🚀 Publicar / Programar' : '🚀 Volver a usar'}</button>
           </div>
         </div>
@@ -4115,6 +4122,26 @@
         });
         if (!res?.success) throw new Error(res?.error || 'No se pudo quitar');
         toast('Foto quitada del carrusel');
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+    },
+    carDelete: async (el) => {
+      const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
+      const items = (c.uploads || []).filter(u => u.groupId === gid);
+      if (!items.length) return;
+      const name = items[0].groupName || `Carrusel ${items.length} fotos`;
+      const ok = await inAppQuestion({ title: 'Eliminar carrusel', message: `¿Eliminar “${name}” y sus ${items.length} foto${items.length === 1 ? '' : 's'}? No se puede deshacer. Si ya estaba programado, el post queda sin esas fotos.`, confirmText: 'Eliminar' });
+      if (ok === null || ok === false) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/bulk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', ids: items.map(u => u.id) })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo eliminar el carrusel');
+        items.forEach(u => g('selectedUploadIds')?.delete(u.id));
+        if (S.matFolder === gid) S.matFolder = 'folder_feed';
+        toast(`🗑️ Carrusel eliminado (${res.count || items.length} fotos)`);
         await g('loadOverview')?.(true);
       } catch (err) { toast(String(err.message || err)); }
     },
