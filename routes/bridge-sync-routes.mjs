@@ -8,7 +8,7 @@ import { spawn } from 'child_process';
 import { generateVoiceWithFallback } from '../free-tts.mjs';
 import {
   getClientByToken, readAgencyDB, saveAgencyDB, addAdminNotification, DATA_DIR, sanitizeClientForPublic,
-  CLIENT_UPLOADS_DIR, getClientProfileSlug, PROFILE_MEDIA_ROOT
+  CLIENT_UPLOADS_DIR, getClientProfileSlug, PROFILE_MEDIA_ROOT, unionByIdKeepNewest
 } from '../agency-manager.mjs';
 import { summarizeBotActivity, getBotActivity } from '../bot-activity-log.mjs';
 import { getBotMemorySummary, clearAccountCooldown } from '../chrome-bot-memory.mjs';
@@ -374,6 +374,12 @@ export function mountBridgeSyncRoutes(app, deps) {
         if (keptMeta?.accessToken || localC?.metaInstagramConnected || c.metaInstagramConnected) {
           merged.metaInstagramConnected = true;
         }
+      }
+      // Las listas con id se UNEN: antes `...c` reemplazaba enteras las de la PC por las de la copia que llegaba,
+      // y una copia vieja borraba horas de producción (29-dic: ~400 publicaciones). Lo que solo está en la PC queda;
+      // si está en las dos, gana la versión más nueva (o la publicada).
+      if (localC) for (const key of ['posts', 'producedReels', 'uploads']) {
+        if (Array.isArray(localC[key]) && Array.isArray(c[key])) merged[key] = unionByIdKeepNewest(localC[key], c[key]);
       }
       // Publicaciones y material borrados en cualquiera de las dos copias: no vuelven con una copia vieja
       applyPostTombstones(merged, localC);

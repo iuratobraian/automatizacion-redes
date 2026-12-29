@@ -83,6 +83,18 @@ for (const c of db.clients || []) {
   if (gaps.length) add('media', `cobertura-${c.id}-${gaps.join('')}`, `${name}: poca cobertura esta semana en ${gaps.map(k => `${({ reel: 'reels', feed: 'feed', story: 'historias' })[k]} ${cov[k].covered}/7`).join(', ')}.`);
 }
 
+// 3b) Pérdida de golpe: si una cuenta tiene muchas menos piezas que en la recorrida anterior, algo pisó la base
+//     con una copia vieja (pasó el 29-dic). Se avisa con urgencia y con la copia por hora para restaurar.
+const counts = {};
+for (const c of db.clients || []) counts[c.id] = { posts: (c.posts || []).length, reels: (c.producedReels || []).length, uploads: (c.uploads || []).length };
+for (const [cid, now_] of Object.entries(counts)) {
+  const before = prev.counts?.[cid];
+  if (!before) continue;
+  const name = (db.clients || []).find(c => c.id === cid)?.businessName || cid;
+  const drops = ['posts', 'reels', 'uploads'].filter(k => before[k] - now_[k] > 20 && now_[k] < before[k] * 0.9);
+  if (drops.length) add('alta', `perdida-${cid}-${now_.posts}`, `${name}: la base perdió piezas de golpe (${drops.map(k => `${({ posts: 'publicaciones', reels: 'reels producidos', uploads: 'subidas' })[k]} ${before[k]}→${now_[k]}`).join(', ')}). Restaurar desde .agent/backups/ (copia por hora anterior).`);
+}
+
 // 4) Dibujos animados
 for (const [cid, st] of Object.entries(cartoon.clients || {})) {
   if (!st?.enabled) continue;
@@ -133,6 +145,7 @@ const report = {
   problems,
   newProblems: fresh.map(p => p.key),
   coverage,
+  counts,
   queue: { pending: queue.filter(i => i.status === 'pending').length, running: queue.filter(i => i.status === 'running').length, failed6h: failed.length },
   hash: crypto.createHash('sha1').update(problems.map(p => p.key).join('|')).digest('hex').slice(0, 10)
 };

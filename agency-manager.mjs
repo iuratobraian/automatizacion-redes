@@ -1023,7 +1023,13 @@ const AGENCY_BACKUP_KEEP = 72; // una copia por hora → ~3 días
 
 function readLatestAgencyBackup() {
   try {
-    const files = fs.readdirSync(AGENCY_BACKUP_DIR).filter(f => /^agency-db-.*\.json$/.test(f)).sort().reverse();
+    // Solo las copias por hora y la más nueva primero: ordenando por nombre ganaban copias manuales viejas
+    // ("agency-db-pre-limpieza-…" va después de "agency-db-2026-…") y se restauraba un estado de hace horas.
+    const files = fs.readdirSync(AGENCY_BACKUP_DIR)
+      .filter(f => /^agency-db-\d{4}-\d{2}-\d{2}-\d{2}\.json$/.test(f))
+      .map(f => ({ f, t: fs.statSync(path.join(AGENCY_BACKUP_DIR, f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t)
+      .map(x => x.f);
     for (const file of files) {
       try {
         return { file, db: JSON.parse(fs.readFileSync(path.join(AGENCY_BACKUP_DIR, file), 'utf-8')) };
@@ -1191,6 +1197,66 @@ function withAgencyDbLock(fn) {
   }
 }
 
+/**
+ * Freno contra pérdidas masivas: el 29-dic una escritura con una copia de horas atrás borró ~400 publicaciones de golpe.
+ * Si al guardar desaparecen más de MASS_LOSS_LIMIT publicaciones que no fueron borradas a propósito (sin lápida en
+ * deletedPostIds), no se escribe: se guarda la copia rechazada en backups/ con quién la mandó y se lanza un error.
+ * Para una limpieza grande intencional: KS_ALLOW_DB_SHRINK=1.
+ */
+const MASS_LOSS_LIMIT = 20;
+
+/**
+ * Une dos listas por id sin perder nada (sincronización PC ↔ nube): lo que está en una sola copia queda; si está en
+ * las dos gana la publicada o la de fecha más nueva (updatedAt / publishedAt / finishedAt), y ante empate la entrante.
+ */
+export function unionByIdKeepNewest(local = [], incoming = []) {
+  const ts = x => Math.max(...['updatedAt', 'publishedAt', 'finishedAt', 'approvedAt', 'rescheduledAt'].map(k => Date.parse(x?.[k] || 0) || 0));
+  const incById = new Map(incoming.filter(x => x?.id).map(x => [x.id, x]));
+  const out = [];
+  const pos = new Map();
+  for (const inc of incoming) {
+    if (!inc?.id) { out.push(inc); continue; }
+    if (pos.has(inc.id)) continue;
+    pos.set(inc.id, out.push(inc) - 1);
+  }
+  for (const loc of local) {
+    if (!loc?.id) continue;
+    if (!pos.has(loc.id)) { pos.set(loc.id, out.push(loc) - 1); continue; }
+    const inc = incById.get(loc.id);
+    const localWins = (loc.status === 'published' && inc.status !== 'published') || ts(loc) > ts(inc);
+    if (localWins) out[pos.get(loc.id)] = loc;
+  }
+  return out;
+}
+export function findMassPostLoss(currentText, nextDb, limit = MASS_LOSS_LIMIT) {
+  const currentIds = new Set();
+  for (const m of String(currentText || '').matchAll(/"id":\s*"(post_[^"]+)"/g)) currentIds.add(m[1]);
+  if (currentIds.size <= limit) return null;
+  const keep = new Set();
+  for (const c of nextDb?.clients || []) {
+    for (const p of c?.posts || []) if (p?.id) keep.add(p.id);
+    for (const id of c?.deletedPostIds || []) keep.add(String(id || '').trim());
+  }
+  const lost = [...currentIds].filter(id => !keep.has(id));
+  return lost.length > limit ? { lost: lost.length, before: currentIds.size, sample: lost.slice(0, 5) } : null;
+}
+
+function guardAgainstMassLoss(nextDb) {
+  if (process.env.KS_ALLOW_DB_SHRINK === '1' || !fs.existsSync(AGENCY_DB_PATH)) return;
+  let currentText = '';
+  try { currentText = fs.readFileSync(AGENCY_DB_PATH, 'utf-8'); } catch { return; }
+  const loss = findMassPostLoss(currentText, nextDb);
+  if (!loss) return;
+  const who = (new Error().stack || '').split('\n').slice(2, 9).map(s => s.trim()).join(' | ');
+  try {
+    fs.mkdirSync(AGENCY_BACKUP_DIR, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.writeFileSync(path.join(AGENCY_BACKUP_DIR, `rechazada-${stamp}.json`), JSON.stringify({ loss, who, pid: process.pid, argv: process.argv.slice(1, 3), db: nextDb }));
+  } catch {}
+  console.error(`[AGENCY-MANAGER] 🛑 Guardado rechazado: borraría ${loss.lost} de ${loss.before} publicaciones sin marcarlas como eliminadas. Origen: ${who}`);
+  throw new Error(`Guardado rechazado: se perderían ${loss.lost} publicaciones de golpe (copia vieja de la base). La base actual quedó intacta.`);
+}
+
 /** Escribe el archivo de forma atómica. Llamarla solo con el candado tomado. */
 function writeAgencyDbFile(serialized) {
   const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
@@ -1215,6 +1281,7 @@ export function saveAgencyDbChanges(base, working) {
     if (fresh?.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
     const merged = mergeAgencyDbChanges(base, working, fresh);
     compactAgencyDb(merged);
+    guardAgainstMassLoss(merged);
     writeAgencyDbFile(JSON.stringify(merged, null, 2));
     return merged;
   });
@@ -1224,7 +1291,7 @@ export function saveAgencyDB(db) {
   if (db && db.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
   compactAgencyDb(db);
   const serialized = JSON.stringify(db, null, 2);
-  withAgencyDbLock(() => writeAgencyDbFile(serialized));
+  withAgencyDbLock(() => { guardAgainstMassLoss(db); writeAgencyDbFile(serialized); });
 }
 
 /**
@@ -1237,6 +1304,7 @@ export function updateAgencyDB(mutator) {
     if (fresh?.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
     const out = mutator(fresh);
     compactAgencyDb(fresh);
+    guardAgainstMassLoss(fresh);
     writeAgencyDbFile(JSON.stringify(fresh, null, 2));
     return out;
   });
