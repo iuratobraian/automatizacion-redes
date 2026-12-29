@@ -188,6 +188,36 @@ export function createQueueOrganizer({ dataDir, callLlm = null, postTeamMessage 
       save();
     },
 
+    /**
+     * Cola inteligente sin horarios: decide a quién le toca la PC ahora.
+     *  - 'render': la Fábrica renderiza reels (necesita la CPU sola para no grabar a saltos).
+     *  - 'browser': navegadores que generan material (carruseles IA, clips de avatar).
+     * Va primero lo que antes deja a alguna cuenta sin contenido; si no hay reels listos para renderizar,
+     * el turno es de los navegadores (que además fabrican la materia prima de los reels).
+     */
+    whoseTurn(db, { pendingRender = 0, now = Date.now() } = {}) {
+      const minGap = { reel: HORIZON_DAYS, feed: HORIZON_DAYS };
+      for (const c of db?.clients || []) {
+        if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) continue;
+        const cov = coverageFor(c, { now });
+        minGap.reel = Math.min(minGap.reel, cov.reel.firstGap);
+        minGap.feed = Math.min(minGap.feed, cov.feed.firstGap);
+      }
+      let turn = 'browser';
+      let reason = 'no hay reels listos para renderizar';
+      if (pendingRender > 0) {
+        turn = minGap.reel <= minGap.feed ? 'render' : 'browser';
+        reason = turn === 'render'
+          ? `faltan reels antes que feed (reels en ${minGap.reel} día(s), feed en ${minGap.feed})`
+          : `falta feed antes que reels (feed en ${minGap.feed} día(s), reels en ${minGap.reel})`;
+      }
+      if (state.turn?.turn !== turn) {
+        state.turn = { turn, reason, minGap, pendingRender, at: new Date(now).toISOString() };
+        save();
+      }
+      return { turn, reason, minGap };
+    },
+
     /** La cola avisa qué cuenta arrancó, para repartir turnos. */
     started(clientId) {
       state.lastClientId = clientId;

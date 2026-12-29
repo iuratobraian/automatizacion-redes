@@ -48,14 +48,21 @@ export const DAILY_AUTOMATION_SCHEDULE = [
   {
     id: 'daily_avatars',
     label: 'Generación diaria de Avatares',
-    windows: [{ start: toMin(8, 0), end: toMin(9, 30) }],
+    windows: [
+      { start: toMin(8, 0), end: toMin(9, 30) },
+      { start: toMin(21, 0), end: toMin(22, 0) } // tanda nocturna con la PC libre
+    ],
     usesBrowser: true,
     description: 'Ventana exclusiva de navegador para generar los clips diarios de Avatar por cliente.'
   },
   {
     id: 'factory_reels',
     label: 'Fábrica de Reels orgánicos (Avatar + Guion)',
-    windows: [{ start: toMin(9, 30), end: toMin(12, 30) }],
+    windows: [
+      { start: toMin(9, 30), end: toMin(12, 30) },
+      { start: toMin(22, 0), end: toMin(24, 0) }, // noche: la PC está libre y renderiza sin saltos
+      { start: toMin(0, 0), end: toMin(6, 15) }
+    ],
     usesBrowser: true,
     description: 'Ventana exclusiva de render para armar, revisar con Gemini y programar reels orgánicos.'
   },

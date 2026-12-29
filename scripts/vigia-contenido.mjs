@@ -91,6 +91,23 @@ for (const [cid, st] of Object.entries(cartoon.clients || {})) {
   if (err.length) add('media', `dibujo-error-${cid}-${err.length}`, `${name}: ${err.length} capítulo(s) de dibujos con error.`);
 }
 
+// 5) Bots de navegador (carruseles IA, avatar, Flow): fallos y cuentas desconectadas en la última media hora
+const botErrors = [];
+try {
+  const { spawnSync } = await import('child_process');
+  const out = spawnSync('journalctl', ['--user', '-u', 'karen-studio-bridge', '--since', '-35min', '--no-pager', '-o', 'cat'], { encoding: 'utf8', timeout: 15_000 }).stdout || '';
+  for (const line of out.split('\n')) {
+    if (/puerto 5680|ya está en uso/i.test(line)) continue;
+    if (/❌|inici[aá] sesi[oó]n|sesi[oó]n (cerrada|vencida)|no est[aá] logueado|desconectad|Ningún Chrome|checkpoint|captcha/i.test(line)) {
+      botErrors.push(line.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, '<cuenta>').trim().slice(0, 160));
+    }
+  }
+} catch {}
+const loginErrors = botErrors.filter(l => /sesi[oó]n|logue|desconect|Ningún Chrome|checkpoint|captcha/i.test(l));
+if (loginErrors.length) add('alta', `bots-login-${crypto.createHash('sha1').update(loginErrors[0]).digest('hex').slice(0, 6)}`, `Un bot no pudo entrar a una cuenta (hay que volver a cargarla en su perfil de Chrome): ${loginErrors[0]}`);
+const otherBotErrors = botErrors.filter(l => !loginErrors.includes(l));
+if (otherBotErrors.length >= 3) add('media', `bots-fallos-${otherBotErrors.length >= 8 ? 'muchos' : 'varios'}`, `Bots de navegador: ${otherBotErrors.length} errores en 35 min (último: ${otherBotErrors.at(-1)}).`);
+
 // Aviso solo de lo NUEVO (no repetir lo mismo cada media hora)
 const prevKeys = new Set((prev.problems || []).map(p => p.key));
 const fresh = problems.filter(p => !prevKeys.has(p.key));

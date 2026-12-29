@@ -76,6 +76,24 @@ test('la organizadora ordena sin esperar a la IA y deja su decisión guardada', 
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+test('cola inteligente: sin reels para renderizar el turno es de los navegadores', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'org-'));
+  const org = createQueueOrganizer({ dataDir });
+  const db = { clients: [{ id: 'a', plan: { reelsPerMonth: 60, postsPerMonth: 60 }, posts: [] }] };
+  assert.equal(org.whoseTurn(db, { pendingRender: 0, now: NOW }).turn, 'browser');
+  assert.equal(org.whoseTurn(db, { pendingRender: 2, now: NOW }).turn, 'render');
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('cola inteligente: si el feed se vacía antes que los reels, van los navegadores aunque haya render', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'org-'));
+  const org = createQueueOrganizer({ dataDir });
+  const reels = Array.from({ length: 7 }, (_, d) => post('reel', d));
+  const db = { clients: [{ id: 'a', plan: { reelsPerMonth: 30, postsPerMonth: 30 }, posts: reels }] };
+  assert.equal(org.whoseTurn(db, { pendingRender: 3, now: NOW }).turn, 'browser');
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
 test('la IA no puede saltear a la cuenta con hueco real', () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'org-'));
   const created = new Date(NOW).toISOString();

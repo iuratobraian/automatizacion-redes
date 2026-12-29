@@ -4,6 +4,16 @@
  */
 
 export const SYSTEM_CONTROLS_SCHEMA = [
+  // ── Interruptor general de la producción automática (botones Parar / Arrancar del panel) ──
+  {
+    key: 'content_production',
+    group: 'content_ai',
+    label: 'Producción automática de contenido (bucle continuo)',
+    description: 'Reels, historias, carruseles y avatares en bucle sin parar. Apagado: no arranca nada nuevo (lo que está en curso termina).',
+    usesBrowser: false,
+    defaultEnabled: true,
+    defaultReason: 'Encendida: la cola inteligente produce sin horarios fijos hasta que la pares.'
+  },
   // ── API oficial de Meta (sin navegador) ──
   {
     key: 'meta_api_publish',

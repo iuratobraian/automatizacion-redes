@@ -136,7 +136,7 @@ export async function openFlow({ cuenta, log }) {
   const { getCdpUrl } = await import('playwriter');
   await h.ensurePlaywriterReady({ log });
   // Flow tiene su propio lugar además de las ventanas de los otros bots (avatar, carruseles): no espera a que terminen.
-  const release = await h.acquireChromeTurn('flow-dibujos', { log, maxSlots: Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2) + 1 });
+  const release = await h.acquireChromeTurn('flow-dibujos', { log, maxSlots: Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5)) });
   const want = String(cuenta || '').toLowerCase();
   try {
     const st = await h.daemonStatus();

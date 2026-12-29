@@ -659,11 +659,13 @@
     LP.loading = true;
     lpPaint();
     try {
-      const [next, sched] = await Promise.all([
+      const [next, sched, sw] = await Promise.all([
         callLocalFirst('/api/agency/admin/production-live'),
-        callLocalFirst('/api/agency/admin/automation-schedule').catch(() => LP.scheduleData || null)
+        callLocalFirst('/api/agency/admin/automation-schedule').catch(() => LP.scheduleData || null),
+        callLocalFirst('/api/agency/admin/production/switch').catch(() => LP.prod || null)
       ]);
       LP.data = next;
+      if (sw && typeof sw.on === 'boolean') LP.prod = sw;
       if (sched?.schedule) LP.scheduleData = sched;
       LP.error = '';
       LP.fails = 0;
@@ -713,6 +715,7 @@
         ${checkedLabel ? `<span class="kslp-meta">Actualizado ${esc(checkedLabel)}</span>` : ''}
         <button type="button" class="kscc-btn" style="height:28px;padding:0 10px;font-size:11.5px" data-lp="reload">${LP.loading ? '…' : '↻ Actualizar'}</button>
       </div>
+      ${lpRenderProductionSwitch()}
       ${LP.error && !d ? `<div class="kslp-meta" style="color:var(--ks-rose-text,#e11d48)">${esc(LP.error)}</div>` : ''}
       ${isLive ? `
         <div style="display:flex;flex-direction:column;gap:6px">
@@ -735,6 +738,36 @@
       ${feed.length ? `<div class="kslp-feed">${feed.map(f => `<div class="kslp-feed-line">• ${esc(f.text)}</div>`).join('')}</div>` : ''}
       ${lpRenderSchedule()}
     </section>`;
+  }
+
+  // Botones grandes: Parar producción / Arrancar producción (interruptor general del bucle continuo)
+  function lpRenderProductionSwitch() {
+    const p = LP.prod;
+    if (!p) return '';
+    const on = p.on === true;
+    const busy = LP.switching;
+    const info = on
+      ? `Producción en bucle encendida · ${p.pending || 0} en cola${p.running ? ' · renderizando ahora' : ''}${p.browsers ? ` · ${p.browsers} navegador(es)` : ''}`
+      : 'Producción pausada: no arranca nada nuevo hasta que la vuelvas a arrancar.';
+    const btn = on
+      ? `<button type="button" data-lp="prod-stop" ${busy ? 'disabled' : ''} style="height:40px;padding:0 18px;border-radius:12px;border:none;background:#e11d48;color:#fff;font-weight:800;font-size:14px;cursor:pointer">⏸️ Parar producción</button>`
+      : `<button type="button" data-lp="prod-start" ${busy ? 'disabled' : ''} style="height:40px;padding:0 18px;border-radius:12px;border:none;background:#059669;color:#fff;font-weight:800;font-size:14px;cursor:pointer">▶️ Arrancar producción</button>`;
+    return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 2px">${btn}<span class="kslp-meta" style="font-size:12.5px">${busy ? 'Aplicando…' : esc(info)}</span></div>`;
+  }
+
+  async function lpSwitchProduction(on) {
+    if (LP.switching) return;
+    if (!on && !window.confirm('¿Parar la producción automática? Lo que está en curso termina, pero no arranca nada nuevo hasta que la vuelvas a arrancar.')) return;
+    LP.switching = true; lpPaint();
+    try {
+      const res = await callLocalFirst('/api/agency/admin/production/switch', { method: 'POST', body: JSON.stringify({ on }) });
+      LP.prod = { ...(LP.prod || {}), ...res };
+      toast(on ? '▶️ Producción arrancada: la cola vuelve a trabajar en bucle.' : '⏸️ Producción pausada.');
+    } catch (err) {
+      toast('❌ ' + (err.message || err));
+    }
+    LP.switching = false; lpPaint();
+    lpLoad();
   }
 
   function lpRenderSchedule() {
@@ -812,7 +845,7 @@
 
   function lpPaint(force = false) {
     if (!LP.mount?.isConnected) return;
-    const sig = JSON.stringify([LP.loading, LP.error, LP.data?.running?.currentStep, LP.data?.running?.elapsedSec, LP.data?.running?.clientName, LP.data?.autoEnabled, LP.data?.pendingCount, LP.data?.doneTodayCount, LP.data?.lastCompleted?.finishedAt, LP.data?.recentTeamFeed?.length, LP.data?.checkedAt, (LP.scheduleData?.schedule || []).map(s => s.activeNow).join(',')]);
+    const sig = JSON.stringify([LP.loading, LP.error, LP.data?.running?.currentStep, LP.data?.running?.elapsedSec, LP.data?.running?.clientName, LP.data?.autoEnabled, LP.data?.pendingCount, LP.data?.doneTodayCount, LP.data?.lastCompleted?.finishedAt, LP.data?.recentTeamFeed?.length, LP.data?.checkedAt, (LP.scheduleData?.schedule || []).map(s => s.activeNow).join(','), LP.prod?.on, LP.prod?.pending, LP.prod?.running, LP.prod?.browsers, LP.switching]);
     if (!force && sig === LP.sig) return;
     LP.sig = sig;
     LP.mount.innerHTML = lpRender();
@@ -839,7 +872,11 @@
     LP.mount = target;
     if (!target.dataset.lpBound) {
       target.dataset.lpBound = '1';
-      target.addEventListener('click', (e) => { if (e.target.closest('[data-lp="reload"]')) { LP.fails = 0; lpLoad(); } });
+      target.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lp="reload"]')) { LP.fails = 0; lpLoad(); }
+        else if (e.target.closest('[data-lp="prod-stop"]')) lpSwitchProduction(false);
+        else if (e.target.closest('[data-lp="prod-start"]')) lpSwitchProduction(true);
+      });
     }
     lpPaint(true);
     lpLoad();

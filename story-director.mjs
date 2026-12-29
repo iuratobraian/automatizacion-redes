@@ -150,7 +150,7 @@ export function normalizePhraseKey(text = '') {
     .slice(0, 120);
 }
 
-function stockQueriesForNiche(niche = '') {
+export function stockQueriesForNiche(niche = '') {
   const n = String(niche || '').toLowerCase();
   if (/trading|forex|crypto|cripto|fondeo|bolsa|nasdaq/.test(n)) {
     return ['stock market chart dark', 'minimal workspace laptop night', 'city skyline sunset architecture', 'financial chart desk minimal'];

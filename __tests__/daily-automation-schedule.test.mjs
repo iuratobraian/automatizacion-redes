@@ -54,5 +54,14 @@ test('getAutomationScheduleView devuelve todos los bloques con etiquetas y estad
   assert.equal(reels.activeNow, true);
   assert.equal(avatars.activeNow, false);
   assert.equal(cont.activeNow, true);
-  assert.equal(reels.windowsLabel, '09:30 – 12:30');
+  assert.equal(reels.windowsLabel, '09:30 – 12:30 · 22:00 – 24:00 · 00:00 – 06:15');
+});
+
+test('de noche la PC queda libre para reels y avatares, sin pisar los buscadores', () => {
+  assert.equal(isInScheduleWindow('factory_reels', atArt(23, 30), AGENCY_TIMEZONE), true);
+  assert.equal(isInScheduleWindow('factory_reels', atArt(3, 0), AGENCY_TIMEZONE), true);
+  assert.equal(isInScheduleWindow('factory_reels', atArt(6, 15), AGENCY_TIMEZONE), false);
+  assert.equal(isInScheduleWindow('factory_reels', atArt(21, 30), AGENCY_TIMEZONE), false);
+  assert.equal(isInScheduleWindow('daily_avatars', atArt(21, 30), AGENCY_TIMEZONE), true);
+  assert.equal(isInScheduleWindow('prospect_hunter', atArt(21, 30), AGENCY_TIMEZONE), false);
 });

@@ -72,11 +72,11 @@ function agencyAccount(db) {
 }
 
 /**
- * Permite hasta KS_MAX_CHROME_WINDOWS (por defecto 2) comandos de prospectos usando Chrome al mismo tiempo.
+ * Permite hasta KS_MAX_CHROME_WINDOWS (por defecto 5) comandos de prospectos usando Chrome al mismo tiempo.
  * Si ya hay 2 corriendo, el 3.º falla al instante con OCUPADO para que la IA no lance procesos en paralelo sin sentido.
  */
 const CLI_LOCK = path.join(DATA_DIR, 'prospectos-cli.lock');
-const MAX_CLI_SLOTS = Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2);
+const MAX_CLI_SLOTS = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
 function takeCliLock(label) {
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   let active = [];

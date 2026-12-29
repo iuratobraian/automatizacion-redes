@@ -195,7 +195,7 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
 
 const TURN_FILE = () => path.join(DATA_DIR, 'playwriter-turn.json');
 const TURN_TTL_MS = 20 * 60_000;
-const maxChromeWindows = () => Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2);
+const maxChromeWindows = () => Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 function readActiveChromeSlots({ excludePid = null } = {}) {
@@ -213,7 +213,7 @@ export function hasOtherActiveChromeTurn() {
 }
 
 /**
- * Turno para usar Chrome: permite hasta KS_MAX_CHROME_WINDOWS (por defecto 2) bots al mismo tiempo
+ * Turno para usar Chrome: permite hasta KS_MAX_CHROME_WINDOWS (por defecto 5) bots al mismo tiempo
  * (perfiles distintos abren 2 ventanas; mismo perfil comparte ventana en pestañas distintas).
  * Si todos los cupos están ocupados, espera hasta 15 minutos.
  */
@@ -255,18 +255,84 @@ export async function acquireChromeTurn(label = 'bot', { waitMs = 15 * 60_000, l
   return release;
 }
 
+/** Pestaña de relleno: la de espera del bot, una en blanco o "Nueva pestaña". Nunca una página real. */
+export function isJunkTab(p) {
+  try {
+    const u = String(p.url() || '');
+    return u === '' || u === 'about:blank' || /^chrome:\/\/(newtab|new-tab-page)/.test(u)
+      || (u.startsWith('data:text/html') && u.includes('ks-bot-start'));
+  } catch { return false; }
+}
+
+const JUNK_URL_RE = /^(about:blank|chrome:\/\/(newtab|new-tab-page)|chrome-search:\/\/local-ntp)/;
+const isJunkUrl = (u = '') => u === '' || JUNK_URL_RE.test(u) || (u.startsWith('data:text/html') && u.includes('ks-bot-start'));
+
+/**
+ * Cierra las pestañas vacías del Chrome ("Nueva pestaña", en blanco, la de espera del bot) aunque Playwriter
+ * no las controle: Chrome abre una "Nueva pestaña" al lanzar el perfil del bot y quedaba sola, en una ventana vacía.
+ * No hace nada si abriste Chrome a mano hace poco (no te cierra una pestaña en la que estés escribiendo).
+ * Nunca falla: si el puente de Playwriter no permite listar pestañas, no hace nada.
+ */
+export async function closeJunkTargets(browser, { keep = null, log = () => {} } = {}) {
+  try {
+    const launches = (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'chrome-launches.json'), 'utf8')) || {}; } catch { return {}; } })();
+    if (Date.now() - (launches.lastManualOpenAt || 0) < 30 * 60_000) return 0;
+    if (!browser?.newBrowserCDPSession) return 0;
+    const s = await browser.newBrowserCDPSession();
+    const { targetInfos = [] } = await s.send('Target.getTargets');
+    let keepId = '';
+    try { if (keep) keepId = (await (await keep.context().newCDPSession(keep)).send('Target.getTargetInfo')).targetInfo?.targetId || ''; } catch {}
+    const pages = targetInfos.filter(t => t.type === 'page');
+    // Solo las que no maneja ningún bot (attached=false): la pestaña recién creada por otro bot sigue en blanco
+    // un instante y no hay que cerrársela. La de espera del bot se cierra siempre.
+    const junk = pages.filter(t => t.targetId !== keepId && isJunkUrl(String(t.url || ''))
+      && (!t.attached || String(t.url || '').includes('ks-bot-start')));
+    // Nunca dejar el Chrome sin ninguna pestaña si no hay otra real (Chrome se cerraría entero)
+    if (junk.length && junk.length >= pages.length) junk.pop();
+    let n = 0;
+    for (const t of junk) { try { await s.send('Target.closeTarget', { targetId: t.targetId }); n++; } catch {} }
+    await s.detach().catch(() => {});
+    if (n) log(`🧹 Cerré ${n} pestaña(s) vacía(s) que había dejado Chrome.`);
+    return n;
+  } catch { return 0; }
+}
+
 /**
  * Anota cada pestaña que el bot abre en tu Chrome y las cierra todas al terminar,
  * también si el bot se corta, falla o lo detienen desde el panel. Tus pestañas propias no se tocan.
  */
-export function trackOpenedTabs(context) {
+export function trackOpenedTabs(context, { junkDelayMs = 20_000 } = {}) {
   const opened = new Set();
-  const onPage = (p) => { opened.add(p); p.once('close', () => opened.delete(p)); };
+  // Pestañas que ya estaban al conectarse: si son de relleno (espera del bot, en blanco, "Nueva pestaña") se cierran
+  // apenas el bot abre la suya, así queda una sola pestaña: la que usa.
+  const initial = new Set(context.pages?.() || []);
+  let swept = false;
+  const sweepInitialJunk = async () => {
+    if (swept) return;
+    swept = true;
+    await Promise.all([...initial].filter(isJunkTab).map(p => p.close().catch(() => {})));
+    // Y las vacías que Playwriter no controla ("Nueva pestaña" con la que arrancó el perfil)
+    const work = [...opened].find(p => !isJunkTab(p)) || [...opened][0] || null;
+    await closeJunkTargets(context.browser?.(), { keep: work }).catch(() => {});
+  };
+  const onPage = (p) => {
+    opened.add(p);
+    p.once('close', () => opened.delete(p));
+    setTimeout(() => sweepInitialJunk().catch(() => {}), 1500).unref?.();
+    // Pestaña extra que abrió el sitio y quedó vacía: se cierra sola (la de trabajo del bot navega enseguida)
+    if (p.opener) {
+      Promise.resolve(p.opener()).then(op => {
+        if (!op) return;
+        setTimeout(() => { if (opened.has(p) && isJunkTab(p)) p.close().catch(() => {}); }, junkDelayMs).unref?.();
+      }).catch(() => {});
+    }
+  };
   context.on('page', onPage);
   const closeAll = async () => {
     context.off?.('page', onPage);
     await Promise.all([...opened].map(p => p.close().catch(() => {})));
     opened.clear();
+    await closeJunkTargets(context.browser?.()).catch(() => {});
     // Si quedó visible alguna pestaña placeholder del bot (data:text/html con ks-bot-start), cerrarla también.
     try {
       const leftover = (context.pages?.() || []).filter(p => {

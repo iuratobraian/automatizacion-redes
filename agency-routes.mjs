@@ -90,7 +90,21 @@ import { mountViralHunterRoutes } from './viral-hunter-routes.mjs';
 import { mountCartoonRoutes, createCartoonStore, clientEntry as cartoonClientEntry } from './cartoon-routes.mjs';
 import { CONTENT_PRODUCTION_MODES, normalizeProductionMode, applyProductionMode } from './content-production-modes.mjs';
 import { AGENCY_TIMEZONE, isInScheduleWindow, getAutomationScheduleView } from './daily-automation-schedule.mjs';
-const slotAllowed = (slotId, now = new Date()) => process.env.KS_QUEUE_CONTINUOUS === '1' || isInScheduleWindow(slotId, now);
+// Cola inteligente: lo que produce contenido no tiene horario fijo (KS_SMART_QUEUE=0 vuelve a las ventanas);
+// el turno entre render y navegadores lo decide la organizadora (queueOrganizer.whoseTurn).
+const SMART_QUEUE_SLOTS = new Set(['daily_avatars', 'factory_reels', 'ai_carousels', 'daily_stories', 'feed_carousels', 'cloudflare_images']);
+// Interruptor general (botones Parar / Arrancar producción del panel). Se lee de la base con caché corta.
+let productionCache = { at: 0, on: true };
+const productionOn = () => {
+  if (Date.now() - productionCache.at < 10_000) return productionCache.on;
+  let on = true;
+  try { on = isControlEnabled(readAgencyDB(), 'content_production'); } catch {}
+  productionCache = { at: Date.now(), on };
+  return on;
+};
+const slotAllowed = (slotId, now = new Date()) => (SMART_QUEUE_SLOTS.has(slotId) ? productionOn() : true) && (process.env.KS_QUEUE_CONTINUOUS === '1'
+  || (process.env.KS_SMART_QUEUE !== '0' && SMART_QUEUE_SLOTS.has(slotId))
+  || isInScheduleWindow(slotId, now));
 import { geminiJson } from './viral-script-extractor.mjs';
 import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { applyPostTombstones, recordPostTombstone } from './karen-agency-vercel/api/_shared/post-tombstones.mjs';
@@ -129,6 +143,8 @@ import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './vira
 import { downloadYoutubeAudio } from './youtube-audio-downloader.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { createQueueOrganizer } from './queue-organizer.mjs';
+import { buildStockCarouselFolder, wantsLocalCarousel, localCarouselsToday, loadLocalGeneratedImage } from './local-carousel-factory.mjs';
+import { fetchStockReelClip, STOCK_REEL_GROUP } from './stock-reel-source.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
@@ -233,7 +249,7 @@ import {
   sendInstagramReply,
   applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
-import { isControlEnabled } from './system-controls.mjs';
+import { isControlEnabled, mergeSystemControlsPatch } from './system-controls.mjs';
 import { buildSetterCoachingHint } from './setter-analytics.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -10388,6 +10404,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!cfg.enabled && !force) return;
     if (cfg.enabled) scanUploadsForQueue();
     if (activeBrowsers.size > 0) return; // no competir con una publicación ni con un perfil abierto
+    if (!productionOn()) return; // producción pausada desde el panel
     let pending = contentQueue.pending();
     if (!pending.length) return;
     // La organizadora decide qué va primero (cobertura de cada cuenta, reparto justo, fallos); nunca frena la cola
@@ -13533,15 +13550,17 @@ export function mountAgencyRoutes(app, orchestrator) {
         sourceUploadId,
         producedReelId: prodItem.id,
         localFilePath: finalAbs,
-        // Material de Avatar/MI clon: se trabaja aparte, nunca se programa solo ni se auto-publica.
-        scheduledAt: isSeparateSource
+        // Material de Avatar/MI clon suelto: se trabaja aparte, nunca se programa solo ni se auto-publica.
+        // Excepción: el reel que arma la Fábrica orgánica con ese material sí toma horario (antes quedaba
+        // "programado" sin fecha y nunca salía).
+        scheduledAt: (isSeparateSource && !isFactoryAvatarReel)
           ? null
           : (scheduleAt
             || (!publishNow && (outFormat === 'story' ? nextStoryPublishSlots(client, 1)[0] : nextReelPublishSlots(client, 1)[0]))
             || new Date(Date.now() + 15 * 60_000).toISOString()),
         autoPublish,
         publishedAt: null,
-        status: isSeparateSource ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish'),
+        status: (isSeparateSource && !isFactoryAvatarReel) ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish'),
         createdByAgent: 'Fábrica de Reels Studio',
         ...(templateId ? { templateId } : {}),
         ...(pillar ? { pillar } : {}),
@@ -14275,20 +14294,34 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    // Auto-Avatar diario (ventana exclusiva 08:00–09:30, 1 video equilibrado por día por cliente)
+    // Topes diarios de producción (se pueden ajustar sin tocar código con variables de entorno)
+    const AVATAR_TANDAS_PER_DAY = Math.max(1, Math.min(6, Number(process.env.KS_AVATAR_TANDAS_PER_DAY) || 3));
+    // Producción en bucle: tope alto por cuenta (lo que no entra en el día va al calendario de los días siguientes)
+    const FACTORY_REELS_PER_DAY = Math.max(1, Math.min(48, Number(process.env.KS_FACTORY_REELS_PER_DAY) || 24));
+    const FACTORY_QUEUE_DEPTH = Math.max(1, Math.min(6, Number(process.env.KS_FACTORY_QUEUE_DEPTH) || 2));
+
+    // Auto-Avatar diario (ventanas exclusivas de navegador; hasta AVATAR_TANDAS_PER_DAY tandas por día por cliente)
     const runDailyAvatarAutoTick = async () => {
       if (!slotAllowed('daily_avatars')) return;
+      // De a una cosa pesada por vez: si la Fábrica renderiza o hay navegadores abiertos, espera su turno
+      if (contentJobRunning || activeBrowsers.size > 0) return;
+      try {
+        if (queueOrganizer.whoseTurn(readAgencyDB(), { pendingRender: contentQueue.pending().length }).turn === 'render') return;
+      } catch {}
       try {
         const todayLocal = localDay(new Date());
         const db = readAgencyDB();
         const eligible = (db.clients || []).filter(c =>
           c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
           && c.autoContentConfig?.autoAvatarDaily === true
-          && c.autoContentConfig?.lastAvatarDailyDate !== todayLocal
+          && (c.autoContentConfig?.lastAvatarDailyDate !== todayLocal || (Number(c.autoContentConfig?.avatarDailyCount) || 1) < AVATAR_TANDAS_PER_DAY)
           && String(c.igHandle || '').replace(/^@/, '').trim()
           && (c.avatarConfig?.photoUrl || c.profilePicUrl)
           && !activeBrowsers.has(c.id)
         );
+        // Primero la cuenta con menos tandas hoy (reparto justo cuando hay varias por día)
+        const doneToday = x => (x.autoContentConfig?.lastAvatarDailyDate === todayLocal ? (Number(x.autoContentConfig?.avatarDailyCount) || 1) : 0);
+        eligible.sort((a, b) => doneToday(a) - doneToday(b));
         const c = eligible[0];
         if (!c) return;
         let fakeStatus = 200;
@@ -14303,7 +14336,9 @@ export function mountAgencyRoutes(app, orchestrator) {
           updateAgencyDB((fresh) => {
             const target = (fresh.clients || []).find(x => x.id === c.id);
             if (target) {
-              target.autoContentConfig = { ...(target.autoContentConfig || {}), lastAvatarDailyDate: todayLocal, updatedAt: new Date().toISOString() };
+              const prevCfg = target.autoContentConfig || {};
+              const avatarDailyCount = prevCfg.lastAvatarDailyDate === todayLocal ? (Number(prevCfg.avatarDailyCount) || 1) + 1 : 1;
+              target.autoContentConfig = { ...prevCfg, lastAvatarDailyDate: todayLocal, avatarDailyCount, updatedAt: new Date().toISOString() };
             }
           });
           recordEvolutionEvent('avatar_daily', { clientId: c.id, clientName: c.businessName || c.igHandle });
@@ -14319,7 +14354,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     // Auto-Carruseles IA diarios: 5 por ChatGPT + 5 por Meta AI por cada cliente con el interruptor ON.
     // Apenas arranca el servidor, abre AMBOS proveedores juntos en paralelo (en distintos perfiles Chrome)
     // y encadena el siguiente turno sin esperar 15 min si un cliente terminó su tanda.
-    const DAILY_AI_TARGET_PER_PROVIDER = 5;
+    // Meta AI corta solo a las 5 imágenes diarias (queda bloqueado hasta el otro día); ChatGPT avisa su límite igual.
+    const DAILY_AI_TARGET_PER_PROVIDER = Math.max(1, Math.min(20, Number(process.env.KS_AI_CAROUSELS_PER_PROVIDER) || 10));
     const getDailyAiCounts = (cfg = {}, today) => {
       const prev = cfg.dailyAiCarouselCounts && cfg.dailyAiCarouselCounts.date === today ? cfg.dailyAiCarouselCounts : null;
       return {
@@ -14333,11 +14369,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     const runDailyChatgptCarouselTick = async () => {
       if (!slotAllowed('ai_carousels')) return;
       try {
-        const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2));
+        const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
         if (activeBrowsers.size >= maxSlots) return;
+        // Cola inteligente: nunca abrir navegadores mientras la Fábrica graba (sale a saltos), y ceder el turno
+        // cuando la organizadora dice que faltan antes reels que feed.
+        if (contentJobRunning) return;
         const now = new Date();
         const todayLocal = localDay(now);
         const db = readAgencyDB();
+        if (activeBrowsers.size === 0 && queueOrganizer.whoseTurn(db, { pendingRender: contentQueue.pending().length }).turn === 'render') return;
         const chatgptCandidates = [];
         const metaCandidates = [];
         const allowChatgptCarousel = isControlEnabled(db, 'carousel_chatgpt');
@@ -14396,6 +14436,58 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => runDailyChatgptCarouselTick().catch(() => {}), 15_000).unref();
     setInterval(() => runDailyChatgptCarouselTick().catch(() => {}), 5 * 60_000).unref();
 
+    // Carruseles 100% locales (fotos de stock + texto editorial, sin navegador): cuando ChatGPT y Meta AI ya
+    // llegaron a su límite del día, la Fábrica sigue produciendo feed sola.
+    const LOCAL_CAROUSELS_PER_DAY = Math.max(1, Math.min(12, Number(process.env.KS_LOCAL_CAROUSELS_PER_DAY) || 4));
+    let localCarouselBusy = false;
+    const runLocalCarouselsTick = async () => {
+      if (!slotAllowed('feed_carousels') || localCarouselBusy || contentJobRunning) return;
+      localCarouselBusy = true;
+      try {
+        const today = localDay(new Date());
+        const db = readAgencyDB();
+        const candidates = (db.clients || [])
+          .filter(c => canClientPublishOrAutomate(c).ready && wantsLocalCarousel(c, { today, perDay: LOCAL_CAROUSELS_PER_DAY, aiTarget: DAILY_AI_TARGET_PER_PROVIDER }))
+          .sort((a, b) => localCarouselsToday(a, today) - localCarouselsToday(b, today));
+        const c = candidates[0];
+        if (!c) return;
+        const { items, groupId, error, source } = await buildStockCarouselFolder(c, { count: 4 });
+        if (items.length < 3) { if (error) console.warn('[CARRUSEL-LOCAL]', c.businessName, error); return; }
+        const hooks = makeCarouselMediaHooks(c.id);
+        const created = await generateAutoCarouselsForClient({ ...c, uploads: [...(c.uploads || []), ...items] }, {
+          groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, ...hooks,
+          loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
+        });
+        const added = insertNewCarouselsAtomic(c.id, created.map(p => ({ ...p, source: 'local_carousel_factory', stockIds: items.map(i => i.stockId) })));
+        const addedIds = new Set((added || []).map(p => p.id));
+        updateAgencyDB((fresh) => {
+          const target = (fresh.clients || []).find(x => x.id === c.id);
+          if (!target) return;
+          for (const p of target.posts || []) {
+            if (addedIds.has(p.id) && !p.scheduledAt) p.scheduledAt = regimeNextSlots(target, 'feed', 1)[0] || null;
+          }
+          const prevCfg = target.autoContentConfig || {};
+          target.autoContentConfig = {
+            ...prevCfg,
+            localCarouselDate: today,
+            localCarouselCount: localCarouselsToday(target, today) + (addedIds.size ? 1 : 0),
+            localCarouselStockIds: [...items.map(i => i.stockId), ...(prevCfg.localCarouselStockIds || [])].slice(0, 400),
+            updatedAt: new Date().toISOString()
+          };
+        });
+        if (addedIds.size) {
+          recordEvolutionEvent('carousel', { clientId: c.id, count: addedIds.size, source: 'local' });
+          console.log(`🧩 [Carrusel Local] ${c.businessName}: carrusel de ${items.length} láminas (${source}) armado sin navegador (IA de navegador agotada hoy).`);
+        }
+      } catch (e) {
+        console.warn('[CARRUSEL-LOCAL]', e.message);
+      } finally {
+        localCarouselBusy = false;
+      }
+    };
+    setTimeout(() => runLocalCarouselsTick().catch(() => {}), 2 * 60_000).unref();
+    setInterval(() => runLocalCarouselsTick().catch(() => {}), 10 * 60_000).unref();
+
     // Reparto automático en cadena del cupo diario gratuito de Cloudflare (ventanas 06:45–07:45 y 15:00–16:00)
     let cfFillerRunning = false;
     const runDailyCloudflareFillerTick = async () => {
@@ -14439,7 +14531,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     const runDailyFactoryReelsTick = async () => {
       if (!slotAllowed('factory_reels')) return;
       try {
-        if (contentJobRunning || activeBrowsers.size > 0) return;
+        // Solo encola (guion con IA, sin CPU): puede correr con navegadores abiertos. Así la organizadora ve
+        // reels pendientes y le da el turno al render cuando los navegadores terminan.
+        if (contentJobRunning) return;
         const db = readAgencyDB();
         const cfg = contentQueueSettings(db);
         if (!cfg.enabled) return;
@@ -14450,19 +14544,41 @@ export function mountAgencyRoutes(app, orchestrator) {
           const mode = normalizeProductionMode(null, c.autoContentConfig);
           const wantsFactoryReels = c.autoContentConfig?.autoFactoryReels === true || mode === 'factory_full';
           if (!wantsFactoryReels) return false;
-          return c.autoContentConfig?.lastFactoryReelDate !== todayLocal;
+          return c.autoContentConfig?.lastFactoryReelDate !== todayLocal || (Number(c.autoContentConfig?.factoryReelCount) || 1) < FACTORY_REELS_PER_DAY;
         });
+        // Primero la cuenta con menos reels de fábrica hoy
+        const reelsToday = x => (x.autoContentConfig?.lastFactoryReelDate === todayLocal ? (Number(x.autoContentConfig?.factoryReelCount) || 1) : 0);
+        candidates.sort((a, b) => reelsToday(a) - reelsToday(b));
+        const busyUploads = new Set(contentQueue.pending().map(it => it.uploadId));
         for (const c of candidates) {
           const avatarClips = (c.uploads || [])
-            .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
+            .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !busyUploads.has(u.id) && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
             .sort((a, b) => {
               const countDiff = (Number(a.factoryReelUseCount) || 0) - (Number(b.factoryReelUseCount) || 0);
               if (countDiff !== 0) return countDiff;
               return String(a.lastFactoryReelAt || '').localeCompare(String(b.lastFactoryReelAt || ''));
             });
-          const clip = avatarClips[0];
-          if (!clip) continue;
+          let clip = avatarClips[0];
           const topic = resolveReelTopic(c);
+          if (!clip) {
+            // Cuenta de marca (o sin clips de avatar): video vertical de stock RELACIONADO con el tema del reel
+            const got = await fetchStockReelClip(c, { topic });
+            if (!got?.buffer) { if (got?.error) console.warn('[FABRICA-ORGANICA]', c.businessName, got.error); continue; }
+            const saved = saveRawClientUploadFile(c.id, got.filename, got.buffer);
+            const upload = {
+              id: `up_stk_${Date.now().toString(36)}`, filename: saved.filename, url: saved.url, type: 'video', status: 'pending',
+              groupId: STOCK_REEL_GROUP.id, groupName: STOCK_REEL_GROUP.name, targetFormat: 'reel', processingMode: 'edit',
+              autoCreateReel: false, stockId: got.stockId, provider: `stock-${got.source}`, sizeBytes: saved.sizeBytes,
+              durationSec: got.durationSec, notes: `Stock relacionado con: ${topic}`, createdAt: new Date().toISOString()
+            };
+            updateAgencyDB((fresh) => {
+              const t = (fresh.clients || []).find(x => x.id === c.id);
+              if (!t) return;
+              t.uploads = [...(t.uploads || []), upload];
+              t.autoContentConfig = { ...(t.autoContentConfig || {}), stockReelIds: [got.stockId, ...(t.autoContentConfig?.stockReelIds || [])].slice(0, 500) };
+            });
+            clip = upload;
+          }
           let idea = null;
           try {
             const copy = await generateCopyAndCtaWithAI({
@@ -14494,21 +14610,44 @@ export function mountAgencyRoutes(app, orchestrator) {
             updateAgencyDB((fresh) => {
               const target = (fresh.clients || []).find(x => x.id === c.id);
               if (target) {
-                target.autoContentConfig = { ...(target.autoContentConfig || {}), lastFactoryReelDate: todayLocal, updatedAt: new Date().toISOString() };
+                const prevCfg = target.autoContentConfig || {};
+                const factoryReelCount = prevCfg.lastFactoryReelDate === todayLocal ? (Number(prevCfg.factoryReelCount) || 1) + 1 : 1;
+                target.autoContentConfig = { ...prevCfg, lastFactoryReelDate: todayLocal, factoryReelCount, updatedAt: new Date().toISOString() };
               }
             });
-            console.log(`🎬 [Fábrica Orgánica] ${c.businessName || c.igHandle}: reel con avatar "${clip.filename || clip.id}" encolado.`);
+            const fromStock = clip.groupId === STOCK_REEL_GROUP.id;
+            console.log(`🎬 [Fábrica Orgánica] ${c.businessName || c.igHandle}: reel ${fromStock ? 'con video de stock' : 'con avatar'} "${clip.filename || clip.id}" encolado.`);
             setImmediate(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)));
-            break; // de a uno por tanda para no competir con otros procesos
+            // Bucle continuo: mantiene la cola con FACTORY_QUEUE_DEPTH reels esperando (el render va de a uno)
+            if (contentQueue.pending().length >= FACTORY_QUEUE_DEPTH) break;
           }
         }
       } catch (e) {
         console.warn('[FABRICA-ORGANICA]', e.message);
       }
     };
-    setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
-    setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 15 * 60_000).unref();
+    setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 60_000).unref();
+    setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
   }
+
+  // Botones "Parar producción" / "Arrancar producción" del panel (interruptor general content_production)
+  app.get('/api/agency/admin/production/switch', (req, res) => {
+    res.json({ success: true, on: productionOn(), running: Boolean(contentJobRunning), browsers: activeBrowsers.size, pending: contentQueue.pending().length });
+  });
+  app.post('/api/agency/admin/production/switch', (req, res) => {
+    const on = req.body?.on === true || req.body?.action === 'start';
+    updateAgencyDB((fresh) => {
+      fresh.settings = fresh.settings || {};
+      fresh.settings.systemControls = mergeSystemControlsPatch(fresh.settings.systemControls || {}, {
+        content_production: { enabled: on, reason: on ? 'Arrancada desde el panel.' : 'Pausada desde el panel.' }
+      });
+    });
+    productionCache = { at: Date.now(), on };
+    console.log(on ? '▶️ [PRODUCCIÓN] Arrancada desde el panel: la cola vuelve a producir en bucle.' : '⏸️ [PRODUCCIÓN] Pausada desde el panel: no arranca nada nuevo (lo que está en curso termina).');
+    try { postTeamMessage({ from: 'claude-boss', room: 'general', tag: 'control', engine: 'panel', text: on ? '▶️ Producción automática arrancada: la cola vuelve a trabajar en bucle.' : '⏸️ Producción automática pausada por el dueño.' }); } catch {}
+    if (on) setImmediate(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)));
+    res.json({ success: true, on, running: Boolean(contentJobRunning), pending: contentQueue.pending().length });
+  });
 
   // Consulta del cronograma diario ordenado de automatizaciones (sin choques de navegador)
   app.get('/api/agency/admin/automation-schedule', (req, res) => {
