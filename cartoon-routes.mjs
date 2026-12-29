@@ -399,7 +399,9 @@ export function mountCartoonRoutes(app, deps) {
     const c = studioDefaults({ ...(d.clients[client.id] || { enabled: false, historias: [] }) });
     const historias = (c.historias || []).map(h => publicHistoria(client.id, h));
     const presets = resolvePresetList(d.presetUrls || {});
-    const preseleccionadoId = c.personaje?.preseleccionadoId || recommendPresetForClient(client)?.id || presets[0]?.id || '';
+    // La propuesta del showrunner (personaje + serie con biblia) solo preselecciona: el dueño confirma eligiendo.
+    const propuesta = !c.personaje?.elegido && c.propuesta?.personaje?.id ? c.propuesta : null;
+    const preseleccionadoId = propuesta?.personaje?.id || c.personaje?.preseleccionadoId || recommendPresetForClient(client)?.id || presets[0]?.id || '';
     res.json({
       success: true, enabled: c.enabled === true,
       modo: c.modo, porSemana: c.porSemana, hora: c.hora, clips: c.clips, redes: c.redes,
@@ -407,6 +409,7 @@ export function mountCartoonRoutes(app, deps) {
       pausaGasto: c.pausaGasto || '',
       presets,
       preseleccionadoId,
+      propuesta,
       historias,
       resultados: studio.resultsFor(client, c.historias || []),
       creditos: creditSummary(d),
