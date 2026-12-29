@@ -12,6 +12,7 @@ import {
   listWabaPhoneNumbers, generateWhatsappReply, whatsappMissingSteps, sendWhatsappCloudText
 } from '../whatsapp-service.mjs';
 import { resolveMetaConfig } from '../meta-instagram-api.mjs';
+import { pcAllows } from '../pc-roles.mjs';
 
 export function mountWhatsappGrowthRoutes(app, deps) {
   const {
@@ -259,6 +260,7 @@ export function mountWhatsappGrowthRoutes(app, deps) {
   });
 
   const checkContinuousRoundtable = () => {
+    if (!pcAllows('principal')) return;
     if (deps.roundtableBusy) return;
     try {
       // Charla y mejora automática constante (cada 2 hs entre las 8:00 y 23:00 AR) sin que nadie apriete botones
@@ -301,6 +303,7 @@ export function mountWhatsappGrowthRoutes(app, deps) {
   // Revisión automática 1 vez por día (después de las 9:00 AR, alternando Gemini y Claude)
   let salaReviewBusy = false;
   const checkDailySalaReview = () => {
+    if (!pcAllows('principal')) return;
     if (salaReviewBusy) return;
     try {
       if (!salaTrabajo.shouldRunAutoDailyReview()) return;

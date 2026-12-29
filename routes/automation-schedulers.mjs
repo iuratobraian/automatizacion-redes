@@ -28,20 +28,29 @@ import { findPendingCarouselFolders, generateAutoCarouselsForClient } from '../c
 import { storiesNeededForToday, generateDailyStoriesForClient } from '../story-director.mjs';
 import { auditClientCalendar, optimizeClientCalendar } from '../calendar-strategist.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
+import { pcAllows } from '../pc-roles.mjs';
+import { mountPcFleetRoutes } from './pc-fleet-routes.mjs';
 
 export function mountAutomationSchedulers(app, deps) {
   const {
     canClientPublishOrAutomate, activeBrowsers, isIgBrowserBotsSuspended, shouldPublishViaApi, activeProcesses,
     spawnTikTokPublisherForPost, controlOn, syncClientDmsViaApi, autoReplyUnreadDmsViaApi, isApiOnlyClient,
     contentQueue, runContentQueueTick, slotAllowed, startProvision, chromeLoginJobs,
-    collectRobustClientInstagramStats, runMetaRoundTick, runRegimeTick, runAgencyProspectAutoTick, viralHunter,
-    runGrowthTick, normalizeCleanIgHandle, isValidIgHandleFormat, runAutoMetaOnboarding,
+    collectRobustClientInstagramStats, runMetaRoundTick: runMetaRoundTickRaw, runRegimeTick: runRegimeTickRaw,
+    runAgencyProspectAutoTick: runAgencyProspectAutoTickRaw, viralHunter, runGrowthTick: runGrowthTickRaw, normalizeCleanIgHandle, isValidIgHandleFormat, runAutoMetaOnboarding,
     registerAdminClientUpload, approvalStatus, queueOrganizer, avatarGenerateHandler, getAiProviderBlockInfo,
     launchChatgptCarouselForClient, contentQueueSettings, isAvatarMaterial, queueKindFor
   } = deps;
+  // Qué hace esta PC (panel → Control del sistema → PCs): la principal publica, mide y atiende; la producción se
+  // reparte entre las dos. 'principal' = todo lo que no es producción (solo en la PC principal).
+  const runMetaRoundTick = (...a) => (pcAllows('carousels') ? runMetaRoundTickRaw(...a) : Promise.resolve());
+  const runRegimeTick = (...a) => (pcAllows('principal') ? runRegimeTickRaw(...a) : Promise.resolve());
+  const runAgencyProspectAutoTick = (...a) => (pcAllows('principal') ? runAgencyProspectAutoTickRaw(...a) : undefined);
+  const runGrowthTick = (...a) => (pcAllows('principal') ? runGrowthTickRaw(...a) : Promise.resolve());
 
   if (process.env.NODE_ENV !== 'test' && !globalThis.__agencySchedulersStarted) {
     globalThis.__agencySchedulersStarted = true;
+    mountPcFleetRoutes(app);
 
     // 0. Chrome solo mientras hay una tarea: si quedó abierto sin bots trabajando, se cierra solo.
     startIdleChromeReaper({ log: m => console.log(`[CHROME] ${m}`) });
@@ -51,6 +60,7 @@ export function mountAutomationSchedulers(app, deps) {
 
     // 1. Auto-publicador cada 60s para posts programados con autoPublish: true (escalonado por cliente)
     setInterval(() => {
+      if (!pcAllows('principal')) return; // solo la PC principal publica (nunca dos veces el mismo post)
       try {
         const db = readAgencyDB();
         const nowMs = Date.now();
@@ -138,6 +148,7 @@ export function mountAutomationSchedulers(app, deps) {
     //    - Sincroniza DMs entrantes (meta_api_dm_sync) y responde solo con entrenamiento setter (meta_api_dm_agent)
     let dmApiTickBusy = false;
     const runMetaApiDmSyncTick = async () => {
+      if (!pcAllows('principal')) return;
       if (dmApiTickBusy || !controlOn('meta_api_dm_sync')) return;
       dmApiTickBusy = true;
       try {
@@ -162,7 +173,7 @@ export function mountAutomationSchedulers(app, deps) {
     setTimeout(() => runMetaApiDmSyncTick().catch(() => {}), 55_000).unref();
     setInterval(() => { runMetaApiDmSyncTick().catch(() => {}); }, 4 * 60_000).unref();
     setInterval(() => {
-      if (isIgBrowserBotsSuspended('ig_browser_dms')) return;
+      if (!pcAllows('principal') || isIgBrowserBotsSuspended('ig_browser_dms')) return;
       try {
         const db = readAgencyDB();
         const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
@@ -187,6 +198,7 @@ export function mountAutomationSchedulers(app, deps) {
 
     // 3. Agente de sincronización continua de Google Drive (cada 10 minutos revisa carpetas vinculadas)
     const runAllDriveSyncPass = async () => {
+      if (!pcAllows('principal')) return;
       try {
         const db = readAgencyDB();
         for (const client of db.clients || []) {
@@ -206,6 +218,7 @@ export function mountAutomationSchedulers(app, deps) {
 
     // 3b. Sincronización de álbumes de Google Fotos: 1 vez por día (evita pedidos innecesarios cada 10 min)
     const runDailyGooglePhotosSyncPass = async () => {
+      if (!pcAllows('principal')) return;
       try {
         const db = readAgencyDB();
         const todayKey = regimeDayKey();
@@ -238,6 +251,7 @@ export function mountAutomationSchedulers(app, deps) {
     // 9. Estadísticas diarias (ventana 06:30–07:30, sin navegador): una vez por día por cliente conectado
     let statsQueueRunning = false;
     const runDailyStatsQueue = async () => {
+      if (!pcAllows('principal')) return;
       if (statsQueueRunning || !slotAllowed('daily_stats')) return;
       statsQueueRunning = true;
       try {
@@ -296,6 +310,7 @@ export function mountAutomationSchedulers(app, deps) {
     // Resumen diario automático (ventana 07:00–08:00, sin navegador, 1 vez por día)
     let lastSummaryDate = '';
     const runDailySummaryTick = async () => {
+      if (!pcAllows('principal')) return;
       const todayKey = localDay(new Date());
       if (lastSummaryDate === todayKey || !slotAllowed('daily_summary')) return;
       await buildDailyExecutiveSummary({ db: readAgencyDB() });
@@ -306,6 +321,7 @@ export function mountAutomationSchedulers(app, deps) {
 
     // Onboarding automático de Meta (invitación → aceptación → OAuth) cada 2 minutos para clientes pendientes
     const runMetaOnboardingTick = async () => {
+      if (!pcAllows('principal')) return;
       try {
         const db = readAgencyDB();
         for (const c of db.clients || []) {
@@ -355,6 +371,7 @@ export function mountAutomationSchedulers(app, deps) {
 
     // Auto-Carruseles desde carpetas de fotos propias del cliente (ventana 14:00–15:00, solo modo Material → Fábrica)
     const runDailyAutoCarouselsTick = async () => {
+      if (!pcAllows('carousels')) return;
       if (!slotAllowed('feed_carousels')) return;
       try {
         const db = readAgencyDB();
@@ -466,6 +483,8 @@ export function mountAutomationSchedulers(app, deps) {
     };
 
     const runDailyAutoStoriesTick = async () => {
+
+      if (!pcAllows('stories')) return;
       if (!slotAllowed('daily_stories')) return;
       try {
         const db = readAgencyDB();
@@ -511,6 +530,7 @@ export function mountAutomationSchedulers(app, deps) {
     // reintenta con espera, sobrevive a reinicios y comparte el tope de ventanas con los carruseles.
     avatarDaily.recoverInterruptedAvatarRuns({ dataDir: DATA_DIR, today: localDay(new Date()), log: m => console.log(m) });
     const runDailyAvatarAutoTick = async () => {
+      if (!pcAllows('avatar')) return;
       if (!slotAllowed('daily_avatars')) return;
       const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
       let renderTurn = false;
@@ -591,6 +611,7 @@ export function mountAutomationSchedulers(app, deps) {
       };
     };
     const runDailyChatgptCarouselTick = async () => {
+      if (!pcAllows('carousels')) return;
       if (!slotAllowed('ai_carousels')) return;
       try {
         const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
@@ -670,6 +691,7 @@ export function mountAutomationSchedulers(app, deps) {
     const LOCAL_CAROUSELS_PER_DAY = Math.max(1, Math.min(12, Number(process.env.KS_LOCAL_CAROUSELS_PER_DAY) || 4));
     let localCarouselBusy = false;
     const runLocalCarouselsTick = async () => {
+      if (!pcAllows('carousels')) return;
       if (!slotAllowed('feed_carousels') || localCarouselBusy || deps.contentJobRunning) return;
       localCarouselBusy = true;
       try {
@@ -720,6 +742,7 @@ export function mountAutomationSchedulers(app, deps) {
     // Reparto automático en cadena del cupo diario gratuito de Cloudflare (ventanas 06:45–07:45 y 15:00–16:00)
     let cfFillerRunning = false;
     const runDailyCloudflareFillerTick = async () => {
+      if (!pcAllows('carousels')) return;
       if (cfFillerRunning || !slotAllowed('cloudflare_images')) return;
       if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) return;
       cfFillerRunning = true;
@@ -758,6 +781,7 @@ export function mountAutomationSchedulers(app, deps) {
 
     // Reels orgánicos diarios con Avatar + Guion de nuestra fábrica (ventana exclusiva 09:30–12:30, sin tocar uploads del cliente)
     const runDailyFactoryReelsTick = async () => {
+      if (!pcAllows('factory_reels')) return;
       if (!slotAllowed('factory_reels')) return;
       try {
         // Solo encola (guion con IA, sin CPU): puede correr con navegadores abiertos. Así la organizadora ve
@@ -869,6 +893,7 @@ export function mountAutomationSchedulers(app, deps) {
     const SYNC_ALERT_BYTES = Math.max(500_000, Number(process.env.KS_SYNC_ALERT_BYTES) || 3_000_000);
     let lastSizeAlertDay = '';
     const runDbSizeAlarmTick = () => {
+      if (!pcAllows('principal')) return;
       try {
         const db = readAgencyDB();
         const { agencyProspects, agencyProspectRuns, factoryLibrary, ...light } = db;
@@ -889,6 +914,7 @@ export function mountAutomationSchedulers(app, deps) {
     // Agente Estratega de Calendario (Sofía Mendoza): cada 2 h audita choques, sobrecargas o piezas sin fecha y ordena solo si hace falta
     let calOptBusy = false;
     const runCalendarStrategistTick = () => {
+      if (!pcAllows('principal')) return;
       if (calOptBusy) return;
       calOptBusy = true;
       try {

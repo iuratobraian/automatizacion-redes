@@ -17,6 +17,7 @@ import { mountCartoonStudio, studioDefaults, withPublication, characterJob } fro
 import { buildFeedFrames } from './cartoon-publish.mjs';
 import { resolvePresetList, recommendPresetForClient, CARTOON_PRESET_CHARACTERS } from './cartoon-presets.mjs';
 import { createFlowAccountsStore, pickNextFlowAccount, applyFlowBalance, totalFlowPoints, ensureFlowChromeProfiles } from './flow-profiles.mjs';
+import { pcAllows } from './pc-roles.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 export const CARTOON_MEDIA_DIR = path.join(DIR, 'media', 'historias-animadas');
@@ -306,6 +307,7 @@ export function mountCartoonRoutes(app, deps) {
 
   /** Toma el próximo de la cola (uno por vez para toda la agencia). */
   async function pump() {
+    if (!pcAllows('cartoons')) return; // panel → PCs: ¿qué PC hace los dibujos?
     if (running) return;
     const d = store.read();
     // Primero los personajes pedidos (son rápidos y destraban los videos).

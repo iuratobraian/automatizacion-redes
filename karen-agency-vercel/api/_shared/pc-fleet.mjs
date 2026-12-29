@@ -1,0 +1,77 @@
+/**
+ * pc-fleet.mjs — Qué PC hace cada tarea de producción.
+ * ─────────────────────────────────────────────────────
+ * Se elige desde el panel (Control del sistema → PCs). Viaja en la base como `pcFleet` (clave propia,
+ * fuera de `settings`, que no se sincroniza) y cada puente la lee para saber qué le toca.
+ *
+ * - La PC principal publica, responde DMs, mide estadísticas y hace todo lo que no es producción. Siempre.
+ * - La segunda PC solo hace las tareas de producción que el panel le asigna, y solo si está habilitada.
+ * - Si la segunda está deshabilitada o no da señales hace más de PC_OFFLINE_MS, la principal retoma sus tareas.
+ */
+export const PRINCIPAL_PC = 'principal';
+export const SECOND_PC = 'segunda';
+export const PC_OFFLINE_MS = 15 * 60_000;
+
+export const PC_TASKS = [
+  { key: 'factory_reels', label: 'Reels de la fábrica y cola de render', icon: '🎬' },
+  { key: 'avatar', label: 'Avatar y Mi clon', icon: '🧑' },
+  { key: 'cartoons', label: 'Estudio de dibujos animados', icon: '🎨' },
+  { key: 'carousels', label: 'Carruseles (ChatGPT, Meta AI, locales e imágenes)', icon: '🖼️' },
+  { key: 'stories', label: 'Historias automáticas', icon: '📱' }
+];
+const TASK_KEYS = new Set(PC_TASKS.map(t => t.key));
+const PCS = new Set([PRINCIPAL_PC, SECOND_PC]);
+
+export function normalizePcId(id) {
+  const s = String(id || '').trim().toLowerCase();
+  return PCS.has(s) ? s : PRINCIPAL_PC;
+}
+
+/** Siempre devuelve una configuración completa (todo en la principal por defecto). */
+export function normalizePcFleet(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const tasks = {};
+  for (const key of TASK_KEYS) tasks[key] = r.tasks?.[key] === SECOND_PC ? SECOND_PC : PRINCIPAL_PC;
+  const status = {};
+  for (const pc of PCS) {
+    const s = r.status?.[pc];
+    if (s && typeof s === 'object') status[pc] = { lastSeenAt: String(s.lastSeenAt || ''), host: String(s.host || '').slice(0, 60), lastSyncOk: s.lastSyncOk !== false, lastSyncError: String(s.lastSyncError || '').slice(0, 200) };
+  }
+  return { secondEnabled: r.secondEnabled === true, tasks, updatedAt: String(r.updatedAt || ''), status };
+}
+
+/** Une dos copias: la elección más nueva gana entera; la señal de vida de cada PC, la más nueva. */
+export function mergePcFleet(a, b) {
+  if (!a && !b) return undefined;
+  const A = normalizePcFleet(a);
+  const B = normalizePcFleet(b);
+  const roles = (Date.parse(B.updatedAt) || 0) > (Date.parse(A.updatedAt) || 0) ? B : A;
+  const status = {};
+  for (const pc of PCS) {
+    const x = A.status[pc];
+    const y = B.status[pc];
+    const pick = !x ? y : !y ? x : ((Date.parse(y.lastSeenAt) || 0) > (Date.parse(x.lastSeenAt) || 0) ? y : x);
+    if (pick) status[pc] = pick;
+  }
+  return { ...roles, status };
+}
+
+/** ¿La segunda PC está habilitada y dio señales hace poco? */
+export function secondPcActive(fleet, now = Date.now()) {
+  const f = normalizePcFleet(fleet);
+  const seen = Date.parse(f.status[SECOND_PC]?.lastSeenAt || '') || 0;
+  return f.secondEnabled && now - seen < PC_OFFLINE_MS;
+}
+
+/**
+ * ¿Esta PC corre esta tarea? `task` es una clave de PC_TASKS o 'principal' (todo lo que no es producción:
+ * publicar, DMs, estadísticas, prospectos, calendario…).
+ */
+export function pcRunsTask(fleet, task, pcId, now = Date.now()) {
+  const me = normalizePcId(pcId);
+  const f = normalizePcFleet(fleet);
+  if (task === 'principal' || !TASK_KEYS.has(task)) return me === PRINCIPAL_PC;
+  const owner = f.tasks[task];
+  if (me === SECOND_PC) return f.secondEnabled && owner === SECOND_PC;
+  return owner === PRINCIPAL_PC || !secondPcActive(f, now);
+}

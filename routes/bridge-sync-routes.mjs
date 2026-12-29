@@ -19,6 +19,7 @@ import { applyPostTombstones } from '../karen-agency-vercel/api/_shared/post-tom
 import { applyUploadTombstones } from '../karen-agency-vercel/api/_shared/upload-tombstones.mjs';
 import { buildTodayInbox, recordLeadContact, buildMonthlyReport, applyClientFeedback } from '../karen-agency-vercel/api/_shared/agency-insights.mjs';
 import { mergeFactoryLibraries } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
+import { mergePcFleet } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import {
   getPublicCloudinaryConfig, getCloudinaryAccounts, getOrderedCloudinaryAccounts, buildSignedUploadParams
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
@@ -288,128 +289,8 @@ export function mountBridgeSyncRoutes(app, deps) {
     if (!req.body?.db || !Array.isArray(req.body.db.clients)) {
       return res.status(400).json({ success: false, error: 'Invalid sync payload' });
     }
-    const existing = readAgencyDB();
-    const incoming = req.body.db;
-    const localMap = new Map((existing.clients || []).map(c => [c.id, c]));
-    // El estado de TikTok lo escribe el bot en esta PC: una copia vieja de la nube no debe
-    // devolver un reel ya publicado a "pendiente" (se publicaría dos veces).
-    const TT_RANK = { pending: 0, retry: 1, running: 2, needs_login: 2, error: 3, published: 4 };
-    const mergeTikTokState = (localC, c) => {
-      const localPosts = new Map((localC?.posts || []).map(p => [p.id, p]));
-      for (const p of c.posts || []) {
-        const lt = localPosts.get(p.id)?.tiktok;
-        if (!lt) continue;
-        const keepLocal = !p.tiktok
-          || (Number(lt.attempts) || 0) > (Number(p.tiktok.attempts) || 0)
-          || (TT_RANK[lt.state] ?? 0) > (TT_RANK[p.tiktok.state] ?? 0);
-        if (keepLocal) p.tiktok = { ...lt, enabled: p.tiktok ? p.tiktok.enabled !== false : lt.enabled };
-      }
-      const lAcc = localC?.socialAccounts?.tiktok;
-      const cAcc = c.socialAccounts?.tiktok;
-      if (lAcc?.checkedAt && (!cAcc?.checkedAt || lAcc.checkedAt > cAcc.checkedAt)) {
-        c.socialAccounts = { ...(c.socialAccounts || {}), tiktok: { ...(cAcc || {}), connected: lAcc.connected, checkedAt: lAcc.checkedAt } };
-      }
-    };
-    // Clientes eliminados: nunca vuelven por sincronización
-    const deletedIds = new Set([...(existing.deletedClientIds || []), ...(incoming.deletedClientIds || [])]);
-    incoming.deletedClientIds = [...deletedIds];
-    incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
-      const localC = localMap.get(c.id);
-      if (localC) mergeTikTokState(localC, c);
-      const localTs = localC?.nicheDossier?.updatedAt || '';
-      const incTs = c.nicheDossier?.updatedAt || '';
-      const keptDossier = (!incTs && localC?.nicheDossier) || (localTs > incTs) ? localC.nicheDossier : (c.nicheDossier || localC?.nicheDossier || null);
-      const metaTs = (m) => {
-        const raw = m?.connectedAt || m?.refreshedAt || m?.updatedAt;
-        return raw ? (Date.parse(raw) || 0) : 0;
-      };
-      const discAt = [localC?.metaInstagramDisconnectedAt, c.metaInstagramDisconnectedAt].filter(Boolean).sort().pop() || '';
-      const discTs = discAt ? (Date.parse(discAt) || 0) : 0;
-      const metaCandidates = [localC?.metaInstagram, c.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
-      const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (c.metaInstagram || localC?.metaInstagram || null);
-      const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
-      const socTs = (x) => Date.parse(x?.socialAccountsUpdatedAt || 0) || 0;
-      const keepLocalSoc = Boolean(localC) && socTs(localC) > socTs(c);
-      const socWinner = keepLocalSoc ? localC : c;
-      const socUpdatedAt = [localC?.socialAccountsUpdatedAt, c.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
-      const merged = {
-        ...localC,
-        ...c,
-        ...(keptDossier ? { nicheDossier: keptDossier } : {}),
-        ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
-        ...(socUpdatedAt ? {
-          igHandle: socWinner.igHandle,
-          ...(socWinner.socialAccounts ? { socialAccounts: { ...socWinner.socialAccounts } } : {}),
-          ...(socWinner.storyAutoOverlays !== undefined ? { storyAutoOverlays: socWinner.storyAutoOverlays } : {}),
-          ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
-          socialAccountsUpdatedAt: socUpdatedAt
-        } : {}),
-        ...((localC?.autoContentConfig || c.autoContentConfig) ? {
-          autoContentConfig: (Date.parse(localC?.autoContentConfig?.updatedAt || 0) || 0) >= (Date.parse(c.autoContentConfig?.updatedAt || 0) || 0)
-            ? { ...(c.autoContentConfig || {}), ...(localC?.autoContentConfig || {}) }
-            : { ...(localC?.autoContentConfig || {}), ...(c.autoContentConfig || {}) }
-        } : {}),
-        billing: mergeBilling(localC?.billing, c.billing),
-        ...(localC?.ads || c.ads ? { ads: mergeAds(localC?.ads, c.ads) } : {}),
-        token: c.token || localC?.token,
-        passwordHash: c.passwordHash || localC?.passwordHash,
-        browserProfileDir: localC?.browserProfileDir || c.browserProfileDir || `.agent/browser-profiles/${c.id}`,
-        sessionFile: (socUpdatedAt && socWinner.igHandle)
-          ? `instagram_auth_${socWinner.igHandle}.json`
-          : (localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`)
-      };
-      if (localC && socUpdatedAt && merged.socialAccounts) {
-        const lTt = localC.socialAccounts?.tiktok;
-        const cTt = c.socialAccounts?.tiktok;
-        const bestTt = String(lTt?.checkedAt || '') >= String(cTt?.checkedAt || '') ? lTt : cTt;
-        if (bestTt?.checkedAt) {
-          merged.socialAccounts.tiktok = { ...(merged.socialAccounts.tiktok || {}), connected: bestTt.connected, checkedAt: bestTt.checkedAt };
-        }
-      }
-      if (metaExplicitlyDisconnected) {
-        delete merged.metaInstagram;
-        merged.metaInstagramConnected = false;
-      } else {
-        if (keptMeta) merged.metaInstagram = keptMeta;
-        if (keptMeta?.accessToken || localC?.metaInstagramConnected || c.metaInstagramConnected) {
-          merged.metaInstagramConnected = true;
-        }
-      }
-      // Las listas con id se UNEN: antes `...c` reemplazaba enteras las de la PC por las de la copia que llegaba,
-      // y una copia vieja borraba horas de producción (29-dic: ~400 publicaciones). Lo que solo está en la PC queda;
-      // si está en las dos, gana la versión más nueva (o la publicada).
-      // Régimen y plan: gana el último cambio (una copia vieja devolvía una cuenta a "agresivo")
-      if (localC && Date.parse(localC.regimeUpdatedAt || 0) > Date.parse(c.regimeUpdatedAt || 0)) {
-        merged.regime = localC.regime; merged.regimeUpdatedAt = localC.regimeUpdatedAt;
-        if (localC.plan) merged.plan = { ...(c.plan || {}), ...localC.plan };
-      }
-      if (localC) for (const key of ['posts', 'producedReels', 'uploads']) {
-        if (Array.isArray(localC[key]) && Array.isArray(c[key])) merged[key] = unionByIdKeepNewest(localC[key], c[key]);
-      }
-      // Publicaciones y material borrados en cualquiera de las dos copias: no vuelven con una copia vieja
-      applyPostTombstones(merged, localC);
-      applyUploadTombstones(merged, localC);
-      return merged;
-    });
-    // Clientes que solo están en la PC no se pierden: borrar es solo con deletedClientIds
-    const incomingIds = new Set(incoming.clients.map(c => c.id));
-    for (const c of existing.clients || []) if (c?.id && !incomingIds.has(c.id) && !deletedIds.has(c.id)) incoming.clients.push(c);
-    incoming.notifications = mergeNotificationLists(existing.notifications, incoming.notifications, 100);
-    incoming.quotes = mergeQuotes(existing.quotes, incoming.quotes);
-    // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, biblioteca, etc.)
-    // y solo se fusiona factoryLibrary si viene en el payload.
-    if (incoming.agencyProspects === undefined || (Array.isArray(incoming.agencyProspects) && incoming.agencyProspects.length === 0)) {
-      delete incoming.agencyProspects;
-    }
-    if (incoming.agencyProspectRuns === undefined || (Array.isArray(incoming.agencyProspectRuns) && incoming.agencyProspectRuns.length === 0)) {
-      delete incoming.agencyProspectRuns;
-    }
-    const mergedFactoryLib = incoming.factoryLibrary
-      ? mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary)
-      : existing.factoryLibrary;
-    const { factoryLibrary: _ignoredLib, ...incomingRest } = incoming;
-    saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
-    res.json({ success: true, clientsCount: incoming.clients.length });
+    const clientsCount = importSyncedDb(req.body.db);
+    res.json({ success: true, clientsCount });
   });
 
   // Servir archivos estáticos del portal, subidas de clientes, producciones por perfil y Fábrica de Reels
@@ -434,4 +315,153 @@ export function mountBridgeSyncRoutes(app, deps) {
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
   }, express.static(PROFILE_MEDIA_ROOT));
+}
+
+/**
+ * Mezcla una copia de la base que viene de afuera (panel o nube) con la de esta PC y la guarda.
+ * La usan la ruta /api/agency/sync/import y la sincronización automática del puente (routes/pc-fleet-routes.mjs).
+ */
+export function importSyncedDb(incomingDb) {
+  const existing = readAgencyDB();
+  const incoming = incomingDb;
+  const localMap = new Map((existing.clients || []).map(c => [c.id, c]));
+  // El estado de TikTok lo escribe el bot en esta PC: una copia vieja de la nube no debe
+  // devolver un reel ya publicado a "pendiente" (se publicaría dos veces).
+  const TT_RANK = { pending: 0, retry: 1, running: 2, needs_login: 2, error: 3, published: 4 };
+  const mergeTikTokState = (localC, c) => {
+    const localPosts = new Map((localC?.posts || []).map(p => [p.id, p]));
+    for (const p of c.posts || []) {
+      const lt = localPosts.get(p.id)?.tiktok;
+      if (!lt) continue;
+      const keepLocal = !p.tiktok
+        || (Number(lt.attempts) || 0) > (Number(p.tiktok.attempts) || 0)
+        || (TT_RANK[lt.state] ?? 0) > (TT_RANK[p.tiktok.state] ?? 0);
+      if (keepLocal) p.tiktok = { ...lt, enabled: p.tiktok ? p.tiktok.enabled !== false : lt.enabled };
+    }
+    const lAcc = localC?.socialAccounts?.tiktok;
+    const cAcc = c.socialAccounts?.tiktok;
+    if (lAcc?.checkedAt && (!cAcc?.checkedAt || lAcc.checkedAt > cAcc.checkedAt)) {
+      c.socialAccounts = { ...(c.socialAccounts || {}), tiktok: { ...(cAcc || {}), connected: lAcc.connected, checkedAt: lAcc.checkedAt } };
+    }
+  };
+  // Clientes eliminados: nunca vuelven por sincronización
+  const deletedIds = new Set([...(existing.deletedClientIds || []), ...(incoming.deletedClientIds || [])]);
+  incoming.deletedClientIds = [...deletedIds];
+  incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
+    const localC = localMap.get(c.id);
+    if (localC) mergeTikTokState(localC, c);
+    const localTs = localC?.nicheDossier?.updatedAt || '';
+    const incTs = c.nicheDossier?.updatedAt || '';
+    const keptDossier = (!incTs && localC?.nicheDossier) || (localTs > incTs) ? localC.nicheDossier : (c.nicheDossier || localC?.nicheDossier || null);
+    const metaTs = (m) => {
+      const raw = m?.connectedAt || m?.refreshedAt || m?.updatedAt;
+      return raw ? (Date.parse(raw) || 0) : 0;
+    };
+    const discAt = [localC?.metaInstagramDisconnectedAt, c.metaInstagramDisconnectedAt].filter(Boolean).sort().pop() || '';
+    const discTs = discAt ? (Date.parse(discAt) || 0) : 0;
+    const metaCandidates = [localC?.metaInstagram, c.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
+    const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (c.metaInstagram || localC?.metaInstagram || null);
+    const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
+    const socTs = (x) => Date.parse(x?.socialAccountsUpdatedAt || 0) || 0;
+    const keepLocalSoc = Boolean(localC) && socTs(localC) > socTs(c);
+    const socWinner = keepLocalSoc ? localC : c;
+    const socUpdatedAt = [localC?.socialAccountsUpdatedAt, c.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
+    const profTs = (x) => Date.parse(x?.profileUpdatedAt || 0) || 0;
+    const keepLocalProf = Boolean(localC) && profTs(localC) > profTs(c);
+    const profWinner = keepLocalProf ? localC : c;
+    const profUpdatedAt = [localC?.profileUpdatedAt, c.profileUpdatedAt].filter(Boolean).sort().pop();
+    const merged = {
+      ...localC,
+      ...c,
+      ...(keptDossier ? { nicheDossier: keptDossier } : {}),
+      ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
+      ...(profUpdatedAt ? {
+        ...(profWinner.businessName !== undefined ? { businessName: profWinner.businessName } : {}),
+        ...(profWinner.name !== undefined ? { name: profWinner.name } : {}),
+        ...(profWinner.plan !== undefined ? { plan: profWinner.plan } : {}),
+        ...(profWinner.accountType !== undefined ? { accountType: profWinner.accountType } : {}),
+        ...(profWinner.category !== undefined ? { category: profWinner.category } : {}),
+        ...(profWinner.niche !== undefined ? { niche: profWinner.niche } : {}),
+        ...(profWinner.brandTone !== undefined ? { brandTone: profWinner.brandTone } : {}),
+        ...(profWinner.targetAudience !== undefined ? { targetAudience: profWinner.targetAudience } : {}),
+        ...(profWinner.aiContentBrief !== undefined ? { aiContentBrief: profWinner.aiContentBrief } : {}),
+        ...(profWinner.requireApproval !== undefined ? { requireApproval: profWinner.requireApproval } : {}),
+        profileUpdatedAt: profUpdatedAt
+      } : {}),
+      ...(socUpdatedAt ? {
+        igHandle: socWinner.igHandle,
+        ...(socWinner.socialAccounts ? { socialAccounts: { ...socWinner.socialAccounts } } : {}),
+        ...(socWinner.storyAutoOverlays !== undefined ? { storyAutoOverlays: socWinner.storyAutoOverlays } : {}),
+        ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
+        socialAccountsUpdatedAt: socUpdatedAt
+      } : {}),
+      ...((localC?.autoContentConfig || c.autoContentConfig) ? {
+        autoContentConfig: (Date.parse(localC?.autoContentConfig?.updatedAt || 0) || 0) >= (Date.parse(c.autoContentConfig?.updatedAt || 0) || 0)
+          ? { ...(c.autoContentConfig || {}), ...(localC?.autoContentConfig || {}) }
+          : { ...(localC?.autoContentConfig || {}), ...(c.autoContentConfig || {}) }
+      } : {}),
+      billing: mergeBilling(localC?.billing, c.billing),
+      ...(localC?.ads || c.ads ? { ads: mergeAds(localC?.ads, c.ads) } : {}),
+      token: c.token || localC?.token,
+      passwordHash: c.passwordHash || localC?.passwordHash,
+      browserProfileDir: localC?.browserProfileDir || c.browserProfileDir || `.agent/browser-profiles/${c.id}`,
+      sessionFile: (socUpdatedAt && socWinner.igHandle)
+        ? `instagram_auth_${socWinner.igHandle}.json`
+        : (localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`)
+    };
+    if (localC && socUpdatedAt && merged.socialAccounts) {
+      const lTt = localC.socialAccounts?.tiktok;
+      const cTt = c.socialAccounts?.tiktok;
+      const bestTt = String(lTt?.checkedAt || '') >= String(cTt?.checkedAt || '') ? lTt : cTt;
+      if (bestTt?.checkedAt) {
+        merged.socialAccounts.tiktok = { ...(merged.socialAccounts.tiktok || {}), connected: bestTt.connected, checkedAt: bestTt.checkedAt };
+      }
+    }
+    if (metaExplicitlyDisconnected) {
+      delete merged.metaInstagram;
+      merged.metaInstagramConnected = false;
+    } else {
+      if (keptMeta) merged.metaInstagram = keptMeta;
+      if (keptMeta?.accessToken || localC?.metaInstagramConnected || c.metaInstagramConnected) {
+        merged.metaInstagramConnected = true;
+      }
+    }
+    // Las listas con id se UNEN: antes `...c` reemplazaba enteras las de la PC por las de la copia que llegaba,
+    // y una copia vieja borraba horas de producción (29-dic: ~400 publicaciones). Lo que solo está en la PC queda;
+    // si está en las dos, gana la versión más nueva (o la publicada).
+    // Régimen y plan: gana el último cambio (una copia vieja devolvía una cuenta a "agresivo")
+    if (localC && Date.parse(localC.regimeUpdatedAt || 0) > Date.parse(c.regimeUpdatedAt || 0)) {
+      merged.regime = localC.regime; merged.regimeUpdatedAt = localC.regimeUpdatedAt;
+      if (localC.plan) merged.plan = { ...(c.plan || {}), ...localC.plan };
+    }
+    if (localC) for (const key of ['posts', 'producedReels', 'uploads']) {
+      if (Array.isArray(localC[key]) && Array.isArray(c[key])) merged[key] = unionByIdKeepNewest(localC[key], c[key]);
+    }
+    // Publicaciones y material borrados en cualquiera de las dos copias: no vuelven con una copia vieja
+    applyPostTombstones(merged, localC);
+    applyUploadTombstones(merged, localC);
+    return merged;
+  });
+  // Clientes que solo están en la PC no se pierden: borrar es solo con deletedClientIds
+  const incomingIds = new Set(incoming.clients.map(c => c.id));
+  for (const c of existing.clients || []) if (c?.id && !incomingIds.has(c.id) && !deletedIds.has(c.id)) incoming.clients.push(c);
+  incoming.notifications = mergeNotificationLists(existing.notifications, incoming.notifications, 100);
+  incoming.quotes = mergeQuotes(existing.quotes, incoming.quotes);
+  // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, biblioteca, etc.)
+  // y solo se fusiona factoryLibrary si viene en el payload.
+  if (incoming.agencyProspects === undefined || (Array.isArray(incoming.agencyProspects) && incoming.agencyProspects.length === 0)) {
+    delete incoming.agencyProspects;
+  }
+  if (incoming.agencyProspectRuns === undefined || (Array.isArray(incoming.agencyProspectRuns) && incoming.agencyProspectRuns.length === 0)) {
+    delete incoming.agencyProspectRuns;
+  }
+  const mergedFactoryLib = incoming.factoryLibrary
+    ? mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary)
+    : existing.factoryLibrary;
+  const { factoryLibrary: _ignoredLib, ...incomingRest } = incoming;
+  // Qué PC hace cada tarea: gana la elección más nueva y la señal de vida más nueva de cada PC
+  const mergedFleet = mergePcFleet(existing.pcFleet, incoming.pcFleet);
+  if (mergedFleet) incomingRest.pcFleet = mergedFleet;
+  saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
+  return incoming.clients.length;
 }

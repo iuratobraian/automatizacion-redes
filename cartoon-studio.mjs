@@ -13,6 +13,7 @@ import { hasBible, normalizeBible, cartoonLearningBlock } from './cartoon-writer
 import { planPublications, pieceState, nextSlot, resultsSummary, buildFeedFrames } from './cartoon-publish.mjs';
 import { spawnYouTubeBot } from './youtube-publisher.mjs';
 import { findCartoonPreset, resolvePresetList, recommendPresetForClient, CARTOON_PRESET_CHARACTERS } from './cartoon-presets.mjs';
+import { pcAllows } from './pc-roles.mjs';
 
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const later = (fn, ms) => setTimeout(fn, ms).unref?.();
@@ -393,6 +394,7 @@ export function mountCartoonStudio(app, ctx) {
   /** Sube de a uno los Shorts cuya hora ya llegó y guarda el resultado en la historia. */
   let ytBusy = false;
   async function youtubeTick(now = Date.now()) {
+    if (!pcAllows('principal')) return; // publicar en YouTube: solo la PC principal
     if (ytBusy) return;
     ytBusy = true;
     try {
@@ -456,6 +458,7 @@ export function mountCartoonStudio(app, ctx) {
 
   let ticking = false;
   async function autoTick() {
+    if (!pcAllows('cartoons')) return; // panel → PCs: ¿qué PC hace los dibujos?
     if (ticking) return;
     ticking = true;
     try {

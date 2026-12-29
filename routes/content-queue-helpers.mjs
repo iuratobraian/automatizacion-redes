@@ -7,6 +7,7 @@ import { normalizeProductionMode } from '../content-production-modes.mjs';
 import { isGooglePhotosUrl, isGooglePhotosVideoUrl } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { DEFAULT_QUEUE_SETTINGS } from '../content-queue.mjs';
 import { regimeFor } from '../publishing-regimes.mjs';
+import { pcAllows } from '../pc-roles.mjs';
 
 export function mountContentQueueHelpers(app, deps) {
   const {
@@ -126,7 +127,8 @@ export function mountContentQueueHelpers(app, deps) {
     if (deps.contentJobRunning) return;
     const cfg = contentQueueSettings(readAgencyDB());
     if (!cfg.enabled && !force) return;
-    if (cfg.enabled) scanUploadsForQueue();
+    // Los videos de los clientes los encola solo la PC principal (si no, la segunda los haría de nuevo)
+    if (cfg.enabled && pcAllows('principal')) scanUploadsForQueue();
     if (activeBrowsers.size > 0) return; // no competir con una publicación ni con un perfil abierto
     if (!productionOn()) return; // producción pausada desde el panel
     let pending = contentQueue.pending();

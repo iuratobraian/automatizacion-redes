@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pcRunsTask, mergePcFleet, normalizePcFleet, secondPcActive, PC_OFFLINE_MS } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+
+const NOW = Date.parse('2026-12-29T22:00:00Z');
+const seen = ms => new Date(NOW - ms).toISOString();
+const fleet = (over = {}) => ({
+  secondEnabled: true,
+  tasks: { carousels: 'segunda', stories: 'segunda' },
+  status: { segunda: { lastSeenAt: seen(60_000) } },
+  updatedAt: '2026-12-29T20:00:00Z',
+  ...over
+});
+
+test('pc-fleet: sin configuración todo lo hace la principal y la segunda nada', () => {
+  for (const t of ['factory_reels', 'avatar', 'cartoons', 'carousels', 'stories', 'principal']) {
+    assert.equal(pcRunsTask(null, t, 'principal', NOW), true, t);
+    assert.equal(pcRunsTask(null, t, 'segunda', NOW), false, t);
+  }
+});
+
+test('pc-fleet: publicar y todo lo que no es producción es solo de la principal', () => {
+  assert.equal(pcRunsTask(fleet(), 'principal', 'principal', NOW), true);
+  assert.equal(pcRunsTask(fleet(), 'principal', 'segunda', NOW), false);
+  assert.equal(pcRunsTask(fleet(), 'tarea-desconocida', 'segunda', NOW), false);
+});
+
+test('pc-fleet: reparto con la segunda conectada (cada tarea en una sola PC)', () => {
+  const f = fleet();
+  assert.equal(pcRunsTask(f, 'carousels', 'segunda', NOW), true);
+  assert.equal(pcRunsTask(f, 'carousels', 'principal', NOW), false);
+  assert.equal(pcRunsTask(f, 'factory_reels', 'principal', NOW), true);
+  assert.equal(pcRunsTask(f, 'factory_reels', 'segunda', NOW), false);
+});
+
+test('pc-fleet: segunda sin señales o deshabilitada → la principal retoma sus tareas', () => {
+  const offline = fleet({ status: { segunda: { lastSeenAt: seen(PC_OFFLINE_MS + 1000) } } });
+  assert.equal(secondPcActive(offline, NOW), false);
+  assert.equal(pcRunsTask(offline, 'carousels', 'principal', NOW), true);
+  const disabled = fleet({ secondEnabled: false });
+  assert.equal(pcRunsTask(disabled, 'carousels', 'principal', NOW), true);
+  assert.equal(pcRunsTask(disabled, 'carousels', 'segunda', NOW), false);
+});
+
+test('pc-fleet: la mezcla toma la elección más nueva y la señal más nueva de cada PC', () => {
+  const panel = fleet({ secondEnabled: false, updatedAt: '2026-12-29T21:00:00Z', status: { segunda: { lastSeenAt: seen(600_000) } } });
+  const second = fleet({ secondEnabled: true, updatedAt: '2026-12-29T19:00:00Z', status: { segunda: { lastSeenAt: seen(30_000) } } });
+  const m = mergePcFleet(second, panel);
+  assert.equal(m.secondEnabled, false, 'gana la elección más nueva');
+  assert.equal(m.status.segunda.lastSeenAt, seen(30_000), 'gana la señal más nueva');
+  assert.equal(mergePcFleet(undefined, undefined), undefined);
+  assert.equal(normalizePcFleet({ tasks: { carousels: 'cualquiera' } }).tasks.carousels, 'principal');
+});

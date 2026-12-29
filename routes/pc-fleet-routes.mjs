@@ -1,0 +1,194 @@
+/**
+ * pc-fleet-routes.mjs — Selector de PCs del panel y sincronización automática del puente con la nube.
+ *
+ * - GET/PUT /api/agency/admin/pc-fleet: qué PC hace cada tarea de producción (ver _shared/pc-fleet.mjs).
+ * - Sincronización sola cada SYNC_EVERY_MS: trae la base de la nube, la mezcla con la de esta PC (misma mezcla que
+ *   /api/agency/sync/import) y sube el resultado comprimido. Antes solo sincronizaba el panel abierto en el
+ *   navegador: una segunda PC sin panel nunca hubiera mandado lo que produce.
+ * - Cada sincronización deja la señal de vida de esta PC: si la segunda deja de darla, la principal retoma sus tareas.
+ */
+import fs from 'fs';
+import path from 'path';
+import { gzipSync } from 'zlib';
+import { fileURLToPath } from 'url';
+import { readAgencyDB, updateAgencyDB, DATA_DIR, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from '../agency-manager.mjs';
+import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { importSyncedDb } from './bridge-sync-routes.mjs';
+import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache } from '../pc-roles.mjs';
+import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, normalizePcFleet, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+
+const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
+const SYNC_EVERY_MS = Math.max(60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60_000);
+const AUTH_FILE = path.join(DATA_DIR, 'remote-queue-auth.json');
+
+function readCloudToken() {
+  try { return String(JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')).cloudToken || '').trim(); } catch { return ''; }
+}
+
+function fleetView(db) {
+  const fleet = normalizePcFleet(db?.pcFleet);
+  const me = myPcId();
+  return {
+    success: true,
+    me,
+    host: myHostName(),
+    fleet,
+    tasks: PC_TASKS,
+    secondActive: secondPcActive(fleet),
+    // Quién corre cada tarea AHORA (con el relevo automático si la segunda está apagada)
+    runningOn: Object.fromEntries(PC_TASKS.map(t => [t.key, pcRunsTask(fleet, t.key, SECOND_PC) ? SECOND_PC : PRINCIPAL_PC]))
+  };
+}
+
+function writeHeartbeat(patch = {}) {
+  const me = myPcId();
+  updateAgencyDB(db => {
+    const fleet = normalizePcFleet(db.pcFleet);
+    fleet.status[me] = { ...(fleet.status[me] || {}), lastSeenAt: new Date().toISOString(), host: myHostName(), ...patch };
+    db.pcFleet = fleet;
+  });
+  forgetPcFleetCache();
+}
+
+// ── Segunda PC: lo que produce queda en sus carpetas; la principal (que publica) no tiene esos archivos.
+// Antes de sincronizar se suben a Cloudinary y la publicación pasa a apuntar al link público.
+const PROJECT_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const inside = (root, rel) => {
+  const base = path.resolve(root);
+  const full = path.resolve(base, rel);
+  return full.startsWith(base + path.sep) ? full : null; // sin "../" para salir de la carpeta
+};
+function localFileFor(url) {
+  const raw = String(url || '').trim();
+  if (!raw || /^https?:\/\//i.test(raw) || /^data:/i.test(raw)) return null;
+  let rel = '';
+  let root = '';
+  try {
+    if (raw.startsWith('/agency-uploads/')) { root = CLIENT_UPLOADS_DIR; rel = decodeURIComponent(raw.slice('/agency-uploads/'.length)); }
+    else if (raw.startsWith('/media/profiles/')) { root = PROFILE_MEDIA_ROOT; rel = decodeURIComponent(raw.slice('/media/profiles/'.length)); }
+    else if (raw.startsWith('/media/')) { root = path.join(PROJECT_DIR, 'media'); rel = decodeURIComponent(raw.slice('/media/'.length)); }
+    else return null;
+  } catch { return null; }
+  const full = inside(root, rel.split('?')[0]);
+  return full && fs.existsSync(full) ? full : null;
+}
+const OPEN_STATUSES = new Set(['scheduled', 'pending_approval', 'pending_publish']);
+const MEDIA_PER_CYCLE = 12;
+function postMediaRefs(p) {
+  const refs = [p.mediaUrl, p.thumbnailUrl];
+  for (const m of Array.isArray(p.mediaUrls) ? p.mediaUrls : []) refs.push(typeof m === 'string' ? m : m?.url);
+  return refs.filter(u => typeof u === 'string' && u);
+}
+async function pushLocalMediaToCloud() {
+  if (isPrincipalPc()) return 0;
+  const db = readAgencyDB();
+  const todo = new Map(); // url local → archivo
+  for (const c of db.clients || []) {
+    for (const p of c.posts || []) {
+      if (!OPEN_STATUSES.has(p?.status)) continue;
+      for (const u of postMediaRefs(p)) {
+        if (todo.size >= MEDIA_PER_CYCLE) break;
+        const f = !todo.has(u) && localFileFor(u);
+        if (f) todo.set(u, f);
+      }
+    }
+  }
+  if (!todo.size) return 0;
+  const done = new Map();
+  for (const [url, file] of todo) {
+    const name = path.basename(file);
+    const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(name);
+    try {
+      const up = await uploadToCloudinaryWithFailover({ file: new Blob([fs.readFileSync(file)]), filename: name, resourceType: isVideo ? 'video' : 'image', folder: 'karen-studio/segunda-pc' });
+      if (up?.url) done.set(url, up.url);
+    } catch (e) { console.warn('[SEGUNDA-PC] no se pudo subir', name, e.message); }
+  }
+  if (!done.size) return 0;
+  const swap = v => (typeof v === 'string' && done.has(v) ? done.get(v) : v);
+  updateAgencyDB(fresh => {
+    for (const c of fresh.clients || []) {
+      for (const p of c.posts || []) {
+        if (!OPEN_STATUSES.has(p?.status)) continue;
+        const before = JSON.stringify([p.mediaUrl, p.thumbnailUrl, p.mediaUrls]);
+        p.mediaUrl = swap(p.mediaUrl);
+        p.thumbnailUrl = swap(p.thumbnailUrl);
+        if (Array.isArray(p.mediaUrls)) p.mediaUrls = p.mediaUrls.map(m => (typeof m === 'string' ? swap(m) : m && typeof m === 'object' ? { ...m, url: swap(m.url) } : m));
+        if (JSON.stringify([p.mediaUrl, p.thumbnailUrl, p.mediaUrls]) !== before) p.updatedAt = new Date().toISOString();
+      }
+    }
+  });
+  console.log(`☁️  [SEGUNDA-PC] ${done.size} archivo(s) subidos a Cloudinary para que la principal los publique.`);
+  return done.size;
+}
+
+let syncBusy = false;
+let lastSyncLog = 0;
+export async function syncBridgeWithCloud() {
+  if (syncBusy) return { skipped: true };
+  syncBusy = true;
+  try {
+    const token = readCloudToken();
+    if (!token) throw new Error('falta la sesión de la nube: abrí el panel e iniciá sesión una vez en esta PC');
+    const auth = { Authorization: `Bearer ${token}` };
+    writeHeartbeat();
+    await pushLocalMediaToCloud().catch(e => console.warn('[SEGUNDA-PC]', e.message));
+    const r = await fetch(`${CLOUD_URL}/api/agency/sync/export`, { headers: auth, signal: AbortSignal.timeout(60_000) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body?.success || !Array.isArray(body.db?.clients)) throw new Error(`la nube respondió ${r.status} al traer la base`);
+    importSyncedDb(body.db);
+    const { agencyProspects, agencyProspectRuns, factoryLibrary, ...light } = readAgencyDB();
+    const gz = gzipSync(Buffer.from(JSON.stringify({ db: light })));
+    const up = await fetch(`${CLOUD_URL}/api/agency/sync/import`, {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+      body: gz,
+      signal: AbortSignal.timeout(60_000)
+    });
+    if (!up.ok) throw new Error(`la nube respondió ${up.status} al guardar (${(gz.length / 1e6).toFixed(2)} MB comprimida)`);
+    writeHeartbeat({ lastSyncOk: true, lastSyncError: '' });
+    return { ok: true, bytes: gz.length };
+  } catch (e) {
+    const msg = String(e?.message || e).slice(0, 200);
+    try { writeHeartbeat({ lastSyncOk: false, lastSyncError: msg }); } catch {}
+    if (Date.now() - lastSyncLog > 30 * 60_000) { lastSyncLog = Date.now(); console.warn(`[SYNC-NUBE] ${myPcId()}: ${msg}`); }
+    return { ok: false, error: msg };
+  } finally {
+    syncBusy = false;
+  }
+}
+
+export function mountPcFleetRoutes(app) {
+  app.get('/api/agency/admin/pc-fleet', (req, res) => {
+    res.json(fleetView(readAgencyDB()));
+  });
+
+  app.put('/api/agency/admin/pc-fleet', async (req, res) => {
+    if (!isPrincipalPc()) return res.status(409).json({ success: false, error: 'La elección de PCs se cambia desde el panel de la PC principal.' });
+    const b = req.body || {};
+    const tasksIn = b.tasks && typeof b.tasks === 'object' ? b.tasks : {};
+    let out;
+    updateAgencyDB(db => {
+      const fleet = normalizePcFleet(db.pcFleet);
+      if (typeof b.secondEnabled === 'boolean') fleet.secondEnabled = b.secondEnabled;
+      for (const t of PC_TASKS) {
+        if (tasksIn[t.key] === PRINCIPAL_PC || tasksIn[t.key] === SECOND_PC) fleet.tasks[t.key] = tasksIn[t.key];
+      }
+      fleet.updatedAt = new Date().toISOString();
+      db.pcFleet = fleet;
+      out = db;
+    });
+    forgetPcFleetCache();
+    // Que la segunda PC se entere enseguida (no esperar al próximo ciclo)
+    syncBridgeWithCloud().catch(() => {});
+    res.json(fleetView(out));
+  });
+
+  app.post('/api/agency/admin/pc-fleet/sync-now', async (req, res) => {
+    const r = await syncBridgeWithCloud();
+    res.json({ success: Boolean(r.ok), ...r, view: fleetView(readAgencyDB()) });
+  });
+
+  setTimeout(() => syncBridgeWithCloud().catch(() => {}), 90_000).unref();
+  setInterval(() => syncBridgeWithCloud().catch(() => {}), SYNC_EVERY_MS).unref();
+  console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza sola con la nube cada ${Math.round(SYNC_EVERY_MS / 60_000)} min.`);
+}

@@ -6,6 +6,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { mountAgencyRoutes } from './agency-routes.mjs';
 import { DATA_DIR } from './agency-manager.mjs';
+import { pcAllows } from './pc-roles.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -115,7 +116,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`   - Admin:            http://localhost:${PORT}/admin`);
   console.log(`   - Fábrica de Reels: http://localhost:${PORT}/fabrica-de-reels/ (Gemini + HyperFrames MP4 integrados)`);
   // Las estadísticas diarias corren en cola desde las rutas de la agencia (al encender y cada 24 h).
-  startRemoteAutomationWorker();
+  // Los trabajos que manda la nube (publicar, bots) los toma solo la PC principal
+  if (pcAllows('principal')) startRemoteAutomationWorker();
 });
 server.on('error', error => {
   if (error?.code === 'EADDRINUSE') {

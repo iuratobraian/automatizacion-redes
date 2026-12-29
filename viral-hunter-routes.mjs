@@ -18,6 +18,7 @@ import { researchNicheProblems } from './niche-problems.mjs';
 import { recordEvolutionEvent } from './evolution-memory.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { postTeamMessage } from './team-chat-bus.mjs';
+import { pcAllows } from './pc-roles.mjs';
 
 const str = (v, max = 200) => (v == null || typeof v === 'object') ? '' : String(v).trim().slice(0, max);
 
@@ -318,6 +319,7 @@ export function mountViralHunterRoutes(app, deps) {
 
   function startScheduler() {
     const tick = () => {
+      if (!pcAllows('principal')) return;
       if (!dailyDue(store.lastRunAt())) return;
       store.markDaily(); // se marca antes para que dos ticks no arranquen dos corridas
       runAll().catch(err => {

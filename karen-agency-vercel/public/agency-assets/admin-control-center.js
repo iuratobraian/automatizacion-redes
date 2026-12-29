@@ -112,8 +112,84 @@
   // ════════════════════════════════════════════════════════════════
   const CC = { mount: null, data: null, loading: false, saving: false, error: '', dirty: {} };
 
+  // ── PCs: qué PC hace cada tarea de producción (la principal siempre publica) ──
+  const PCS = { data: null, busy: false, error: '' };
+  const PC_NAME = { principal: 'Esta PC (principal)', segunda: 'Segunda PC' };
+  async function pcLoad() {
+    try { PCS.data = await callLocalFirst('/api/agency/admin/pc-fleet'); PCS.error = ''; }
+    catch (err) { PCS.error = err.message || String(err); }
+    ccPaint();
+  }
+  async function pcSave(patch) {
+    if (PCS.busy) return;
+    PCS.busy = true; ccPaint();
+    try {
+      PCS.data = await callLocalFirst('/api/agency/admin/pc-fleet', { method: 'PUT', body: JSON.stringify(patch) });
+      toast('✅ Reparto de PCs guardado. La otra PC se entera en la próxima sincronización (unos minutos).');
+    } catch (err) { toast('❌ ' + (err.message || err)); }
+    PCS.busy = false; ccPaint();
+  }
+  async function pcSyncNow() {
+    if (PCS.busy) return;
+    PCS.busy = true; ccPaint();
+    try {
+      const r = await callLocalFirst('/api/agency/admin/pc-fleet/sync-now', { method: 'POST' });
+      PCS.data = r.view || PCS.data;
+      toast(r.ok ? '☁️ Sincronizado con la nube.' : '⚠️ ' + (r.error || 'No se pudo sincronizar.'));
+    } catch (err) { toast('❌ ' + (err.message || err)); }
+    PCS.busy = false; ccPaint();
+  }
+  const ago = iso => {
+    const t = Date.parse(iso || '');
+    if (!t) return 'nunca';
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`;
+  };
+  function pcRender() {
+    if (!PCS.data) return `<div class="kscc-group"><div class="kscc-desc">🖥️ PCs: ${PCS.error ? '❌ ' + esc(PCS.error) : 'cargando…'}</div></div>`;
+    const { fleet, tasks = [], secondActive, runningOn = {}, me } = PCS.data;
+    const st = fleet.status || {};
+    const dis = PCS.busy || me !== 'principal' ? 'disabled' : '';
+    const pcLine = pc => {
+      const s = st[pc];
+      const err = s && s.lastSyncOk === false ? ` · ⚠️ ${esc(s.lastSyncError || 'falló la sincronización')}` : '';
+      return `<div class="kscc-desc"><strong>${PC_NAME[pc]}</strong>${s?.host ? ` (${esc(s.host)})` : ''}: última señal ${ago(s?.lastSeenAt)}${err}</div>`;
+    };
+    const secondState = !fleet.secondEnabled ? '⚪ Deshabilitada: todo lo hace esta PC.'
+      : secondActive ? '🟢 Habilitada y conectada.'
+      : '🟠 Habilitada pero sin señales hace más de 15 min: esta PC retoma sus tareas sola.';
+    const rows = tasks.map(t => {
+      const sel = fleet.tasks?.[t.key] || 'principal';
+      const now = runningOn[t.key] || 'principal';
+      const relay = sel !== now ? ' <small style="color:#fcd34d">(relevo: la hace la principal)</small>' : '';
+      return `<div class="kscc-row" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:6px 0">
+        <div>${esc(t.icon || '')} ${esc(t.label)}${relay}</div>
+        <select data-pc-task="${esc(t.key)}" ${dis} style="height:30px;border-radius:8px;padding:0 8px">
+          <option value="principal" ${sel === 'principal' ? 'selected' : ''}>Esta PC (principal)</option>
+          <option value="segunda" ${sel === 'segunda' ? 'selected' : ''}>Segunda PC</option>
+        </select>
+      </div>`;
+    }).join('');
+    return `<div class="kscc-group">
+      <div class="kscc-head" style="margin-bottom:6px">
+        <div style="margin-right:auto">
+          <h3 class="kscc-title" style="font-size:16px">🖥️ PCs que producen</h3>
+          <p class="kscc-sub">Publicar, DMs, estadísticas y calendario los hace siempre la PC principal. Acá elegís quién produce cada cosa.${me !== 'principal' ? ' <strong>Estás en la segunda PC: los cambios se hacen desde el panel de la principal.</strong>' : ''}</p>
+        </div>
+        <button type="button" class="kscc-btn" data-pc="sync" ${PCS.busy ? 'disabled' : ''}>☁️ Sincronizar ahora</button>
+      </div>
+      <label class="kscc-desc" style="display:flex;gap:8px;align-items:center;margin:6px 0">
+        <input type="checkbox" switch data-pc="enable" ${fleet.secondEnabled ? 'checked' : ''} ${dis} />
+        <span><strong>Segunda PC habilitada</strong> · ${secondState}</span>
+      </label>
+      ${rows}
+      ${pcLine('principal')}${pcLine('segunda')}
+    </div>`;
+  }
+
   async function ccLoad() {
     if (CC.loading) return;
+    pcLoad();
     CC.loading = true; CC.error = ''; ccPaint();
     try {
       CC.data = await callLocalFirst('/api/agency/admin/system-controls');
@@ -204,6 +280,7 @@
         <div class="kscc-kpi"><small>Vía API oficial</small><strong style="color:#93c5fd">${apiCount}</strong></div>
         <div class="kscc-kpi"><small>Activos con Chrome</small><strong style="color:#fcd34d">${browserActiveCount}</strong></div>
       </div>
+      ${pcRender()}
       ${groupHtml}
     </section>`;
   }
@@ -217,6 +294,7 @@
     if (!el.dataset.ccBound) {
       el.dataset.ccBound = '1';
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-pc="sync"]')) { pcSyncNow(); return; }
         const b = e.target.closest('[data-cc]');
         if (!b) return;
         if (b.dataset.cc === 'reload') ccLoad();
@@ -224,6 +302,8 @@
       });
       el.addEventListener('change', (e) => {
         const t = e.target;
+        if (t.dataset.pc === 'enable') { pcSave({ secondEnabled: t.checked }); return; }
+        if (t.dataset.pcTask) { pcSave({ tasks: { [t.dataset.pcTask]: t.value } }); return; }
         if (t.dataset.ccToggle) {
           const k = t.dataset.ccToggle;
           const orig = (CC.data?.controls || []).find(c => c.key === k);

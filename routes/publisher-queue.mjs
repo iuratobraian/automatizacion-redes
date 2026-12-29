@@ -3,6 +3,7 @@
 import path from 'path';
 import { DATA_DIR, readAgencyDB, saveAgencyDB } from '../agency-manager.mjs';
 import { PersistentJobQueue } from '../persistent-job-queue.mjs';
+import { pcAllows } from '../pc-roles.mjs';
 
 export function mountPublisherQueue(app, deps) {
   const {
@@ -49,5 +50,7 @@ export function mountPublisherQueue(app, deps) {
       saveAgencyDB(db);
     }
   });
-  deps.publisherQueue.start();
+  // Solo la PC principal publica: la segunda nunca arranca esta cola (un post no puede salir dos veces)
+  if (pcAllows('principal')) deps.publisherQueue.start();
+  else console.log('🖥️  Segunda PC: la cola de publicación queda apagada (publica la principal).');
 }
