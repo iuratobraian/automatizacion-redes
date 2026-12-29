@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import { readAgencyDB, getClientProfileMediaDirs, saveAgencyDB, DATA_DIR, addAdminNotification } from '../agency-manager.mjs';
 import { resolveReelTopic } from '../reel-scripts.mjs';
 import { DEFAULT_QUEUE_SETTINGS } from '../content-queue.mjs';
-import { analyzeClientVideo, reviewRenderedReel, qualityDecision } from '../gemini-growth.mjs';
+import { analyzeClientVideo, reviewRenderedReel, qualityDecision, isUsableIdea, recordQualityLessons } from '../gemini-growth.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 
 export function mountContentJobs(app, deps) {
@@ -48,7 +48,9 @@ export function mountContentJobs(app, deps) {
       }
       // En un reintento se reutiliza lo que Gemini ya vio (no se paga dos veces el mismo análisis)
       // it.idea: guion que ya viene escrito (🔥 Virales o fábrica orgánica); si no, lo que Gemini vio antes del video
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: it.idea || (allowReuseAvatar ? null : up.geminiIdea) || null, groupId: allowReuseAvatar ? '' : (up.groupId || ''), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
+      // Un guion con texto de relleno ("...", "primera frase gancho") no se reutiliza: se vuelve a pedir
+      const cachedIdea = [it.idea, allowReuseAvatar ? null : up.geminiIdea].find(isUsableIdea) || null;
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, groupId: allowReuseAvatar ? '' : (up.groupId || ''), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
       items.push(it);
     }
     if (!videos.length) { deps.contentJobRunning = null; return; }
@@ -243,6 +245,7 @@ export function mountContentJobs(app, deps) {
           autoApproveScore: toScore(cfg.autoApproveScore, DEFAULT_QUEUE_SETTINGS.autoApproveScore, 50)
         };
         const counts = { approved: 0, held: 0, redone: 0 };
+        const redoKindByUpload = new Map();
         for (const uploadId of new Set(okSaved.map(s => s.uploadId))) {
           const pieces = okSaved.filter(s => s.uploadId === uploadId).map(s => client.posts.find(p => p.id === s.postId)).filter(Boolean);
           // Videos que forman parte de este reel (más de uno si es una campaña unida)
@@ -255,15 +258,28 @@ export function mountContentJobs(app, deps) {
             const rv = reviews.get(p.id);
             if (rv) p.quality = rv;
             // Sin revisión de Gemini se respeta la opción elegida en la cola
-            return rv ? qualityDecision(rv, gate) : (cfg.autoPublish ? 'approve' : 'hold');
+            const d = rv ? qualityDecision(rv, gate) : (cfg.autoPublish ? 'approve' : 'hold');
+            // Lo que Gemini rechazó queda como lección de la cuenta: el próximo guion la recibe como "no repetir"
+            if (rv && d !== 'approve' && (rv.publishable === false || Number(rv.score) < gate.minScore)) {
+              try { recordQualityLessons({ clientId: client.id, problems: rv.problems, format: p.type }); } catch {}
+            }
+            return d;
           });
           const queueItem = items.find(i => i.uploadId === uploadId);
           const regen = contentQueue.list().find(x => x.id === queueItem?.id)?.regen || 0;
           let decision = decisions.includes('redo') ? 'redo' : decisions.every(d => d === 'approve') ? 'approve' : 'hold';
           if (decision === 'redo' && regen >= 1) decision = 'hold'; // ya se rehízo una vez: lo decide una persona
 
+          // Formato a rehacer: solo el que salió mal. Antes se descartaban TODAS las piezas del video aunque Gemini
+          // hubiera aprobado la otra con 85-95 (29-dic: 31 piezas buenas tiradas); ahora la buena se queda.
+          const failedTypes = [...new Set(pieces.filter((_, i) => decisions[i] === 'redo').map(p => p.type))];
+          redoKindByUpload.set(uploadId, failedTypes.length === 1 && ['reel', 'story'].includes(failedTypes[0]) && failedTypes.length < pieces.length ? failedTypes[0] : null);
           if (decision === 'redo') {
-            for (const p of pieces) { p.status = 'discarded'; p.discardReason = 'Gemini: calidad baja, se rehace'; p.autoPublish = false; }
+            pieces.forEach((p, i) => {
+              if (decisions[i] === 'redo') { p.status = 'discarded'; p.discardReason = 'Gemini: calidad baja, se rehace'; p.autoPublish = false; }
+              else if (decisions[i] === 'approve') { p.status = 'scheduled'; p.autoPublish = true; p.approvedBy = 'gemini'; }
+              else p.status = 'pending_approval';
+            });
             for (const uid of [uploadId, ...extraMembers]) {
               const up = (client.uploads || []).find(u => u.id === uid);
               if (up) {
@@ -302,7 +318,7 @@ export function mountContentJobs(app, deps) {
             if (decision === 'redo') {
               contentQueue.finish([qi.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
               // Un reel de 🔥 Virales o de fábrica orgánica mantiene su referencia al rehacerse
-              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: qi.kind, force: true, regen: regen + 1, idea: qi.idea || null, isFactoryAvatarReel: Boolean(qi.isFactoryAvatarReel) });
+              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: redoKindByUpload.get(uploadId) || qi.kind, force: true, regen: regen + 1, idea: qi.idea || null, isFactoryAvatarReel: Boolean(qi.isFactoryAvatarReel) });
             } else {
               contentQueue.finish([qi.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
             }

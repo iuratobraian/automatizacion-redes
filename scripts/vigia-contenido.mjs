@@ -71,7 +71,8 @@ for (const c of db.clients || []) {
     else if (/Importado desde [áa]lbum|^Publicación$/i.test(String(p.caption || '').trim())) bad.push(`${p.type} con texto de relleno (${p.id})`);
     if (!p.scheduledAt) { reserve++; continue; } // material de avatar/clon que la Fábrica guarda sin programar: reserva
     const cap = String(p.caption || '').slice(0, 80).toLowerCase();
-    if (cap.length > 30) { if (captions.has(cap)) bad.push(`texto repetido (${p.id} = ${captions.get(cap)})`); else captions.set(cap, p.id); }
+    // Las historias no muestran texto en Instagram y salen del mismo video que su reel: no cuentan como repetidas
+    if (cap.length > 30 && p.type !== 'story') { if (captions.has(cap)) bad.push(`texto repetido (${p.id} = ${captions.get(cap)})`); else captions.set(cap, p.id); }
     if (p.scheduledAt && now - new Date(p.scheduledAt).getTime() > 3 * H) bad.push(`${p.type} vencido sin publicar (${p.scheduledAt.slice(0, 16)})`);
   }
   if (bad.length) add('media', `armado-${c.id}-${bad.length}`, `${name}: ${bad.length} pieza(s) con problemas → ${bad.slice(0, 4).join('; ')}`);

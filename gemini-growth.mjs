@@ -25,6 +25,42 @@ import {
 import { callFreeLlmApi, isTextOnlyGeminiParts } from './llm-router.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, isModelRetired, markModelRetired } from './gemini-models.mjs';
 import { getRecentLearnedRules } from './agency-ai-bible.mjs';
+import { DEFAULT_EVOLUTION_PATH, ruleSimilarity } from './evolution-memory.mjs';
+
+// ── Lecciones de calidad por cuenta ────────────────────────────
+// Cada vez que la revisión de Gemini reprueba una pieza, sus problemas quedan anotados por cuenta (los parecidos
+// se suman). El próximo guion recibe los errores que más se repitieron como "no repetir". Archivo propio
+// (.agent/quality-lessons.json) para no desplazar las reglas que enseñó el dueño en la memoria de evolución.
+const LESSONS_PATH = path.join(path.dirname(DEFAULT_EVOLUTION_PATH), 'quality-lessons.json');
+const readLessons = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { return {}; } };
+
+export function recordQualityLessons({ clientId, problems = [], format = 'reel', filePath = LESSONS_PATH, now = new Date() } = {}) {
+  const id = String(clientId || '').trim();
+  const list = (Array.isArray(problems) ? problems : []).map(p => clip(String(p || '').replace(/\s+/g, ' '), 200)).filter(p => p.length > 12).slice(0, 3);
+  if (!id || !list.length) return 0;
+  const state = readLessons(filePath);
+  const lessons = Array.isArray(state[id]) ? state[id] : [];
+  const at = now.toISOString();
+  for (const text of list) {
+    const same = lessons.find(l => ruleSimilarity(l.text, text) >= 0.42);
+    if (same) { same.hits = (Number(same.hits) || 1) + 1; same.updatedAt = at; same.formats = [...new Set([...(same.formats || []), format])]; }
+    else lessons.push({ text, hits: 1, formats: [format], createdAt: at, updatedAt: at });
+  }
+  state[id] = lessons.sort((a, b) => (b.hits - a.hits) || String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 40);
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+    fs.renameSync(tmp, filePath);
+  } catch {}
+  return list.length;
+}
+
+/** Los errores que más se repitieron en la cuenta en los últimos 30 días (para meterlos en el guion). */
+export function qualityLessonsFor(clientId, { limit = 5, filePath = LESSONS_PATH, now = Date.now() } = {}) {
+  const lessons = readLessons(filePath)[String(clientId || '').trim()] || [];
+  return lessons.filter(l => now - Date.parse(l.updatedAt || 0) < 30 * 86400_000).slice(0, limit).map(l => l.text);
+}
 
 const execFileAsync = promisify(execFile);
 export const GEMINI_MODEL = 'gemini-2.5-flash';
@@ -154,6 +190,10 @@ export function buildVideoPrompt({ client, notes = '', insights = null, format =
   const learnedBrief = learnedRules.length
     ? `Aprendizaje vivo de la agencia en este rubro (aplicalo):\n- ${learnedRules.join('\n- ')}`
     : '';
+  const lessons = client?.id ? qualityLessonsFor(client.id) : [];
+  const lessonsBrief = lessons.length
+    ? `Errores que el control de calidad ya rechazó en ESTA cuenta (NO los repitas):\n- ${lessons.join('\n- ')}`
+    : '';
   return `Sos el AGENTE MASTER de Studio KS Marketing: director creativo, estratega SEO social y copywriter audiovisual para cuentas de Instagram reales.
 Mirá y escuchá el video adjunto (material crudo del cliente) y escribí UN ${format === 'story' ? 'texto para historia' : 'reel'} de alta retención que hable de lo que realmente se ve.
 
@@ -161,6 +201,7 @@ ${clientBrief(client)}
 ${notes ? `Nota del cliente sobre este video: ${clip(notes, 300)}` : ''}
 ${insightsBrief(insights)}
 ${learnedBrief}
+${lessonsBrief}
 
 Reglas:
 - El gancho (hook) tiene que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos (prohibido arrancar con "Hola", saludos o frases corporativas). Máx. 70 caracteres, sin emojis, español rioplatense.
@@ -185,7 +226,28 @@ Respondé SOLO este JSON:
 {"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","archetype":"educativo|comercial|emocional|polemico|entretenimiento|autoridad","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","bridge":"giro de curiosidad o descarte de excusa típica","development":"desarrollo práctico","delivery":"solución o método concreto aplicable","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","regalo":"","palabraClave":"","reason":"por qué este enfoque puede crecer la cuenta"}`;
 }
 
+/**
+ * Texto de relleno que a veces devuelve la IA copiando el formato pedido ("...", "primera frase gancho",
+ * "descripción completa lista para…", "Publicación"). Llegó a renderizarse y publicarse ("RESUMEN …"): se trata como vacío.
+ */
+const PLACEHOLDER_RE = /^(\.{2,}|…+|-+|primera frase( natural| gancho)?|frase cta|gancho|hook|t[ií]tulo|caption|cta|publicaci[oó]n|sin t[ií]tulo|texto|una oraci[oó]n|descripci[oó]n completa( lista para (instagram|publicar))?)\.?$/i;
+export function isPlaceholderText(value) {
+  const v = String(value ?? '').replace(/#[\p{L}\p{N}_]+/gu, '').trim();
+  return !v || PLACEHOLDER_RE.test(v) || /primera frase (natural|gancho)|descripci[oó]n completa lista para|importado desde [áa]lbum/i.test(v);
+}
+const real = value => (isPlaceholderText(value) ? '' : value);
+
+/** ¿El guion guardado sirve? Sin gancho real o con texto de relleno en gancho/caption, hay que pedir otro. */
+export function isUsableIdea(idea) {
+  if (!idea || typeof idea !== 'object') return false;
+  if (idea.viral || idea.usable === false) return true; // otras reglas lo manejan
+  // caption vacía se acepta (la Fábrica orgánica a veces solo trae gancho); caption con relleno, no
+  return !isPlaceholderText(idea.hook) && !(String(idea.caption || '').trim() && isPlaceholderText(idea.caption));
+}
+
 export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
+  for (const k of ['hook', 'hook2', 'reveal', 'cta', 'caption', 'description', 'problem', 'bridge', 'development', 'delivery', 'value', 'question']) raw[k] = real(raw[k]);
+  if (Array.isArray(raw.messages)) raw.messages = raw.messages.filter(m => !isPlaceholderText(m));
   let start = Math.max(0, Number(raw.bestStart) || 0);
   let end = Number(raw.bestEnd) || 0;
   if (duration > 0) {
