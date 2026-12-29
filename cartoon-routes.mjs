@@ -18,6 +18,7 @@ import { buildFeedFrames } from './cartoon-publish.mjs';
 import { resolvePresetList, recommendPresetForClient, CARTOON_PRESET_CHARACTERS } from './cartoon-presets.mjs';
 import { createFlowAccountsStore, pickNextFlowAccount, applyFlowBalance, totalFlowPoints, ensureFlowChromeProfiles } from './flow-profiles.mjs';
 import { pcAllows } from './pc-roles.mjs';
+import { markBusy, clearBusy } from './bridge-busy.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 export const CARTOON_MEDIA_DIR = path.join(DIR, 'media', 'historias-animadas');
@@ -314,9 +315,10 @@ export function mountCartoonRoutes(app, deps) {
     const pj = Object.entries(d.clients).find(([, c]) => c.enabled === true && c.personaje?.estado === 'en-cola');
     if (pj) {
       running = { clientId: pj[0], personaje: true };
+      markBusy('dibujos', { tipo: 'dibujos', detalle: `${pj[0]} · personajes` });
       try { await createCharacters(pj[0]); }
       catch (err) { log(`🎨 Personajes: ${err.message}`); store.update(x => { const p = x.clients[pj[0]]?.personaje; if (p && !p.elegido) { p.estado = 'error'; p.error = str(err.message, 300); } }); }
-      finally { running = null; later(pump, 1000); }
+      finally { running = null; clearBusy('dibujos'); later(pump, 1000); }
       return;
     }
     let next = null;
@@ -329,6 +331,7 @@ export function mountCartoonRoutes(app, deps) {
     }
     if (!next) return;
     running = { clientId: next.clientId, historiaId: next.h.id };
+    markBusy('dibujos', { tipo: 'dibujos', detalle: `${next.clientId} · capítulo ${next.h.id}` });
     try { await generate(next.clientId, next.h.id); }
     catch (err) {
       log(`🎨 Dibujos: ${err.message}`);
@@ -337,7 +340,7 @@ export function mountCartoonRoutes(app, deps) {
         if (h && ESTADOS_ACTIVOS.has(h.estado)) { h.estado = 'error'; h.error = str(err.message, 300); }
       });
     }
-    finally { running = null; later(pump, 1000); }
+    finally { running = null; clearBusy('dibujos'); later(pump, 1000); }
   }
   later(pump, 5000);
   // Revisa la cola cada 5 min: retoma reintentos pendientes aunque el puente se haya reiniciado.

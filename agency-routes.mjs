@@ -93,6 +93,7 @@ import { callFreeLlmApi } from './llm-router.mjs';
 import { parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
 import { postTeamMessage, runBrainSupervision, shouldRunDailyRoundtable } from './team-chat-bus.mjs';
 import { isControlEnabled } from './system-controls.mjs';
+import { startBusyRegistry, busyFromProcesses, busyFromAvatarLedger } from './bridge-busy.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -108,6 +109,15 @@ const contentQueue = createContentQueue(path.join(DATA_DIR, 'content-queue.json'
 // Organizadora de la cola (agente IA): decide en vivo qué tanda va primero según la cobertura de cada cuenta
 const queueOrganizer = createQueueOrganizer({ dataDir: DATA_DIR, callLlm: callFreeLlmApi, postTeamMessage, log: m => console.warn(m) });
 let contentJobRunning = null; // { ids, clientId, startedAt } mientras la Fábrica oculta trabaja
+// Registro de lo que se está creando: reiniciar-servidor.sh espera a que termine antes de reiniciar el puente
+startBusyRegistry({
+  dataDir: DATA_DIR,
+  sources: [
+    () => contentJobRunning ? [{ tipo: 'cola-contenido', detalle: `${contentJobRunning.clientId} · ${contentJobRunning.phase || 'Fábrica'}`, desde: new Date(contentJobRunning.startedAt).toISOString() }] : [],
+    () => busyFromProcesses(activeProcesses),
+    () => busyFromAvatarLedger(path.join(DATA_DIR, 'avatar-daily-ledger.json'))
+  ]
+});
 // Sesiones del puente: se guardan en disco para que reiniciar el puente no cierre la sesión del admin
 const ADMIN_SESSIONS_FILE = path.join(DATA_DIR, 'admin-sessions.json');
 const adminSessions = new Map((() => {

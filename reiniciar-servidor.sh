@@ -9,6 +9,33 @@ PORT=5680
 
 echo "🔄 Reiniciando Puente Local Karen Studio (puerto $PORT)..."
 
+# Esperar a que el puente termine lo que está creando (registro .agent/puente-trabajando.json, ver bridge-busy.mjs).
+# Cortarlo a mitad de una tanda pierde la pieza o deja el video "ya usado". --ya reinicia sin esperar.
+# Tope: 45 min (la Fábrica se corta sola a los 35). REINICIO_ESPERA_MAX=segundos para cambiarlo.
+BUSY_FILE="../.agent/puente-trabajando.json"
+if [ "${1:-}" != "--ya" ] && [ -f "$BUSY_FILE" ]; then
+  MAX="${REINICIO_ESPERA_MAX:-2700}"
+  WAITED=0
+  while :; do
+    PENDING="$(node -e '
+      const fs=require("fs");
+      try {
+        const b=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+        let alive=true; try{process.kill(b.pid,0)}catch{alive=false}
+        const fresh=Date.now()-Date.parse(b.updatedAt||0)<60000;
+        if(alive&&fresh&&(b.jobs||[]).length) console.log(b.jobs.map(j=>`${j.tipo}: ${j.detalle}`).join(" | "));
+      } catch {}' "$BUSY_FILE" 2>/dev/null)"
+    [ -z "$PENDING" ] && break
+    if [ "$WAITED" -ge "$MAX" ]; then
+      echo "⚠️  Pasaron $((MAX / 60)) min y sigue ocupado ($PENDING). Reinicio igual."
+      break
+    fi
+    [ $((WAITED % 60)) -eq 0 ] && echo "⏳ El puente está creando: $PENDING — espero a que termine (${WAITED}s)..."
+    sleep 15
+    WAITED=$((WAITED + 15))
+  done
+fi
+
 # Detener procesos previos del puente
 PIDS="$(pgrep -f 'agency-bridge-server\.mjs' || true)"
 if [ -n "$PIDS" ]; then
