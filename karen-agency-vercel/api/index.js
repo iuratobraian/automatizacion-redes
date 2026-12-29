@@ -37,6 +37,18 @@ import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_sha
 import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas, polishReelScripts } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
+import {
+  DEFAULT_RETENTION_DAYS,
+  EXPECTED_PRO_EMAIL,
+  clampRetentionDays,
+  sanitizeAgencyDriveSettings,
+  fetchGoogleAccountInfo,
+  ensureAgencyDriveStructure,
+  ensureAgencyDriveClientFolders,
+  resolveTargetFolderKey,
+  createResumableDriveUploadSession,
+  cleanupExpiredAgencyDriveFiles
+} from './_shared/agency-drive.mjs';
 import { parseAvatarPhrasesHeader, cleanAvatarPhrases } from './_shared/content-performance.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
 import {
@@ -1066,8 +1078,22 @@ function decryptDriveSecret(value) {
   } catch { return ''; }
 }
 
-function createDriveOAuthState(clientToken) {
-  const payload = Buffer.from(JSON.stringify({ clientToken, exp: Date.now() + 10 * 60 * 1000, nonce: crypto.randomBytes(12).toString('hex') })).toString('base64url');
+const ALLOWED_DRIVE_OPENER_ORIGINS = new Set([
+  'https://autredes.vercel.app',
+  'https://karen-agency-vercel.vercel.app',
+  'http://localhost:5680',
+  'http://127.0.0.1:5680'
+]);
+function safeDriveOpenerOrigin(raw) {
+  try {
+    const origin = new URL(String(raw || '')).origin;
+    return ALLOWED_DRIVE_OPENER_ORIGINS.has(origin) ? origin : '';
+  } catch { return ''; }
+}
+
+function createDriveOAuthState(clientToken, kind = 'client', openerOrigin = '') {
+  const safeOrigin = safeDriveOpenerOrigin(openerOrigin);
+  const payload = Buffer.from(JSON.stringify({ kind, clientToken, ...(safeOrigin ? { openerOrigin: safeOrigin } : {}), exp: Date.now() + 10 * 60 * 1000, nonce: crypto.randomBytes(12).toString('hex') })).toString('base64url');
   const signature = crypto.createHmac('sha256', ADMIN_SECRET() || 'karen-drive-local-key').update(payload).digest('base64url');
   return `${payload}.${signature}`;
 }
@@ -1079,8 +1105,20 @@ function readDriveOAuthState(state) {
   const actual = Buffer.from(signature, 'base64url');
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Estado de conexión de Drive no válido.');
   const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-  if (!data.clientToken || Number(data.exp) < Date.now()) throw new Error('La conexión de Drive expiró. Volvé a intentarlo.');
+  if ((!data.clientToken && data.kind !== 'agency_admin') || Number(data.exp) < Date.now()) throw new Error('La conexión de Drive expiró. Volvé a intentarlo.');
   return data;
+}
+
+function sanitizeAdminSettings(settings, clients = []) {
+  const base = settings && typeof settings === 'object' ? { ...settings } : { botStaggerMinutes: 5, fontPreset: 'classic' };
+  if (base.agencyDrive) base.agencyDrive = sanitizeAgencyDriveSettings(base.agencyDrive, clients);
+  return base;
+}
+
+async function getAgencyDriveAccessToken(db) {
+  const refreshToken = decryptDriveSecret(db?.settings?.agencyDrive?.refreshToken);
+  if (!refreshToken) return null;
+  return driveAccessTokenFromRefresh(refreshToken);
 }
 
 async function exchangeDriveCode(code, redirectUri) {
@@ -1131,6 +1169,7 @@ const ADMIN_GOOGLE_EMAILS = () => {
   const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   return new Set([
     'iuratobraian@gmail.com',
+    'karen84074070@gmail.com',
     'karen8407407080@gmail.com',
     'braiurato@gmail.com',
     'karen@karenstudio.com',
@@ -2050,7 +2089,7 @@ app.get('/api/agency/admin/clients/:id/ig-credential', async (req, res) => {
   res.json({ success: true, enc: client.igCredential || null, crossPost: client.crossPost || null });
 });
 
-function buildDriveAuthorizationUrl(req, db, clientToken) {
+function buildDriveAuthorizationUrl(req, db, clientToken, kind = 'client', loginHint = '', openerOrigin = '') {
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID(db),
     redirect_uri: GOOGLE_DRIVE_REDIRECT_URI(req),
@@ -2058,8 +2097,9 @@ function buildDriveAuthorizationUrl(req, db, clientToken) {
     access_type: 'offline',
     prompt: 'consent',
     scope: GOOGLE_DRIVE_SCOPE,
-    state: createDriveOAuthState(clientToken)
+    state: createDriveOAuthState(clientToken, kind, openerOrigin)
   });
+  if (loginHint) params.set('login_hint', loginHint);
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
@@ -2087,14 +2127,45 @@ app.post('/api/agency/client/drive/connect', async (req, res) => {
 app.get('/api/agency/client/drive/callback', async (req, res) => {
   const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
   const fallback = `${forwardedProto}://${req.get('host')}/client`;
-  const popupResult = (status, message = '') => {
-    const origin = new URL(fallback).origin;
-    const payload = JSON.stringify({ type: 'karen-drive-oauth', status, message }).replace(/</g, '\\u003c');
+  const popupResult = (status, message = '', msgType = 'karen-drive-oauth', extra = {}, openerOrigin = '') => {
+    const origin = safeDriveOpenerOrigin(openerOrigin) || new URL(fallback).origin;
+    const payload = JSON.stringify({ type: msgType, status, message, ...extra }).replace(/</g, '\\u003c');
     res.status(status === 'error' ? 400 : 200).send(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Google Drive</title></head><body style="font-family:Arial,sans-serif;background:#0b1220;color:#f8fafc;display:grid;place-items:center;min-height:100vh;text-align:center;padding:24px"><main><h2>${status === 'connected' ? '✅ Google Drive conectado' : 'No se pudo conectar Google Drive'}</h2><p>${String(message || '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]))}</p><p>Podés cerrar esta ventana.</p></main><script>const result=${payload};if(window.opener){window.opener.postMessage(result,${JSON.stringify(origin)});window.close();}</script></body></html>`);
   };
+  let isAgencyAdmin = false;
+  let stateOpenerOrigin = '';
   try {
-    const { clientToken } = readDriveOAuthState(req.query.state);
+    const stateData = readDriveOAuthState(req.query.state);
+    isAgencyAdmin = stateData.kind === 'agency_admin';
+    stateOpenerOrigin = stateData.openerOrigin || '';
     const db = await readDB();
+    if (isAgencyAdmin) {
+      const tokenData = await exchangeDriveCode(String(req.query.code || ''), GOOGLE_DRIVE_REDIRECT_URI(req));
+      db.settings = db.settings || {};
+      const prev = db.settings.agencyDrive || {};
+      const encryptedRefresh = tokenData.refresh_token ? encryptDriveSecret(tokenData.refresh_token) : prev.refreshToken;
+      if (!encryptedRefresh) throw new Error('Google no devolvió la autorización permanente de Drive. Revocá el acceso anterior de Karen Studio en tu cuenta Google y volvé a conectarlo.');
+      const account = await fetchGoogleAccountInfo(tokenData.access_token);
+      db.settings.agencyDrive = {
+        ...prev,
+        refreshToken: encryptedRefresh,
+        email: account.email || prev.email || '',
+        displayName: account.displayName || prev.displayName || '',
+        retentionDays: clampRetentionDays(prev.retentionDays ?? DEFAULT_RETENTION_DAYS),
+        autoCleanupEnabled: prev.autoCleanupEnabled !== false,
+        connectedAt: new Date().toISOString()
+      };
+      const org = await ensureAgencyDriveStructure(tokenData.access_token, db);
+      await saveDB(db);
+      return popupResult(
+        'connected',
+        `Carpeta «Karen Studio Agencia» lista con ${org.clientsOrganized} cliente${org.clientsOrganized === 1 ? '' : 's'} organizados.`,
+        'karen-agency-drive-oauth',
+        { email: db.settings.agencyDrive.email },
+        stateOpenerOrigin
+      );
+    }
+    const { clientToken } = stateData;
     const client = db.clients.find(c => c.token === clientToken);
     if (!client) throw new Error('Cliente no encontrado.');
     const tokenData = await exchangeDriveCode(String(req.query.code || ''), GOOGLE_DRIVE_REDIRECT_URI(req));
@@ -2103,9 +2174,9 @@ app.get('/api/agency/client/drive/callback', async (req, res) => {
     if (!client.driveRefreshToken) throw new Error('Google no devolvió la autorización permanente de Drive. Revocá el acceso anterior de Karen Studio en tu cuenta Google y volvé a conectarlo.');
     client.driveConnectedAt = new Date().toISOString();
     await saveDB(db);
-    popupResult('connected', 'La conexión quedó guardada para todos tus dispositivos.');
+    popupResult('connected', 'La conexión quedó guardada para todos tus dispositivos.', 'karen-drive-oauth', {}, stateOpenerOrigin);
   } catch (error) {
-    popupResult('error', error?.message || 'No se pudo conectar Google Drive.');
+    popupResult('error', error?.message || 'No se pudo conectar Google Drive.', isAgencyAdmin ? 'karen-agency-drive-oauth' : 'karen-drive-oauth', {}, stateOpenerOrigin);
   }
 });
 
@@ -2146,25 +2217,39 @@ app.post('/api/agency/client/drive-upload-session', async (req, res) => {
   }
 });
 
-// Permite que el panel admin suba videos grandes (hasta 500 MB) al Google Drive del cliente usando su conexión guardada (sin popup).
+// Permite que el panel admin suba videos grandes (hasta 500 MB) al Google Drive del cliente o al Drive central de la agencia (5 TB).
 app.post('/api/agency/admin/clients/:id/drive-upload-session', async (req, res) => {
   try {
     const db = await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
-    const refreshToken = decryptDriveSecret(client.driveRefreshToken);
-    if (!refreshToken) {
-      return res.status(409).json({
-        success: false,
-        code: 'DRIVE_REAUTH_REQUIRED',
-        error: 'Este cliente todavía no conectó Google Drive desde su panel. Pedile que lo conecte una vez para subir videos de hasta 500 MB.'
-      });
-    }
     const fileSize = Number(req.body?.size || 0);
     if (!fileSize || fileSize > 500 * 1024 * 1024) {
       return res.status(400).json({ success: false, error: 'El video debe pesar entre 1 byte y 500 MB.' });
     }
-    const accessToken = await driveAccessTokenFromRefresh(refreshToken);
+    const clientRefresh = decryptDriveSecret(client.driveRefreshToken);
+    if (!clientRefresh) {
+      const agencyAccess = await getAgencyDriveAccessToken(db);
+      if (agencyAccess) {
+        const folders = await ensureAgencyDriveClientFolders(agencyAccess, db, client);
+        const folderKey = resolveTargetFolderKey(req.body?.folder || req.body?.category || 'material');
+        const targetFolderId = folders[`${folderKey}Id`] || folders.materialId;
+        await saveDB(db);
+        const out = await createResumableDriveUploadSession(agencyAccess, {
+          folderId: targetFolderId,
+          name: req.body?.name || 'video.mp4',
+          mimeType: req.body?.mimeType || 'video/mp4',
+          fileSize
+        });
+        return res.json({ success: true, sessionUrl: out.sessionUrl, folderId: out.folderId, source: 'agency_drive', folderKey });
+      }
+      return res.status(409).json({
+        success: false,
+        code: 'DRIVE_REAUTH_REQUIRED',
+        error: 'Conectá el Google Drive de la agencia (en la sección Agencia) o el Drive de este cliente para subir videos de hasta 500 MB.'
+      });
+    }
+    const accessToken = await driveAccessTokenFromRefresh(clientRefresh);
     const folder = await createDriveFolderForClient(accessToken, client);
     if (client.driveFolderId !== folder.id || !client.driveConnectedAt) {
       client.driveFolderId = folder.id;
@@ -4627,10 +4712,126 @@ app.get('/api/agency/admin/settings', async (req, res) => {
   const db = await readDB();
   res.json({
     success: true,
-    settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
+    settings: sanitizeAdminSettings(db.settings, db.clients),
     pricingConfig: getEffectivePricingConfig(db),
     servicesCatalog: getEffectiveServicesCatalog(db)
   });
+});
+
+// ── Google Drive central de la agencia (5 TB Pro) ────────────────────────────
+app.get('/api/agency/admin/drive/status', async (req, res) => {
+  const db = await readDB();
+  res.json({
+    success: true,
+    configured: Boolean(GOOGLE_DRIVE_CLIENT_SECRET()),
+    drive: sanitizeAgencyDriveSettings(db.settings?.agencyDrive, db.clients)
+  });
+});
+
+app.post('/api/agency/admin/drive/connect', async (req, res) => {
+  if (!GOOGLE_DRIVE_CLIENT_SECRET()) {
+    return res.status(503).json({
+      success: false,
+      error: 'Falta configurar el permiso de conexión con Google en el servidor antes de vincular la cuenta de 5 TB.'
+    });
+  }
+  const db = await readDB();
+  const loginHint = String(req.body?.email || EXPECTED_PRO_EMAIL).trim();
+  const openerOrigin = req.body?.openerOrigin || req.headers.origin || '';
+  const url = buildDriveAuthorizationUrl(req, db, 'agency_admin', 'agency_admin', loginHint, openerOrigin);
+  res.json({ success: true, url });
+});
+
+app.post('/api/agency/admin/drive/config', async (req, res) => {
+  const db = await readDB();
+  db.settings = db.settings || {};
+  const prev = db.settings.agencyDrive || {};
+  db.settings.agencyDrive = {
+    ...prev,
+    retentionDays: req.body?.retentionDays !== undefined ? clampRetentionDays(req.body.retentionDays) : clampRetentionDays(prev.retentionDays ?? DEFAULT_RETENTION_DAYS),
+    autoCleanupEnabled: req.body?.autoCleanupEnabled !== undefined ? Boolean(req.body.autoCleanupEnabled) : (prev.autoCleanupEnabled !== false)
+  };
+  await saveDB(db);
+  res.json({ success: true, drive: sanitizeAgencyDriveSettings(db.settings.agencyDrive, db.clients) });
+});
+
+app.post('/api/agency/admin/drive/organize', async (req, res) => {
+  try {
+    const db = await readDB();
+    const accessToken = await getAgencyDriveAccessToken(db);
+    if (!accessToken) {
+      return res.status(409).json({ success: false, error: 'Todavía no conectaste el Google Drive de la agencia.' });
+    }
+    const result = await ensureAgencyDriveStructure(accessToken, db);
+    await saveDB(db);
+    res.json({ success: true, result, drive: sanitizeAgencyDriveSettings(db.settings?.agencyDrive, db.clients) });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudieron organizar las carpetas en Google Drive.' });
+  }
+});
+
+app.post('/api/agency/admin/drive/cleanup', async (req, res) => {
+  try {
+    const db = await readDB();
+    const dryRun = req.body?.dryRun !== false;
+    const cfg = db.settings?.agencyDrive || {};
+    const retentionDays = clampRetentionDays(req.body?.retentionDays ?? cfg.retentionDays ?? DEFAULT_RETENTION_DAYS);
+    let accessToken = null;
+    if (!dryRun) {
+      accessToken = await getAgencyDriveAccessToken(db);
+      if (!accessToken) {
+        return res.status(409).json({ success: false, error: 'Todavía no conectaste el Google Drive de la agencia.' });
+      }
+    }
+    const report = await cleanupExpiredAgencyDriveFiles(accessToken, db, { retentionDays, dryRun, maxFiles: 100 });
+    if (!dryRun) await saveDB(db);
+    res.json({ success: true, report, drive: sanitizeAgencyDriveSettings(db.settings?.agencyDrive, db.clients) });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudo ejecutar la limpieza de Google Drive.' });
+  }
+});
+
+app.post('/api/agency/admin/drive/upload-session', async (req, res) => {
+  try {
+    const db = await readDB();
+    const accessToken = await getAgencyDriveAccessToken(db);
+    if (!accessToken) {
+      return res.status(409).json({ success: false, error: 'Todavía no conectaste el Google Drive de la agencia.' });
+    }
+    let targetFolderId = '';
+    const clientId = String(req.body?.clientId || '').trim();
+    const folderKey = resolveTargetFolderKey(req.body?.folder || 'material');
+    if (clientId) {
+      const client = (db.clients || []).find(c => c.id === clientId);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+      const folders = await ensureAgencyDriveClientFolders(accessToken, db, client);
+      targetFolderId = folders[`${folderKey}Id`] || folders.materialId;
+      await saveDB(db);
+    } else {
+      const org = await ensureAgencyDriveStructure(accessToken, db);
+      targetFolderId = org.sharedReusableFolderId;
+      await saveDB(db);
+    }
+    const out = await createResumableDriveUploadSession(accessToken, {
+      folderId: targetFolderId,
+      name: req.body?.name || 'archivo',
+      mimeType: req.body?.mimeType || 'application/octet-stream',
+      fileSize: Number(req.body?.size || 0)
+    });
+    res.json({ success: true, ...out, folderKey: clientId ? folderKey : 'shared_reutilizable' });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida al Google Drive de la agencia.' });
+  }
+});
+
+app.post('/api/agency/admin/drive/disconnect', async (req, res) => {
+  const db = await readDB();
+  if (db.settings?.agencyDrive) {
+    delete db.settings.agencyDrive.refreshToken;
+    db.settings.agencyDrive.connectedAt = null;
+  }
+  await saveDB(db);
+  res.json({ success: true, drive: sanitizeAgencyDriveSettings(db.settings?.agencyDrive, db.clients) });
 });
 
 app.put('/api/agency/admin/settings', async (req, res) => {
@@ -4710,7 +4911,7 @@ app.put('/api/agency/admin/settings', async (req, res) => {
   await saveDB(db);
   res.json({
     success: true,
-    settings: db.settings,
+    settings: sanitizeAdminSettings(db.settings, db.clients),
     pricingConfig: getEffectivePricingConfig(db),
     servicesCatalog: getEffectiveServicesCatalog(db)
   });

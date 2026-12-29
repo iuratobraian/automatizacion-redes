@@ -364,6 +364,152 @@
         <thead><tr><th scope="col">Cliente</th><th scope="col">Conexión</th><th scope="col">Próxima publicación</th><th scope="col">Progreso semanal</th><th scope="col">Estado de cobro</th><th scope="col" style="text-align:right">Acción</th></tr></thead>
         <tbody id="ksdClientsBody">${clientRows()}</tbody></table></div></section>`;
   }
+  // ── Tarjeta Google Drive central de la agencia (5 TB Pro) ───────────────────
+  let _agencyDriveState = { loading: false, configured: true, drive: null, note: '', preview: null };
+  let _agencyDriveMsgBound = false;
+  async function agencyDriveFetch(path, opts = {}) {
+    const token = adminAuthToken();
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    try {
+      const cloudTok = localStorage.getItem('karen_admin_token') || '';
+      if (cloudTok) headers['x-cloud-token'] = cloudTok;
+    } catch {}
+    const resp = await fetch(path, { ...opts, headers });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.success === false) throw new Error(data.error || `Error ${resp.status}`);
+    return data;
+  }
+  function renderAgencyDriveCard(el) {
+    if (!el) return;
+    const d = _agencyDriveState.drive || {};
+    const connected = Boolean(d.connected);
+    const days = Number(d.retentionDays) || 30;
+    const autoOn = d.autoCleanupEnabled !== false;
+    const note = _agencyDriveState.note;
+    const prev = _agencyDriveState.preview;
+    const statusBadge = connected
+      ? `<span style="padding:3px 10px;border-radius:999px;background:rgba(16,185,129,0.16);color:var(--ks-green-text);font-size:12px;font-weight:700">🟢 Conectado${d.email ? ` · ${esc(d.email)}` : ''}</span>`
+      : `<span style="padding:3px 10px;border-radius:999px;background:rgba(245,185,66,0.16);color:var(--ks-gold-text);font-size:12px;font-weight:700">⚪ Sin conectar</span>`;
+    const folderSummary = connected
+      ? `<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--ks-text-soft)">
+          <span style="padding:5px 10px;border-radius:10px;background:var(--ks-navy);border:1px solid rgba(var(--ks-ink-rgb),0.1)">📁 <strong>${esc(d.rootFolderName || 'Karen Studio Agencia')}</strong></span>
+          <span style="padding:5px 10px;border-radius:10px;background:var(--ks-navy);border:1px solid rgba(var(--ks-ink-rgb),0.1)">👥 ${d.clientsOrganized || 0} / ${d.clientsTotal || 0} clientes ordenados</span>
+          <span style="padding:5px 10px;border-radius:10px;background:var(--ks-navy);border:1px solid rgba(16,185,129,0.3);color:var(--ks-green-text)">🛡️ Protegido: Identidad, Avatar y Biblioteca reutilizable</span>
+        </div>`
+      : `<div style="font-size:12.5px;color:var(--ks-text-soft)">Conectá tu cuenta Google Pro (<strong>${esc(d.expectedEmail || 'karen84074070@gmail.com')}</strong>) una sola vez. Se creará automáticamente la carpeta <strong>Karen Studio Agencia</strong> con una subcarpeta por cada cliente (<em>Material nuevo</em>, <em>Publicados</em>, <em>Identidad y Avatar</em> y <em>Biblioteca reutilizable</em>) y una biblioteca reutilizable compartida.</div>`;
+    const previewBox = prev ? `<div style="padding:10px 12px;border-radius:12px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.3);font-size:12.5px;color:var(--ks-text)">
+      <strong>Vista previa de limpieza (${prev.retentionDays} días):</strong> ${prev.eligibleCount} archivo${prev.eligibleCount === 1 ? '' : 's'} publicado${prev.eligibleCount === 1 ? '' : 's'} listo${prev.eligibleCount === 1 ? '' : 's'} para mover a la papelera de Drive · <strong>${prev.protectedSkipped}</strong> archivo${prev.protectedSkipped === 1 ? '' : 's'} reutilizables/identidad protegidos.
+    </div>` : '';
+    const lastSum = d.lastCleanupSummary ? `<span style="font-size:11.5px;color:var(--ks-text-muted)">Última limpieza: ${esc(whenLabel(d.lastCleanupSummary.ranAt || d.lastCleanupAt))} (${d.lastCleanupSummary.trashedCount || 0} movidos a papelera)</span>` : '';
+    el.innerHTML = `<section aria-label="Almacenamiento Google Drive de la agencia" class="ksx-card" style="padding:18px 20px;border-radius:16px;gap:12px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <strong style="font-size:15px;color:var(--ks-text)">☁️ Google Drive 5 TB (Agencia)</strong>
+          ${statusBadge}
+        </div>
+        ${lastSum}
+      </div>
+      ${folderSummary}
+      ${!_agencyDriveState.configured ? `<div style="padding:8px 12px;border-radius:10px;background:rgba(245,185,66,0.14);border:1px solid rgba(245,185,66,0.4);font-size:12px;color:var(--ks-text)">Falta habilitar el permiso de conexión con Google en el servidor para iniciar la vinculación.</div>` : ''}
+      ${note ? `<div style="padding:8px 12px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);font-size:12.5px;color:var(--ks-text)">${esc(note)}</div>` : ''}
+      ${previewBox}
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        ${!connected
+          ? `<button type="button" id="ksDriveConnectBtn" style="${T.btnGrad};height:36px;padding:0 16px;font-size:13px">Conectar Google Drive (5 TB)</button>`
+          : `<button type="button" id="ksDriveOrganizeBtn" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12.5px">📂 Ordenar clientes</button>
+             <button type="button" id="ksDrivePreviewBtn" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12.5px">👀 Ver qué se limpiaría</button>
+             <button type="button" id="ksDriveCleanupBtn" style="${T.btnGrad};height:36px;padding:0 14px;font-size:12.5px">🧹 Limpiar publicados (+${days} días)</button>
+             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ks-text-soft);margin-left:auto">Limpiar a los
+               <input id="ksDriveDaysInput" type="number" min="7" max="365" value="${days}" style="width:62px;height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);padding:0 8px;font-size:12px"> días
+             </label>
+             <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ks-text-soft);cursor:pointer">
+               <input id="ksDriveAutoChk" type="checkbox"${autoOn ? ' checked' : ''}> Auto
+             </label>
+             <button type="button" id="ksDriveSaveCfgBtn" style="${T.btnGhost};height:32px;padding:0 10px;font-size:12px">Guardar</button>
+             <button type="button" id="ksDriveDisconnectBtn" style="${T.btnGhost};height:32px;padding:0 10px;font-size:12px;color:var(--ks-rose-text)">Desconectar</button>`}
+      </div>
+    </section>`;
+    $id('ksDriveConnectBtn')?.addEventListener('click', async () => {
+      try {
+        _agencyDriveState.note = 'Abriendo ventana de autorización de Google…'; renderAgencyDriveCard(el);
+        const data = await agencyDriveFetch('/api/agency/admin/drive/connect', { method: 'POST', body: JSON.stringify({ openerOrigin: location.origin }) });
+        const pop = window.open(data.url, 'ksAgencyDriveOAuth', 'width=520,height=660');
+        if (!pop) { _agencyDriveState.note = 'Permití ventanas emergentes para conectar Google Drive.'; renderAgencyDriveCard(el); }
+      } catch (e) { _agencyDriveState.note = e.message; renderAgencyDriveCard(el); }
+    });
+    $id('ksDriveOrganizeBtn')?.addEventListener('click', async () => {
+      try {
+        _agencyDriveState.note = 'Creando y ordenando carpetas por cliente…'; renderAgencyDriveCard(el);
+        const data = await agencyDriveFetch('/api/agency/admin/drive/organize', { method: 'POST' });
+        _agencyDriveState.drive = data.drive;
+        _agencyDriveState.note = `Carpetas listas para ${data.result?.clientsOrganized || 0} cliente(s).`;
+        renderAgencyDriveCard(el);
+      } catch (e) { _agencyDriveState.note = e.message; renderAgencyDriveCard(el); }
+    });
+    $id('ksDrivePreviewBtn')?.addEventListener('click', async () => {
+      try {
+        const data = await agencyDriveFetch('/api/agency/admin/drive/cleanup', { method: 'POST', body: JSON.stringify({ dryRun: true }) });
+        _agencyDriveState.preview = data.report;
+        _agencyDriveState.note = '';
+        renderAgencyDriveCard(el);
+      } catch (e) { _agencyDriveState.note = e.message; renderAgencyDriveCard(el); }
+    });
+    $id('ksDriveCleanupBtn')?.addEventListener('click', async () => {
+      if (!confirm(`¿Mover a la papelera de Google Drive los archivos ya publicados hace más de ${days} días? La Biblioteca reutilizable y la Identidad/Avatar NO se tocan.`)) return;
+      try {
+        _agencyDriveState.note = 'Limpiando archivos publicados vencidos…'; renderAgencyDriveCard(el);
+        const data = await agencyDriveFetch('/api/agency/admin/drive/cleanup', { method: 'POST', body: JSON.stringify({ dryRun: false }) });
+        _agencyDriveState.drive = data.drive;
+        _agencyDriveState.preview = null;
+        _agencyDriveState.note = `Listo: ${data.report?.trashedCount || 0} archivo(s) movidos a papelera. ${data.report?.protectedSkipped || 0} protegidos sin tocar.`;
+        renderAgencyDriveCard(el);
+      } catch (e) { _agencyDriveState.note = e.message; renderAgencyDriveCard(el); }
+    });
+    $id('ksDriveSaveCfgBtn')?.addEventListener('click', async () => {
+      try {
+        const retentionDays = Number($id('ksDriveDaysInput')?.value) || 30;
+        const autoCleanupEnabled = Boolean($id('ksDriveAutoChk')?.checked);
+        const data = await agencyDriveFetch('/api/agency/admin/drive/config', { method: 'POST', body: JSON.stringify({ retentionDays, autoCleanupEnabled }) });
+        _agencyDriveState.drive = data.drive;
+        _agencyDriveState.note = `Regla guardada: limpiar publicados a los ${data.drive.retentionDays} días (${data.drive.autoCleanupEnabled ? 'automático activo' : 'manual'}).`;
+        renderAgencyDriveCard(el);
+      } catch (e) { _agencyDriveState.note = e.message; renderAgencyDriveCard(el); }
+    });
+    $id('ksDriveDisconnectBtn')?.addEventListener('click', async () => {
+      if (!confirm('¿Desconectar el Google Drive de la agencia? No se borra ningún archivo en tu Drive.')) return;
+      try {
+        const data = await agencyDriveFetch('/api/agency/admin/drive/disconnect', { method: 'POST' });
+        _agencyDriveState.drive = data.drive;
+        _agencyDriveState.preview = null;
+        _agencyDriveState.note = 'Google Drive desconectado. Los archivos siguen intactos en tu cuenta.';
+        renderAgencyDriveCard(el);
+      } catch (e) { _agencyDriveState.note = e.message; renderAgencyDriveCard(el); }
+    });
+  }
+  async function mountAgencyDriveCard(el) {
+    if (!el) return;
+    if (!_agencyDriveMsgBound) {
+      _agencyDriveMsgBound = true;
+      window.addEventListener('message', (ev) => {
+        const okOrigins = new Set([location.origin, 'https://autredes.vercel.app', 'https://karen-agency-vercel.vercel.app']);
+        if (!okOrigins.has(ev.origin) || ev.data?.type !== 'karen-agency-drive-oauth') return;
+        const target = $id('ksAgencyDriveMount');
+        _agencyDriveState.note = ev.data.message || (ev.data.status === 'connected' ? 'Google Drive conectado.' : 'No se pudo conectar Google Drive.');
+        mountAgencyDriveCard(target);
+      });
+    }
+    if (_agencyDriveState.drive) renderAgencyDriveCard(el);
+    try {
+      const data = await agencyDriveFetch('/api/agency/admin/drive/status');
+      _agencyDriveState.configured = data.configured !== false;
+      _agencyDriveState.drive = data.drive;
+      renderAgencyDriveCard(el);
+    } catch {
+      renderAgencyDriveCard(el);
+    }
+  }
+
   function renderClientes() {
     const cs = clients(), n = cs.length;
     const cap = (() => { const v = parseInt(localStorage.getItem('ks-agency-capacity') || '', 10); return v > 0 ? v : 25; })();
@@ -920,11 +1066,12 @@
   function uploadStatusInfo(c, u) {
     if (u.status === 'trashed') return { state: 'trashed', post: null };
     const posts = c.posts || [];
+    const realGroup = u.groupId && !SPECIAL_FOLDERS.has(u.groupId) ? u.groupId : '';
     const matching = posts.filter(p =>
       p.sourceUploadId === u.id ||
       (Array.isArray(p.sourceUploadIds) && p.sourceUploadIds.includes(u.id)) ||
       (u.url && (p.mediaUrl === u.url || (Array.isArray(p.mediaUrls) && p.mediaUrls.includes(u.url)))) ||
-      (u.groupId && p.groupId === u.groupId)
+      (realGroup && p.groupId === realGroup)
     );
     const pub = matching.find(p => p.status === 'published');
     if (pub) return { state: 'published', post: pub };
@@ -941,14 +1088,14 @@
     raw.forEach(u => {
       const info = uploadStatusInfo(c, u);
       infoMap.set(u.id, info);
-      if (u.groupId && info.state !== 'trashed') {
+      if (u.groupId && !SPECIAL_FOLDERS.has(u.groupId) && info.state !== 'trashed') {
         const prev = groupState.get(u.groupId);
         if (!prev || (info.state === 'published') || (info.state === 'scheduled' && prev.state === 'available')) {
           groupState.set(u.groupId, info);
         }
       }
     });
-    const stateOf = (u) => u.status === 'trashed' ? infoMap.get(u.id) : (u.groupId ? (groupState.get(u.groupId) || infoMap.get(u.id)) : infoMap.get(u.id));
+    const stateOf = (u) => u.status === 'trashed' ? infoMap.get(u.id) : (u.groupId && !SPECIAL_FOLDERS.has(u.groupId) ? (groupState.get(u.groupId) || infoMap.get(u.id)) : infoMap.get(u.id));
     const counts = { available: 0, scheduled: 0, published: 0, trashed: 0 };
     raw.forEach(u => { const k = stateOf(u).state; counts[k] = (counts[k] || 0) + 1; });
     const list = raw.filter(u => {
@@ -968,14 +1115,128 @@
     const s = Number(u.durationSec || u.duration || 0);
     return s > 0 ? `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}` : '▶';
   }
+  const ADMIN_PROXY_HOST_RE = /(^|\.)(googleusercontent\.com|drive\.google\.com|cloudinary\.com|cdninstagram\.com|fbcdn\.net|unsplash\.com|pixabay\.com)$/i;
+  const adminProxyBlobCache = new Map();
+  function uploadTimeMs(u) {
+    if (!u || typeof u !== 'object') return 0;
+    const raw = u.uploadedAt || u.createdAt || u.updatedAt || u.addedAt || u.importedAt || '';
+    if (!raw) return 0;
+    const ms = Date.parse(raw);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  function normalizeAdminMediaUrl(url) {
+    const s = String(url || '').trim();
+    if (!s) return '';
+    const driveFile = s.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i) || s.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([A-Za-z0-9_-]+)/i);
+    if (driveFile) return `https://lh3.googleusercontent.com/d/${driveFile[1]}=w1200`;
+    if (/^http:\/\/res\.cloudinary\.com\//i.test(s)) return s.replace(/^http:/i, 'https:');
+    return s;
+  }
+  function pickLatestFolderCover(items) {
+    const arr = Array.isArray(items) ? items.filter(u => u && u.status !== 'trashed') : [];
+    if (!arr.length) return null;
+    const withMedia = arr.filter(u => u.thumbnailUrl || u.url);
+    const pool = withMedia.length ? withMedia : arr;
+    let best = pool[0];
+    let bestMs = uploadTimeMs(best);
+    for (let i = 1; i < pool.length; i++) {
+      const ms = uploadTimeMs(pool[i]);
+      if (ms > bestMs) { best = pool[i]; bestMs = ms; }
+    }
+    return best;
+  }
+  function adminAuthToken() {
+    const onBridge = /^(localhost|127\.0\.0\.1)$/.test(location.hostname || '');
+    try {
+      if (onBridge) {
+        return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || '';
+      }
+      return localStorage.getItem('karen_admin_token') || localStorage.getItem('karen_admin_bridge_token') || '';
+    } catch { return ''; }
+  }
+  function swapImgToVideo(el, videoUrl, icon, label) {
+    if (!el || !el.parentNode) return;
+    const vid = document.createElement('video');
+    vid.setAttribute('style', `${el.getAttribute('style') || ''};background:var(--ks-navy)`);
+    vid.preload = 'metadata';
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.src = videoUrl.includes('#') ? videoUrl : `${videoUrl}#t=0.5`;
+    vid.onerror = () => { if (window.karenShowVideoPlaceholder) window.karenShowVideoPlaceholder(vid, icon, label); else vid.remove(); };
+    el.replaceWith(vid);
+  }
+  window.karenAdminImgError = function (el, altUrl = '', videoUrl = '', icon = '🖼️', label = 'Imagen no disponible') {
+    if (!el || !el.parentNode) return;
+    const step = Number(el.dataset.ksErrStep || 0);
+    const orig = String(el.dataset.ksOrigSrc || el.getAttribute('src') || '').trim();
+    if (!el.dataset.ksOrigSrc) el.dataset.ksOrigSrc = orig;
+    const alt = normalizeAdminMediaUrl(altUrl);
+    if (step === 0 && alt && alt !== orig) {
+      el.dataset.ksErrStep = '1';
+      el.src = alt;
+      return;
+    }
+    if (step <= 1) {
+      el.dataset.ksErrStep = '2';
+      const candidates = [...new Set([orig, alt].filter(u => {
+        try { const p = new URL(u); return p.protocol === 'https:' && ADMIN_PROXY_HOST_RE.test(p.hostname); } catch { return false; }
+      }))];
+      const token = adminAuthToken();
+      if (candidates.length && token) {
+        (async () => {
+          for (const target of candidates) {
+            if (adminProxyBlobCache.has(target)) {
+              const cached = adminProxyBlobCache.get(target);
+              if (cached && el.parentNode) { el.src = cached; return; }
+              continue;
+            }
+            try {
+              const resp = await fetch(`/api/agency/admin/media-proxy?url=${encodeURIComponent(target)}`, {
+                headers: { Authorization: `Bearer ${token}` }
+              });
+              if (!resp.ok) { adminProxyBlobCache.set(target, ''); continue; }
+              const blob = await resp.blob();
+              if (!blob || !/^image\//i.test(blob.type || '')) { adminProxyBlobCache.set(target, ''); continue; }
+              const objUrl = URL.createObjectURL(blob);
+              adminProxyBlobCache.set(target, objUrl);
+              if (el.parentNode) { el.src = objUrl; return; }
+              return;
+            } catch {}
+          }
+          if (videoUrl && el.parentNode) { swapImgToVideo(el, videoUrl, icon, label); return; }
+          if (window.karenShowVideoPlaceholder && el.parentNode) window.karenShowVideoPlaceholder(el, icon, label);
+          else if (el.parentNode) el.remove();
+        })();
+        return;
+      }
+    }
+    if (videoUrl) { swapImgToVideo(el, videoUrl, icon, label); return; }
+    if (window.karenShowVideoPlaceholder) window.karenShowVideoPlaceholder(el, icon, label);
+    else el.remove();
+  };
+  function uploadCoverMedia(u, style, icon = '🖼️', label = 'Imagen no disponible', eager = true) {
+    if (!u) return '';
+    const isVideo = u.type === 'video';
+    const rawUrl = normalizeAdminMediaUrl(u.url);
+    const rawThumb = normalizeAdminMediaUrl(u.thumbnailUrl);
+    const videoThumb = isVideo && window.karenVideoThumbUrl ? normalizeAdminMediaUrl(window.karenVideoThumbUrl(rawUrl, rawThumb)) : '';
+    const primary = isVideo ? (videoThumb || rawThumb) : (rawThumb || rawUrl);
+    const alt = isVideo ? '' : ((rawThumb && rawUrl && rawThumb !== rawUrl) ? rawUrl : '');
+    const vFallback = isVideo ? rawUrl : '';
+    if (primary) {
+      return `<img src="${esc(primary)}" alt="" loading="${eager ? 'eager' : 'lazy'}" referrerpolicy="no-referrer" style="${style}" onerror="window.karenAdminImgError(this, '${esc(alt)}', '${esc(vFallback)}', '${esc(icon)}', '${esc(label)}')">`;
+    }
+    if (vFallback) {
+      return `<video src="${esc(vFallback)}#t=0.5" preload="metadata" muted playsinline style="${style};background:var(--ks-navy)" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '${esc(icon)}', '${esc(label)}')"></video>`;
+    }
+    return '';
+  }
   function matCell(u, i, sel, inFolder = false, info = null) {
     const order = [...sel].indexOf(u.id);
     const on = order >= 0;
     const isTrashed = u.status === 'trashed';
     const bg = i % 2 ? '#1e2a52' : '#2a1d3f';
-    const src = u.thumbnailUrl || (u.type !== 'video' ? u.url : '');
-    const media = src ? `<img src="${esc(src)}" alt="" loading="eager" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="window.karenShowVideoPlaceholder ? window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible') : this.remove()">`
-      : u.type === 'video' && u.url ? `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px"></video>` : '';
+    const media = uploadCoverMedia(u, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px', u.type === 'video' ? '🎬' : '🖼️', u.type === 'video' ? 'Video no disponible' : 'Imagen no disponible', true);
     const rmBtn = inFolder && !isTrashed ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(var(--ks-ground-rgb),0.82);color:var(--ks-rose-text);font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
     const editBtn = !isTrashed && u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:4px 6px;background:rgba(var(--ks-ground-rgb),.84);color:var(--ks-text);cursor:pointer">✏️</button>` : '';
     const restoreBtn = isTrashed ? `<button type="button" data-a="restorePhoto" data-id="${esc(u.id)}" title="Restaurar desde papelera" style="position:absolute;top:7px;left:38px;z-index:4;border:1px solid rgba(110,231,183,.45);border-radius:7px;padding:4px 6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);cursor:pointer">↩</button>` : '';
@@ -999,12 +1260,10 @@
       ${u.type === 'video' ? `<span style="position:absolute;bottom:8px;right:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.7);font-size:12px;z-index:2">${durLabel(u)}</span>` : ''}</div>`;
   }
   function carouselFolderCard(gid, items, info, idx) {
-    const cover = items[0];
+    const cover = pickLatestFolderCover(items) || items[0];
     const name = cover.groupName || `Carrusel ${items.length} fotos`;
     const bg = idx % 2 ? '#1e2a52' : '#2a1d3f';
-    const src = cover.thumbnailUrl || (cover.type !== 'video' ? cover.url : '');
-    const media = src ? `<img src="${esc(src)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
-      : cover.type === 'video' && cover.url ? `<video src="${esc(cover.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>` : '';
+    const media = uploadCoverMedia(cover, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover', '🧩', 'Sin vista previa', false);
     const statusBadge = info?.state === 'scheduled'
       ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(245,185,66,0.92);color:#040712;font-size:10.5px;font-weight:800;z-index:2">⏰ ${info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado'}</span>`
       : info?.state === 'published'
@@ -2246,18 +2505,21 @@
       visibleGalleryItems = storyAll;
       visibleGalleryTitle = 'Carpeta Historias';
       const stCards = storyAll.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
+      const autoStoryOn = Boolean((c.autoContentConfig || {}).autoDailyStories);
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(236,72,153,0.08);border:1px solid rgba(236,72,153,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
           <strong style="color:var(--ks-text);font-size:15px">◎ Carpeta Historias</strong>
           <span style="color:var(--ks-text-muted);font-size:13px">(${storyAll.length} archivo${storyAll.length === 1 ? '' : 's'})</span>
-          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button type="button" data-a="toggleAutoContent" data-key="autoDailyStories" title="Genera y programa Historias diarias alternando frases limpias y fotos de Pexels/Pixabay, publicadas directo por API oficial" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoStoryOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoStoryOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoStoryOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoStoryOn ? '🟢 Auto-Historias: ON' : '⏸ Auto-Historias: OFF'}</button>
+            <button type="button" data-a="autoGenerateStories" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Generar Historias de hoy</button>
             <button type="button" data-a="uploadToFolder" data-cat="story" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Historias</button>
           </div>
         </div>
         ${stCards
           ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${stCards}</div>`
-          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(236,72,153,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay material en Historias. Subí fotos o videos exclusivos para historias con «↑ Subir a Historias».</div>`}`;
+          : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(236,72,153,0.35);border-radius:14px;color:var(--ks-text-muted);font-size:13px">Todavía no hay material en Historias. Activá «Auto-Historias», tocá «✨ Generar Historias de hoy» o subí archivos con «↑ Subir a Historias».</div>`}`;
     } else if (S.matFolder === 'folder_reel') {
       visibleGalleryItems = reelAll;
       visibleGalleryTitle = 'Carpeta Reels';
@@ -2320,10 +2582,19 @@
           : all.length
             ? 'Todo el material disponible ya fue programado o publicado. Revisá «Programados» o «Publicados».'
             : 'Todavía no hay material. Tocá «Subir» o «Google Photos».';
+      const avatarCover = pickLatestFolderCover(all.filter(isAvatarUpload));
+      const cloneCover = pickLatestFolderCover(all.filter(isCloneUpload));
+      const fallbackAvatarSrc = normalizeAdminMediaUrl(c.avatarConfig?.photoUrl || picOf(c));
+      const avatarCardMedia = avatarCover
+        ? uploadCoverMedia(avatarCover, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.85', '🧑', '', false)
+        : (fallbackAvatarSrc ? `<img src="${esc(fallbackAvatarSrc)}" alt="Avatar" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.75" onerror="window.karenAdminImgError(this, '', '', '🧑', '')">` : `<span style="font-size:44px">🧑</span>`);
+      const cloneCardMedia = cloneCover
+        ? uploadCoverMedia(cloneCover, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.85', '🧬', '', false)
+        : (fallbackAvatarSrc ? `<img src="${esc(fallbackAvatarSrc)}" alt="MI clon" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.78" onerror="window.karenAdminImgError(this, '', '', '🧬', '')">` : `<span style="font-size:44px">🧬</span>`);
       const avatarFolderCard = (S.matFilter === 'available' || S.matFilter === 'video') ? `
         <div data-a="openFolder" data-gid="folder_avatar" style="border-radius:14px;background:linear-gradient(135deg,rgba(245,185,66,0.16),var(--ks-card));border:1px solid rgba(245,185,66,0.5);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
           <div style="aspect-ratio:1/1;background:#131b3a;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
-            ${(c.avatarConfig?.photoUrl || picOf(c)) ? `<img src="${esc(c.avatarConfig?.photoUrl || picOf(c))}" alt="Avatar" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.75">` : `<span style="font-size:44px">🧑</span>`}
+            ${avatarCardMedia}
             <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-gold-text);font-size:11px;font-weight:700;z-index:2">🧑 Avatar · ${avatarCount}</span>
           </div>
           <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
@@ -2334,7 +2605,7 @@
       const cloneFolderCard = (S.matFilter === 'available' || S.matFilter === 'video') ? `
         <div data-a="openFolder" data-gid="folder_mi_clon" style="border-radius:14px;background:linear-gradient(135deg,rgba(139,92,246,0.2),var(--ks-card));border:1px solid rgba(139,92,246,0.55);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
           <div style="aspect-ratio:1/1;background:#1b1533;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
-            ${(c.avatarConfig?.photoUrl || picOf(c)) ? `<img src="${esc(c.avatarConfig?.photoUrl || picOf(c))}" alt="MI clon" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.78">` : `<span style="font-size:44px">🧬</span>`}
+            ${cloneCardMedia}
             <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-violet-text);font-size:11px;font-weight:700;z-index:2">🧬 MI clon · ${cloneCount}</span>
           </div>
           <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
@@ -2342,20 +2613,25 @@
             <span style="font-size:11px;color:var(--ks-text-soft)">🎬 Guion</span>
           </div>
         </div>` : '';
-      const fixedCatCard = (gid, icon, title, subtitle, count, rgb) => S.matFilter === 'available' ? `
+      const fixedCatCard = (gid, icon, title, subtitle, count, rgb, items) => {
+        if (S.matFilter !== 'available') return '';
+        const cover = pickLatestFolderCover(items);
+        const coverMedia = cover ? uploadCoverMedia(cover, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover', icon, '', true) : '';
+        return `
         <div data-a="openFolder" data-gid="${gid}" style="border-radius:14px;background:linear-gradient(135deg,rgba(${rgb},0.16),var(--ks-card));border:1px solid rgba(${rgb},0.45);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
           <div style="aspect-ratio:4/3;background:rgba(${rgb},0.12);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
-            <span style="font-size:32px">${icon}</span>
+            ${coverMedia ? `${coverMedia}<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,7,18,0.42) 0%,rgba(4,7,18,0.04) 48%,rgba(4,7,18,0.22) 100%);pointer-events:none"></div>` : `<span style="font-size:32px">${icon}</span>`}
             <span style="position:absolute;top:7px;left:7px;padding:2px 7px;border-radius:7px;background:rgba(var(--ks-ground-rgb),0.88);color:var(--ks-text);font-size:10.5px;font-weight:700;z-index:2">${icon} ${title} · ${count}</span>
           </div>
           <div style="padding:7px 9px;display:flex;align-items:center;justify-content:space-between;gap:4px">
             <div style="font-size:11.5px;font-weight:700;color:var(--ks-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${subtitle}</div>
             <span style="font-size:11px;color:var(--ks-text-soft)">→</span>
           </div>
-        </div>` : '';
-      const feedFolderCard = fixedCatCard('folder_feed', '⊞', 'Feed', 'Fotos y Carruseles', feedCount, '59,130,246');
-      const storyFolderCard = fixedCatCard('folder_story', '◎', 'Historias', 'Material de historias', storyCount, '236,72,153');
-      const reelFolderCard = fixedCatCard('folder_reel', '▶', 'Reels', 'Videos para reels', reelCount, '16,185,129');
+        </div>`;
+      };
+      const feedFolderCard = fixedCatCard('folder_feed', '⊞', 'Feed', 'Fotos y Carruseles', feedCount, '59,130,246', feedAll);
+      const storyFolderCard = fixedCatCard('folder_story', '◎', 'Historias', 'Material de historias', storyCount, '236,72,153', storyAll);
+      const reelFolderCard = fixedCatCard('folder_reel', '▶', 'Reels', 'Videos para reels', reelCount, '16,185,129', reelAll);
       bodyHtml = (feedFolderCard || storyFolderCard || reelFolderCard || folderCards || looseCards)
         ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,185px));gap:10px;justify-content:start">${feedFolderCard}${storyFolderCard}${reelFolderCard}${folderCards}${looseCards}</div>`
         : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.12);border-radius:14px;color:var(--ks-text-muted)">${emptyMsg}</div>`;
@@ -2833,6 +3109,7 @@
       const icons = { newClientDialog: 'person_add', openGlobalConfigBtn: 'language', portalMusicDialog: 'music_note', quickNotesDialog: 'edit_note', '': 'visibility' };
       return `<main class="ksd-main ksx-main">
       <div id="ksFinanceMount"></div>
+      <div id="ksAgencyDriveMount"></div>
       <section aria-label="Atajos de la agencia" class="ksx-card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;border-radius:16px">
         <span class="ksx-label" style="margin-right:6px">Atajos</span>
         ${p.tiles.map(([t, v, title, desc]) => `<a href="#" data-a="${t}" data-id="${v}" title="${esc(desc)}" class="ksx-act ghost" style="gap:4px">${ic(icons[v] || 'arrow_forward', 'c-sec')}${esc(title.replace(/^\S+\s/, ''))}</a>`).join('')}
@@ -3014,7 +3291,7 @@
     if (S.clientId && S.tab === 'whatsapp') window.KSWhatsapp?.mount($id('ksWhatsappMount'), c);
     window.KSAdminOpenTab = tabId => { S.tab = tabId; renderScreen(); applyViews(); };
     if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
-    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
+    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); mountAgencyDriveCard($id('ksAgencyDriveMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
 
@@ -4113,6 +4390,7 @@
         const labels = {
           useClientReelsFolder: 'Auto-Reels con carpeta Reels',
           autoCarouselsFromFeed: 'Auto-Carruseles desde Feed',
+          autoDailyStories: 'Auto-Historias diarias (frases + stock)',
           autoAvatarDaily: 'Auto-Avatar diario',
           autoChatgptCarousels: 'Auto-Carruseles con ChatGPT'
         };
@@ -4148,6 +4426,20 @@
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudieron armar los carruseles');
         toast(res.createdCount > 0 ? `🧩 ${res.createdCount} carrusel(es) creado(s) en Pendiente de aprobación` : (res.message || 'No hay subcarpetas nuevas pendientes.'));
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+      finally { renderScreen(); }
+    },
+    autoGenerateStories: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      if (el) { el.disabled = true; el.textContent = '⏳ Generando…'; }
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/stories/auto-generate`, {
+          method: 'POST',
+          body: JSON.stringify({})
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron generar las Historias');
+        toast(res.createdCount > 0 ? `◎ ${res.createdCount} historia(s) creada(s) y programada(s) por API` : (res.message || 'El cupo diario de hoy ya está cubierto.'));
         await g('loadOverview')?.(true);
       } catch (err) { toast(String(err.message || err)); }
       finally { renderScreen(); }

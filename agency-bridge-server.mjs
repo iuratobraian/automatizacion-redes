@@ -62,6 +62,30 @@ app.use('/media', (req, res, next) => {
 function mountRoutes() {
   mountAgencyRoutes(app, null);
 
+  // Proxy local -> nube para el Google Drive central de la agencia (5 TB Pro)
+  const ALLOWED_DRIVE_PATHS = new Set(['status', 'connect', 'config', 'organize', 'cleanup', 'upload-session', 'disconnect']);
+  app.use('/api/agency/admin/drive', async (req, res) => {
+    const sub = String(req.path || '').replace(/^\/+|\/+$/g, '');
+    if (!ALLOWED_DRIVE_PATHS.has(sub)) return res.status(404).json({ success: false, error: 'Ruta de Drive no encontrada' });
+    const cloudToken = String(req.headers['x-cloud-token'] || '').trim() || readCloudQueueToken() || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const headers = { 'Content-Type': 'application/json' };
+    if (cloudToken) headers.Authorization = `Bearer ${cloudToken}`;
+    const bodyObj = (req.body && typeof req.body === 'object') ? { ...req.body } : {};
+    if (sub === 'connect' && !bodyObj.openerOrigin && req.headers.origin) bodyObj.openerOrigin = req.headers.origin;
+    try {
+      const upstream = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/admin/drive/${sub}`, {
+        method: req.method,
+        headers,
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : JSON.stringify(bodyObj),
+        signal: AbortSignal.timeout(30_000)
+      });
+      const text = await upstream.text();
+      res.status(upstream.status).type(upstream.headers.get('content-type') || 'application/json').send(text);
+    } catch (err) {
+      res.status(502).json({ success: false, error: err?.message || 'No se pudo conectar con la nube de la agencia para Google Drive.' });
+    }
+  });
+
   app.use('/api', (req, res) => {
     res.status(404).json({ success: false, error: 'API route not found' });
   });

@@ -508,6 +508,7 @@
           <button type="button" id="topMetaBtn" class="ks-chip" title="Ronda de videos con Meta AI y régimen del día">🎥 Meta AI</button>
           <button type="button" id="topProspectsBtn" class="ks-chip" title="Clientes potenciales para la agencia">🎯 Prospectos</button>
           <button type="button" id="topViralesBtn" class="ks-chip" title="Lo que se está viralizando en el nicho de cada cliente">🔥 Virales</button>
+          <button type="button" id="topImageStudioBtn" class="ks-chip" title="Estudio gratuito de imágenes diarias con Cloudflare" onclick="window.KSImageStudio?.open()">🎨 Imágenes</button>
           <button type="button" id="topSalaBtn" class="ks-chip" title="Sala de Trabajo: equipo, reportes diarios y cupos" onclick="window.KSSalaTrabajo?.open()">🏢 Sala</button>
           <button type="button" id="topBotsBtn" class="ks-chip" title="Monitor de bots">🤖 Bots</button>
           <button type="button" id="topBridgePill" class="ks-chip ks-pc" title="Conexión con la PC (puente local)"><span id="topBridgeDot">⚪</span> <span id="topBridgeText">PC</span></button>
@@ -569,6 +570,7 @@
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('newClientBtn')?.click()"><span>➕ Nuevo Cliente</span><span>+</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openFabricaReelsBtn')?.click()"><span>🎬 Fábrica de Reels</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSVirales?.open()"><span>🔥 Virales del nicho</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSImageStudio?.open()"><span>🎨 Estudio de Imágenes Gratis</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSSalaTrabajo?.open()"><span>🏢 Sala de Trabajo</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openGlobalConfigBtn')?.click()"><span>⚙️ Configuración Global</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openBotMonitorBtn')?.click()"><span>🖥️ Monitor de Bots</span><span>↗</span></button>
@@ -6147,12 +6149,16 @@
       }
 
       const folderHtml = [...folders.entries()].map(([gid, items]) => {
-        const cover = items[0];
+        const cover = items.reduce((best, cur) => {
+          const bMs = Date.parse(best?.uploadedAt || best?.createdAt || best?.updatedAt || '') || 0;
+          const cMs = Date.parse(cur?.uploadedAt || cur?.createdAt || cur?.updatedAt || '') || 0;
+          return cMs > bMs ? cur : best;
+        }, items[0]);
         const isAlbum = isAlbumFolderItem(cover);
         const fName = folderNameOf(cover);
         const coverEl = cover.type === 'video' && window.karenPostMediaHtml
           ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
-          : `<img src="${cover.url}" alt="${escapeHtml(fName)}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+          : `<img src="${cover.thumbnailUrl || cover.url}" alt="${escapeHtml(fName)}" loading="lazy" referrerpolicy="no-referrer" onerror="window.karenAdminImgError ? window.karenAdminImgError(this, '${escapeHtml(cover.url || '')}', '', '🖼️', '') : (window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', ''))" />`;
         const dndAttrs = isAlbum
           ? ''
           : ` ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._adminDraggingUploadId||''; window._adminDraggingUploadId=''; const ids=did&&selectedUploadIds.has(did)?[...selectedUploadIds]:(did?[did]:[]); if(ids.length) addAdminUploadsToCarousel(ids, '${escapeHtml(gid)}');"`;
@@ -13121,5 +13127,6 @@
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>
 <script src="/agency-assets/admin-follow.js?v=20261223a"></script>
 <script src="/agency-assets/admin-catalog.js?v=20261220g"></script>
+<script src="/agency-assets/admin-image-studio.js?v=20261228a"></script>
 </body>
 </html>
