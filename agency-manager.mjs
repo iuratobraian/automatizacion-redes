@@ -1487,6 +1487,15 @@ export function saveClientUploadFile(clientId, filename, base64Data) {
   return { filename: safeName, absPath, url };
 }
 
+/** Texto de relleno que la IA a veces devuelve copiando el ejemplo del prompt ("primera frase natural"…): se descarta. */
+const SCHEMA_ECHO_RE = /^(primera frase (natural|gancho)|descripci[oó]n completa lista para instagram|frase cta|t[ií]tulo|gancho|caption|hook)\.?$/i;
+export function notSchemaEcho(value) {
+  const v = String(value || '').trim();
+  if (!v) return '';
+  if (SCHEMA_ECHO_RE.test(v) || /primera frase natural|descripci[oó]n completa lista para instagram/i.test(v)) return '';
+  return v;
+}
+
 export function saveRawClientUploadFile(clientId, filename, buffer) {
   const { safeName, absPath, url } = resolveSafeClientUploadPath(clientId, filename, 'video.mp4');
   fs.writeFileSync(absPath, buffer);
@@ -1933,26 +1942,26 @@ Reglas obligatorias:
 - NO uses frases comerciales ni CTAs de venta/turnos/DM como "escribinos por DM y te asesoramos".
 - Podés cerrar con una pregunta natural para conversar en comentarios y entre 3 y 5 hashtags relevantes a lo que realmente muestra el post.
 - NO uses nombres de archivo ni pongas título/prefijos como "FEED:" o "REEL:".
-Respondé SOLO JSON válido: {"title":"","hook":"primera frase natural","caption":"descripción completa lista para Instagram en primera persona","ctaDm":""}`
+Respondé SOLO JSON válido con las claves title, hook (la primera frase real del post, escrita por vos), caption (el texto completo listo para Instagram, en primera persona) y ctaDm (vacío). Nunca copies estas instrucciones como valor.`
     : `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
 Reglas obligatorias:
 - Describí o conectá directamente con lo que se ve en la imagen.
 - Incluí una pregunta natural al final para hacer participar a los seguidores en los comentarios.
 - Agregá entre 4 y 6 hashtags relevantes al final.
 - NO uses nombres de archivo ni pongas título/prefijos como "FEED:" o "REEL:".
-Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption":"descripción completa lista para Instagram con pregunta para comentarios y hashtags al final","ctaDm":"frase CTA"}`;
+Respondé SOLO JSON válido con las claves title, hook (la primera frase gancho real, escrita por vos), caption (el texto completo listo para Instagram, con pregunta para comentarios y hashtags al final) y ctaDm (una frase de llamado a la acción). Nunca copies estas instrucciones como valor.`;
 
   // Si no hay imagen que analizar, usar el perfil de IA exacto de cada especialista (ahorra cuota de Gemini Flash)
   if (!imageUrl) {
     const copyProfile = /reel|video/i.test(String(format)) ? 'script' : (/carrusel|carousel/i.test(String(format)) ? 'design_copy' : 'creative');
     const pooled = await callFreeLlmApi({ userPrompt: promptText, profile: copyProfile, temperature: 0.75, maxTokens: 650, json: true });
     const parsed = pooled?.json;
-    if (typeof parsed?.caption === 'string' && parsed.caption.trim()) {
+    if (typeof parsed?.caption === 'string' && parsed.caption.trim() && notSchemaEcho(parsed.caption)) {
       return {
         auroraEngine: `FreeLLMAPI Pool (${pooled.model}) · Karen Studio AI`,
         title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
-        hook: parsed.hook || '',
-        ctaDm: parsed.ctaDm || '',
+        hook: notSchemaEcho(parsed.hook),
+        ctaDm: notSchemaEcho(parsed.ctaDm),
         caption: parsed.caption.trim()
       };
     }
@@ -1968,12 +1977,12 @@ Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption"
       const gemRes = await callGeminiWithFallback({ apiKey: geminiKey, parts, temperature: 0.75, maxOutputTokens: 650, json: true });
       if (gemRes?.text) {
         const parsed = extractJsonFromText(gemRes.text);
-        if (parsed?.caption) {
+        if (parsed?.caption && notSchemaEcho(parsed.caption)) {
           return {
             auroraEngine: `${gemRes.model} · Karen Studio AI`,
             title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
-            hook: parsed.hook || '',
-            ctaDm: parsed.ctaDm || '',
+            hook: notSchemaEcho(parsed.hook),
+            ctaDm: notSchemaEcho(parsed.ctaDm),
             caption: parsed.caption
           };
         }

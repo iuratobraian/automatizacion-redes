@@ -43,7 +43,9 @@ export function createContentQueue(filePath) {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     // Se conservan los activos y los últimos 150 terminados
     const active = state.items.filter(i => ACTIVE.has(i.status));
-    const finished = state.items.filter(i => !ACTIVE.has(i.status)).slice(-150);
+    // Ordenados por fecha: antes se cortaba por posición y lo recién terminado (que estaba adelante) se borraba
+    const when = i => String(i.finishedAt || i.startedAt || i.createdAt || '');
+    const finished = state.items.filter(i => !ACTIVE.has(i.status)).sort((a, b) => when(a).localeCompare(when(b))).slice(-150);
     const tmp = `${filePath}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ items: [...active, ...finished] }, null, 2));
     fs.renameSync(tmp, filePath);

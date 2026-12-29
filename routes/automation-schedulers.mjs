@@ -15,6 +15,7 @@ import {
   wantsLocalCarousel, localCarouselsToday, buildStockCarouselFolder, loadLocalGeneratedImage
 } from '../local-carousel-factory.mjs';
 import { fetchStockReelClip, STOCK_REEL_GROUP } from '../stock-reel-source.mjs';
+import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import {
   rescheduleMissedPost, canPublishToday, dayKey as regimeDayKey, nextSlots as regimeNextSlots,
   slotKind as regimeSlotKind
@@ -789,8 +790,14 @@ export function mountAutomationSchedulers(app, deps) {
             const got = await fetchStockReelClip(c, { topic });
             if (!got?.buffer) { if (got?.error) console.warn('[FABRICA-ORGANICA]', c.businessName, got.error); continue; }
             const saved = saveRawClientUploadFile(c.id, got.filename, got.buffer);
+            // Subir también a Cloudinary: así el panel de la nube lo ve (antes daba 404) y Meta lo puede leer
+            let publicUrl = '';
+            try {
+              const cld = await uploadToCloudinaryWithFailover({ file: new Blob([got.buffer], { type: 'video/mp4' }), filename: got.filename, resourceType: 'video', folder: `karen-studio/clientes/${c.id}/stock` });
+              publicUrl = cld?.url || '';
+            } catch {}
             const upload = {
-              id: `up_stk_${Date.now().toString(36)}`, filename: saved.filename, url: saved.url, type: 'video', status: 'pending',
+              id: `up_stk_${Date.now().toString(36)}`, filename: saved.filename, url: publicUrl || saved.url, localUrl: saved.url, type: 'video', status: 'pending',
               groupId: STOCK_REEL_GROUP.id, groupName: STOCK_REEL_GROUP.name, targetFormat: 'reel', processingMode: 'edit',
               autoCreateReel: false, stockId: got.stockId, provider: `stock-${got.source}`, sizeBytes: saved.sizeBytes,
               durationSec: got.durationSec, notes: `Stock relacionado con: ${topic}`, createdAt: new Date().toISOString()

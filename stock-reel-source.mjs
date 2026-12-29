@@ -23,6 +23,19 @@ export function videoQueriesForNiche(niche = '') {
   return ['person working laptop', 'city lifestyle walking', 'coffee morning routine', 'creative workspace'];
 }
 
+
+const STOP = new Set(['with', 'from', 'that', 'this', 'para', 'como', 'cada', 'sobre', 'close', 'shot']);
+/** El clip muestra lo buscado: alguna palabra de la búsqueda aparece en sus etiquetas o en la descripción de su página. */
+export function matchesQuery(it = {}, query = '') {
+  const words = String(query || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !STOP.has(w));
+  if (!words.length) return true;
+  const hay = `${it.tags || ''} ${String(it.pageUrl || '').split('/').filter(Boolean).pop() || ''}`.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_]/g, ' ');
+  if (!hay.trim()) return false; // sin datos para comprobar: no se arriesga
+  return words.some(w => hay.includes(w) || (w.length > 5 && hay.includes(w.slice(0, -1))));
+}
+
 /** Clips de stock ya usados por la cuenta. */
 export function usedStockReelIds(client = {}) {
   const ids = new Set(client.autoContentConfig?.stockReelIds || []);
@@ -42,9 +55,11 @@ export async function fetchStockReelClip(client = {}, { topic = '', env = proces
   const used = usedStockReelIds(client);
   // Primero el TEMA del reel (en español), después consultas del nicho: el material tiene que ser relacionado
   const topicQ = String(topic || '').replace(/[«»"“”¿?¡!.,:;()]/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 4).join(' ');
+  // Primero las búsquedas curadas del nicho (en inglés: es donde el stock tiene buenas etiquetas); el tema en
+  // español va último. En los dos casos el clip tiene que mostrar lo buscado (matchesQuery).
   const queries = [
-    ...(topicQ ? [{ q: topicQ, lang: 'es' }] : []),
-    ...[...videoQueriesForNiche(niche)].sort(() => Math.random() - 0.5).map(q => ({ q, lang: 'en' }))
+    ...[...videoQueriesForNiche(niche)].sort(() => Math.random() - 0.5).map(q => ({ q, lang: 'en' })),
+    ...(topicQ ? [{ q: topicQ, lang: 'es' }] : [])
   ];
   for (const { q: raw, lang } of queries) {
     let res;
@@ -57,6 +72,7 @@ export async function fetchStockReelClip(client = {}, { topic = '', env = proces
       const d = Number(it.duration) || 0;
       if (d && (d < 6 || d > 40)) return false;
       if (it.width && it.height && Number(it.width) > Number(it.height)) return false; // solo vertical
+      if (!matchesQuery(it, raw)) return false; // tiene que mostrar lo buscado (antes salían caballos para "motivación")
       return isRelevantStockItem(it, niche); // nada fuera de tema (mismo filtro que las historias)
     });
     for (const it of candidates.slice(0, 3)) {
