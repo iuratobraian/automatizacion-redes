@@ -112,7 +112,7 @@ export function mountCloneGenerationRoutes(app, deps) {
 
     let db, client, b, photoUrl, freshPhrases, chromeProfile, account, cloneConfig, forceWhiteShirt;
     try {
-      const { chromeProfileNameFor } = await import('./chrome-profiles.mjs');
+      const { chromeProfileNameFor } = await import('../chrome-profiles.mjs');
       db = readAgencyDB();
       client = (db.clients || []).find(c => c.id === clientId);
       if (!client) {

@@ -526,7 +526,7 @@ export function mountAutomationSchedulers(app, deps) {
         if (!c) return;
         // Si a la cuenta le quedan pocas frases propias, el equipo IA (guionista con su voz) escribe aperturas nuevas
         try {
-          const { callFreeLlmApi } = await import('./llm-router.mjs');
+          const { callFreeLlmApi } = await import('../llm-router.mjs');
           await avatarPhrases.ensureFreshAvatarPhrases(c, {
             callLlm: ({ systemPrompt, userPrompt, models }) => callFreeLlmApi({ systemPrompt, userPrompt, models, json: true, temperature: 0.85, maxTokens: 900, timeoutMs: 40_000 }),
             updateDb: updateAgencyDB,

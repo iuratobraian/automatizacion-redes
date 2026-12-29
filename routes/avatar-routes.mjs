@@ -183,7 +183,7 @@ export function mountAvatarRoutes(app, deps) {
     if (!igAccount) {
       return res.status(409).json({ success: false, error: 'El cliente no tiene @usuario de Instagram: lo necesito para abrir su perfil de Chrome (KS-usuario).' });
     }
-    const { chromeProfileNameFor } = await import('./chrome-profiles.mjs');
+    const { chromeProfileNameFor } = await import('../chrome-profiles.mjs');
     const chromeProfile = client.chromeProfile?.name || chromeProfileNameFor(client);
     const account = { ownerId: client.id, label: `Chrome ${chromeProfile}` };
     if (activeBrowsers.has(account.ownerId)) {
