@@ -161,3 +161,16 @@ test('fallback de emergencia no repite ninguna de las 3 frases viejas histórica
     assert.equal(isBannedLegacyPhrase(s.headline), false, `no debe emitir frase vieja: ${s.headline}`);
   }
 });
+
+test('extractClientCarouselHistory: con la memoria llena igual evita el carrusel reciente y las carpetas sin armar', async () => {
+  const { extractClientCarouselHistory } = await import('../carousel-prompt-agent.mjs');
+  const client = {
+    autoContentConfig: { carouselPromptMemory: { topics: Array.from({ length: 30 }, (_, i) => `Tema viejo número ${i + 1} de trading`) } },
+    posts: [{ type: 'carousel', title: 'ChatGPT · No usar stop loss o colocarlo demasiado amplio', createdAt: '2026-12-28T14:44:58Z' }],
+    uploads: [{ groupId: 'meta_abc', groupName: 'Meta AI · Operar por FOMO sin estudio previo' }]
+  };
+  const { avoidTopics } = extractClientCarouselHistory(client);
+  assert.ok(avoidTopics.includes('No usar stop loss o colocarlo demasiado amplio'));
+  assert.ok(avoidTopics.includes('Operar por FOMO sin estudio previo'));
+  assert.ok(avoidTopics.includes('Tema viejo número 30 de trading'));
+});

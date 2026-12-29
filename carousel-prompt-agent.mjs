@@ -235,9 +235,17 @@ export function extractClientCarouselHistory(client = {}) {
     .filter(p => p && (p.type === 'carousel' || /^(cgpt|meta)/i.test(String(p.carouselSource || p.groupId || ''))))
     .sort((a, b) => String(b.createdAt || b.publishedAt || b.scheduledAt || '').localeCompare(String(a.createdAt || a.publishedAt || a.scheduledAt || '')));
 
+  const uploads = Array.isArray(client?.uploads) ? client.uploads : [];
+  // Primero lo que ya existe (carruseles y carpetas de ChatGPT/Meta AI aún sin armar), después la memoria guardada:
+  // con la memoria adelante y el tope de temas, los carruseles reales quedaban afuera y se repetía el tema
+  // (29-dic: "No usar stop loss" salió por ChatGPT y por Meta AI con el mismo texto).
+  const aiFolderTopics = [...new Map(uploads
+    .filter(u => u && /^(cgpt_|meta_)/i.test(String(u.groupId || '')) && u.groupName)
+    .map(u => [u.groupId, stripProviderPrefix(u.groupName)])).values()].slice(-20).reverse();
   const rawTopics = [
-    ...(Array.isArray(mem.topics) ? mem.topics : []),
-    ...carousels.slice(0, 20).map(p => stripProviderPrefix(p.title || ''))
+    ...carousels.slice(0, 20).map(p => stripProviderPrefix(p.title || '')),
+    ...aiFolderTopics,
+    ...(Array.isArray(mem.topics) ? mem.topics : [])
   ];
 
   const rawPhrases = [
@@ -249,7 +257,6 @@ export function extractClientCarouselHistory(client = {}) {
     )
   ];
 
-  const uploads = Array.isArray(client?.uploads) ? client.uploads : [];
   const aiUploads = uploads
     .filter(u => u && /^(cgpt_|meta_)/i.test(String(u.groupId || '')))
     .slice(0, 48);
@@ -261,7 +268,7 @@ export function extractClientCarouselHistory(client = {}) {
   }
 
   return {
-    avoidTopics: dedupeKeepOrder(rawTopics.filter(t => !isBannedLegacyPhrase(t)), 24),
+    avoidTopics: dedupeKeepOrder(rawTopics.filter(t => !isBannedLegacyPhrase(t)), 60),
     avoidPhrases: dedupeKeepOrder(rawPhrases.filter(p => p.length >= 6 && !isBannedLegacyPhrase(p)), 50),
     avoidStyles: dedupeKeepOrder([
       ...(Array.isArray(mem.styles) ? mem.styles : []),
@@ -662,7 +669,7 @@ export async function generateCarouselPackageWithAgent({
   const brandTone = str(client.tone || client.brandTone || 'directo, humano y con criterio', 120);
 
   const hist = extractClientCarouselHistory(client);
-  const finalAvoidTopics = dedupeKeepOrder([...(avoidTopics || []), ...hist.avoidTopics], 24);
+  const finalAvoidTopics = dedupeKeepOrder([...(avoidTopics || []), ...hist.avoidTopics], 60);
   const finalAvoidPhrases = dedupeKeepOrder([...(avoidPhrases || []), ...hist.avoidPhrases], 50);
   const finalAvoidStyles = dedupeKeepOrder([...(avoidStyles || []), ...hist.avoidStyles, ...(excludeModels || [])], 14);
   const finalAvoidAngles = dedupeKeepOrder([...(avoidAngles || []), ...hist.avoidAngles], 10);
