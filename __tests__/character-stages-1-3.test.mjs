@@ -138,8 +138,15 @@ test('AssistantDirector.planTimeline soporta fillers de type image y devuelve cl
   assert.equal(imageClips[0].mediaIndex, 0);
 });
 
+// agency-routes.mjs es el orquestador; las rutas viven en routes/*.mjs
+function agencyRoutesSource() {
+  const routesDir = path.join(ROOT, 'routes');
+  const mods = fs.existsSync(routesDir) ? fs.readdirSync(routesDir).filter(f => f.endsWith('.mjs')).sort() : [];
+  return [path.join(ROOT, 'agency-routes.mjs'), ...mods.map(f => path.join(routesDir, f))].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+}
+
 test('agency-routes.mjs soporta kind silent, clone/words/reset-wardrobe, avatarSlotsPromptBlock y media/prejoin, y pasa node --check', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'agency-routes.mjs'), 'utf8');
+  const src = agencyRoutesSource();
   assert.match(src, /b\.kind\s*===\s*'silent'|silentMode/);
   assert.match(src, /\/api\/agency\/admin\/clients\/:id\/clone\/words\/reset-wardrobe/);
   assert.match(src, /avatarSlotsPromptBlock/);
