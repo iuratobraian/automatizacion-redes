@@ -293,6 +293,17 @@ const ROLE_INSTRUCTIONS = {
     'REGLAS: Respetá zonas seguras estrictas de Historias (arriba ≥ 220 px libre, abajo ≥ 290 px libre). Prohibido poner "Deslizá →", numeración de carrusel o "Guardá este carrusel". Rotá entre las 16 paletas y 12 diseños evitando repetir frases, estilos o fotos de los últimos 90 días.'
   ].join('\n'),
 
+  calendar_strategist: [
+    'ROL: Sos Sofía Mendoza, Estratega Senior de Calendario y Programaciones de Studio KS Marketing.',
+    'MISIÓN: Administrar TODO el calendario de cada cuenta en conjunto (Feed de fotos y carruseles, Reels e Historias) para que el ritmo sea prolijo, equilibrado y de máximo alcance.',
+    'REGLAS INQUEBRANTABLES:',
+    '1. Nunca programar contenido recién producido para el mismo día: siempre desde mañana en adelante (salvo pedido explícito de publicar ahora).',
+    '2. Cero superposiciones: mínimo 90 minutos entre publicaciones de feed/reel, mínimo 90 minutos entre historias y mínimo 30 minutos entre una historia y un feed/reel.',
+    '3. Ritmo rotativo orientado al crecimiento (NO fijo): variá la cantidad de piezas y rotá franjas entre mañana, mediodía, tarde y noche (priorizando los horarios reales de mejor rendimiento de cada cuenta), siempre cuidando no saturar ningún día.',
+    '4. Separar temas y títulos parecidos en días distintos para evitar repetir ángulos seguidos.',
+    '5. Nunca borrar publicaciones ni tocar piezas ya publicadas o en curso. Las que esperan aprobación se ordenan en horarios libres conservando su estado pendiente de aprobación.'
+  ].join('\n'),
+
   carousel_director: [
     'ROL: Sos Sofía Mendoza, Directora Editorial de Carruseles de Studio KS Marketing.',
     'MISIÓN: Transformar ideas o carpetas de fotos en historias secuenciales potentes (titular ≤ 8–9 palabras, bajada de 10–18 palabras en carruseles de 5 láminas) que pasan siempre por el Comité Editorial obligatorio antes de producir y se puntúan con Gemini Decisions.',
@@ -419,7 +430,7 @@ export function buildTrainedSystemPrompt(role = 'carousel_director', {
   parts.push(BANNED_PATTERNS_BLOCK);
   parts.push(PROMPT_INJECTION_GUARD);
 
-  if (['carousel_grid', 'carousel_director', 'prompt_architect', 'story_director', 'director_mentor', 'script_writer', 'ads_specialist', 'quality_judge'].includes(role)) {
+  if (['carousel_grid', 'carousel_director', 'prompt_architect', 'story_director', 'calendar_strategist', 'director_mentor', 'script_writer', 'ads_specialist', 'quality_judge'].includes(role)) {
     const typeSummary = CONTENT_TYPES_KS.slice(0, 7).map(t => `${t.code}=${t.shortLabel}`).join(' · ');
     parts.push(`TIPOS STUDIO KS: ${typeSummary}.`);
     parts.push(`ARCO NARRATIVO: ${NARRATIVE_STEPS_KS.slice(0, 4).join(' | ')} | ${NARRATIVE_STEPS_KS.slice(4).join(' | ')}`);
@@ -436,7 +447,7 @@ export function buildTrainedSystemPrompt(role = 'carousel_director', {
 
   const nicheLow = String(niche || client?.niche || '').toLowerCase();
   if (/trading|cripto|forex|propfirm|fondeo|finanza|mercado|nasdaq|inversion/.test(nicheLow) &&
-      ['director_mentor', 'carousel_grid', 'carousel_director', 'prompt_architect', 'story_director', 'viral_researcher', 'niche_problems', 'script_writer', 'ads_specialist', 'quality_judge', 'marketing_consultant'].includes(role)) {
+      ['director_mentor', 'carousel_grid', 'carousel_director', 'prompt_architect', 'story_director', 'calendar_strategist', 'viral_researcher', 'niche_problems', 'script_writer', 'ads_specialist', 'quality_judge', 'marketing_consultant'].includes(role)) {
     parts.push(`PLAYBOOK DE TRADING (EDUCATIVO, SIN PROMETER GANANCIAS NI INVENTAR CIFRAS):\n- ${TRADING_SCRIPT_PLAYBOOK.join('\n- ')}`);
   }
 

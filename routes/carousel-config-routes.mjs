@@ -1,7 +1,7 @@
 // Carruseles: fechas libres e inserción atómica, calendario, modo de producción, dibujos y bloqueos de proveedores de IA
 // Movido tal cual desde mountAgencyRoutes (agency-routes.mjs); el estado compartido llega por `deps`.
 import path from 'path';
-import { optimizeClientCalendar } from '../calendar-strategist.mjs';
+import { optimizeClientCalendar, optimizeAllClientsCalendars } from '../calendar-strategist.mjs';
 import { readAgencyDB, saveAgencyDB, DATA_DIR, updateAgencyDB } from '../agency-manager.mjs';
 import { createCartoonStore, clientEntry as cartoonClientEntry } from '../cartoon-routes.mjs';
 import { CONTENT_PRODUCTION_MODES, applyProductionMode, normalizeProductionMode } from '../content-production-modes.mjs';
@@ -80,11 +80,25 @@ export function mountCarouselConfigRoutes(app, deps) {
       const client = (db.clients || []).find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
       const dryRun = req.query.dryRun === '1' || req.body?.dryRun === true;
-      const report = optimizeClientCalendar(client, { apply: !dryRun });
+      const onlyCarousels = req.body?.onlyCarousels === true;
+      const report = optimizeClientCalendar(client, { apply: !dryRun, onlyCarousels });
       if (!dryRun && report.totalMoved > 0) saveAgencyDB(db);
       return res.json({ success: true, dryRun, ...report });
     } catch (err) {
       return res.status(500).json({ success: false, error: err?.message || 'No se pudo optimizar el calendario.' });
+    }
+  });
+
+  app.post('/api/agency/admin/calendar/optimize-all', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const dryRun = req.query.dryRun === '1' || req.body?.dryRun === true;
+      const onlyIfNeeded = req.body?.onlyIfNeeded !== false;
+      const report = optimizeAllClientsCalendars(db, { apply: !dryRun, onlyIfNeeded });
+      if (!dryRun && report.clientsChanged > 0) saveAgencyDB(db);
+      return res.json({ success: true, dryRun, ...report });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err?.message || 'No se pudieron optimizar los calendarios.' });
     }
   });
 

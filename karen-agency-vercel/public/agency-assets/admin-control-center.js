@@ -613,7 +613,7 @@
   // ════════════════════════════════════════════════════════════════
   // 4. BOX "PRODUCCIÓN EN VIVO" (Admin Central — Paneo General)
   // ════════════════════════════════════════════════════════════════
-  const LP = { mount: null, data: null, loading: false, timer: null, error: '', fails: 0, sig: '', visBound: false };
+  const LP = { mount: null, data: null, loading: false, timer: null, error: '', fails: 0, sig: '', visBound: false, taskKey: '', taskIdx: 0, rotTimer: null, flipTimer: null, flipping: false };
 
   function lpIsLocal() {
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') return true;
@@ -659,14 +659,12 @@
     LP.loading = true;
     lpPaint();
     try {
-      const [next, sched, sw] = await Promise.all([
+      const [next, sw] = await Promise.all([
         callLocalFirst('/api/agency/admin/production-live'),
-        callLocalFirst('/api/agency/admin/automation-schedule').catch(() => LP.scheduleData || null),
         callLocalFirst('/api/agency/admin/production/switch').catch(() => LP.prod || null)
       ]);
       LP.data = next;
       if (sw && typeof sw.on === 'boolean') LP.prod = sw;
-      if (sched?.schedule) LP.scheduleData = sched;
       LP.error = '';
       LP.fails = 0;
     } catch (err) {
@@ -686,11 +684,252 @@
       .trim() || 'Trabajando en segundo plano…';
   }
 
-  function lpRender() {
+  function lpBuildActiveTasks() {
+    const d = LP.data;
+    const tasks = [];
+    const running = d?.running || null;
+    if (running) {
+      tasks.push({
+        key: `run:${running.clientId || ''}:${running.kind || ''}`,
+        tone: 'live',
+        badge: 'Trabajando ahora',
+        title: running.kind || 'Automatización activa',
+        client: running.clientName || 'Agencia',
+        detail: lpCleanStep(running.currentStep),
+        meta: `${lpFmtElapsed(running.elapsedSec)} transcurridos`
+      });
+    }
+    const bots = Array.isArray(d?.activeBots) ? d.activeBots : [];
+    const isContentPrimary = Boolean(running && /reel|carrusel|historia|produciendo/i.test(String(running.kind || '')));
+    const primarySig = running ? `${running.clientId || ''}|${String(running.kind || '').toLowerCase()}` : '';
+    for (const b of bots) {
+      if (!b) continue;
+      if (isContentPrimary && b.type === 'content_factory' && b.clientId === running.clientId) continue;
+      const bSig = `${b.clientId || ''}|${String(b.label || '').toLowerCase()}`;
+      if (primarySig && bSig === primarySig) continue;
+      tasks.push({
+        key: `bot:${b.clientId || ''}:${b.type || b.label || ''}`,
+        tone: 'live',
+        badge: 'En paralelo',
+        title: b.label || 'Proceso automático activo',
+        client: b.clientName || 'Agencia',
+        detail: lpCleanStep(b.lastStep),
+        meta: `${lpFmtElapsed(b.elapsedSec)} transcurridos`
+      });
+    }
+    if (!tasks.length) {
+      if (!d) {
+        tasks.push({
+          key: LP.error ? 'state:error' : 'state:connecting',
+          tone: 'waiting',
+          badge: LP.error ? 'Sin conexión' : 'Conectando',
+          title: LP.error ? 'Sin conexión con la PC' : 'Consultando actividad en vivo…',
+          client: 'Operación continua',
+          detail: LP.error || 'Verificando si hay alguna tarea en marcha.',
+          meta: 'Sin horarios fijos'
+        });
+      } else if (LP.prod?.on === false || d.autoEnabled === false) {
+        tasks.push({
+          key: 'state:paused',
+          tone: 'paused',
+          badge: 'En pausa',
+          title: 'Producción automática pausada',
+          client: 'Bucle continuo detenido',
+          detail: 'No arranca nada nuevo hasta que toques "Arrancar producción".',
+          meta: `${d.pendingCount || 0} en cola`
+        });
+      } else if ((d.pendingCount || 0) > 0) {
+        tasks.push({
+          key: 'state:queued',
+          tone: 'waiting',
+          badge: 'En cola',
+          title: 'Preparando próxima tarea',
+          client: 'Modo continuo sin horarios',
+          detail: `${d.pendingCount} pieza(s) esperando el siguiente turno automático.`,
+          meta: 'Por demanda'
+        });
+      } else {
+        const last = d.lastCompleted;
+        tasks.push({
+          key: 'state:idle',
+          tone: 'idle',
+          badge: 'En guardia',
+          title: 'Automatización lista y activa',
+          client: 'Modo continuo · sin horarios fijos',
+          detail: last
+            ? `Última entrega: ${last.kind} para ${last.clientName} (${lpFmtAgo(last.finishedAt)}).`
+            : 'Esperando nuevas piezas, mensajes o publicaciones para entrar en acción.',
+          meta: '24 h continuo'
+        });
+      }
+    }
+    return tasks;
+  }
+
+  function lpRenderActiveTask(task, idx, total) {
+    if (!task) return '';
+    const dotClass = task.tone === 'live' ? 'is-live' : task.tone === 'paused' ? 'is-paused' : task.tone === 'waiting' ? 'is-waiting' : 'is-idle';
+    const nextBtn = total > 1
+      ? `<button type="button" class="kslp-task-next" data-lp="next-task" title="Ver siguiente tarea en curso">${idx + 1} / ${total} · Siguiente ↻</button>`
+      : '';
+    return `<div class="kslp-task-wrap">
+      <div class="kslp-task-head">
+        <strong>⚡ Automatización en curso</strong>
+        <div class="kslp-task-head-r">
+          <span class="kslp-meta">Modo continuo · sin horarios</span>
+          ${nextBtn}
+        </div>
+      </div>
+      <div class="kslp-task-stage">
+        <div class="kslp-task-card is-${esc(task.tone)}" data-task-key="${esc(task.key)}">
+          <div class="kslp-task-top">
+            <span class="kslp-task-badge is-${esc(task.tone)}"><span class="kslp-sdot ${dotClass}"></span>${esc(task.badge)}</span>
+            <span class="kslp-task-client">${esc(task.client)}</span>
+            <span class="kslp-meta kslp-task-meta">${esc(task.meta)}</span>
+          </div>
+          <div class="kslp-task-body">
+            <strong class="kslp-task-title">${esc(task.title)}</strong>
+            <span class="kslp-task-detail">${esc(task.detail)}</span>
+          </div>
+          ${task.tone === 'live' ? '<div class="kslp-bar-wrap"><div class="kslp-bar"></div></div>' : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function lpParseFeedItem(item) {
+    const raw = String(item?.text || '').replace(/\s+/g, ' ').trim();
+    const scoreMatch = raw.match(/\b(\d{1,3})\s*\/\s*100\b/);
+    const score = scoreMatch ? `${scoreMatch[1]}/100` : '';
+    const time = item?.at ? lpFmtAgo(item.at) : '';
+    const lower = raw.toLowerCase();
+
+    let tone = 'info';
+    let label = 'Novedad';
+    if (/\brechazad[oa]\b|\berror\b|\bfall[óo]\b|\bfreno\b/.test(lower) && !/no sale nada flojo/.test(lower)) {
+      tone = 'err';
+      label = 'Para rehacer';
+    } else if (/\baprobad[oa]\b|\blista\b|\bpublicad[oa]\b|\bterminad[oa]\b/.test(lower)) {
+      tone = 'ok';
+      label = 'Aprobado';
+    } else if (/vara viral|no sale nada flojo|puntaje|calidad/.test(lower)) {
+      tone = 'rule';
+      label = 'Control de calidad';
+    } else if (/cola|en curso|arranc|paus/.test(lower)) {
+      tone = 'warn';
+      label = 'Estado';
+    }
+
+    // Limpia etiquetas redundantes entre paréntesis o prefijos repetidos para lectura rápida
+    const clean = raw
+      .replace(/\s*\((?:aprobado|aprobada|rechazado|rechazada)\)\s*/gi, ' ')
+      .replace(/\s*—\s*/g, ' · ')
+      .replace(/\s*·\s*·\s*/g, ' · ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return { tone, label, score, time, text: clean, raw };
+  }
+
+  function lpRenderStatsGrid(d) {
+    if (!d) return '';
+    const accounts = Array.isArray(d.activeAccounts) ? d.activeAccounts.filter(Boolean) : [];
+    const pending = Number(d.pendingCount) || 0;
+    const doneToday = Number(d.doneTodayCount) || 0;
+    const autoOn = Boolean(d.autoPublish);
+    const minScore = Number(d.autoApproveScore) || 85;
+    const last = d.lastCompleted || null;
+
+    const accChips = accounts.length
+      ? accounts.map(name => `<span class="kslp-chip">${esc(name)}</span>`).join('')
+      : `<span class="kslp-stat-sub">Sin cuentas asignadas</span>`;
+
+    return `<div class="kslp-stats" aria-label="Resumen de producción automática">
+      <div class="kslp-stat kslp-stat--wide">
+        <div class="kslp-stat-head">
+          <span class="kslp-stat-ic is-blue" aria-hidden="true">◎</span>
+          <span class="kslp-stat-lbl">Cuentas automáticas</span>
+          ${accounts.length ? `<span class="kslp-stat-pill">${accounts.length}</span>` : ''}
+        </div>
+        <div class="kslp-chip-list">${accChips}</div>
+      </div>
+
+      <div class="kslp-stat">
+        <div class="kslp-stat-head">
+          <span class="kslp-stat-ic ${pending > 0 ? 'is-amber' : 'is-slate'}" aria-hidden="true">◷</span>
+          <span class="kslp-stat-lbl">En cola ahora</span>
+        </div>
+        <div class="kslp-stat-num ${pending > 0 ? 'is-amber' : ''}">${pending}</div>
+        <div class="kslp-stat-sub">${pending > 0 ? esc(`${pending === 1 ? 'pieza esperando' : 'piezas esperando'}`) : 'Todo al día'}</div>
+      </div>
+
+      <div class="kslp-stat">
+        <div class="kslp-stat-head">
+          <span class="kslp-stat-ic is-green" aria-hidden="true">✓</span>
+          <span class="kslp-stat-lbl">Terminadas hoy</span>
+        </div>
+        <div class="kslp-stat-num is-green">${doneToday}</div>
+        <div class="kslp-stat-sub">${esc(doneToday === 1 ? 'pieza producida' : 'piezas producidas')}</div>
+      </div>
+
+      <div class="kslp-stat">
+        <div class="kslp-stat-head">
+          <span class="kslp-stat-ic ${autoOn ? 'is-green' : 'is-slate'}" aria-hidden="true">★</span>
+          <span class="kslp-stat-lbl">Aprobación auto</span>
+        </div>
+        <div class="kslp-stat-status ${autoOn ? 'is-green' : 'is-slate'}">${autoOn ? 'Activa' : 'Solo borrador'}</div>
+        <div class="kslp-stat-sub">${autoOn ? `Puntaje ≥ ${minScore}/100` : 'Revisión manual'}</div>
+      </div>
+
+      <div class="kslp-stat">
+        <div class="kslp-stat-head">
+          <span class="kslp-stat-ic is-violet" aria-hidden="true">↗</span>
+          <span class="kslp-stat-lbl">Última entrega</span>
+        </div>
+        ${last
+          ? `<div class="kslp-stat-val">${esc(last.clientName || 'Cuenta')}</div>
+             <div class="kslp-stat-sub">${esc(last.kind || 'Pieza')} · ${esc(lpFmtAgo(last.finishedAt))}</div>`
+          : `<div class="kslp-stat-val is-muted">Sin entregas hoy</div>
+             <div class="kslp-stat-sub">Esperando primera pieza</div>`}
+      </div>
+    </div>`;
+  }
+
+  function lpRenderFeed(feed) {
+    if (!Array.isArray(feed) || !feed.length) return '';
+    const rows = feed.map(item => {
+      const f = lpParseFeedItem(item);
+      const glyph = f.tone === 'ok' ? '✓' : f.tone === 'err' ? '!' : f.tone === 'rule' ? '🛡' : f.tone === 'warn' ? '⚡' : '•';
+      return `<div class="kslp-fitem is-${f.tone}" title="${esc(f.raw)}">
+        <span class="kslp-fic is-${f.tone}" aria-hidden="true">${glyph}</span>
+        <div class="kslp-fbody">
+          <div class="kslp-ftop">
+            <span class="kslp-fbadge is-${f.tone}">${esc(f.label)}</span>
+            ${f.score ? `<span class="kslp-fscore is-${f.tone}">${esc(f.score)}</span>` : ''}
+            ${f.time ? `<span class="kslp-ftime">${esc(f.time)}</span>` : ''}
+          </div>
+          <p class="kslp-ftext">${esc(f.text)}</p>
+        </div>
+      </div>`;
+    }).join('');
+    return `<div class="kslp-feed-wrap">
+      <div class="kslp-feed-head">
+        <strong>Actividad reciente del equipo</strong>
+        <span class="kslp-feed-count">${feed.length === 1 ? 'Último movimiento' : `Últimos ${feed.length}`}</span>
+      </div>
+      <div class="kslp-feed-list">${rows}</div>
+    </div>`;
+  }
+
+  function lpRender(taskArg, idxArg, totalArg) {
     const d = LP.data;
     const running = d?.running || null;
     const isLive = Boolean(running);
     const isContent = isLive && /reel|carrusel|historia|produciendo/i.test(String(running.kind || ''));
+    const tasks = taskArg ? null : lpBuildActiveTasks();
+    const total = tasks ? tasks.length : (totalArg || 1);
+    const idx = tasks ? (LP.taskIdx < total ? LP.taskIdx : 0) : (idxArg || 0);
+    const task = taskArg || tasks[idx];
     const dotStyle = isLive
       ? 'background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.22);animation:kslpPulse 1.5s infinite'
       : (!d
@@ -703,8 +942,6 @@
         ? (LP.error ? 'SIN CONEXIÓN CON PRODUCCIÓN EN VIVO' : 'CONECTANDO CON PRODUCCIÓN EN VIVO…')
         : (d.autoEnabled ? 'EN ESPERA · PRODUCCIÓN AUTOMÁTICA ACTIVA' : 'PRODUCCIÓN AUTOMÁTICA EN PAUSA'));
 
-    const last = d?.lastCompleted;
-    const accounts = Array.isArray(d?.activeAccounts) && d.activeAccounts.length ? d.activeAccounts.join(' · ') : 'Sin cuentas asignadas';
     const feed = Array.isArray(d?.recentTeamFeed) ? d.recentTeamFeed.slice(0, 3) : [];
     const checkedLabel = d?.checkedAt ? new Date(d.checkedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
@@ -717,26 +954,9 @@
       </div>
       ${lpRenderProductionSwitch()}
       ${LP.error && !d ? `<div class="kslp-meta" style="color:var(--ks-rose-text,#e11d48)">${esc(LP.error)}</div>` : ''}
-      ${isLive ? `
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ks-text)">
-            <span><strong>${esc(running.kind)}</strong> — ${esc(lpCleanStep(running.currentStep))}</span>
-            <span class="kslp-meta">${esc(lpFmtElapsed(running.elapsedSec))} transcurridos</span>
-          </div>
-          <div class="kslp-bar-wrap"><div class="kslp-bar"></div></div>
-        </div>
-      ` : ''}
-      ${d ? `
-        <div class="kslp-grid">
-          <div class="kslp-cell"><small>Cuentas automáticas</small><strong>${esc(accounts)}</strong></div>
-          <div class="kslp-cell"><small>En cola ahora</small><strong>${d.pendingCount || 0} pieza(s)</strong></div>
-          <div class="kslp-cell"><small>Terminadas hoy</small><strong style="color:var(--ks-green-text,#059669)">${d.doneTodayCount || 0}</strong></div>
-          <div class="kslp-cell"><small>Aprobación automática</small><strong>${d.autoPublish ? `Activa (≥ ${d.autoApproveScore || 85}/100)` : 'Solo borrador'}</strong></div>
-          <div class="kslp-cell"><small>Última entrega</small><strong>${last ? `${esc(last.clientName)} · ${esc(last.kind)} (${esc(lpFmtAgo(last.finishedAt))})` : 'Todavía sin entregas hoy'}</strong></div>
-        </div>
-      ` : ''}
-      ${feed.length ? `<div class="kslp-feed">${feed.map(f => `<div class="kslp-feed-line">• ${esc(f.text)}</div>`).join('')}</div>` : ''}
-      ${lpRenderSchedule()}
+      ${lpRenderActiveTask(task, idx, total)}
+      ${lpRenderStatsGrid(d)}
+      ${lpRenderFeed(feed)}
     </section>`;
   }
 
@@ -770,36 +990,28 @@
     lpLoad();
   }
 
-  function lpRenderSchedule() {
-    const list = Array.isArray(LP.scheduleData?.schedule) ? LP.scheduleData.schedule : [];
-    if (!list.length) return '';
-    const activeCount = list.filter(s => s.activeNow && s.id !== 'continuous_api').length;
-    const rows = list.map(s => {
-      const isCont = s.id === 'continuous_api';
-      const active = Boolean(s.activeNow) && !isCont;
-      const badge = isCont
-        ? `<span class="kslp-sbadge is-api">24 h · API</span>`
-        : s.usesBrowser
-          ? `<span class="kslp-sbadge is-browser">Navegador exclusivo</span>`
-          : `<span class="kslp-sbadge is-api">Sin navegador</span>`;
-      const stateDot = active
-        ? `<span class="kslp-sdot is-now" title="En curso ahora"></span>`
-        : isCont
-          ? `<span class="kslp-sdot is-cont" title="Activo 24 h"></span>`
-          : `<span class="kslp-sdot"></span>`;
-      return `<div class="kslp-srow ${active ? 'is-now' : ''} ${isCont ? 'is-cont' : ''}" title="${esc(s.description || '')}">
-        <div class="kslp-stime">${stateDot}<span>${esc(s.windowsLabel)}</span></div>
-        <div class="kslp-slabel"><strong>${esc(s.label)}</strong>${active ? ' <span class="kslp-now-tag">EN CURSO</span>' : ''}</div>
-        <div class="kslp-sright">${badge}</div>
-      </div>`;
-    }).join('');
-    return `<div class="kslp-sched">
-      <div class="kslp-sched-head">
-        <strong>🗓️ Cronograma diario de automatización</strong>
-        <span class="kslp-meta">Hora Argentina · ${activeCount ? `${activeCount} bloque(s) en curso ahora` : 'Sin choques de navegador'}</span>
-      </div>
-      <div class="kslp-slist">${rows}</div>
-    </div>`;
+  function lpSyncRotation(taskCount) {
+    const shouldRun = taskCount > 1 && !document.hidden && Boolean(LP.mount?.isConnected);
+    if (!shouldRun) {
+      if (LP.rotTimer) { clearInterval(LP.rotTimer); LP.rotTimer = null; }
+      return;
+    }
+    if (LP.rotTimer) return;
+    LP.rotTimer = setInterval(() => {
+      if (document.hidden || !LP.mount?.isConnected) {
+        clearInterval(LP.rotTimer);
+        LP.rotTimer = null;
+        return;
+      }
+      const list = lpBuildActiveTasks();
+      if (list.length <= 1) {
+        clearInterval(LP.rotTimer);
+        LP.rotTimer = null;
+        return;
+      }
+      LP.taskIdx = (LP.taskIdx + 1) % list.length;
+      lpPaint(true);
+    }, 6500);
   }
 
   function injectLiveStyles() {
@@ -809,46 +1021,175 @@
     st.textContent = `
       @keyframes kslpPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.22)}}
       @keyframes kslpBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+      @keyframes kslpFlipIn{0%{transform:rotateX(-82deg) scale(.97);opacity:.18}100%{transform:rotateX(0deg) scale(1);opacity:1}}
       .kslp-card{padding:14px 18px;border-radius:18px;border:1px solid rgba(202,138,4,.28);background:var(--ks-card,#ffffff);box-shadow:0 8px 24px rgba(15,23,42,.05);display:flex;flex-direction:column;gap:10px;margin:0}
       .kslp-card.is-live{border-color:rgba(16,185,129,.48);box-shadow:0 8px 26px rgba(16,185,129,.12)}
       .kslp-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
       .kslp-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
       .kslp-title{font-size:12.5px;font-weight:800;letter-spacing:.03em;color:var(--ks-text,#1e293b);margin-right:auto}
       .kslp-meta{font-size:11.5px;color:var(--ks-text-muted,#64748b);font-variant-numeric:tabular-nums}
-      .kslp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px}
-      .kslp-cell{padding:9px 12px;border-radius:12px;background:rgba(15,23,42,.03);border:1px solid rgba(15,23,42,.07)}
-      .kslp-cell small{display:block;font-size:11px;color:var(--ks-text-muted,#64748b);margin-bottom:2px}
-      .kslp-cell strong{font-size:13px;color:var(--ks-text,#0f172a);line-height:1.25}
+      .kslp-stats{display:grid;grid-template-columns:minmax(220px,1.45fr) repeat(4,minmax(140px,1fr));gap:10px}
+      .kslp-stat{display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:14px;background:rgba(var(--ks-ink-rgb,15,23,42),.025);border:1px solid rgba(var(--ks-ink-rgb,15,23,42),.08);min-width:0;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+      .kslp-stat:hover{border-color:rgba(16,185,129,.32);box-shadow:0 6px 18px rgba(15,23,42,.05);transform:translateY(-1px)}
+      .kslp-stat-head{display:flex;align-items:center;gap:7px;min-width:0}
+      .kslp-stat-ic{width:22px;height:22px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;flex-shrink:0}
+      .kslp-stat-ic.is-blue{background:rgba(59,130,246,.14);color:#1d4ed8}
+      .kslp-stat-ic.is-green{background:rgba(16,185,129,.16);color:#047857}
+      .kslp-stat-ic.is-amber{background:rgba(245,158,11,.18);color:#b45309}
+      .kslp-stat-ic.is-violet{background:rgba(139,92,246,.14);color:#6d28d9}
+      .kslp-stat-ic.is-slate{background:rgba(var(--ks-ink-rgb,15,23,42),.07);color:var(--ks-text-muted,#64748b)}
+      .kslp-stat-lbl{font-size:11.5px;font-weight:600;color:var(--ks-text-muted,#64748b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .kslp-stat-pill{margin-left:auto;padding:1px 7px;border-radius:999px;background:rgba(59,130,246,.12);color:#1d4ed8;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums}
+      .kslp-stat-num{font-size:26px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:var(--ks-text,#0f172a);font-variant-numeric:tabular-nums;margin-top:2px}
+      .kslp-stat-num.is-green{color:var(--ks-green-text,#059669)}
+      .kslp-stat-num.is-amber{color:var(--ks-gold-text,#b45309)}
+      .kslp-stat-status{display:inline-flex;align-self:flex-start;align-items:center;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:800;margin-top:3px}
+      .kslp-stat-status.is-green{background:rgba(16,185,129,.15);color:#047857}
+      .kslp-stat-status.is-slate{background:rgba(var(--ks-ink-rgb,15,23,42),.07);color:var(--ks-text-soft,#475569)}
+      .kslp-stat-val{font-size:15px;font-weight:800;line-height:1.25;color:var(--ks-text,#0f172a);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .kslp-stat-val.is-muted{color:var(--ks-text-muted,#64748b);font-weight:600}
+      .kslp-stat-sub{font-size:11.5px;color:var(--ks-text-muted,#64748b);line-height:1.3;margin-top:auto}
+      .kslp-chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+      .kslp-chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--ks-card,#fff);border:1px solid rgba(var(--ks-ink-rgb,15,23,42),.11);font-size:12px;font-weight:700;color:var(--ks-text,#0f172a);box-shadow:0 1px 2px rgba(15,23,42,.04);white-space:nowrap}
       .kslp-bar-wrap{height:5px;border-radius:99px;background:rgba(15,23,42,.08);overflow:hidden}
       .kslp-bar{width:38%;height:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#f59e0b);animation:kslpBar 1.8s ease-in-out infinite}
-      .kslp-feed{display:flex;flex-direction:column;gap:4px;padding:9px 12px;border-radius:11px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.06);font-size:12px;color:var(--ks-text-soft,#334155)}
-      .kslp-feed-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .kslp-sched{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.08)}
-      .kslp-sched-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ks-text,#0f172a)}
-      .kslp-slist{display:flex;flex-direction:column;gap:5px}
-      .kslp-srow{display:grid;grid-template-columns:minmax(145px,180px) 1fr auto;gap:8px 12px;align-items:center;padding:7px 10px;border-radius:10px;background:var(--ks-card,#fff);border:1px solid rgba(15,23,42,.07);font-size:12px}
-      .kslp-srow.is-now{border-color:rgba(16,185,129,.55);background:rgba(16,185,129,.08)}
-      .kslp-srow.is-cont{border-style:dashed;opacity:.92}
-      .kslp-stime{display:flex;align-items:center;gap:7px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ks-text,#0f172a);white-space:nowrap}
+      .kslp-feed-wrap{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(var(--ks-ink-rgb,15,23,42),.02);border:1px solid rgba(var(--ks-ink-rgb,15,23,42),.08)}
+      .kslp-feed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ks-text,#0f172a)}
+      .kslp-feed-count{padding:2px 8px;border-radius:999px;background:rgba(var(--ks-ink-rgb,15,23,42),.06);color:var(--ks-text-muted,#64748b);font-size:11px;font-weight:700}
+      .kslp-feed-list{display:flex;flex-direction:column;gap:7px}
+      .kslp-fitem{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;background:var(--ks-card,#fff);border:1px solid rgba(var(--ks-ink-rgb,15,23,42),.07);border-left-width:3px}
+      .kslp-fitem.is-ok{border-left-color:#10b981}
+      .kslp-fitem.is-err{border-left-color:#f43f5e}
+      .kslp-fitem.is-rule{border-left-color:#3b82f6}
+      .kslp-fitem.is-warn{border-left-color:#f59e0b}
+      .kslp-fitem.is-info{border-left-color:#94a3b8}
+      .kslp-fic{width:24px;height:24px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;margin-top:1px}
+      .kslp-fic.is-ok{background:rgba(16,185,129,.15);color:#047857}
+      .kslp-fic.is-err{background:rgba(244,63,94,.14);color:#be123c}
+      .kslp-fic.is-rule{background:rgba(59,130,246,.13);color:#1d4ed8}
+      .kslp-fic.is-warn{background:rgba(245,158,11,.17);color:#b45309}
+      .kslp-fic.is-info{background:rgba(var(--ks-ink-rgb,15,23,42),.07);color:var(--ks-text-muted,#64748b)}
+      .kslp-fbody{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+      .kslp-ftop{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .kslp-fbadge{display:inline-flex;align-items:center;padding:1.5px 8px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.01em}
+      .kslp-fbadge.is-ok{background:rgba(16,185,129,.15);color:#047857}
+      .kslp-fbadge.is-err{background:rgba(244,63,94,.14);color:#be123c}
+      .kslp-fbadge.is-rule{background:rgba(59,130,246,.13);color:#1d4ed8}
+      .kslp-fbadge.is-warn{background:rgba(245,158,11,.17);color:#b45309}
+      .kslp-fbadge.is-info{background:rgba(var(--ks-ink-rgb,15,23,42),.07);color:var(--ks-text-soft,#475569)}
+      .kslp-fscore{display:inline-flex;align-items:center;padding:1.5px 7px;border-radius:999px;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;border:1px solid rgba(var(--ks-ink-rgb,15,23,42),.1);color:var(--ks-text,#0f172a);background:rgba(var(--ks-ink-rgb,15,23,42),.03)}
+      .kslp-fscore.is-ok{border-color:rgba(16,185,129,.32);color:#047857;background:rgba(16,185,129,.08)}
+      .kslp-fscore.is-err{border-color:rgba(244,63,94,.3);color:#be123c;background:rgba(244,63,94,.07)}
+      .kslp-ftime{margin-left:auto;font-size:11px;color:var(--ks-text-muted,#64748b);font-variant-numeric:tabular-nums}
+      .kslp-ftext{margin:0;font-size:12.5px;line-height:1.42;color:var(--ks-text-soft,#334155);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+      @media (max-width:1100px){.kslp-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.kslp-stat--wide{grid-column:1 / -1}}
+      @media (max-width:680px){.kslp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.kslp-stat--wide{grid-column:1 / -1}.kslp-ftime{margin-left:0}}
+      .kslp-task-wrap{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.08)}
+      .kslp-task-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ks-text,#0f172a)}
+      .kslp-task-head-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .kslp-task-next{height:26px;padding:0 10px;border-radius:999px;border:1px solid rgba(15,23,42,.14);background:var(--ks-card,#fff);color:var(--ks-text,#0f172a);font-size:11px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+      .kslp-task-next:hover{border-color:rgba(16,185,129,.55);color:#047857}
+      .kslp-task-stage{perspective:900px;view-transition-scope:all}
+      .kslp-task-card{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:var(--ks-card,#fff);border:1px solid rgba(15,23,42,.09);box-shadow:0 4px 14px rgba(15,23,42,.04);transform-style:preserve-3d;backface-visibility:hidden;transform-origin:50% 50%;transition:transform 220ms ease-in,opacity 220ms ease-in}
+      .kslp-task-card.is-live{border-color:rgba(16,185,129,.5);background:linear-gradient(135deg,rgba(16,185,129,.09),rgba(245,185,66,.05))}
+      .kslp-task-card.is-waiting{border-color:rgba(245,158,11,.42);background:rgba(245,158,11,.06)}
+      .kslp-task-card.is-paused{border-color:rgba(244,63,94,.38);background:rgba(244,63,94,.05)}
+      .kslp-task-card.is-idle{border-color:rgba(59,130,246,.3);background:rgba(59,130,246,.04)}
+      .kslp-task-card.is-flip-out{transform:rotateX(82deg) scale(.97);opacity:.18}
+      .kslp-task-card.is-flip-in{animation:kslpFlipIn 360ms cubic-bezier(.22,1,.36,1) both}
+      .kslp-task-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+      .kslp-task-badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+      .kslp-task-badge.is-live{background:rgba(16,185,129,.18);color:#047857}
+      .kslp-task-badge.is-waiting{background:rgba(245,158,11,.2);color:#92400e}
+      .kslp-task-badge.is-paused{background:rgba(244,63,94,.16);color:#be123c}
+      .kslp-task-badge.is-idle{background:rgba(59,130,246,.14);color:#1d4ed8}
       .kslp-sdot{width:7px;height:7px;border-radius:50%;background:#94a3b8;flex-shrink:0}
-      .kslp-sdot.is-now{background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.22)}
-      .kslp-sdot.is-cont{background:#3b82f6}
-      .kslp-slabel{color:var(--ks-text,#0f172a);min-width:0;line-height:1.3}
-      .kslp-now-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.18);color:#047857;font-size:10px;font-weight:800;letter-spacing:.03em;vertical-align:middle}
-      .kslp-sbadge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap}
-      .kslp-sbadge.is-browser{background:rgba(245,185,66,.18);color:#92400e}
-      .kslp-sbadge.is-api{background:rgba(59,130,246,.14);color:#1d4ed8}
-      @media (max-width:680px){.kslp-srow{grid-template-columns:1fr auto}.kslp-slabel{grid-column:1 / -1;order:3}}
+      .kslp-sdot.is-live{background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.22);animation:kslpPulse 1.5s infinite}
+      .kslp-sdot.is-waiting{background:#f59e0b}
+      .kslp-sdot.is-paused{background:#f43f5e}
+      .kslp-sdot.is-idle{background:#3b82f6}
+      .kslp-task-client{font-weight:700;color:var(--ks-text,#0f172a)}
+      .kslp-task-meta{margin-left:auto}
+      .kslp-task-body{display:flex;flex-direction:column;gap:3px;min-width:0}
+      .kslp-task-title{font-size:14.5px;color:var(--ks-text,#0f172a);line-height:1.28}
+      .kslp-task-detail{font-size:12.5px;color:var(--ks-text-soft,#334155);line-height:1.35}
+      @media (prefers-reduced-motion: reduce){
+        .kslp-task-card,.kslp-task-card.is-flip-out,.kslp-task-card.is-flip-in,.kslp-dot,.kslp-sdot,.kslp-bar{animation:none !important;transition:none !important;transform:none !important}
+        ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none !important}
+      }
+      @media (max-width:680px){.kslp-task-meta{margin-left:0}}
     `;
     document.head.appendChild(st);
   }
 
   function lpPaint(force = false) {
-    if (!LP.mount?.isConnected) return;
-    const sig = JSON.stringify([LP.loading, LP.error, LP.data?.running?.currentStep, LP.data?.running?.elapsedSec, LP.data?.running?.clientName, LP.data?.autoEnabled, LP.data?.pendingCount, LP.data?.doneTodayCount, LP.data?.lastCompleted?.finishedAt, LP.data?.recentTeamFeed?.length, LP.data?.checkedAt, (LP.scheduleData?.schedule || []).map(s => s.activeNow).join(','), LP.prod?.on, LP.prod?.pending, LP.prod?.running, LP.prod?.browsers, LP.switching]);
+    if (!LP.mount?.isConnected) {
+      lpSyncRotation(0);
+      return;
+    }
+    const tasks = lpBuildActiveTasks();
+    if (LP.taskIdx >= tasks.length) LP.taskIdx = 0;
+    const task = tasks[LP.taskIdx];
+    const sig = JSON.stringify([
+      LP.loading,
+      LP.error,
+      LP.data?.running?.currentStep,
+      LP.data?.running?.elapsedSec,
+      LP.data?.running?.clientName,
+      LP.data?.activeBots?.length,
+      LP.data?.autoEnabled,
+      LP.data?.pendingCount,
+      LP.data?.doneTodayCount,
+      LP.data?.lastCompleted?.finishedAt,
+      LP.data?.recentTeamFeed?.length,
+      LP.data?.checkedAt,
+      task.key,
+      LP.taskIdx,
+      tasks.length,
+      LP.prod?.on,
+      LP.prod?.pending,
+      LP.prod?.running,
+      LP.prod?.browsers,
+      LP.switching
+    ]);
+    lpSyncRotation(tasks.length);
     if (!force && sig === LP.sig) return;
     LP.sig = sig;
-    LP.mount.innerHTML = lpRender();
+
+    const prevKey = LP.taskKey;
+    const taskChanged = Boolean(prevKey && prevKey !== task.key);
+    const curCard = LP.mount.querySelector('.kslp-task-card');
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (taskChanged && curCard && !reduceMotion) {
+      if (LP.flipTimer) { clearTimeout(LP.flipTimer); LP.flipTimer = null; }
+      LP.flipping = true;
+      curCard.classList.remove('is-flip-in');
+      curCard.classList.add('is-flip-out');
+      const nextHtml = lpRender(task, LP.taskIdx, tasks.length);
+      LP.flipTimer = setTimeout(() => {
+        LP.flipTimer = null;
+        if (!LP.mount?.isConnected) { LP.flipping = false; return; }
+        LP.taskKey = task.key;
+        LP.mount.innerHTML = nextHtml;
+        const nextCard = LP.mount.querySelector('.kslp-task-card');
+        if (nextCard) {
+          nextCard.classList.add('is-flip-in');
+          LP.flipTimer = setTimeout(() => {
+            LP.flipTimer = null;
+            nextCard.classList.remove('is-flip-in');
+            LP.flipping = false;
+          }, 380);
+        } else {
+          LP.flipping = false;
+        }
+      }, 210);
+      return;
+    }
+
+    if (LP.flipTimer) { clearTimeout(LP.flipTimer); LP.flipTimer = null; LP.flipping = false; }
+    LP.taskKey = task.key;
+    LP.mount.innerHTML = lpRender(task, LP.taskIdx, tasks.length);
   }
 
   function initLiveProduction(el) {
@@ -857,6 +1198,8 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           if (LP.timer) { clearTimeout(LP.timer); LP.timer = null; }
+          if (LP.rotTimer) { clearInterval(LP.rotTimer); LP.rotTimer = null; }
+          if (LP.flipTimer) { clearTimeout(LP.flipTimer); LP.flipTimer = null; LP.flipping = false; }
         } else if (document.getElementById('ksLiveProductionMount')) {
           lpLoad();
         }
@@ -865,6 +1208,8 @@
     const target = el || document.getElementById('ksLiveProductionMount');
     if (!target) {
       if (LP.timer) { clearTimeout(LP.timer); LP.timer = null; }
+      if (LP.rotTimer) { clearInterval(LP.rotTimer); LP.rotTimer = null; }
+      if (LP.flipTimer) { clearTimeout(LP.flipTimer); LP.flipTimer = null; LP.flipping = false; }
       return;
     }
     injectStyles();
@@ -876,6 +1221,13 @@
         if (e.target.closest('[data-lp="reload"]')) { LP.fails = 0; lpLoad(); }
         else if (e.target.closest('[data-lp="prod-stop"]')) lpSwitchProduction(false);
         else if (e.target.closest('[data-lp="prod-start"]')) lpSwitchProduction(true);
+        else if (e.target.closest('[data-lp="next-task"]')) {
+          const list = lpBuildActiveTasks();
+          if (list.length > 1) {
+            LP.taskIdx = (LP.taskIdx + 1) % list.length;
+            lpPaint(true);
+          }
+        }
       });
     }
     lpPaint(true);

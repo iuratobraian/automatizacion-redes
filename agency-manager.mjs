@@ -1207,10 +1207,10 @@ const MASS_LOSS_LIMIT = 20;
 
 /**
  * Une dos listas por id sin perder nada (sincronización PC ↔ nube): lo que está en una sola copia queda; si está en
- * las dos gana la publicada o la de fecha más nueva (updatedAt / publishedAt / finishedAt), y ante empate la entrante.
+ * las dos gana la publicada o la de fecha más nueva (updatedAt / publishedAt / finishedAt…), y ante empate la de la PC.
  */
 export function unionByIdKeepNewest(local = [], incoming = []) {
-  const ts = x => Math.max(...['updatedAt', 'publishedAt', 'finishedAt', 'approvedAt', 'rescheduledAt'].map(k => Date.parse(x?.[k] || 0) || 0));
+  const ts = x => Math.max(...['updatedAt', 'publishedAt', 'finishedAt', 'approvedAt', 'rescheduledAt', 'captionRepairedAt', 'discardedAt', 'reviewedAt'].map(k => Date.parse(x?.[k] || 0) || 0));
   const incById = new Map(incoming.filter(x => x?.id).map(x => [x.id, x]));
   const out = [];
   const pos = new Map();
@@ -1223,7 +1223,9 @@ export function unionByIdKeepNewest(local = [], incoming = []) {
     if (!loc?.id) continue;
     if (!pos.has(loc.id)) { pos.set(loc.id, out.push(loc) - 1); continue; }
     const inc = incById.get(loc.id);
-    const localWins = (loc.status === 'published' && inc.status !== 'published') || ts(loc) > ts(inc);
+    // Empate: gana la PC (es la que produce y publica). Si ganaba la entrante, una copia del panel tomada un
+    // momento antes deshacía descartes y textos reparados que no llevan fecha (29-dic).
+    const localWins = (loc.status === 'published' && inc.status !== 'published') || ts(loc) >= ts(inc);
     if (localWins) out[pos.get(loc.id)] = loc;
   }
   return out;

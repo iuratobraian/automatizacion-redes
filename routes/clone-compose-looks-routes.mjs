@@ -213,10 +213,11 @@ export function mountCloneComposeLooksRoutes(app, deps) {
   };
   const looksView = (client) => {
     const looks = normalizeLooks(client.avatarConfig?.looks);
+    const lookIds = new Set(looks.map(l => l.id));
     const vids = (client.uploads || []).filter(isAvatarFolderVideo);
     return {
       looks: looks.map(l => ({ ...l, count: vids.filter(u => u.avatarLookId === l.id).length })),
-      unassigned: vids.filter(u => !u.avatarLookId).length,
+      unassigned: vids.filter(u => !u.avatarLookId || !lookIds.has(u.avatarLookId)).length,
       classifying: looksRuns.has(client.id)
     };
   };
@@ -283,9 +284,10 @@ export function mountCloneComposeLooksRoutes(app, deps) {
         // Mezclar: se suman los looks nuevos sin pisar los de la base (un renombre hecho mientras tanto se respeta).
         const freshLooks = normalizeLooks(c2.avatarConfig?.looks);
         for (const l of work.avatarConfig.looks || []) if (!freshLooks.some(x => x.id === l.id)) freshLooks.push(l);
+        const freshLookIds = new Set(freshLooks.map(l => l.id));
         c2.avatarConfig = { ...(c2.avatarConfig || {}), looks: normalizeLooks(freshLooks) };
-        const lookOf = new Map(work.uploads.filter(u => u.avatarLookId).map(u => [u.id, u.avatarLookId]));
-        for (const u of c2.uploads || []) if (!u.avatarLookId && lookOf.has(u.id)) u.avatarLookId = lookOf.get(u.id);
+        const lookOf = new Map(work.uploads.filter(u => u.avatarLookId && freshLookIds.has(u.avatarLookId)).map(u => [u.id, u.avatarLookId]));
+        for (const u of c2.uploads || []) if ((!u.avatarLookId || !freshLookIds.has(u.avatarLookId)) && lookOf.has(u.id)) u.avatarLookId = lookOf.get(u.id);
         saveAgencyDB(db2);
       }
     } finally {
@@ -357,7 +359,8 @@ export function mountCloneComposeLooksRoutes(app, deps) {
     try {
       const db = readAgencyDB();
       for (const c of db.clients || []) {
-        if ((c.uploads || []).some(u => isAvatarFolderVideo(u) && !u.avatarLookId)) {
+        const knownLooks = new Set(normalizeLooks(c.avatarConfig?.looks).map(l => l.id));
+        if ((c.uploads || []).some(u => isAvatarFolderVideo(u) && (!u.avatarLookId || !knownLooks.has(u.avatarLookId)))) {
           runLooksClassification(c.id).catch(err => console.warn(`[AVATAR] Looks (${c.id}): ${err.message}`));
         }
       }

@@ -25,6 +25,7 @@ import { buildDailyExecutiveSummary, recordEvolutionEvent } from '../evolution-m
 import { planDailyCloudflareBatch, generateClientImagePack } from '../cloudflare-image-studio.mjs';
 import { findPendingCarouselFolders, generateAutoCarouselsForClient } from '../carousel-director.mjs';
 import { storiesNeededForToday, generateDailyStoriesForClient } from '../story-director.mjs';
+import { auditClientCalendar, optimizeClientCalendar } from '../calendar-strategist.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
 
 export function mountAutomationSchedulers(app, deps) {
@@ -429,7 +430,7 @@ export function mountAutomationSchedulers(app, deps) {
       const dbSnap = readAgencyDB();
       const c = (dbSnap.clients || []).find(x => x.id === clientId);
       if (!c) return { notFound: true, createdCount: 0, created: [] };
-      const needed = count != null ? count : storiesNeededForToday(c);
+      const needed = count != null ? count : storiesNeededForToday(c, { startTomorrow: true });
       if (needed <= 0) return { createdCount: 0, created: [], message: 'Ya tenés cubiertos los próximos 3 meses de Historias según el plan del cliente.' };
       autoStoryBusy.add(clientId);
       try {
@@ -437,7 +438,8 @@ export function mountAutomationSchedulers(app, deps) {
         const { createdPosts, nextMemory } = await generateDailyStoriesForClient(c, {
           count: needed,
           approvalStatus: statusToUse,
-          uploadImageFn: makeStoryUploadHook(c.id)
+          uploadImageFn: makeStoryUploadHook(c.id),
+          startTomorrow: true
         });
         if (createdPosts.length) {
           updateAgencyDB((fresh) => {
@@ -472,7 +474,7 @@ export function mountAutomationSchedulers(app, deps) {
           && canClientPublishOrAutomate(c).ready
         );
         for (const c of active) {
-          if (storiesNeededForToday(c) <= 0) continue;
+          if (storiesNeededForToday(c, { startTomorrow: true }) <= 0) continue;
           await runAutoStoriesForClient(c.id).catch(err => console.warn('[AUTO-HISTORIAS cliente]', c.businessName, err.message));
         }
       } catch (e) {
@@ -498,8 +500,9 @@ export function mountAutomationSchedulers(app, deps) {
 
     // Topes diarios de producción (se pueden ajustar sin tocar código con variables de entorno)
     const AVATAR_TANDAS_PER_DAY = Math.max(1, Math.min(6, Number(process.env.KS_AVATAR_TANDAS_PER_DAY) || 3));
-    // Producción en bucle: tope alto por cuenta (lo que no entra en el día va al calendario de los días siguientes)
-    const FACTORY_REELS_PER_DAY = Math.max(1, Math.min(48, Number(process.env.KS_FACTORY_REELS_PER_DAY) || 24));
+    // Producción en bucle SIN tope diario: lo que no entra en el día va al calendario de los días siguientes.
+    // Solo para si el usuario apaga la producción. KS_FACTORY_REELS_PER_DAY > 0 pone un tope si alguna vez hace falta.
+    const FACTORY_REELS_PER_DAY = Number(process.env.KS_FACTORY_REELS_PER_DAY) > 0 ? Number(process.env.KS_FACTORY_REELS_PER_DAY) : Infinity;
     const FACTORY_QUEUE_DEPTH = Math.max(1, Math.min(6, Number(process.env.KS_FACTORY_QUEUE_DEPTH) || 2));
 
     // Auto-Avatar diario (hasta AVATAR_TANDAS_PER_DAY tandas con videos por día por cliente).
@@ -689,7 +692,7 @@ export function mountAutomationSchedulers(app, deps) {
           const target = (fresh.clients || []).find(x => x.id === c.id);
           if (!target) return;
           for (const p of target.posts || []) {
-            if (addedIds.has(p.id) && !p.scheduledAt) p.scheduledAt = regimeNextSlots(target, 'feed', 1)[0] || null;
+            if (addedIds.has(p.id) && !p.scheduledAt) p.scheduledAt = regimeNextSlots(target, 'feed', 1, { startTomorrow: true })[0] || null;
           }
           const prevCfg = target.autoContentConfig || {};
           target.autoContentConfig = {
@@ -859,5 +862,33 @@ export function mountAutomationSchedulers(app, deps) {
     };
     setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 60_000).unref();
     setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
+
+    // Agente Estratega de Calendario (Sofía Mendoza): cada 2 h audita choques, sobrecargas o piezas sin fecha y ordena solo si hace falta
+    let calOptBusy = false;
+    const runCalendarStrategistTick = () => {
+      if (calOptBusy) return;
+      calOptBusy = true;
+      try {
+        const db = readAgencyDB();
+        let changedAny = false;
+        for (const c of db.clients || []) {
+          if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) continue;
+          const audit = auditClientCalendar(c);
+          if (!audit.needsOptimization) continue;
+          const report = optimizeClientCalendar(c, { apply: true });
+          if (report.totalMoved > 0) {
+            changedAny = true;
+            console.log(`📅 [CALENDARIO] ${c.businessName || c.igHandle}: ${report.summary}`);
+          }
+        }
+        if (changedAny) saveAgencyDB(db);
+      } catch (e) {
+        console.warn('[CALENDARIO]', e.message);
+      } finally {
+        calOptBusy = false;
+      }
+    };
+    setTimeout(() => runCalendarStrategistTick(), 2 * 60_000).unref();
+    setInterval(() => runCalendarStrategistTick(), 2 * 60 * 60_000).unref();
   }
 }

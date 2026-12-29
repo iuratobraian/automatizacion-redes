@@ -90,6 +90,7 @@ const ROLE_KNOWLEDGE = {
   carousel_grid: { formats: ['carrusel'], mistakes: true },
   prompt_architect: { signals: true, hooks: true, formats: ['carrusel'], mistakes: true },
   story_director: { signals: true, formats: ['historia'], mistakes: true },
+  calendar_strategist: { signals: true, formats: ['reel', 'carrusel', 'historia'] },
   viral_researcher: { signals: true, hooks: true, mistakes: true },
   niche_problems: { hooks: true },
   marketing_consultant: { signals: true, formats: ['reel', 'carrusel', 'historia'] },

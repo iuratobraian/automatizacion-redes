@@ -54,7 +54,7 @@ export function mountClientUploadRoutes(app, deps) {
         if (isUrgent && cleanReqDate) return cleanReqDate;
         // Reparto según lo contratado (posts/reels por mes, historias por día) en los mejores días y horarios
         const kindForSlot = validFormat === 'story' ? 'story' : (validFormat === 'reel' ? 'reel' : 'feed');
-        const planned = regimeNextSlots(client, kindForSlot, 1, kindForSlot === 'reel' ? { hoursOverride: learnedHoursFor(client) } : {})[0];
+        const planned = regimeNextSlots(client, kindForSlot, 1, { startTomorrow: true, ...(kindForSlot === 'reel' ? { hoursOverride: learnedHoursFor(client) } : {}) })[0];
         if (planned) return planned;
         const postsPerDay = Math.max(1, Number(client.plan?.postsPerDay || 1));
         const objPosts = (client.objectives || []).find(o => o.unit === 'posts')?.target;
@@ -219,7 +219,7 @@ export function mountClientUploadRoutes(app, deps) {
       groupName: cleanName,
       isUrgent: Boolean(isUrgent),
       requestedPublishDate: cleanDate,
-      scheduledAt: cleanDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+      scheduledAt: cleanDate || regimeNextSlots(client, 'feed', 1, { startTomorrow: true })[0] || new Date(Date.now() + 86_400_000).toISOString(),
       autoPublish: true,
       status: approvalStatus(client),
       createdByAgent: 'Aurora OS + Karen AI',
@@ -321,7 +321,7 @@ export function mountClientUploadRoutes(app, deps) {
             groupName,
             isUrgent,
             requestedPublishDate,
-            scheduledAt: requestedPublishDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+            scheduledAt: requestedPublishDate || regimeNextSlots(client, validFormat === 'story' ? 'story' : (validFormat === 'reel' ? 'reel' : 'feed'), 1, { startTomorrow: true })[0] || new Date(Date.now() + 86_400_000).toISOString(),
             autoPublish: true,
             status: approvalStatus(client),
             createdByAgent: 'Aurora OS + Karen AI',

@@ -216,13 +216,13 @@ export function mountFactoryHelpers(app, deps) {
       .filter(h => /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(h))).map(h => String(h).padStart(5, '0'));
   }
 
-  /** Próximos horarios de reel según el régimen del cliente (leve/mediano/agresivo) y los horarios aprendidos. */
-  function nextReelPublishSlots(client, count) {
-    return regimeNextSlots(client, 'reel', count, { hoursOverride: learnedHoursFor(client) });
+  /** Próximos horarios de reel según el régimen del cliente (siempre desde mañana para no sobrecargar hoy). */
+  function nextReelPublishSlots(client, count, opts = {}) {
+    return regimeNextSlots(client, 'reel', count, { startTomorrow: true, hoursOverride: learnedHoursFor(client), ...opts });
   }
 
-  function nextStoryPublishSlots(client, count) {
-    return regimeNextSlots(client, 'story', count);
+  function nextStoryPublishSlots(client, count, opts = {}) {
+    return regimeNextSlots(client, 'story', count, { startTomorrow: true, ...opts });
   }
 
   async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null, targetDuration = 'medio', preferredContentTypes = [], useAvatar = true, learnedHints = '' }) {

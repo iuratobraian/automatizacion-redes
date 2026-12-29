@@ -348,8 +348,10 @@ export function mountReelsProductionRoutes(app, deps) {
         scheduledAt: (isSeparateSource && !isFactoryAvatarReel)
           ? null
           : (scheduleAt
-            || (!publishNow && (outFormat === 'story' ? nextStoryPublishSlots(client, 1)[0] : nextReelPublishSlots(client, 1)[0]))
-            || new Date(Date.now() + 15 * 60_000).toISOString()),
+            || (publishNow
+              ? new Date().toISOString()
+              : ((outFormat === 'story' ? nextStoryPublishSlots(client, 1)[0] : nextReelPublishSlots(client, 1)[0])
+                || new Date(`${new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })}T12:30:00-03:00`).toISOString()))),
         autoPublish,
         publishedAt: null,
         status: (isSeparateSource && !isFactoryAvatarReel) ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish'),

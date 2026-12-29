@@ -592,6 +592,43 @@
     return Boolean(s && (VIDEO_EXT_RE.test(s) || s.includes('/video/upload/') || GPHOTOS_VIDEO_RE.test(s)));
   };
 
+  window.karenResolveMediaUrl = function (url) {
+    let s = String(url || '').trim();
+    if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return s;
+    const driveFile = s.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i) || s.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([A-Za-z0-9_-]+)/i);
+    if (driveFile) return `https://lh3.googleusercontent.com/d/${driveFile[1]}=w1200`;
+    if (/^http:\/\/res\.cloudinary\.com\//i.test(s)) s = s.replace(/^http:/i, 'https:');
+    const isProtectedLocal = /^\/(media\/profiles|media\/uploads|agency-uploads)\//i.test(s);
+    const isAnyLocalMedia = isProtectedLocal || /^\/media\//i.test(s);
+    if (!isAnyLocalMedia) return s;
+    try {
+      const host = String(window.location?.hostname || '');
+      const onLocal = /^(localhost|127\.0\.0\.1)$/i.test(host);
+      if (!onLocal) {
+        const rawBridge = (typeof window.karenGetBridgeUrl === 'function' ? window.karenGetBridgeUrl() : '')
+          || localStorage.getItem('karen_bridge_url')
+          || '';
+        const bridgeBase = String(rawBridge || '').trim().replace(/\/+$/, '');
+        if (bridgeBase) s = `${bridgeBase}${s}`;
+      }
+      if (isProtectedLocal && !/[?&]token=/.test(s)) {
+        const token = localStorage.getItem('karen_admin_bridge_token')
+          || localStorage.getItem('karen_admin_token')
+          || localStorage.getItem('karen_client_token')
+          || new URLSearchParams(window.location?.search || '').get('token')
+          || '';
+        if (token) {
+          const hashIdx = s.indexOf('#');
+          const basePart = hashIdx >= 0 ? s.slice(0, hashIdx) : s;
+          const hashPart = hashIdx >= 0 ? s.slice(hashIdx) : '';
+          const sep = basePart.includes('?') ? '&' : '?';
+          s = `${basePart}${sep}token=${encodeURIComponent(token)}${hashPart}`;
+        }
+      }
+    } catch {}
+    return s;
+  };
+
   window.karenLightThumbUrl = function (url, isVideo = false) {
     const s = String(url || '').trim();
     if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return s;
@@ -637,9 +674,9 @@
   };
 
   window.karenVideoThumbUrl = function (url, explicitThumb = '') {
-    const exp = String(explicitThumb || '').trim();
+    const exp = window.karenResolveMediaUrl(explicitThumb);
     if (exp && !VIDEO_EXT_RE.test(exp) && !GPHOTOS_VIDEO_RE.test(exp)) return window.karenLightThumbUrl(exp, false);
-    const s = String(url || '').trim();
+    const s = window.karenResolveMediaUrl(url);
     if (GPHOTOS_VIDEO_RE.test(s)) return s.replace(/=dv$/i, '=w360');
     if (!s || !s.includes('res.cloudinary.com') || !s.includes('/video/upload/')) return '';
     return s
@@ -657,9 +694,9 @@
     el.replaceWith(box);
   };
 
-  window.karenHandleBrokenVideoThumb = function (imgEl, videoUrl = '') {
+  window.karenHandleBrokenVideoThumb = function (imgEl, videoUrl = '', label = 'Reel') {
     if (!imgEl || !imgEl.parentNode) return;
-    const vUrl = String(videoUrl || '').trim();
+    const vUrl = window.karenResolveMediaUrl(videoUrl);
     if (vUrl && !imgEl.dataset.triedVideoFallback) {
       const vid = document.createElement('video');
       if (imgEl.className) vid.className = imgEl.className;
@@ -669,20 +706,24 @@
       vid.muted = true;
       vid.playsInline = true;
       vid.src = vUrl.includes('#') ? vUrl : `${vUrl}#t=0.5`;
-      vid.onerror = () => window.karenShowVideoPlaceholder(vid, '🎬', 'Reel');
+      vid.onerror = () => window.karenShowVideoPlaceholder(vid, '🎬', label);
       imgEl.replaceWith(vid);
       return;
     }
-    window.karenShowVideoPlaceholder(imgEl, '🎬', 'Reel');
+    window.karenShowVideoPlaceholder(imgEl, '🎬', label);
   };
 
   window.karenPostMediaHtml = function (postOrUrl, opts = {}) {
     const isObj = postOrUrl && typeof postOrUrl === 'object';
-    const mediaUrl = isObj
+    const rawMediaUrl = isObj
       ? String(postOrUrl.mediaUrl || (Array.isArray(postOrUrl.mediaUrls) ? postOrUrl.mediaUrls[0] : '') || postOrUrl.url || '').trim()
       : String(postOrUrl || '').trim();
-    const explicitThumb = isObj ? String(postOrUrl.thumbnailUrl || opts.thumbnailUrl || '').trim() : String(opts.thumbnailUrl || '').trim();
-    const isVideo = Boolean(opts.isVideo) || (isObj && (postOrUrl.type === 'reel' || postOrUrl.type === 'video')) || window.karenIsVideoUrl(mediaUrl);
+    const rawExplicitThumb = isObj ? String(postOrUrl.thumbnailUrl || opts.thumbnailUrl || '').trim() : String(opts.thumbnailUrl || '').trim();
+    const mediaUrl = window.karenResolveMediaUrl(rawMediaUrl);
+    const explicitThumb = window.karenResolveMediaUrl(rawExplicitThumb);
+    const isStory = isObj && String(postOrUrl.type || '').toLowerCase() === 'story';
+    const videoLabel = opts.videoLabel || (isStory ? 'Historia' : 'Reel');
+    const isVideo = Boolean(opts.isVideo) || (isObj && (postOrUrl.type === 'reel' || postOrUrl.type === 'video')) || window.karenIsVideoUrl(rawMediaUrl);
     const style = opts.style || 'width:100%; height:100%; object-fit:cover; display:block;';
     const cls = opts.className || '';
     const alt = String(opts.alt || (isObj ? postOrUrl.title : '') || '').replace(/"/g, '&quot;');
@@ -693,13 +734,13 @@
     if (isVideo) {
       const thumb = window.karenVideoThumbUrl(mediaUrl, explicitThumb);
       if (thumb) {
-        return `<img src="${escAttr(thumb)}" alt="${alt}" loading="${loadMode}" decoding="async"${prioAttr} referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}')" />`;
+        return `<img src="${escAttr(thumb)}" alt="${alt}" loading="${loadMode}" decoding="async"${prioAttr} referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}', '${escAttr(videoLabel)}')" />`;
       }
       if (mediaUrl) {
         const srcWithT = mediaUrl.includes('#') ? mediaUrl : `${mediaUrl}#t=0.5`;
-        return `<video src="${escAttr(srcWithT)}" preload="none" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:var(--ks-navy);" onerror="window.karenShowVideoPlaceholder(this, '🎬', 'Reel')"></video>`;
+        return `<video src="${escAttr(srcWithT)}" preload="none" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:var(--ks-navy);" onerror="window.karenShowVideoPlaceholder(this, '🎬', '${escAttr(videoLabel)}')"></video>`;
       }
-      return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,var(--ks-card),var(--ks-raised)); color:var(--ks-text-soft); font-size:11.5px; font-weight:600;"><span style="font-size:18px; line-height:1;">🎬</span><span style="font-size:10px; opacity:.8;">Reel</span></div>`;
+      return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,var(--ks-card),var(--ks-raised)); color:var(--ks-text-soft); font-size:11.5px; font-weight:600;"><span style="font-size:18px; line-height:1;">🎬</span><span style="font-size:10px; opacity:.8;">${escAttr(videoLabel)}</span></div>`;
     }
 
     if (mediaUrl) {

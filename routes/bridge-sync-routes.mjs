@@ -378,6 +378,11 @@ export function mountBridgeSyncRoutes(app, deps) {
       // Las listas con id se UNEN: antes `...c` reemplazaba enteras las de la PC por las de la copia que llegaba,
       // y una copia vieja borraba horas de producción (29-dic: ~400 publicaciones). Lo que solo está en la PC queda;
       // si está en las dos, gana la versión más nueva (o la publicada).
+      // Régimen y plan: gana el último cambio (una copia vieja devolvía una cuenta a "agresivo")
+      if (localC && Date.parse(localC.regimeUpdatedAt || 0) > Date.parse(c.regimeUpdatedAt || 0)) {
+        merged.regime = localC.regime; merged.regimeUpdatedAt = localC.regimeUpdatedAt;
+        if (localC.plan) merged.plan = { ...(c.plan || {}), ...localC.plan };
+      }
       if (localC) for (const key of ['posts', 'producedReels', 'uploads']) {
         if (Array.isArray(localC[key]) && Array.isArray(c[key])) merged[key] = unionByIdKeepNewest(localC[key], c[key]);
       }
@@ -410,21 +415,23 @@ export function mountBridgeSyncRoutes(app, deps) {
   // Servir archivos estáticos del portal, subidas de clientes, producciones por perfil y Fábrica de Reels
   app.use('/agency-assets', express.static(agencyAssetsDir));
   app.use('/agency-uploads', (req, res, next) => {
-    const token = getClientTokenFromReq(req);
+    const token = getClientTokenFromReq(req) || String(req.query?.token || '').trim();
     const clientId = path.basename(String(req.path || '').split('/')[1] || '');
     const client = readAgencyDB().clients.find(item => item.id === clientId);
     if (!client || (client.token !== token && !isAdminToken(token))) {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
     }
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
   }, express.static(CLIENT_UPLOADS_DIR));
   app.use('/media/profiles', (req, res, next) => {
-    const token = getClientTokenFromReq(req);
+    const token = getClientTokenFromReq(req) || String(req.query?.token || '').trim();
     const slug = path.basename(String(req.path || '').split('/')[1] || '');
     const client = readAgencyDB().clients.find(item => getClientProfileSlug(item) === slug);
     if (!client || (client.token !== token && !isAdminToken(token))) {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
     }
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
   }, express.static(PROFILE_MEDIA_ROOT));
 }

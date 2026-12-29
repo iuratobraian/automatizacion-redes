@@ -3194,11 +3194,19 @@ app.put('/api/agency/client/avatar-config', async (req, res) => {
   client.avatarConfig = {
     enabled: b.enabled !== undefined ? Boolean(b.enabled) : (photoChanged ? true : (cur.enabled !== false)),
     photoUrl: nextPhoto,
+    isDefaultAvatar: b.isDefaultAvatar !== undefined ? Boolean(b.isDefaultAvatar) : (photoChanged ? false : Boolean(cur.isDefaultAvatar)),
+    defaultAvatarGeneratedAt: photoChanged ? '' : (cur.defaultAvatarGeneratedAt || ''),
+    defaultAvatarModel: photoChanged ? '' : (cur.defaultAvatarModel || ''),
+    photoCheck: photoChanged ? null : (cur.photoCheck || null),
+    profilePicCheck: cur.profilePicCheck || null,
     niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
     customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
     style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
     ...avatarVoicePatch(b, cur),
     ...(photoChanged && b.requested === undefined ? { requested: true } : {}),
+    // Conservar los looks y el look actual para no dejar clips huérfanos ni dividir el mismo vestuario.
+    looks: Array.isArray(cur.looks) ? cur.looks : [],
+    currentLookId: String(cur.currentLookId || ''),
     updatedAt: new Date().toISOString()
   };
   let notice = null;
@@ -3255,11 +3263,19 @@ app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
   client.avatarConfig = {
     enabled: b.enabled !== undefined ? Boolean(b.enabled) : (cur.enabled !== false),
     photoUrl: b.photoUrl !== undefined ? String(b.photoUrl || '').trim() : (cur.photoUrl || ''),
+    isDefaultAvatar: b.isDefaultAvatar !== undefined ? Boolean(b.isDefaultAvatar) : Boolean(cur.isDefaultAvatar),
+    defaultAvatarGeneratedAt: cur.defaultAvatarGeneratedAt || '',
+    defaultAvatarModel: cur.defaultAvatarModel || '',
+    photoCheck: cur.photoCheck || null,
+    profilePicCheck: cur.profilePicCheck || null,
     niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
     customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
     style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
     ...avatarVoicePatch(b, cur),
     ...(Array.isArray(b.usedHooks) ? { usedHooks: b.usedHooks.map(h => String(h || '').replace(/×/g, '').trim()).filter(Boolean).slice(-300) } : {}),
+    // Conservar los looks y el look actual para no dejar clips huérfanos ni dividir el mismo vestuario.
+    looks: Array.isArray(cur.looks) ? cur.looks : [],
+    currentLookId: String(cur.currentLookId || ''),
     updatedAt: new Date().toISOString()
   };
   await saveDB(db);
@@ -7135,7 +7151,16 @@ app.put('/api/agency/admin/clients/:id/uploads/group/:groupId', async (req, res)
 app.get('/api/agency/sync/export', async (req, res) => {
   const db = await readDB();
   const { agencyProspects, agencyProspectRuns, factoryLibrary, ...syncDb } = db || {};
-  res.json({ success: true, db: syncDb });
+  // Vercel corta respuestas de más de 4,5 MB y la base ya anda por ese tamaño: se manda comprimida (el navegador la abre solo)
+  const body = JSON.stringify({ success: true, db: syncDb });
+  if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    const { gzipSync } = await import('node:zlib');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    return res.end(gzipSync(Buffer.from(body)));
+  }
+  res.type('application/json').send(body);
 });
 
 // Pixabay + Pexels (APIs oficiales): fotos, ilustraciones, vectores y videos libres

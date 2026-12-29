@@ -94,7 +94,9 @@
   const handleOf = (c) => '@' + String(c.igHandle || '').replace(/^@/, '');
   const nameOf = (c) => c.businessName || c.name || handleOf(c);
   const typeLabel = (p) => p.type === 'reel' ? 'Reel' : p.type === 'story' ? 'Historia' : (Array.isArray(p.mediaUrls) && p.mediaUrls.length > 1) ? 'Carrusel' : 'Foto';
-  const PENDING = ['pending_approval', 'pending_publish', 'scheduled'];
+  const PENDING = ['pending_approval', 'pending_publish', 'scheduled', 'publishing'];
+  const ACTIVE_POST_STATUSES = new Set(['published', ...PENDING]);
+  const effectivePostDate = (p) => p?.status === 'published' ? (p.publishedAt || p.scheduledAt || '') : (p?.scheduledAt || p?.publishedAt || '');
   const isConnected = (c) => Boolean(c.metaInstagramConnected || c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt);
   const unreadDms = (c) => (c.dms || []).filter(d => d.direction === 'received' && !['replied', 'auto_replied', 'filtered_manual'].includes(d.status));
   const pendingComments = (c) => (c.comments || []).filter(x => !x.status || x.status === 'pending').length;
@@ -128,8 +130,15 @@
   }
   function weekStats(c) {
     const now = new Date(), dow = (now.getDay() + 6) % 7;
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow), end = new Date(start.getTime() + 7 * 86400000);
-    const inWeek = (c.posts || []).filter(p => { const t = postDate(p); if (!t) return false; const d = new Date(t); return d >= start && d < end; });
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + 7);
+    const inWeek = (c.posts || []).filter(p => {
+      if (!p || !ACTIVE_POST_STATUSES.has(p.status)) return false;
+      const t = effectivePostDate(p);
+      if (!t) return false;
+      const d = new Date(t);
+      return !isNaN(d) && d >= start && d < end;
+    });
     return { done: inWeek.filter(p => p.status === 'published').length, total: inWeek.length };
   }
 
@@ -179,7 +188,7 @@
       <div class="ksx-kpi-val"><span class="ksx-display ${gold || tone === 'c-err' ? tone : ''}">${value}</span><span class="ksx-body-sm ksx-kpi-sub">${sub}</span>${isClick ? ic('chevron_right', 'ksx-kpi-go') : ''}</div></article>`;
   }
   function dayBanner(done, total, missing) {
-    const pct = total ? Math.round(done / total * 100) : 0;
+    const pct = total ? Math.min(100, Math.max(0, Math.round(done / total * 100))) : 0;
     const txt = total > 0 ? `${done} de ${total} hechas · ${missing > 0 ? `${missing} faltan hoy` : 'todo publicado ✨'}` : 'Sin publicaciones hoy';
     return `<a href="#" role="button" data-a="todayPublished" aria-label="Progreso de hoy en todas las cuentas" class="ksx-card ksx-banner ksx-click" style="text-decoration:none">
       <div class="ksx-between"><div style="min-width:0"><span class="ksx-label">${ic('today', 'c-ter')}Progreso del día</span><p class="ksx-title-lg">${txt}</p></div><span class="ksx-display c-ter">${pct}%</span></div>
@@ -187,7 +196,7 @@
       <div class="ksx-between c-var"><span class="ksx-body-sm">Ver ${done === 1 ? 'link publicado' : `los ${done} links publicados`} y pendientes de hoy</span>${ic('arrow_forward', 'ksx-hint-ic')}</div></a>`;
   }
   function weekBanner(done, total, accounts) {
-    const pct = total ? Math.round(done / total * 100) : 0;
+    const pct = total ? Math.min(100, Math.max(0, Math.round(done / total * 100))) : 0;
     return `<div role="button" tabindex="0" data-a="statDetail" data-k="week" aria-label="Progreso de la semana por cliente" class="ksx-card ksx-banner ksx-click">
       <div class="ksx-between"><div style="min-width:0"><span class="ksx-label">${ic('date_range', 'c-sec')}Progreso de la semana</span><p class="ksx-title-lg">${done} de ${total} hechas</p></div><span class="ksx-display c-sec">${pct}%</span></div>
       <div class="ksx-bar gold"><div style="width:${pct}%"></div></div>
@@ -201,8 +210,8 @@
       const ws0 = weekStats(c); wDone += ws0.done; wTotal += ws0.total;
       (c.posts || []).forEach(p => {
         if (p.status === 'pending_approval') approvals.push({ c, p });
-        if (p.status === 'published' && dayOf(p.publishedAt) === today) { published++; todayPublished.push({ c, p }); }
-        if (p.scheduledAt && dayOf(p.scheduledAt) === today && ['pending_approval', 'pending_publish', 'scheduled'].includes(p.status)) todayPosts.push({ c, p });
+        if (p.status === 'published' && dayOf(effectivePostDate(p)) === today) { published++; todayPublished.push({ c, p }); }
+        if (p.scheduledAt && dayOf(p.scheduledAt) === today && PENDING.includes(p.status)) todayPosts.push({ c, p });
       });
       dmsN += unreadDms(c).length; comN += pendingComments(c); msgs += unreadDms(c).length + pendingComments(c);
       const b = billingInfo(c); if (b.days != null && b.days >= 0 && b.days <= 7) dueSoon++;
@@ -1991,10 +2000,15 @@
     if (!entry) loadAvatarLooks(c);
     const looks = avatarLooksOf(c);
     const byLook = new Map();
-    for (const u of vids) { const k = lookKeyOf(u); if (!byLook.has(k)) byLook.set(k, []); byLook.get(k).push(u); }
+    const validLookIds = new Set(looks.map(l => l.id));
+    for (const u of vids) {
+      const rawK = lookKeyOf(u);
+      // Si un clip apunta a un look que no existe en la lista, no crear una tarjeta fantasma «Look».
+      const k = (rawK !== '_none' && validLookIds.has(rawK)) ? rawK : '_none';
+      if (!byLook.has(k)) byLook.set(k, []);
+      byLook.get(k).push(u);
+    }
     const cards = looks.map(l => ({ ...l, items: byLook.get(l.id) || [] }));
-    // Clips con un look que todavía no llegó a la lista: igual se ven
-    for (const [k, items] of byLook) if (k !== '_none' && !looks.some(l => l.id === k)) cards.push({ id: k, name: 'Look', photoUrl: '', items });
     if (byLook.get('_none')?.length) cards.push({ id: '_none', name: 'Sin ordenar', photoUrl: '', items: byLook.get('_none') });
     const classifying = Boolean(entry?.classifying);
     const errBox = entry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(entry.error)}</div>` : '';
@@ -2763,6 +2777,40 @@
   const COLORS = { pub: ['rgba(16,185,129,0.16)', 'var(--ks-green-text)'], prog: ['rgba(245,185,66,0.16)', 'var(--ks-gold-text)'], ok: ['rgba(225,29,137,0.2)', 'var(--ks-pink-text)'] };
   const kindOf = (p) => p.status === 'published' ? 'pub' : p.status === 'pending_approval' ? 'ok' : 'prog';
   const COUNTED = ['scheduled', 'pending_publish', 'published', 'pending_approval'];
+  const CAL_VISIBLE = new Set(['published', 'scheduled', 'pending_publish', 'pending_approval', 'publishing']);
+  const PLACEHOLDER_TITLE_RE = /^(\.\.\.|…|primera frase (natural|gancho)|sin t[íi]tulo|publicaci[oó]n|(photo|img|image|video|clip|reel)[_-]?\d[\w.-]*)$/i;
+  function postDisplayTitle(p) {
+    const cands = [
+      p?.title,
+      p?.carouselSlides?.[0]?.headline,
+      p?.hook,
+      String(p?.caption || '').split('\n').map(l => l.trim()).find(Boolean)
+    ];
+    for (const raw of cands) {
+      const s = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (s && s.length > 2 && !PLACEHOLDER_TITLE_RE.test(s)) return s;
+    }
+    return '';
+  }
+  function findDayOverlapIds(posts) {
+    const overlapIds = new Set();
+    const timed = posts
+      .map(p => ({ p, ts: Date.parse(postDate(p)) }))
+      .filter(x => Number.isFinite(x.ts));
+    for (let i = 0; i < timed.length; i++) {
+      for (let j = i + 1; j < timed.length; j++) {
+        const a = timed[i], b = timed[j];
+        const diffMin = Math.abs(a.ts - b.ts) / 60_000;
+        const aFR = a.p.type !== 'story', bFR = b.p.type !== 'story';
+        const minGap = (aFR && bFR) ? 90 : 30;
+        if (diffMin < minGap) {
+          overlapIds.add(String(a.p.id));
+          overlapIds.add(String(b.p.id));
+        }
+      }
+    }
+    return overlapIds;
+  }
   /** Cupo del mes que se ve en el calendario: usado / contratado por tipo. */
   function quotaStrip(c) {
     const ym = `${S.calY}-${pad(S.calM + 1)}`;
@@ -2778,14 +2826,15 @@
     return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
       ${chip('Feed del mes', feed, qf)}${chip('Reels del mes', reels, qr)}
       ${qs ? `<span style="padding:6px 10px;border-radius:999px;background:var(--ks-navy);border:1px solid rgba(var(--ks-ink-rgb),0.1);font-size:13px"><span style="color:var(--ks-text-muted)">Historias</span> <strong style="color:var(--ks-gold-text)">${qs} por día</strong></span>` : ''}
-      <span style="${T.muted};font-size:12px">${qf || qr ? 'El bot reparte lo contratado en los mejores días y horarios, sin pasarse.' : 'Sin cupo en el plan: se usa el régimen diario.'}</span></div>`;
+      <span style="${T.muted};font-size:12px">Ritmo rotativo por crecimiento: el agente alterna días, formatos y horarios (mañana, mediodía, tarde y noche) sin saturar la cuenta.</span></div>`;
   }
   function renderCalendario(c) {
     const first = new Date(S.calY, S.calM, 1), lead = (first.getDay() + 6) % 7;
     const dim = new Date(S.calY, S.calM + 1, 0).getDate();
     const total = Math.ceil((lead + dim) / 7) * 7, today = todayStr();
+    const visiblePosts = (c.posts || []).filter(p => p && CAL_VISIBLE.has(p.status));
     const byDay = {};
-    (c.posts || []).forEach(p => { const d = dayOf(postDate(p)); if (d) (byDay[d] = byDay[d] || []).push(p); });
+    visiblePosts.forEach(p => { const d = dayOf(postDate(p)); if (d) (byDay[d] = byDay[d] || []).push(p); });
     const sel = S.calDay || today;
     let cells = '';
     for (let i = 0; i < total; i++) {
@@ -2795,15 +2844,22 @@
       const isToday = ds === today, isSel = ds === sel;
       // Día cargado: más de 2 fotos/reels el mismo día (las historias no cuentan) le quita alcance a la cuenta
       const heavy = ps.filter(p => p.type !== 'story' && COUNTED.includes(p.status)).length > 2;
-      cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="event.preventDefault();this.classList.remove('drag-over');window.handleCalendarDrop?.(event,'${ds}')" ${heavy ? 'title="Día cargado: más de 2 publicaciones de feed/reel"' : 'title="Clic para ver las publicaciones del día · Soltá acá para mover una publicación"'} style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:var(--ks-navy);cursor:pointer;border:1px solid ${heavy ? '#fb7185' : isToday || isSel ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.05)'}">
-        <div style="font-size:12px;color:${isToday ? 'var(--ks-gold-text)' : 'var(--ks-text-soft)'};font-weight:700">${n}</div>
-        ${ps.slice(0, 2).map(p => { const [bg, fg] = COLORS[kindOf(p)]; const drag = p.status !== 'published'; return `<div ${drag ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId"` : ''} data-post-id="${esc(p.id)}" onclick="event.stopPropagation();window.openPendingPreviewModal?.(this.dataset.postId)" title="${esc((p.title || p.caption || typeLabel(p)).slice(0, 80))}${drag ? ' · Arrastrá a otro día para mover' : ''}" style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:${drag ? 'grab' : 'pointer'}">${typeLabel(p)}</div>`; }).join('')}
+      const dayOverlaps = findDayOverlapIds(ps);
+      const hasOverlap = dayOverlaps.size > 0;
+      const cellTitle = hasOverlap
+        ? 'Atención: hay publicaciones con horario muy junto o encimado'
+        : heavy ? 'Día cargado: más de 2 publicaciones de feed/reel'
+        : 'Clic para ver las publicaciones del día · Soltá acá para mover una publicación';
+      cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="event.preventDefault();this.classList.remove('drag-over');window.handleCalendarDrop?.(event,'${ds}')" title="${cellTitle}" style="min-height:88px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;background:var(--ks-navy);cursor:pointer;border:1px solid ${heavy ? '#fb7185' : hasOverlap ? '#f59e0b' : isToday || isSel ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.05)'}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px"><span style="font-size:12px;color:${isToday ? 'var(--ks-gold-text)' : 'var(--ks-text-soft)'};font-weight:700">${n}</span>${hasOverlap ? `<span title="Hay horarios encimados este día" style="font-size:10px;font-weight:800;color:#b45309;background:rgba(245,158,11,0.2);padding:1px 5px;border-radius:999px">⚠ ${dayOverlaps.size}</span>` : ''}</div>
+        ${ps.slice(0, 2).map(p => { const [bg, fg] = COLORS[kindOf(p)]; const drag = p.status !== 'published'; const shortT = postDisplayTitle(p).slice(0, 18); const chipTxt = shortT ? `${typeLabel(p)} · ${shortT}` : typeLabel(p); return `<div ${drag ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain',this.dataset.postId);window._ksDraggingPostId=this.dataset.postId"` : ''} data-post-id="${esc(p.id)}" onclick="event.stopPropagation();window.openPendingPreviewModal?.(this.dataset.postId)" title="${esc((postDisplayTitle(p) || typeLabel(p)).slice(0, 90))}${drag ? ' · Arrastrá a otro día para mover' : ''}" style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:${drag ? 'grab' : 'pointer'}">${esc(chipTxt)}</div>`; }).join('')}
         ${ps.length > 2 ? `<div style="font-size:11px;color:var(--ks-text-muted);font-weight:700">+${ps.length - 2} más</div>` : ''}</div>`;
     }
     const dayPosts = (byDay[sel] || []).slice().sort((a, b) => String(postDate(a)).localeCompare(String(postDate(b))));
+    const dayOverlapIds = findDayOverlapIds(dayPosts);
     const sd = new Date(sel + 'T12:00:00');
     const dayTitle = sd.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' }).replace(/^./, m => m.toUpperCase());
-    const noDate = (c.posts || []).filter(p => ['pending_approval', 'pending_publish'].includes(p.status) && !p.scheduledAt);
+    const noDate = visiblePosts.filter(p => ['pending_approval', 'pending_publish', 'scheduled'].includes(p.status) && !p.scheduledAt);
     S.lastNoDateIds = noDate.map(p => String(p.id));
     for (const id of [...S.pendingSel]) {
       if (!S.lastNoDateIds.includes(id)) S.pendingSel.delete(id);
@@ -2816,6 +2872,7 @@
             <h1 style="margin:0;font-family:'Playfair Display',serif;font-size:24px">${MONTHS[S.calM]}${S.calY !== new Date().getFullYear() ? ' ' + S.calY : ''}</h1>
             <button type="button" data-a="calMonth" data-d="-1" aria-label="Mes anterior" style="width:40px;height:40px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.12);background:transparent;color:var(--ks-text)">‹</button>
             <button type="button" data-a="calMonth" data-d="1" aria-label="Mes siguiente" style="width:40px;height:40px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.12);background:transparent;color:var(--ks-text)">›</button>
+            <button type="button" data-a="optimizeCalendar" data-cid="${esc(c.id)}" style="${T.btnGold};height:36px;padding:0 14px;display:inline-flex;align-items:center;gap:6px" title="El agente separa horarios encimados y ordena los temas del calendario">✨ Ordenar calendario</button>
             <div style="margin-left:auto;display:flex;gap:12px;font-size:12px;color:var(--ks-text-soft);flex-wrap:wrap">${legend('#10b981', 'Publicado')}${legend('#f5b942', 'Programado')}${legend('#e11d89', 'Para aprobar')}</div>
           </div>
           ${quotaStrip(c)}
@@ -2824,15 +2881,24 @@
         </section>
         <aside class="ksd-phone" style="flex:1 1 330px;max-width:360px;min-width:0;display:flex;flex-direction:column;gap:14px">
           <div style="${T.card};padding:18px;border:1px solid rgba(245,185,66,0.22)">
-            <h2 style="${T.h2}">${esc(dayTitle)}</h2>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <h2 style="${T.h2}">${esc(dayTitle)}</h2>
+              ${dayOverlapIds.size ? `<span style="font-size:11px;font-weight:700;color:#b45309;background:rgba(245,158,11,0.18);padding:3px 8px;border-radius:999px">⚠ ${dayOverlapIds.size} muy juntas</span>` : ''}
+            </div>
             ${dayPosts.length ? dayPosts.map(p => {
               const isErr = p.publishState === 'error' && p.status !== 'published';
+              const isOv = dayOverlapIds.has(String(p.id));
               const k = kindOf(p), why = isErr ? 'Error al publicar (en cola)' : p.status === 'published' ? 'Publicada' : p.status === 'pending_approval' ? 'Espera tu aprobación' : p.status === 'scheduled' ? 'Programada' : 'Lista para publicar';
-              return `<div data-a="preview" data-id="${esc(p.id)}" style="display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:var(--ks-navy);cursor:pointer">
-                <div style="width:44px;height:44px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden">${postThumb(p)}</div>
-                <div style="flex:1;min-width:0;font-size:13px"><strong>${typeLabel(p)}${postDate(p) ? ' · ' + hhmm(postDate(p)) : ''}</strong><br><span style="color:${isErr ? 'var(--ks-rose-text)' : k === 'ok' ? 'var(--ks-pink-text)' : k === 'pub' ? 'var(--ks-green-text)' : 'var(--ks-text-muted)'}">${why}</span></div>
-                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" style="height:34px;padding:0 10px;border-radius:8px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:12px">Aprobar</button>` : ''}
-                ${p.status === 'published' ? `<button type="button" data-a="republish" data-id="${esc(p.id)}" title="Volver a publicar" style="height:34px;padding:0 9px;border-radius:8px;border:1px solid rgba(245,185,66,0.4);background:rgba(245,185,66,0.12);color:var(--ks-gold-text);font-size:12px;cursor:pointer">🔄</button>` : ''}</div>`;
+              const niceTitle = postDisplayTitle(p);
+              return `<div data-a="preview" data-id="${esc(p.id)}" style="display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:var(--ks-navy);cursor:pointer;border:1px solid ${isOv ? 'rgba(245,158,11,0.45)' : 'transparent'}">
+                <div style="width:48px;height:48px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden">${postThumb(p)}</div>
+                <div style="flex:1;min-width:0;font-size:13px;display:flex;flex-direction:column;gap:2px">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><strong>${typeLabel(p)}${postDate(p) ? ' · ' + hhmm(postDate(p)) : ''}</strong>${isOv ? `<span title="Horario muy junto con otra publicación" style="font-size:10px;font-weight:700;color:#b45309;background:rgba(245,158,11,0.2);padding:1px 5px;border-radius:999px">Encimada</span>` : ''}</div>
+                  ${niceTitle ? `<span title="${esc(niceTitle)}" style="font-size:12px;color:var(--ks-text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25">${esc(niceTitle)}</span>` : ''}
+                  <span style="font-size:11.5px;color:${isErr ? 'var(--ks-rose-text)' : k === 'ok' ? 'var(--ks-pink-text)' : k === 'pub' ? 'var(--ks-green-text)' : 'var(--ks-text-muted)'}">${why}</span>
+                </div>
+                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" style="height:34px;padding:0 10px;border-radius:8px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:12px;flex:0 0 auto">Aprobar</button>` : ''}
+                ${p.status === 'published' ? `<button type="button" data-a="republish" data-id="${esc(p.id)}" title="Volver a publicar" style="height:34px;padding:0 9px;border-radius:8px;border:1px solid rgba(245,185,66,0.4);background:rgba(245,185,66,0.12);color:var(--ks-gold-text);font-size:12px;cursor:pointer;flex:0 0 auto">🔄</button>` : ''}</div>`;
             }).join('') : `<div style="${T.muted}">No hay publicaciones este día.</div>`}
             <button type="button" data-a="schedule" data-d="${sel}" style="${T.btnGrad}">+ Programar en este día</button>
           </div>
@@ -2853,7 +2919,7 @@
               <button type="button" data-a="pendToggle" data-id="${esc(p.id)}" aria-label="Seleccionar" style="width:22px;height:22px;border-radius:6px;border:1px solid ${pOn ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.24)'};background:${pOn ? '#f5b942' : 'transparent'};color:#040712;font-size:12px;font-weight:900;flex:0 0 auto;cursor:pointer;display:grid;place-items:center">${pOn ? '✓' : ''}</button>
               <div data-a="preview" data-id="${esc(p.id)}" style="width:44px;height:44px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden;cursor:pointer" title="Ver video o imagen">${postThumb(p)}</div>
               <div data-a="preview" data-id="${esc(p.id)}" style="flex:1;min-width:0;font-size:12.5px;cursor:pointer">
-                <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ks-text)">${esc(p.title || 'Publicación')}</strong>
+                <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ks-text)">${esc(postDisplayTitle(p) || 'Publicación')}</strong>
                 <span style="color:var(--ks-text-muted)">${typeLabel(p)} · ${p.status === 'pending_approval' ? 'Espera aprobación' : 'Sin fecha'}</span>
               </div>
               <div style="display:flex;gap:4px;flex:0 0 auto">
@@ -3350,7 +3416,15 @@
     else html = renderPage(S.section);
     // Mantener el foco del buscador mientras se re-dibuja
     const hadFocus = document.activeElement?.id === 'ksdSearch';
-    el.innerHTML = html;
+    const sectorBarHtml = `<div style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:12px 24px 0;display:flex;justify-content:flex-end;align-items:center"><div id="ksSectorBarMount"></div></div>`;
+    el.innerHTML = sectorBarHtml + html;
+    try {
+      window.KSTeamChat?.setContext?.({
+        sector: (S.clientId && c) ? S.tab : S.section,
+        clientId: (S.clientId && c) ? c.id : '',
+        clientName: (S.clientId && c) ? nameOf(c) : ''
+      });
+    } catch {}
     if (!S.clientId && S.section === 'inicio') window.KSLiveProduction?.mount?.($id('ksLiveProductionMount'));
     if (!S.clientId && S.section === 'prospectos') window.KSProspects?.mount($id('ksProspectsMount'));
     if (!S.clientId && S.section === 'sala') window.KSSalaTrabajo?.mount($id('ksSalaMount'));
@@ -4296,7 +4370,7 @@
               ${pendList.map(({ c, p }) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.22);font-size:13px;">
                 <span style="color:var(--ks-gold-strong);font-weight:700;width:48px;">${hhmm(p.scheduledAt)}</span>
                 <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(handleOf(c))} · ${typeLabel(p)} · ${esc(p.title || 'Publicación')}</span>
-                <span style="font-size:11px;color:var(--ks-text-soft);">${p.status === 'pending_approval' ? 'Por aprobar' : 'Programada'}</span>
+                <span style="font-size:11px;color:var(--ks-text-soft);">${p.status === 'pending_approval' ? 'Por aprobar' : p.status === 'publishing' ? 'Publicando…' : p.status === 'pending_publish' ? 'Lista para publicar' : 'Programada'}</span>
                 <button type="button" class="ksx-act ${p.status === 'pending_approval' ? 'pri' : 'ghost'}" data-go-cid="${esc(c.id)}" data-go-tab="calendario">${p.status === 'pending_approval' ? 'Revisar' : 'Abrir'}</button>
               </div>`).join('')}
             </div></div>`
@@ -4560,6 +4634,24 @@
     schedule: (el) => {
       $id('openComposerModalBtn')?.click();
       setTimeout(() => { const i = $id('postScheduledAt'); if (i) { i.value = `${el.dataset.d}T12:00`; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); } }, 250);
+    },
+    optimizeCalendar: async (el) => {
+      const cid = el?.dataset?.cid || S.clientId;
+      if (!cid) return;
+      const prevTxt = el.textContent;
+      el.disabled = true;
+      el.textContent = 'Ordenando…';
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${encodeURIComponent(cid)}/calendar/optimize`, { method: 'POST' });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo ordenar el calendario');
+        toast(`✨ ${res.summary || 'Calendario ordenado'}`);
+        await g('loadOverview')?.(true);
+      } catch (err) {
+        toast(String(err.message || err));
+      } finally {
+        el.disabled = false;
+        el.textContent = prevTxt;
+      }
     },
     approve: async (el) => {
       const btn = el; btn.disabled = true; btn.textContent = 'Aprobando…';

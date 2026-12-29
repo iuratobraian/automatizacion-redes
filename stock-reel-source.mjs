@@ -61,10 +61,14 @@ export async function fetchStockReelClip(client = {}, { topic = '', env = proces
     ...[...videoQueriesForNiche(niche)].sort(() => Math.random() - 0.5).map(q => ({ q, lang: 'en' })),
     ...(topicQ ? [{ q: topicQ, lang: 'es' }] : [])
   ];
+  // Las primeras páginas se agotan rápido (29-dic: Modo Vida frenó en 20 reels sin stock nuevo): cuanto más stock
+  // usado, más hondo se busca, con azar para no repetir siempre el mismo orden
+  const maxPage = Math.min(10, 2 + Math.floor(used.size / 10));
   for (const { q: raw, lang } of queries) {
+    const stockPage = 1 + Math.floor(Math.random() * maxPage);
     let res;
     try {
-      res = await searchStockFn({ q: sanitizeStockQuery(raw, niche), kind: 'video', orientation: 'vertical', lang, page: 1 + Math.floor(Math.random() * 2), key, pexels });
+      res = await searchStockFn({ q: sanitizeStockQuery(raw, niche), kind: 'video', orientation: 'vertical', lang, page: stockPage, key, pexels });
     } catch { continue; }
     if (!res?.ok || !Array.isArray(res.items)) continue;
     const candidates = res.items.filter(it => {

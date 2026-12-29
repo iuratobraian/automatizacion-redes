@@ -42,3 +42,9 @@ test('sync: gana la versión más nueva y la publicada no vuelve atrás', () => 
   const out = Object.fromEntries(unionByIdKeepNewest(local, incoming).map(x => [x.id, x.status]));
   assert.deepEqual(out, { p1: 'published', p2: 'pending_approval' });
 });
+
+test('sync: ante empate gana la PC (una copia vieja del panel no deshace un descarte sin fecha)', () => {
+  const local = [{ id: 'p', status: 'discarded', caption: 'texto reparado' }];
+  const incoming = [{ id: 'p', status: 'scheduled', caption: '...' }];
+  assert.equal(unionByIdKeepNewest(local, incoming)[0].status, 'discarded');
+});

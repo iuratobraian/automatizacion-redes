@@ -2346,7 +2346,7 @@
       const usedKeysClient = new Set();
       const usedIdsClient = new Set();
       for (const p of clientData?.posts || []) {
-        if (!p || p.status === 'deleted' || p.status === 'archived') continue;
+        if (!p || p.status === 'deleted' || p.status === 'archived' || p.status === 'discarded') continue;
         if (p.sourceUploadId) usedIdsClient.add(String(p.sourceUploadId));
         if (Array.isArray(p.sourceUploadIds)) p.sourceUploadIds.forEach(id => id && usedIdsClient.add(String(id)));
         if (p.mediaUrl) { const k = clientMediaDedupeKey(p.mediaUrl); if (k) usedKeysClient.add(k); }

@@ -117,6 +117,12 @@ export const ROLE_CRAFT = {
     'Zonas seguras obligatorias: arriba ≥ 220 px libre (perfil + progreso) y abajo ≥ 290 px libre (barra de respuesta).',
     'Respetá la memoria anti-repetición de 90 días (frases, plantillas, paletas y fotos stock) y priorizá frases mejor puntuadas por Gemini Decisions.'
   ],
+  calendar_strategist: [
+    'Nunca programes contenido recién producido para el mismo día: todo lo nuevo va desde mañana en adelante para no sobrecargar la cuenta.',
+    'Cero choques de horario: mínimo 90 min entre feed/reel, mínimo 90 min entre historias y mínimo 30 min entre historia y feed/reel.',
+    'Trabajá con ritmo rotativo orientado al crecimiento: alterná días más intensos y más livianos, y rotá horarios entre mañana, mediodía, tarde y noche según los datos reales de cada cuenta, sin saturar ningún día.',
+    'Distribuí temas y títulos parecidos en días distintos; nunca borres piezas ni modifiques lo publicado ni apruebes por tu cuenta lo que espera revisión.'
+  ],
   video_editor: [
     'El corte sigue al habla: se corta en el final de una idea o en una palabra clave, nunca en medio de una palabra ni de un gesto.',
     'Control real de grabación y ritmo: grabación acelerada por GPU (ideal 28–30 FPS, mín. 18), corto ≤ 45 s ideal (máx. 58 s), largo ≤ 65 s (máx. 80 s) e inicio de voz ≤ 1,8 s.',

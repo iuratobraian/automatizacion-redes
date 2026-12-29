@@ -214,9 +214,9 @@ export function mountMetaAiRoutes(app, deps) {
     let changedRound = false;
     for (const client of (db.clients || []).filter(metaEligible)) {
       const clientProdMode = normalizeProductionMode(null, client.autoContentConfig);
-      for (const day of [today, tomorrow]) {
+      for (const day of [tomorrow]) {
         const st = dayStatus(client, day);
-        // a) Feed e historias faltantes: se completan con fotos del cliente sin usar (no en modo 100% fábrica orgánica)
+        // a) Feed e historias faltantes: se completan con fotos del cliente sin usar (no en modo 100% fábrica orgánica, y siempre desde mañana para no sobrecargar hoy)
         if (clientProdMode !== 'factory_full') {
           for (const kind of ['feed', 'story']) {
             let missing = st.missing[kind];
@@ -225,8 +225,8 @@ export function mountMetaAiRoutes(app, deps) {
             const fc = (fresh.clients || []).find(c => c.id === client.id);
             const activeSourceIds = new Set((fc?.posts || []).filter(p => p && (p.status === 'pending_approval' || p.status === 'scheduled') && p.sourceUploadId).map(p => p.sourceUploadId));
             const images = (fc?.uploads || []).filter(u => u.type === 'image' && u.status === 'pending' && u.targetFormat === kind && !activeSourceIds.has(u.id));
-            // Se calcula desde ahora (el reparto del mes depende de hoy) y se toman solo los horarios de ese día
-            const slots = regimeNextSlots(fc, kind, 12, { maxDays: day === today ? 1 : 2 })
+            // Siempre desde mañana (startTomorrow: true) para no sumar publicaciones en el día en curso
+            const slots = regimeNextSlots(fc, kind, 12, { maxDays: 2, startTomorrow: true })
               .filter(s => regimeDayKey(s) === day)
               .slice(0, Math.min(missing, images.length, 3));
             for (let i = 0; i < slots.length; i++) {

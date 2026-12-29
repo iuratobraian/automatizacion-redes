@@ -20,7 +20,7 @@ export const REGIMES = {
   },
   agresivo: {
     id: 'agresivo', label: 'Agresivo', reels: 2, feed: 2, stories: 8, maxFeedReel: 4,
-    hours: { reel: ['12:30', '19:30'], feed: ['10:00', '16:30'], story: ['09:00', '10:45', '12:30', '14:15', '16:00', '17:45', '19:45', '21:45'] }
+    hours: { reel: ['12:30', '19:30'], feed: ['10:00', '16:30'], story: ['09:00', '10:45', '13:15', '15:00', '16:45', '18:30', '20:15', '21:45'] }
   }
 };
 export const REGIME_IDS = Object.keys(REGIMES);
@@ -110,6 +110,11 @@ export const PRIME_HOURS = {
   story: ['09:30', '12:00', '15:30', '18:30', '21:30', '10:45', '14:15', '20:30']
 };
 const MIN_GAP_MS = 90 * 60_000; // feed y reel del mismo día, separados al menos 1 h 30
+export const SAFE_DAILY_CAPS = {
+  maxFeedReel: 2, // Máximo 1 feed + 1 reel (2 combinados) por día en programación automática
+  maxStories: 4,  // Máximo 4 historias por día en programación automática
+  maxTotal: 6     // Máximo 6 publicaciones totales por día en programación automática
+};
 
 const quotaNum = v => {
   if (v === undefined || v === null || v === '') return null;
@@ -136,16 +141,20 @@ function preferredHours(client, kind, hoursOverride) {
   return uniq([...learned, ...(regimeFor(client).hours[kind] || []), ...(PRIME_HOURS[kind] || [])]);
 }
 
-function quotaNextSlots(client, kind, count, quota, { now, maxDays, minLeadMs, hoursOverride }) {
+function quotaNextSlots(client, kind, count, quota, { now, maxDays, minLeadMs, hoursOverride, respectSafeCap = false }) {
   const r = regimeFor(client);
+  const maxFeedReelCap = respectSafeCap ? Math.min(r.maxFeedReel, SAFE_DAILY_CAPS.maxFeedReel) : r.maxFeedReel;
   const other = kind === 'reel' ? 'feed' : 'reel';
-  const byDay = new Map(); const otherByDay = new Map(); const timesByDay = new Map();
+  const byDay = new Map(); const otherByDay = new Map(); const storyByDay = new Map(); const timesByDay = new Map();
   for (const p of client.posts || []) {
     if (!isCounted(p)) continue;
     const k = slotKind(p);
-    if (k === 'story') continue;
     const when = p.publishedAt || p.scheduledAt;
     const d = dayKey(when);
+    if (k === 'story') {
+      storyByDay.set(d, (storyByDay.get(d) || 0) + 1);
+      continue;
+    }
     const map = k === kind ? byDay : otherByDay;
     map.set(d, (map.get(d) || 0) + 1);
     timesByDay.set(d, [...(timesByDay.get(d) || []), Date.parse(when)]);
@@ -176,7 +185,7 @@ function quotaNextSlots(client, kind, count, quota, { now, maxDays, minLeadMs, h
     const month = first.slice(0, 7);
     const D = daysInMonth(first);
     const end = `${month}-${String(D).padStart(2, '0')}`;
-    const perDay = Math.max(1, Math.min(r.maxFeedReel, Math.ceil(quota / D)));
+    const perDay = respectSafeCap ? 1 : Math.max(1, Math.min(r.maxFeedReel, Math.ceil(quota / D)));
     let usedBefore = 0; let inWindow = 0;
     for (const [d, n] of byDay) {
       if (d.slice(0, 7) !== month) continue;
@@ -194,7 +203,10 @@ function quotaNextSlots(client, kind, count, quota, { now, maxDays, minLeadMs, h
       let best = null; let bestScore = -Infinity;
       for (let d = first; d <= end; d = addDays(d, 1)) {
         const mine = (byDay.get(d) || 0) + (extra.get(d) || 0);
-        if (mine >= perDay || mine + (otherByDay.get(d) || 0) >= r.maxFeedReel) continue;
+        const others = otherByDay.get(d) || 0;
+        const stories = storyByDay.get(d) || 0;
+        if (mine >= perDay || mine + others >= maxFeedReelCap) continue;
+        if (respectSafeCap && mine + others + stories >= SAFE_DAILY_CAPS.maxTotal) continue;
         if (d === today && !freeHour(d, perDay)) continue;
         const di = dayIdx(d);
         const gap = occupied.length ? Math.min(...occupied.map(o => Math.abs(o - di))) : Infinity;
@@ -226,13 +238,16 @@ function quotaNextSlots(client, kind, count, quota, { now, maxDays, minLeadMs, h
  * Próximos horarios libres de un tipo, empezando hoy (si queda tiempo) o mañana.
  * Con cupo contratado: reparto mensual (ver arriba). Sin cupo: horas del régimen y lo ya ocupado cada día.
  */
-export function nextSlots(client, kind, count, { now = Date.now(), maxDays = null, minLeadMs = 20 * 60_000, hoursOverride = null } = {}) {
+export function nextSlots(client, kind, count, { now = Date.now(), maxDays = null, minLeadMs = 20 * 60_000, hoursOverride = null, startTomorrow = false, respectSafeCap = startTomorrow } = {}) {
   if (count <= 0) return [];
+  const startOfTomorrow = startTomorrow ? Date.parse(`${addDays(dayKey(now), 1)}T00:00:00-03:00`) : now;
+  const effectiveNow = startTomorrow ? Math.max(now, startOfTomorrow) : now;
+  const effectiveMinLeadMs = startTomorrow ? 0 : minLeadMs;
   const quota = monthlyQuota(client);
   if ((kind === 'feed' || kind === 'reel') && quota[kind]) {
     // Por defecto busca hasta un año: si el cupo de los próximos meses ya está lleno, sigue al siguiente
     // con lugar (así nadie cae al respaldo de "en 15 minutos" y se pasa del plan).
-    return quotaNextSlots(client, kind, count, quota[kind], { now, maxDays: Math.max(maxDays || 366, 1), minLeadMs, hoursOverride });
+    return quotaNextSlots(client, kind, count, quota[kind], { now: effectiveNow, maxDays: Math.max(maxDays || 366, 1), minLeadMs: effectiveMinLeadMs, hoursOverride, respectSafeCap });
   }
   maxDays = maxDays || 30;
   const r = regimeFor(client);
@@ -246,29 +261,47 @@ export function nextSlots(client, kind, count, { now = Date.now(), maxDays = nul
   if (!hours.length) return [];
   const taken = new Map();
   const busyByDay = new Map();
+  const allBusyByDay = new Map();
   for (const p of client.posts || []) {
-    if (slotKind(p) !== kind || (!ACTIVE.has(p.status) && p.status !== 'pending_approval')) continue;
+    if (!ACTIVE.has(p.status) && p.status !== 'pending_approval') continue;
     const when = p.publishedAt || p.scheduledAt;
     if (!when) continue;
     const d = dayKey(when);
+    const ts = Date.parse(when);
+    if (!Number.isFinite(ts)) continue;
+    allBusyByDay.set(d, [...(allBusyByDay.get(d) || []), { ts, kind: slotKind(p) }]);
+    if (slotKind(p) !== kind) continue;
     taken.set(d, (taken.get(d) || 0) + 1);
-    busyByDay.set(d, [...(busyByDay.get(d) || []), Date.parse(when)]);
+    busyByDay.set(d, [...(busyByDay.get(d) || []), ts]);
   }
-  // Se saltean las horas ya ocupadas (no solo "las primeras N"): con un post a las 21:00 y el cupo del día en 1,
-  // antes proponía 15:30 y otra vez 21:00, dos publicaciones a la misma hora.
-  const gapMs = kind === 'story' ? 60_000 : MIN_GAP_MS;
+  // Para historias: ≥ 60 min entre historias (o ≥ 45 min si el plan pide más de 8/día)
+  // y ≥ 25 min respecto a cualquier publicación de feed/reel del mismo día.
+  const storySameGapMs = hours.length > 8 ? 45 * 60_000 : 60 * 60_000;
+  const gapMs = kind === 'story' ? storySameGapMs : MIN_GAP_MS;
+  const crossGapMs = kind === 'story' ? 25 * 60_000 : 0;
+  const dailyCap = respectSafeCap
+    ? (kind === 'story' ? Math.min(hours.length, SAFE_DAILY_CAPS.maxStories) : Math.min(hours.length, SAFE_DAILY_CAPS.maxFeedReel))
+    : hours.length;
   const slots = [];
   for (let d = 0; d < maxDays && slots.length < count; d++) {
-    const day = dayKey(now + d * 86_400_000);
+    const day = dayKey(effectiveNow + d * 86_400_000);
     let used = taken.get(day) || 0;
     const busy = busyByDay.get(day) || [];
+    const allBusy = allBusyByDay.get(day) || [];
+    let feedReelCount = allBusy.filter(x => x.kind !== 'story').length;
     for (const hour of hours) {
-      if (used >= hours.length || slots.length >= count) break;
+      if (used >= dailyCap || slots.length >= count) break;
+      if (respectSafeCap && allBusy.length >= SAFE_DAILY_CAPS.maxTotal) break;
+      if (respectSafeCap && kind !== 'story' && feedReelCount >= SAFE_DAILY_CAPS.maxFeedReel) break;
       const iso = isoAt(day, hour);
       const t = new Date(iso).getTime();
-      if (t < now + minLeadMs || busy.some(b => Math.abs(b - t) < gapMs)) continue;
+      if (t < effectiveNow + effectiveMinLeadMs) continue;
+      if (busy.some(b => Math.abs(b - t) < gapMs)) continue;
+      if (crossGapMs && allBusy.some(b => b.kind !== 'story' && Math.abs(b.ts - t) < crossGapMs)) continue;
       slots.push(iso);
       busy.push(t);
+      allBusy.push({ ts: t, kind });
+      if (kind !== 'story') feedReelCount++;
       used++;
     }
     taken.set(day, used);

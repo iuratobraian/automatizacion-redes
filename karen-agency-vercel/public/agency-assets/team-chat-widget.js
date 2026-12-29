@@ -32,10 +32,20 @@
   };
 
   const ROOMS = [
+    { id: 'sector', label: 'Encargado', sub: 'Chat directo con el encargado del sector' },
     { id: 'general', label: 'General', sub: 'Equipo completo · Aprendizaje continuo' },
-    { id: 'fabrica', label: 'Fábrica de Reels', sub: 'Producción en vivo · Guion, edición y calidad' },
-    { id: 'cerebro', label: 'Cerebro (G&C)', sub: 'Supervisión de Gemini y Claude' }
+    { id: 'fabrica', label: 'Fábrica', sub: 'Producción en vivo · Guion, edición y calidad' },
+    { id: 'cerebro', label: 'Cerebro', sub: 'Supervisión de Gemini y Claude' }
   ];
+
+  const SECTOR_CACHE = {};
+  const SECTOR_LOGS_KEY = 'ks_sector_chat_logs_v1';
+  function loadSectorLogs() {
+    try { return JSON.parse(localStorage.getItem(SECTOR_LOGS_KEY) || '{}') || {}; } catch { return {}; }
+  }
+  function saveSectorLogs(logs) {
+    try { localStorage.setItem(SECTOR_LOGS_KEY, JSON.stringify(logs)); } catch {}
+  }
 
   function authHeaders() {
     const h = { 'Content-Type': 'application/json' };
@@ -54,15 +64,74 @@
 
   const S = {
     open: false,
-    room: inFactory() ? 'fabrica' : 'general',
+    room: inFactory() ? 'fabrica' : 'sector',
+    sector: 'inicio',
+    clientId: '',
+    clientName: '',
+    sectorLogs: loadSectorLogs(),
     messages: [],
-    counts: { general: 0, fabrica: 0, cerebro: 0 },
+    counts: { sector: 0, general: 0, fabrica: 0, cerebro: 0 },
     brainRules: [],
     lastSeenId: '',
     unread: 0,
     sending: false,
     pollTimer: null
   };
+
+  function currentManager() {
+    return SECTOR_CACHE[S.sector] || {
+      sector: S.sector,
+      label: S.sector.charAt(0).toUpperCase() + S.sector.slice(1),
+      name: 'Encargado IA',
+      role: 'Especialista del sector',
+      color: '#FDBA54',
+      photo: '/agency-assets/team/gemini-boss.webp',
+      quickActions: [{ id: 'sector_summary', label: '📊 Resumen de hoy' }]
+    };
+  }
+  function sectorLogKey() {
+    return `${S.sector}:${S.clientId || 'global'}`;
+  }
+  async function loadSectorsDirectory() {
+    try {
+      const res = await apiReq('/api/agency/admin/team-chat/sectors');
+      if (res?.success && res.sectors) {
+        Object.assign(SECTOR_CACHE, res.sectors);
+        renderSectorBar();
+        render();
+      }
+    } catch {}
+  }
+  function renderSectorBar() {
+    const mount = document.getElementById('ksSectorBarMount');
+    if (!mount) return;
+    const mgr = currentManager();
+    const who = S.clientName ? ` · ${S.clientName}` : '';
+    const av = mgr.photo
+      ? `<img src="${esc(mgr.photo)}" alt="${esc(mgr.name)}" style="width:24px;height:24px;border-radius:50%;object-fit:cover;border:1.5px solid ${esc(mgr.color || '#FDBA54')};flex:0 0 auto" />`
+      : `<span style="width:24px;height:24px;border-radius:50%;background:${esc(mgr.color || '#FDBA54')};color:#0b1020;font-size:10px;font-weight:800;display:grid;place-items:center">${esc(initials(mgr.name))}</span>`;
+    mount.innerHTML = `<button type="button" id="ksSectorChatBtn" style="display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 6px;border-radius:999px;border:1px solid rgba(245,185,66,0.42);background:var(--ks-card);color:var(--ks-text);font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.08);transition:transform .12s ease,border-color .12s ease" title="Hablar con el encargado de ${esc(mgr.label)}${esc(who)} y pedir cambios directo desde acá">
+      ${av}
+      <span>Hablar con ${esc(mgr.name)}</span>
+      <span style="font-size:11px;font-weight:600;color:var(--ks-text-muted);padding-left:6px;border-left:1px solid rgba(var(--ks-ink-rgb),0.14)">${esc(mgr.label)}</span>
+      <span style="width:8px;height:8px;border-radius:50%;background:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.2)"></span>
+    </button>`;
+    const btn = mount.querySelector('#ksSectorChatBtn');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        S.room = 'sector';
+        S.open = true;
+        S.unread = 0;
+        S.forceScroll = true;
+        render();
+        syncWidgetPosition();
+        setTimeout(() => popInputFocus(), 80);
+      });
+    }
+  }
+  function popInputFocus() {
+    try { document.getElementById('kswInput')?.focus(); } catch {}
+  }
 
   const css = `
   .ksw-fab{position:fixed;right:var(--ksw-right,16px);bottom:var(--ksw-fab-bottom,20px);z-index:9990;display:inline-flex;align-items:center;gap:9px;height:48px;padding:0 16px;border-radius:999px;border:1px solid rgba(253,186,84,.45);background:linear-gradient(135deg,#0C1322,#141B2B);color:#DCE2F7;font-family:"Commissioner",system-ui,sans-serif;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 12px 32px rgba(0,0,0,.48);transition:transform .14s ease,border-color .14s ease,bottom .18s ease}
@@ -99,6 +168,9 @@
   .ksw-tag{font-size:9.5px;padding:1px 6px;border-radius:999px;background:rgba(253,186,84,.16);color:#FDBA54;font-weight:700;text-transform:uppercase}
   .ksw-time{display:block;text-align:right;font-size:9.5px;color:rgba(233,237,239,.62);margin-top:3px}
   .ksw-empty{margin:auto;text-align:center;color:#aebac1;font-size:12.5px;line-height:1.5;padding:18px}
+  .ksw-quick{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#101725;border-bottom:1px solid #263042}
+  .ksw-qbtn{border:1px solid rgba(253,186,84,.36);background:rgba(253,186,84,.1);color:#FDBA54;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .ksw-qbtn:hover{background:rgba(253,186,84,.22)}
   .ksw-foot{background:#141B2B;border-top:1px solid #323949;padding:8px 10px;display:flex;gap:8px;align-items:center}
   .ksw-input{flex:1;height:38px;border-radius:999px;border:1px solid #323949;background:#232A3A;color:#DCE2F7;padding:0 14px;font:inherit;font-size:12.5px;outline:none}
   .ksw-input:focus{border-color:#FDBA54}
@@ -122,14 +194,36 @@
     pop.hidden = !S.open;
 
     const meta = ROOMS.find(r => r.id === S.room) || ROOMS[0];
+    const mgr = currentManager();
     const titleEl = pop.querySelector('#kswRoomTitle');
     const subEl = pop.querySelector('#kswRoomSub');
-    if (titleEl) titleEl.textContent = `Equipo IA · ${meta.label}`;
-    if (subEl) subEl.textContent = `● ${meta.sub}`;
+    const iconEl = pop.querySelector('#kswHeadIcon');
+    const inpEl = pop.querySelector('#kswInput');
+    const quickEl = pop.querySelector('#kswQuickBar');
+    if (S.room === 'sector') {
+      if (titleEl) titleEl.textContent = `${mgr.name} · ${mgr.label}`;
+      if (subEl) subEl.textContent = `● ${mgr.role}${S.clientName ? ' · ' + S.clientName : ''}`;
+      if (iconEl) iconEl.innerHTML = mgr.photo ? `<img src="${esc(mgr.photo)}" alt="${esc(mgr.name)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block" />` : esc(initials(mgr.name));
+      if (inpEl) inpEl.placeholder = `Escribile a ${mgr.name} para consultar o cambiar algo…`;
+      if (quickEl) {
+        const qa = Array.isArray(mgr.quickActions) ? mgr.quickActions : [];
+        quickEl.hidden = !qa.length;
+        quickEl.innerHTML = qa.map(a => `<button type="button" class="ksw-qbtn" data-ksw-action="${esc(a.id)}">${esc(a.label)}</button>`).join('');
+        quickEl.querySelectorAll('[data-ksw-action]').forEach(btn => {
+          btn.addEventListener('click', () => sendSectorAction(btn.getAttribute('data-ksw-action')));
+        });
+      }
+    } else {
+      if (titleEl) titleEl.textContent = `Equipo IA · ${meta.label}`;
+      if (subEl) subEl.textContent = `● ${meta.sub}`;
+      if (iconEl) iconEl.textContent = 'KS';
+      if (inpEl) inpEl.placeholder = 'Escribile al equipo…';
+      if (quickEl) { quickEl.hidden = true; quickEl.innerHTML = ''; }
+    }
 
     pop.querySelectorAll('[data-ksw-room]').forEach(btn => {
       const id = btn.getAttribute('data-ksw-room');
-      const count = S.counts[id] || 0;
+      const count = id === 'sector' ? (S.sectorLogs[sectorLogKey()] || []).length : (S.counts[id] || 0);
       btn.classList.toggle('is-active', id === S.room);
       const badge = btn.querySelector('.ksw-room-n');
       if (badge) badge.textContent = String(count);
@@ -141,6 +235,34 @@
     const body = pop.querySelector('#kswBody');
     if (!body) return;
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
+
+    if (S.room === 'sector') {
+      const logs = S.sectorLogs[sectorLogKey()] || [];
+      if (!logs.length) {
+        body.innerHTML = `<div class="ksw-empty">Hola, soy <strong>${esc(mgr.name)}</strong> (${esc(mgr.role)}).<br>Estoy a cargo de <strong>${esc(mgr.label)}${S.clientName ? ' · ' + esc(S.clientName) : ''}</strong>.<br><br>Escribime lo que necesites o usá los botones de arriba para pedir cambios directo desde acá.</div>`;
+        return;
+      }
+      body.innerHTML = logs.map(m => {
+        const isMe = m.fromId === 'owner';
+        const av = isMe ? '' : (m.photo
+          ? `<img class="ksw-av" src="${esc(m.photo)}" alt="${esc(m.name)}" loading="lazy" />`
+          : `<span class="ksw-av">${esc(initials(m.name))}</span>`);
+        return `<div class="ksw-row ${isMe ? 'me' : ''}">
+          ${av}
+          <div class="ksw-bub">
+            ${isMe ? '' : `<div class="ksw-meta"><span class="ksw-name" style="color:${esc(m.color || '#FDBA54')}">${esc(m.name)}</span></div>`}
+            <div>${esc(m.text)}</div>
+            <span class="ksw-time">${esc(fmtTime(m.at))}</span>
+          </div>
+        </div>`;
+      }).join('');
+      if (nearBottom || body.dataset.lastRoom !== `sector:${sectorLogKey()}` || S.forceScroll) {
+        S.forceScroll = false;
+        body.dataset.lastRoom = `sector:${sectorLogKey()}`;
+        body.scrollTop = body.scrollHeight;
+      }
+      return;
+    }
 
     let brainHtml = '';
     if (S.room === 'cerebro' && S.brainRules.length) {
@@ -188,6 +310,7 @@
   }
 
   async function refresh() {
+    if (S.room === 'sector') { render(); return; }
     try {
       const res = await apiReq(`/api/agency/admin/team-chat?room=${encodeURIComponent(S.room)}&limit=60`);
       if (res?.success && Array.isArray(res.messages)) {
@@ -214,14 +337,57 @@
     S.messages = [];
     S.forceScroll = true;
     render();
+    loadSectorsDirectory();
     refresh();
   }
 
+  async function sendSectorMessage({ text = '', action = '' } = {}) {
+    if ((!text && !action) || S.sending) return;
+    const mgr = currentManager();
+    const key = sectorLogKey();
+    S.sectorLogs[key] = Array.isArray(S.sectorLogs[key]) ? S.sectorLogs[key] : [];
+    const labelText = text || (mgr.quickActions || []).find(a => a.id === action)?.label || action;
+    S.sectorLogs[key].push({ fromId: 'owner', name: 'Vos', text: labelText, at: new Date().toISOString() });
+    S.sectorLogs[key] = S.sectorLogs[key].slice(-40);
+    saveSectorLogs(S.sectorLogs);
+    S.sending = true;
+    S.forceScroll = true;
+    render();
+    try {
+      const res = await apiReq('/api/agency/admin/team-chat/sector', {
+        method: 'POST',
+        body: JSON.stringify({ sector: S.sector, clientId: S.clientId, text, action })
+      });
+      const replyTxt = res?.reply || res?.error || 'No pude responder ahora, probá de nuevo en un segundo.';
+      const m = res?.manager || mgr;
+      S.sectorLogs[key].push({ fromId: m.agentId || 'encargado', name: m.name || mgr.name, photo: m.photo || mgr.photo, color: m.color || mgr.color, text: replyTxt, at: new Date().toISOString() });
+      S.sectorLogs[key] = S.sectorLogs[key].slice(-40);
+      saveSectorLogs(S.sectorLogs);
+      if (res?.refreshUi) {
+        try { await window.loadOverview?.(true); } catch {}
+      }
+    } catch {
+      S.sectorLogs[key].push({ fromId: mgr.agentId || 'encargado', name: mgr.name, photo: mgr.photo, color: mgr.color, text: 'Hubo un problema de conexión. Probá de nuevo en un momento.', at: new Date().toISOString() });
+      saveSectorLogs(S.sectorLogs);
+    } finally {
+      S.sending = false;
+      S.forceScroll = true;
+      render();
+    }
+  }
+  function sendSectorAction(actionId) {
+    if (!actionId) return;
+    sendSectorMessage({ action: actionId });
+  }
   async function sendOwner() {
     const inp = document.getElementById('kswInput');
     const text = String(inp?.value || '').trim();
     if (!text || S.sending) return;
     inp.value = '';
+    if (S.room === 'sector') {
+      await sendSectorMessage({ text });
+      return;
+    }
     S.sending = true;
     render();
     try {
@@ -307,7 +473,7 @@
     pop.innerHTML = `
       <header class="ksw-head">
         <div class="ksw-head-l">
-          <div class="ksw-h-icon">KS</div>
+          <div id="kswHeadIcon" class="ksw-h-icon">KS</div>
           <div>
             <strong id="kswRoomTitle">Equipo IA</strong>
             <small id="kswRoomSub">● Aprendizaje continuo activo</small>
@@ -318,6 +484,7 @@
       <nav class="ksw-rooms" aria-label="Salas del equipo">
         ${ROOMS.map(r => `<button type="button" class="ksw-room" data-ksw-room="${r.id}">${esc(r.label)} <span class="ksw-room-n">0</span></button>`).join('')}
       </nav>
+      <div id="kswQuickBar" class="ksw-quick" hidden></div>
       <div id="kswBody" class="ksw-body"></div>
       <footer class="ksw-foot">
         <input id="kswInput" class="ksw-input" type="text" placeholder="Escribile al equipo…" />
@@ -346,6 +513,7 @@
     pop.querySelector('#kswInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendOwner(); } });
 
     render();
+    loadSectorsDirectory();
     refresh();
     const schedulePoll = () => {
       if (S.pollTimer) clearTimeout(S.pollTimer);
@@ -390,6 +558,25 @@
         render();
         syncWidgetPosition();
         refresh();
+      },
+      openManager: (sector, opts = {}) => {
+        if (sector) S.sector = String(sector).toLowerCase();
+        if (opts.clientId !== undefined) S.clientId = opts.clientId || '';
+        if (opts.clientName !== undefined) S.clientName = opts.clientName || '';
+        S.room = 'sector';
+        S.open = true;
+        S.unread = 0;
+        S.forceScroll = true;
+        render();
+        syncWidgetPosition();
+        setTimeout(() => popInputFocus(), 80);
+      },
+      setContext: ({ sector, clientId, clientName } = {}) => {
+        if (sector) S.sector = String(sector).toLowerCase();
+        S.clientId = clientId || '';
+        S.clientName = clientName || '';
+        renderSectorBar();
+        if (S.open && S.room === 'sector') render();
       },
       setRoom,
       refresh,

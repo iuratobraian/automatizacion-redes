@@ -2135,7 +2135,10 @@
   <!-- MODAL PREVISUALIZACIÓN MÓVIL REALISTA Y EDICIÓN DE PUBLICACIÓN PENDIENTE -->
   <dialog id="pendingPreviewDialog" class="premium-dialog" style="max-width:790px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📱 Vista Previa &amp; Edición</h2>
+      <div style="min-width:0;">
+        <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📱 Vista Previa &amp; Edición</h2>
+        <div id="prevTitleDisplay" style="font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:620px; margin-top:2px;"></div>
+      </div>
       <button type="button" onclick="document.getElementById('pendingPreviewDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
     </div>
     <div class="mobile-seg-toggle" role="tablist" aria-label="Modo de previsualización">
@@ -2163,6 +2166,11 @@
           <div id="prevPhoneMediaBox" style="position:relative; height:255px; background:#090b10; display:flex; align-items:center; justify-content:center; overflow:hidden;">
             <img loading="lazy" decoding="async" id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
             <video id="prevMediaVideo" controls playsinline preload="metadata" style="display:none;width:100%;height:100%;object-fit:cover;"></video>
+            <div id="prevMediaError" class="hidden" style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:16px; text-align:center; background:linear-gradient(135deg,#111827,#1f2937); color:#e5e7eb; font-size:12px; line-height:1.4;">
+              <span style="font-size:26px;">⚠️</span>
+              <strong>No se pudo cargar la vista previa</strong>
+              <span id="prevMediaErrorHint" style="font-size:11px; opacity:.8;">Revisá que tu PC esté encendida y conectada para ver archivos locales.</span>
+            </div>
             <button type="button" id="prevSlidePrevBtn" class="hidden" style="position:absolute; left:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">‹</button>
             <button type="button" id="prevSlideNextBtn" class="hidden" style="position:absolute; right:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">›</button>
             <span id="prevSlideCounter" class="hidden" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,.68); padding:2px 7px; border-radius:999px; font-size:10px;">1/1</span>
@@ -3166,9 +3174,19 @@
           const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
           const { agencyProspects, agencyProspectRuns, factoryLibrary, ...lightMerged } = merged;
           const payload = JSON.stringify({ db: lightMerged });
+          // Vercel rechaza cuerpos de más de 4,5 MB (413) y la base ya los pasó (29-dic: 4,58 MB): a la nube va
+          // comprimida con gzip (~10 veces menos); express.json la descomprime sola. Sin CompressionStream va tal cual.
+          let cloudBody = payload;
+          const cloudHeaders = { 'Content-Type': 'application/json', ...cloudAuthHeader };
+          if (typeof CompressionStream === 'function') {
+            try {
+              cloudBody = await new Response(new Blob([payload]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+              cloudHeaders['Content-Encoding'] = 'gzip';
+            } catch { cloudBody = payload; }
+          }
           const [brRes, clRes] = await Promise.all([
             fetch(`${bridgeBase}/api/agency/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bridgeAuthHeader }, body: payload }).catch(() => null),
-            fetch(`${cloudBase}/api/agency/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuthHeader }, body: payload }).catch(() => null)
+            fetch(`${cloudBase}/api/agency/sync/import`, { method: 'POST', headers: cloudHeaders, body: cloudBody }).catch(() => null)
           ]);
           if (brRes && !brRes.ok) console.warn('[sync] puente respondió', brRes.status);
           if (clRes && !clRes.ok) console.warn('[sync] nube respondió', clRes.status);
@@ -8233,6 +8251,7 @@
 
     let prevSlides = [];
     let prevSlideVideos = [];
+    let prevRawSlides = [];
     let prevSlideIdx = 0;
     let prevPostStatus = '';
     let prevOrderDirty = false;
@@ -8241,8 +8260,10 @@
       if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= prevSlides.length || toIdx >= prevSlides.length) return;
       const [movedSlide] = prevSlides.splice(fromIdx, 1);
       const [movedVideo] = prevSlideVideos.splice(fromIdx, 1);
+      const [movedRaw] = prevRawSlides.splice(fromIdx, 1);
       prevSlides.splice(toIdx, 0, movedSlide);
       prevSlideVideos.splice(toIdx, 0, movedVideo);
+      prevRawSlides.splice(toIdx, 0, movedRaw);
       prevSlideIdx = toIdx;
       prevOrderDirty = true;
       renderPreviewSlide();
@@ -8319,21 +8340,69 @@
         };
       });
     }
+    function cleanPreviewTitle(post) {
+      const ignored = /^(\.\.\.|…|primera frase (natural|gancho)|sin t[íi]tulo|publicaci[oó]n|(photo|img|image|video|clip|reel)[_-]?\d[\w.-]*)$/i;
+      const cands = [
+        post?.title,
+        post?.carouselSlides?.[0]?.headline,
+        post?.hook,
+        String(post?.caption || '').split('\n').map(l => l.trim()).find(Boolean)
+      ];
+      for (const raw of cands) {
+        const s = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (s && s.length > 2 && !ignored.test(s)) return s.slice(0, 90);
+      }
+      return '';
+    }
+    function setPreviewMediaError(show, hint = '') {
+      const box = $('prevMediaError');
+      if (!box) return;
+      box.classList.toggle('hidden', !show);
+      if (show && hint && $('prevMediaErrorHint')) $('prevMediaErrorHint').textContent = hint;
+    }
     function renderPreviewSlide() {
-      if (!prevSlides.length) return;
-      const videoUrl = prevSlideVideos[prevSlideIdx] || '';
       const img = $('prevMediaImg'), video = $('prevMediaVideo');
+      setPreviewMediaError(false);
+      if (!prevSlides.length) {
+        if (video) { video.pause(); video.removeAttribute('src'); video.style.display = 'none'; }
+        if (img) { img.removeAttribute('src'); img.style.display = 'none'; }
+        setPreviewMediaError(true, 'Esta publicación no tiene imagen ni video asociado.');
+        return;
+      }
+      const videoUrl = prevSlideVideos[prevSlideIdx] || '';
+      const slideThumb = prevSlides[prevSlideIdx] || '';
+      const isLocal = /\/(media|agency-uploads)\//i.test(videoUrl || slideThumb);
+      const errHint = isLocal
+        ? 'No se encontró el archivo local o la PC no está conectada en este momento.'
+        : 'El archivo no respondió o el enlace expiró.';
       if (videoUrl && video) {
         img.style.display = 'none';
         video.style.display = 'block';
+        video.poster = (slideThumb && slideThumb !== videoUrl && !/\.(mp4|mov|webm|m4v|avi|mkv)(\?|$)/i.test(slideThumb)) ? slideThumb : '';
+        video.onloadeddata = () => setPreviewMediaError(false);
+        video.oncanplay = () => setPreviewMediaError(false);
+        video.onerror = () => {
+          if (video.poster) {
+            video.style.display = 'none';
+            img.style.display = 'block';
+            img.src = video.poster;
+            img.onload = () => setPreviewMediaError(false);
+            img.onerror = () => { img.style.display = 'none'; setPreviewMediaError(true, errHint); };
+          } else {
+            video.style.display = 'none';
+            setPreviewMediaError(true, errHint);
+          }
+        };
         video.src = videoUrl;
         video.load();
       } else {
-        if (video) { video.pause(); video.removeAttribute('src'); video.style.display = 'none'; }
+        if (video) { video.pause(); video.removeAttribute('src'); video.removeAttribute('poster'); video.style.display = 'none'; }
         img.style.display = 'block';
-        img.src = prevSlides[prevSlideIdx] || '';
+        img.onload = () => setPreviewMediaError(false);
+        img.onerror = () => { img.style.display = 'none'; setPreviewMediaError(true, errHint); };
+        img.src = slideThumb;
       }
-      const hidePhotoBtns = Boolean(videoUrl || !prevSlides[prevSlideIdx] || prevPostStatus === 'published');
+      const hidePhotoBtns = Boolean(videoUrl || !slideThumb || prevPostStatus === 'published');
       $('adjustPreviewPhotoBtn')?.classList.toggle('hidden', hidePhotoBtns);
       $('enhancePreviewPhotoBtn')?.classList.toggle('hidden', hidePhotoBtns);
       const hasMulti = prevSlides.length > 1;
@@ -8354,22 +8423,35 @@
       if (!c) return;
       const post = (c.posts || []).find(p => p.id === postId);
       if (!post) return;
+      const resolveUrl = (u) => (window.karenResolveMediaUrl ? window.karenResolveMediaUrl(u) : u);
       $('prevPostId').value = post.id;
-      document.querySelector('.pending-phone-col')?.classList.toggle('is-reel', post.type === 'reel');
+      const isVertical = post.type === 'reel' || post.type === 'story';
+      document.querySelector('.pending-phone-col')?.classList.toggle('is-reel', isVertical);
       $('prevFormatBadge').textContent = (post.type || 'feed').toUpperCase();
+      if ($('prevTitleDisplay')) {
+        const niceTitle = cleanPreviewTitle(post);
+        $('prevTitleDisplay').textContent = niceTitle ? `${(post.type || 'feed').toUpperCase()} · ${niceTitle}` : '';
+      }
       $('prevIgHandle').textContent = `@${c.igHandle || 'cuenta'}`;
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
-      $('prevAvatarImg').src = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
+      $('prevAvatarImg').src = resolveUrl(c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '/agency-assets/karen-ks-logo.webp');
       const rawSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
-      prevSlideVideos = rawSlides.map(u => (post.type === 'reel' || isVideoMediaUrl(u)) ? u : '');
+      const resolvedThumb = post.thumbnailUrl ? resolveUrl(post.thumbnailUrl) : '';
+      prevRawSlides = rawSlides.slice();
+      prevSlideVideos = rawSlides.map(u => {
+        const isVid = post.type === 'reel' || isVideoMediaUrl(u);
+        return isVid ? resolveUrl(u) : '';
+      });
       prevSlides = rawSlides.map(u => {
         const isVid = post.type === 'reel' || isVideoMediaUrl(u);
-        if (!isVid) return u;
-        return (window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u, post.thumbnailUrl) : '') || post.thumbnailUrl || u;
+        const ru = resolveUrl(u);
+        if (!isVid) return ru;
+        return (window.karenVideoThumbUrl ? window.karenVideoThumbUrl(ru, resolvedThumb) : '') || resolvedThumb || ru;
       });
-      if (!prevSlides.length && post.thumbnailUrl) {
-        prevSlides = [post.thumbnailUrl];
+      if (!prevSlides.length && resolvedThumb) {
+        prevSlides = [resolvedThumb];
         prevSlideVideos = [''];
+        prevRawSlides = [post.thumbnailUrl];
       }
       prevSlideIdx = 0;
       prevPostStatus = post.status || '';
@@ -8379,7 +8461,13 @@
       renderPrevCarouselOrder();
       $('prevEditCaption').value = post.caption || '';
       $('prevEditCta').value = post.cta || '';
-      $('prevEditScheduledAt').value = post.scheduledAt ? new Date(post.scheduledAt).toISOString().slice(0, 16) : '';
+      $('prevEditScheduledAt').value = (() => {
+        if (!post.scheduledAt) return '';
+        const dt = new Date(post.scheduledAt);
+        if (isNaN(dt)) return '';
+        const pad2 = n => String(n).padStart(2, '0');
+        return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}T${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+      })();
       $('prevEditAutoPublish').checked = Boolean(post.autoPublish);
       $('prevCaptionText').textContent = ` ${post.caption || ''}${post.cta ? `\n\n👉 ${post.cta}` : ''}`;
 
@@ -8461,7 +8549,7 @@
           try {
             const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
               method: 'PUT',
-              body: JSON.stringify({ mediaUrls: prevSlides.map((s, i) => prevSlideVideos[i] || s) })
+              body: JSON.stringify({ mediaUrls: prevRawSlides.filter(Boolean) })
             });
             if (saved?.success) prevOrderDirty = false;
           } catch {}
@@ -8513,8 +8601,8 @@
             scheduledAt: $('prevEditScheduledAt').value ? new Date($('prevEditScheduledAt').value).toISOString() : null,
             autoPublish: $('prevEditAutoPublish').checked
           };
-          if (prevSlides.length > 0 && prevPostStatus !== 'published') {
-            payload.mediaUrls = prevSlides.map((s, i) => prevSlideVideos[i] || s);
+          if (prevRawSlides.length > 0 && prevPostStatus !== 'published') {
+            payload.mediaUrls = prevRawSlides.filter(Boolean);
           }
           const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
             method: 'PUT',
@@ -13516,19 +13604,19 @@
 <script src="/agency-assets/pwa.js?v=20261223a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261229d"></script>
+<script src="/agency-assets/admin-design.js?v=20261229e"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
 <script src="/agency-assets/admin-dibujos.js?v=20261229a"></script>
 <script src="/agency-assets/admin-sala.js?v=20261227d"></script>
 <script src="/agency-assets/whatsapp-panel.js?v=20261229a"></script>
-<script src="/agency-assets/team-chat-widget.js?v=20261228b"></script>
+<script src="/agency-assets/team-chat-widget.js?v=20261229c"></script>
 <script src="/agency-assets/idea-bank-widget.js?v=20261228f"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>
 <script src="/agency-assets/admin-follow.js?v=20261229a"></script>
-<script src="/agency-assets/admin-control-center.js?v=20261229k"></script>
+<script src="/agency-assets/admin-control-center.js?v=20261229m"></script>
 <script src="/agency-assets/admin-catalog.js?v=20261229c"></script>
 <script src="/agency-assets/admin-image-studio.js?v=20261228a"></script>
 </body>

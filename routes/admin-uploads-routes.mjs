@@ -397,7 +397,7 @@ export function mountAdminUploadsRoutes(app, deps) {
       && !isSeparateWorkMaterial(uploadItem)
       && contentQueueSettings(readAgencyDB()).enabled; // interruptor general de creación automática
     if (autoReelTriggered) {
-      const nextReelSlot = regimeNextSlots(client, 'reel', 1)[0] || null;
+      const nextReelSlot = regimeNextSlots(client, 'reel', 1, { startTomorrow: true })[0] || null;
       autoDraftPost = {
         id: `post_${Date.now().toString(36)}`,
         type: 'reel',

@@ -28,6 +28,7 @@ export const MAX_STORY_HORIZON_DAYS = 90; // Tope máximo: 3 meses de material a
 /** Horarios pico de alto alcance en Argentina (UTC-3), separados entre sí para máximo alcance. */
 export const STORY_PRIME_HOURS = ['09:30', '12:30', '16:30', '21:00', '11:00', '14:30', '18:30', '22:15'];
 const MIN_STORY_GAP_MS = 2 * 60 * 60_000; // al menos 2 h entre historias programadas
+const MIN_STORY_OTHER_GAP_MS = 25 * 60_000; // al menos 25 min respecto a cualquier feed/reel
 const DAY_MS = 86_400_000;
 
 export function storyDailyLimitFor(client = {}) {
@@ -48,48 +49,61 @@ function primeHoursForDailyLimit(dailyLimit) {
 
 function existingStorySchedule(client = {}) {
   const countByDay = new Map();
+  const otherCountByDay = new Map();
   const times = [];
+  const otherTimes = [];
   for (const p of client.posts || []) {
-    if (!p || !['story', 'historia'].includes(String(p.type || '').toLowerCase())) continue;
-    if (!['scheduled', 'pending_publish', 'published', 'pending_approval'].includes(p.status)) continue;
+    if (!p || !['scheduled', 'pending_publish', 'published', 'pending_approval'].includes(p.status)) continue;
     const when = p.publishedAt || p.scheduledAt;
     if (!when) continue;
     const ts = Date.parse(when);
     if (!Number.isFinite(ts)) continue;
     const d = dayKey(ts);
-    countByDay.set(d, (countByDay.get(d) || 0) + 1);
-    times.push(ts);
+    if (['story', 'historia'].includes(String(p.type || '').toLowerCase())) {
+      countByDay.set(d, (countByDay.get(d) || 0) + 1);
+      times.push(ts);
+    } else {
+      otherCountByDay.set(d, (otherCountByDay.get(d) || 0) + 1);
+      otherTimes.push(ts);
+    }
   }
-  return { countByDay, times };
+  return { countByDay, otherCountByDay, times, otherTimes };
 }
 
 /**
  * Elige hasta `count` horarios pico distintos respetando:
- *   1. El límite diario del plan del cliente (si tiene 2/día y pide 4 → 2 un día y 2 al siguiente).
- *   2. Separación mínima de 2 h entre historias.
+ *   1. El límite diario del plan del cliente (con `startTomorrow: true`, tope saludable de máx. 4 historias/día y 6 piezas totales/día).
+ *   2. Separación mínima de 2 h entre historias y ≥ 25 min respecto a feed/reels.
  *   3. Tope máximo de 90 días (3 meses) hacia adelante.
+ *   4. Con `startTomorrow: true`, nunca agenda para el día actual.
  */
-export function pickStoryBlockSlots(client = {}, count = DEFAULT_STORY_BLOCK_SIZE, { now = Date.now(), minLeadMs = 15 * 60_000, maxDays = MAX_STORY_HORIZON_DAYS } = {}) {
+export function pickStoryBlockSlots(client = {}, count = DEFAULT_STORY_BLOCK_SIZE, { now = Date.now(), minLeadMs = 15 * 60_000, maxDays = MAX_STORY_HORIZON_DAYS, startTomorrow = false } = {}) {
   const n = Math.max(0, Math.round(Number(count) || 0));
   if (n <= 0) return [];
-  const dailyLimit = storyDailyLimitFor(client);
-  const { countByDay, times } = existingStorySchedule(client);
+  const rawDailyLimit = storyDailyLimitFor(client);
+  const dailyLimit = startTomorrow ? Math.min(rawDailyLimit, 4) : rawDailyLimit;
+  const { countByDay, otherCountByDay, times, otherTimes } = existingStorySchedule(client);
   const baseHours = primeHoursForDailyLimit(dailyLimit);
 
   const slots = [];
   const reserved = [...times];
   const horizon = Math.max(1, Math.min(MAX_STORY_HORIZON_DAYS, Math.round(Number(maxDays) || MAX_STORY_HORIZON_DAYS)));
+  const startDay = startTomorrow ? 1 : 0;
 
-  for (let d = 0; d < horizon && slots.length < n; d++) {
+  for (let d = startDay; d < horizon && slots.length < n; d++) {
     const day = dayKey(now + d * DAY_MS);
     let usedOnDay = countByDay.get(day) || 0;
+    const otherOnDay = otherCountByDay.get(day) || 0;
     if (usedOnDay >= dailyLimit) continue;
+    if (startTomorrow && usedOnDay + otherOnDay >= 6) continue;
     for (const h of baseHours) {
       if (slots.length >= n || usedOnDay >= dailyLimit) break;
+      if (startTomorrow && usedOnDay + otherOnDay >= 6) break;
       const iso = isoAt(day, h);
       const t = Date.parse(iso);
       if (t < now + minLeadMs) continue;
       if (reserved.some(rt => Math.abs(rt - t) < MIN_STORY_GAP_MS)) continue;
+      if (otherTimes.some(ot => Math.abs(ot - t) < MIN_STORY_OTHER_GAP_MS)) continue;
       slots.push(iso);
       reserved.push(t);
       usedOnDay++;
@@ -369,9 +383,9 @@ async function fetchVerticalStockPhoto({ niche = '', usedIds = new Set(), env = 
  * Calcula cuántas historias faltan en el próximo bloque respetando el límite diario
  * y el colchón máximo de 3 meses (90 días) hacia adelante.
  */
-export function storiesNeededForToday(client = {}, { now = Date.now(), maxPerRun = DEFAULT_STORY_BLOCK_SIZE, horizonDays = MAX_STORY_HORIZON_DAYS } = {}) {
+export function storiesNeededForToday(client = {}, { now = Date.now(), maxPerRun = DEFAULT_STORY_BLOCK_SIZE, horizonDays = MAX_STORY_HORIZON_DAYS, startTomorrow = false } = {}) {
   const cap = Math.max(1, Math.min(8, Math.round(Number(maxPerRun) || DEFAULT_STORY_BLOCK_SIZE)));
-  const freeSlots = pickStoryBlockSlots(client, cap, { now, maxDays: horizonDays });
+  const freeSlots = pickStoryBlockSlots(client, cap, { now, maxDays: horizonDays, startTomorrow });
   return freeSlots.length;
 }
 
@@ -387,13 +401,14 @@ export async function generateDailyStoriesForClient(client = {}, {
   env = process.env,
   apiKey,
   now = Date.now(),
-  stockFetcher = fetchVerticalStockPhoto
+  stockFetcher = fetchVerticalStockPhoto,
+  startTomorrow = false
 } = {}) {
-  const requested = count != null ? Math.max(0, Math.min(8, Math.round(Number(count)))) : storiesNeededForToday(client, { now });
+  const requested = count != null ? Math.max(0, Math.min(8, Math.round(Number(count)))) : storiesNeededForToday(client, { now, startTomorrow });
   if (requested <= 0) return { createdPosts: [], nextMemory: getStoryMemory(client), renderedCount: 0, horizonFull: true };
 
   // Calcular primero los lugares reales dentro de los próximos 3 meses (90 días)
-  const slots = pickStoryBlockSlots(client, requested, { now, maxDays: MAX_STORY_HORIZON_DAYS });
+  const slots = pickStoryBlockSlots(client, requested, { now, maxDays: MAX_STORY_HORIZON_DAYS, startTomorrow });
   if (!slots.length) return { createdPosts: [], nextMemory: getStoryMemory(client), renderedCount: 0, horizonFull: true };
 
   const memory = getStoryMemory(client);

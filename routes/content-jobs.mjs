@@ -283,7 +283,9 @@ export function mountContentJobs(app, deps) {
             for (const uid of [uploadId, ...extraMembers]) {
               const up = (client.uploads || []).find(u => u.id === uid);
               if (up) {
-                if (!queueItem?.isFactoryAvatarReel) up.status = 'pending';
+                // El clip de Avatar se reutiliza siempre; el stock (Modo Vida) sí vuelve a pendiente o el reintento
+                // lo rechaza por "Ese video ya se usó" (29-dic: 9 reintentos de Modo Vida perdidos así)
+                if (!queueItem?.isFactoryAvatarReel || !isAvatarMaterial(up)) up.status = 'pending';
                 delete up.geminiIdea; // otro guion y otra plantilla
               }
             }
