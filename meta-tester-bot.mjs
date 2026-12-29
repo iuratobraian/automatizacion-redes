@@ -108,7 +108,7 @@ async function findInstagramTesterOnPage(page, handle) {
     const nextSectionRe = /\n(Administradores|Desarrolladores|Evaluadores(?! de Instagram)|Analistas|Administrators|Developers|Testers|Analytics|Usuarios de prueba|Test Users)\b/i;
     const rest = afterHead.slice(mHead[0].length);
     const mNext = nextSectionRe.exec(rest);
-    const section = afterHead.slice(0, mNext ? mHead[0].length + mNext.index : Math.min(afterHead.length, 4000));
+    const section = afterHead.slice(0, mNext ? mHead[0].length + mNext.index : Math.min(afterHead.length, 20000));
     const escaped = String(targetHandle || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const handleRe = new RegExp(`(^|[^a-z0-9._])@?${escaped}([^a-z0-9._]|$)`, 'i');
     const lines = section.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -166,8 +166,12 @@ async function run() {
 
     await verifyMetaOwnerAccount(page, expectedOwner);
 
-    // Verificar si ya está en la lista de Evaluadores de Instagram
-    const before = await findInstagramTesterOnPage(page, cleanHandle);
+    // Verificar si ya está en la lista de Evaluadores de Instagram (esperando a que termine de cargar la sección)
+    let before = await findInstagramTesterOnPage(page, cleanHandle);
+    for (let retry = 0; !before.found && retry < 2; retry++) {
+      await page.waitForTimeout(2500);
+      before = await findInstagramTesterOnPage(page, cleanHandle);
+    }
     if (before.found) {
       log(`✅ @${cleanHandle} ya figura en Evaluadores de Instagram (${before.excerpt}).`);
       console.log(`META_TESTER_RESULT:${JSON.stringify({ ok: true, verified: true, status: 'already_invited', handle: cleanHandle, pending: before.pending, evidence: before.excerpt })}`);
@@ -245,10 +249,14 @@ async function run() {
       throw new Error(`El diálogo de Meta no se cerró al intentar añadir a @${cleanHandle}: ${dialogErr.slice(0, 220)}`);
     }
 
-    // Recargar Roles y verificar obligatoriamente que el usuario figure en "Evaluadores de Instagram"
+    // Recargar Roles y verificar obligatoriamente que el usuario figure en "Evaluadores de Instagram" (con reintento si Meta tarda en renderizar)
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForTimeout(3500);
-    const after = await findInstagramTesterOnPage(page, cleanHandle);
+    let after = await findInstagramTesterOnPage(page, cleanHandle);
+    for (let retry = 0; !after.found && retry < 3; retry++) {
+      await page.waitForTimeout(3000);
+      after = await findInstagramTesterOnPage(page, cleanHandle);
+    }
     if (!after.found) {
       const shot = await saveDiagnostic(page, cleanHandle);
       throw new Error(`Meta NO confirmó a @${cleanHandle} en la sección "Evaluadores de Instagram" después de guardar.${shot ? ` Captura: ${shot}` : ''}`);

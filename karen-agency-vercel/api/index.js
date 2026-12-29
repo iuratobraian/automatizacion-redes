@@ -7,6 +7,7 @@ import zlib from 'zlib';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createSplitStore } from './_shared/split-db-store.mjs';
 import { applyRetention } from './_shared/db-retention.mjs';
+import { mergePcFleet } from './_shared/pc-fleet.mjs';
 import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
@@ -1827,7 +1828,7 @@ app.get('/api/agency/meta/callback', async (req, res) => {
       return res.status(400).send('Falta el código OAuth o el estado es inválido/expirado.');
     }
 
-    const db = await readDB();
+    const db = await readDBFresh();
     const client = db.clients.find(c => c.id === parsedState.clientId);
     if (!client) return res.status(404).send('Cliente no encontrado.');
 
@@ -2060,7 +2061,7 @@ app.post('/api/agency/admin/clients/:id/whatsapp/guide', async (req, res) => {
 
 app.get('/api/agency/admin/clients/:id/meta/status', async (req, res) => {
   try {
-    const db = await readDB();
+    const db = req.query.fresh === '1' ? await readDBFresh() : await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const meta = resolveMetaConfig(db.settings);
@@ -2232,7 +2233,7 @@ app.post('/api/agency/admin/clients/:id/meta/refresh', async (req, res) => {
 
 app.get('/api/agency/admin/clients/:id/meta/analytics', async (req, res) => {
   try {
-    const db = await readDB();
+    const db = await readDBFresh();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client?.metaInstagram?.accessToken) {
       return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
@@ -6373,7 +6374,21 @@ app.put('/api/agency/admin/clients/:id/profile', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-  const { accountType, category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+  const { businessName, name, planName, accountType, category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+  if (businessName !== undefined) {
+    const cleanBiz = String(businessName).trim().slice(0, 80);
+    if (cleanBiz) client.businessName = cleanBiz;
+  }
+  if (name !== undefined) {
+    const cleanName = String(name).trim().slice(0, 80);
+    if (cleanName) client.name = cleanName;
+  }
+  if (planName !== undefined) {
+    const cleanPlan = String(planName).trim().slice(0, 60);
+    client.plan = client.plan && typeof client.plan === 'object' ? { ...client.plan } : {};
+    if (cleanPlan) client.plan.name = cleanPlan;
+    else delete client.plan.name;
+  }
   if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
   if (category !== undefined) client.category = String(category).trim().slice(0, 80);
   if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
@@ -7338,6 +7353,9 @@ app.post('/api/agency/sync/import', async (req, res) => {
     ? mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary)
     : existing.factoryLibrary;
   const { factoryLibrary: _ignoredLib, ...incomingRest } = incoming;
+  // Qué PC hace cada tarea (pc-fleet.mjs): gana la elección más nueva y la señal de vida más nueva de cada PC
+  const mergedFleet = mergePcFleet(existing.pcFleet, incoming.pcFleet);
+  if (mergedFleet) incomingRest.pcFleet = mergedFleet;
   await saveDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
   res.json({ success: true, clientsCount: incoming.clients.length });
 });

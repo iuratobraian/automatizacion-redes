@@ -1900,8 +1900,12 @@
       <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes &amp; Preferencias</button>
     </form>
     <form id="clientAiProfileForm" class="admin-mobile-stack" style="display:flex; flex-direction:column; gap:8px; margin:12px 0; padding:12px; border:1px solid rgba(245,185,66,.22); border-radius:12px; background:rgba(245,185,66,.05);">
-      <strong style="font-size:12.5px; color:var(--gold-light);">🎯 Tipo de cuenta, categoría y voz para la IA</strong>
-      <span style="font-size:11.5px; color:var(--text-muted);">Estos datos se incluyen en cada descripción, caption, idea y recomendación generada para este cliente.</span>
+      <strong style="font-size:12.5px; color:var(--gold-light);">🎯 Nombre, tipo de cuenta, categoría y voz para la IA</strong>
+      <span style="font-size:11.5px; color:var(--text-muted);">Estos datos se muestran en el encabezado y se incluyen en cada descripción, caption, idea y recomendación generada para este cliente.</span>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input id="clientBusinessName" maxlength="80" placeholder="Nombre visible (ej: Braian Iurato)" aria-label="Nombre visible" />
+        <input id="clientPlanName" maxlength="60" placeholder="Etiqueta (ej: Instagram personal)" aria-label="Etiqueta del plan" />
+      </div>
       <select id="clientAccountType" aria-label="Tipo de cuenta">
         <option value="business">Negocio / Marca comercial (puede vender y usar CTA a DM)</option>
         <option value="personal">Cuenta personal (primera persona, sin venta ni rubros comerciales)</option>
@@ -11645,9 +11649,14 @@
       };
       if ($('metaApiSaveHandle')) $('metaApiSaveHandle').onclick = () => saveHandleFromDialog(false);
       if ($('metaApiHandleInput')) $('metaApiHandleInput').oninput = () => updateHandleButtons($('metaApiHandleInput').value);
-      const refresh = async () => {
+      const refresh = async (opts = {}) => {
+        const retryOnMissing = Boolean(opts.retryOnMissing);
         try {
-          let st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status`);
+          let st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status?fresh=1&_ts=${Date.now()}`);
+          if (retryOnMissing && !st.connected) {
+            await new Promise(r => setTimeout(r, 2500));
+            st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status?fresh=1&_ts=${Date.now()}`);
+          }
           // Si la nube no muestra conexión (o no tiene el token), consultamos el puente local si está activo.
           if ((!st.connected || st.hasAccessToken === false) && (bridgeOnline || location.origin === bridge())) {
             try {
@@ -11691,6 +11700,9 @@
           setTesterLine(st.metaTester || null);
           const expTxt = st.expiresAt ? ` · token vence ${new Date(st.expiresAt).toLocaleDateString('es-AR')}` : '';
           const tokNote = st.connected && st.hasAccessToken === false ? ' · token activo en puente/nube' : '';
+          if (st.connected && (bridgeOnline || location.origin === bridge())) {
+            syncCloudAndBridge().catch(() => {});
+          }
           setStatus(
             st.connected
               ? `✅ Conectada por API propia de Meta (${escapeHtml(st.username ? '@' + st.username : st.igUserId || 'OK')}${expTxt}${tokNote}). App ID: ${escapeHtml(st.appId || '')}`
@@ -11823,7 +11835,7 @@
             const last = escapeHtml((job.log || []).slice(-3).map(l => l.replace(/^\[[^\]]+\]\s*/, '')).join(' · '));
             if (job.running) { setStatus(`🤖 ${label}…<br><small>${last}</small>`); continue; }
             if (!job.ok) return setStatus(`⚠️ ${escapeHtml(job.error || 'El bot no pudo terminar.')}`, false);
-            if (job.withMeta) { setStatus('✅ Cuenta cambiada y Meta autorizada. Verificando la conexión…', true); return refresh(); }
+            if (job.withMeta) { setStatus('✅ Cuenta cambiada y Meta autorizada. Verificando la conexión…', true); return refresh({ retryOnMissing: true }); }
             return setStatus(`✅ Tu Chrome quedó con @${escapeHtml(job.handle)}${job.result?.switched ? ' (cambié de cuenta)' : ' (ya estaba abierta)'}.`, true);
           }
           setStatus('⚠️ El bot sigue trabajando. Mirá tu Chrome y después tocá «Ya autoricé · verificar».', false);
@@ -12249,6 +12261,8 @@
       $('socX').value = sa.x?.handle || '';
       $('socYt').value = sa.youtube?.handle || '';
       if ($('socStoryAutoOverlays')) $('socStoryAutoOverlays').checked = c.storyAutoOverlays === true;
+      if ($('clientBusinessName')) $('clientBusinessName').value = c.businessName || c.name || '';
+      if ($('clientPlanName')) $('clientPlanName').value = c.plan?.name || '';
       const inferredPersonal = c.accountType === 'personal' || (c.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(c.category || '').trim().toLowerCase()));
       if ($('clientAccountType')) $('clientAccountType').value = inferredPersonal ? 'personal' : 'business';
       if ($('clientCategory')) $('clientCategory').value = c.category || (inferredPersonal ? 'Marca personal' : 'Otro');
@@ -12707,6 +12721,8 @@
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/profile`, {
           method: 'PUT',
           body: JSON.stringify({
+            businessName: $('clientBusinessName') ? $('clientBusinessName').value.trim() : undefined,
+            planName: $('clientPlanName') ? $('clientPlanName').value.trim() : undefined,
             accountType: $('clientAccountType') ? $('clientAccountType').value : undefined,
             category: $('clientCategory').value,
             niche: $('clientNiche').value,
