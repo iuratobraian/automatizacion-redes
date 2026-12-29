@@ -3107,6 +3107,10 @@
       };
     }
 
+    // Si el admin está abierto desde la PC (localhost), '' apunta al puente: por eso se usa la URL de la nube explícita.
+    // La nube viva es el proyecto «autredes» de Vercel (karen-agency-vercel.vercel.app quedó apagada: 402 DEPLOYMENT_DISABLED).
+    const KS_CLOUD_ORIGIN = 'https://autredes.vercel.app';
+
     // Con el admin abierto en la PC (localhost) también se sincroniza con la nube: antes se cortaba acá
     // y lo borrado/cambiado en la PC nunca llegaba a la nube (el puente no manda nada por su cuenta).
     let cloudSyncWarned = false;
@@ -11287,8 +11291,7 @@
       ['composio', 'Solo Composio', 'Mantiene Composio aunque Meta esté conectada.']
     ];
     // Guarda la invitación de Evaluador en la NUBE (lo que lee el portal online del cliente) y en el puente.
-    // Si el admin está abierto desde la PC (localhost), '' apunta al puente: por eso se usa la URL de la nube explícita.
-    const KS_CLOUD_ORIGIN = 'https://karen-agency-vercel.vercel.app';
+    // KS_CLOUD_ORIGIN (URL de la nube) se define arriba, junto a syncCloudAndBridge.
     async function saveMetaTesterEverywhere(c, mt) {
       const path = `/api/agency/admin/clients/${c.id}/meta/tester-status`;
       const opts = { method: 'PUT', body: JSON.stringify(mt) };

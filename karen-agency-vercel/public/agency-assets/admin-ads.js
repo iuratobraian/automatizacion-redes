@@ -30,7 +30,7 @@
   const STATUS_TONE = { activa: 'ter', pausada: 'sec', terminada: 'neu', borrador: 'neu' };
   const TIP = { bad: ['err', 'error'], warn: ['sec', 'warning'], good: ['ter', 'trending_up'], info: ['neu', 'info'] };
   const PHASE = { prueba: ['sec', 'Fase de prueba'], escala: ['ter', 'Para escalar'], ajuste: ['err', 'Hay que ajustar'] };
-  const CLOUD_ORIGIN = 'https://karen-agency-vercel.vercel.app';
+  const CLOUD_ORIGIN = 'https://autredes.vercel.app';
   const S = { data: null, loadedAt: 0, loading: false, error: '', month: '', clientId: '', analysis: {}, mount: null, busy: false, metaBusy: false, autoTried: false };
 
   async function load(force = false) {
