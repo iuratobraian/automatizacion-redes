@@ -8,7 +8,7 @@ import {
 import {
   CLONE_WORDS_PER_TAKE, recordedCloneUnits, cloneActiveWords, planCloneSpeech, speechTokens
 } from '../clone-words.mjs';
-import { WHITE_LOOK_ID, normalizeLooks } from '../avatar-looks.mjs';
+import { WHITE_LOOK_ID, resolveClientLookId } from '../avatar-looks.mjs';
 import { angleForSeed } from '../avatar-scenes.mjs';
 import {
   normalizeAutoTalks, reviewAutoTalk, localDayKey, pendingAutoTalk, pickAutoTalkTopic, bankAutoTalk,
@@ -25,12 +25,7 @@ export function mountCloneTalksRoutes(app, deps) {
   } = deps;
   // Un texto de MI clon (kind 'palabras') se graba de a 6 palabras por toma; las charlas de frases, de a 3.
   const talkPerTake = (talk) => (talk?.kind === 'palabras' ? CLONE_WORDS_PER_TAKE : 3);
-  const clientAvatarTalkLookId = (client) => {
-    if (client?.avatarConfig?.forceWhiteShirt) return WHITE_LOOK_ID;
-    const photoUrl = String(client?.avatarConfig?.photoUrl || client?.profilePicUrl || '').trim();
-    const match = photoUrl && normalizeLooks(client?.avatarConfig?.looks).find(l => l.photoUrl === photoUrl);
-    return match?.id || client?.avatarConfig?.currentLookId || WHITE_LOOK_ID;
-  };
+  const clientAvatarTalkLookId = (client) => resolveClientLookId(client);
 
   function talkView(client, talk) {
     const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look, kind: talk.kind, lookId: clientAvatarTalkLookId(client) });
@@ -224,12 +219,7 @@ export function mountCloneTalksRoutes(app, deps) {
     if (cloneTalkRuns.has(clientId)) return { status: 409, body: { success: false, error: 'Ya hay una charla de este cliente generándose.' } };
     const runWhiteShirt = Boolean(client.avatarConfig?.forceWhiteShirt);
     const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id, forceWhiteShirt: runWhiteShirt };
-    const resolveRunLookId = (cl) => {
-      if (runWhiteShirt) return WHITE_LOOK_ID;
-      const pUrl = String(cl?.avatarConfig?.photoUrl || cl?.profilePicUrl || '').trim();
-      const match = pUrl && normalizeLooks(cl?.avatarConfig?.looks).find(l => l.photoUrl === pUrl);
-      return match?.id || cl?.avatarConfig?.currentLookId || WHITE_LOOK_ID;
-    };
+    const resolveRunLookId = (cl) => (runWhiteShirt ? WHITE_LOOK_ID : resolveClientLookId(cl));
     const view = talkView(client, talk);
     cloneTalkRuns.set(clientId, talk.id);
     const words = talk.kind === 'palabras';

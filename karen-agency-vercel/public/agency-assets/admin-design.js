@@ -585,8 +585,10 @@
           <a href="#" data-a="back" aria-label="Volver a Clientes" title="Volver a Clientes" class="kst-ibtn">${ic('arrow_back')}</a>
           <div class="ksx-av kst-av"><div>${av}</div></div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0">
-            <h1 class="ksx-h2" style="font-size:22px">${esc(nameOf(c))}</h1><span class="ksx-body-sm" style="font-size:13px">${esc(handleOf(c))}</span>
-            <span class="ksx-pill sec">${esc(c.plan?.name || 'Plan mensual')}</span><span class="ksx-pill ${bTone}">${b.text}</span></div>
+            <h1 class="ksx-h2" style="font-size:22px">${esc(nameOf(c))}</h1>
+            <button type="button" data-a="editClientIdentity" class="kst-ibtn" title="Cambiar nombre, etiqueta o tipo de cuenta" aria-label="Cambiar nombre, etiqueta o tipo de cuenta" style="width:28px;height:28px;min-width:28px">${ic('edit', 'c-sec')}</button>
+            <span class="ksx-body-sm" style="font-size:13px">${esc(handleOf(c))}</span>
+            <span class="ksx-pill sec">${esc(c.plan?.name || (c.accountType === 'personal' ? 'Cuenta personal' : 'Plan mensual'))}</span><span class="ksx-pill ${bTone}">${b.text}</span></div>
         </div>
         <div style="display:flex;align-items:center;gap:6px">
           <span class="kst-conn" title="${conn ? 'Instagram conectado' : 'Instagram sin conectar'}" aria-label="${conn ? 'Instagram conectado' : 'Instagram sin conectar'}"><span class="kst-dot${conn ? '' : ' off'}" aria-hidden="true"></span></span>
@@ -3576,6 +3578,83 @@
     click: (el) => { S.menuOpen = false; $id(el.dataset.id)?.click(); renderHeader(); },
     openNotifsCenter: () => { S.menuOpen = false; if (window.KSNotifsCenter?.open) window.KSNotifsCenter.open(); else $id('notifsBtn')?.click(); },
     openFollowBot: () => { const c = clientById(S.clientId); if (c && window.KSFollow?.open) window.KSFollow.open(c); else g('showToast')?.('No se pudo abrir el Bot de seguir en este momento.'); },
+    editClientIdentity: () => {
+      const c = clientById(S.clientId);
+      if (!c) return;
+      const existing = $id('ksdEditIdentityDialog');
+      if (existing) existing.remove();
+      const d = document.createElement('dialog');
+      d.id = 'ksdEditIdentityDialog';
+      d.className = 'premium-dialog';
+      d.style.cssText = 'max-width:440px;width:92vw;border-radius:16px;padding:20px;background:var(--ks-surface,#fff);color:var(--ks-text,#1a1c1c);border:1px solid rgba(15,23,42,.12);box-shadow:0 20px 50px rgba(15,23,42,.18);';
+      const inferredPersonal = c.accountType === 'personal' || (c.accountType !== 'business' && ['marca personal', 'cuenta personal', 'personal'].includes(String(c.category || '').trim().toLowerCase()));
+      d.innerHTML = `<form method="dialog" id="ksdEditIdentityForm" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <h2 style="margin:0;font-size:18px;font-weight:700;">Editar nombre de la cuenta</h2>
+          <button type="button" data-close="1" class="kst-ibtn" aria-label="Cerrar" style="width:30px;height:30px;min-width:30px">✕</button>
+        </div>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;">
+          Nombre visible
+          <input type="text" id="ksdIdBizName" maxlength="80" required value="${esc(c.businessName || c.name || '')}" placeholder="Ej: Braian Iurato" style="padding:9px 11px;border-radius:10px;border:1px solid rgba(15,23,42,.18);font-size:14px;background:transparent;color:inherit;" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;">
+          Etiqueta (debajo del nombre)
+          <input type="text" id="ksdIdPlanName" maxlength="60" value="${esc(c.plan?.name || '')}" placeholder="Ej: Instagram personal (dejar vacío para automático)" style="padding:9px 11px;border-radius:10px;border:1px solid rgba(15,23,42,.18);font-size:14px;background:transparent;color:inherit;" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;">
+          Tipo de cuenta
+          <select id="ksdIdAccountType" style="padding:9px 11px;border-radius:10px;border:1px solid rgba(15,23,42,.18);font-size:14px;background:var(--ks-surface,#fff);color:inherit;">
+            <option value="personal"${inferredPersonal ? ' selected' : ''}>Cuenta personal</option>
+            <option value="business"${!inferredPersonal ? ' selected' : ''}>Negocio / Marca comercial</option>
+          </select>
+        </label>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" data-close="1" class="btn btn-outline btn-sm">Cancelar</button>
+          <button type="submit" class="btn btn-gold btn-sm">Guardar cambios</button>
+        </div>
+      </form>`;
+      document.body.appendChild(d);
+      d.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => d.close()));
+      d.addEventListener('close', () => d.remove(), { once: true });
+      const form = d.querySelector('#ksdEditIdentityForm');
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = form.querySelector('button[type="submit"]');
+        const businessName = (d.querySelector('#ksdIdBizName')?.value || '').trim();
+        const planName = (d.querySelector('#ksdIdPlanName')?.value || '').trim();
+        const accountType = d.querySelector('#ksdIdAccountType')?.value === 'personal' ? 'personal' : 'business';
+        if (!businessName) return;
+        if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+        try {
+          const payload = { businessName, planName, accountType };
+          if (accountType === 'personal' && !c.category) payload.category = 'Marca personal';
+          const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/profile`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          if (!res?.success) throw new Error(res?.error || 'No se pudieron guardar los cambios.');
+          Object.assign(c, res.client || {});
+          const brUrl = g('bridge')?.() || '';
+          const onRemoteBridge = Boolean(g('bridgeOnline') && brUrl && location.origin !== brUrl);
+          if (onRemoteBridge && typeof g('getAdminToken') === 'function') {
+            await fetch(`/api/agency/admin/clients/${c.id}/profile`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${g('getAdminToken')(false)}` },
+              body: JSON.stringify(payload)
+            }).catch(() => null);
+          }
+          d.close();
+          g('showToast')?.('✅ Nombre y tipo de cuenta actualizados');
+          renderAll();
+          g('loadOverview')?.(true);
+        } catch (err) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Guardar cambios'; }
+          g('showToast')?.(g('explainFetchError')?.(err) || err.message || 'Error al guardar');
+        }
+      });
+      d.showModal();
+      setTimeout(() => d.querySelector('#ksdIdBizName')?.select(), 30);
+    },
     dialog: (el) => $id(el.dataset.id)?.showModal?.(),
     fn: (el) => { const f = g(el.dataset.id); if (typeof f === 'function') f(); },
     tech: () => { techOpen = true; $id('botMonitorDialog')?.classList.remove('hidden'); },

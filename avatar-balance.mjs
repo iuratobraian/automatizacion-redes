@@ -191,12 +191,18 @@ export function computeAvatarInventory(client = {}, { lookId = '' } = {}) {
   const usedHooks = Array.isArray(client?.avatarConfig?.usedHooks) ? client.avatarConfig.usedHooks : [];
   const usedKeys = new Set(usedHooks.map(avatarHookKey).filter(Boolean));
 
+  const validLookIds = new Set(
+    (Array.isArray(client?.avatarConfig?.looks) ? client.avatarConfig.looks : [])
+      .map(l => String(l?.id || '').trim())
+      .filter(Boolean)
+  );
   const globalRaw = emptyCounts();
   const byLookRaw = {};
   for (const u of (client?.uploads || [])) {
     const role = classifyAvatarUploadRole(u, niche);
     if (!role) continue;
-    const lk = u.avatarLookId || '_none';
+    const rawLk = String(u.avatarLookId || '').trim();
+    const lk = (rawLk && (!validLookIds.size || validLookIds.has(rawLk))) ? rawLk : '_none';
     if (!byLookRaw[lk]) byLookRaw[lk] = emptyCounts();
     if (role === 'silencio') {
       globalRaw.silent += 1;

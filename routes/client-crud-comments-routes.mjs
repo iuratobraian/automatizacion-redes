@@ -125,7 +125,21 @@ export function mountClientCrudCommentsRoutes(app, deps) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const { accountType, category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+    const { businessName, name, planName, accountType, category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+    if (businessName !== undefined) {
+      const cleanBiz = String(businessName).trim().slice(0, 80);
+      if (cleanBiz) client.businessName = cleanBiz;
+    }
+    if (name !== undefined) {
+      const cleanName = String(name).trim().slice(0, 80);
+      if (cleanName) client.name = cleanName;
+    }
+    if (planName !== undefined) {
+      const cleanPlan = String(planName).trim().slice(0, 60);
+      client.plan = client.plan && typeof client.plan === 'object' ? { ...client.plan } : {};
+      if (cleanPlan) client.plan.name = cleanPlan;
+      else delete client.plan.name;
+    }
     if (accountType === 'personal' || accountType === 'business') client.accountType = accountType;
     if (category !== undefined) client.category = String(category).trim().slice(0, 80);
     if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);

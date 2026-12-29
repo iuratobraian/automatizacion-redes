@@ -77,14 +77,39 @@ export function ensureWhiteLook(client) {
   return WHITE_LOOK_ID;
 }
 
+const normalizePhotoKey = (url) => String(url || '').trim().split('#')[0].split('?')[0].replace(/\/+$/, '');
+
+/**
+ * Devuelve el look válido del cliente para una foto dada (sin crear uno nuevo).
+ * Nunca devuelve un `currentLookId` inexistente en `client.avatarConfig.looks`.
+ */
+export function resolveClientLookId(client, photoUrl = '') {
+  if (client?.avatarConfig?.forceWhiteShirt) return WHITE_LOOK_ID;
+  const looks = normalizeLooks(client?.avatarConfig?.looks);
+  const key = normalizePhotoKey(photoUrl || client?.avatarConfig?.photoUrl || client?.profilePicUrl || '');
+  const byPhoto = key ? looks.find(l => normalizePhotoKey(l.photoUrl) === key) : null;
+  if (byPhoto) return byPhoto.id;
+  const curId = String(client?.avatarConfig?.currentLookId || '');
+  if (curId && looks.some(l => l.id === curId)) return curId;
+  return WHITE_LOOK_ID;
+}
+
 /**
  * Look de una foto del Avatar: si ya hay uno con esa foto lo devuelve; si no, crea uno nuevo («Look N»).
  * Lo deja como look actual (`avatarConfig.currentLookId`). Devuelve el id.
  */
 export function ensureLookForPhoto(client, photoUrl, { name = '' } = {}) {
   const url = String(photoUrl || '').trim();
+  const key = normalizePhotoKey(url);
   const looks = looksOf(client);
-  let look = url ? looks.find(l => l.photoUrl === url) : null;
+  let look = key ? looks.find(l => normalizePhotoKey(l.photoUrl) === key) : null;
+  if (!look && client.avatarConfig?.currentLookId) {
+    const curLook = looks.find(l => l.id === client.avatarConfig.currentLookId && l.id !== WHITE_LOOK_ID);
+    if (curLook && (!curLook.photoUrl || normalizePhotoKey(curLook.photoUrl) === key)) {
+      look = curLook;
+      if (!look.photoUrl && url) look.photoUrl = url;
+    }
+  }
   if (!look) {
     look = { id: newLookId(), name: cleanName(name) || `Look ${looks.length + 1}`, photoUrl: url, coverUploadId: '', createdAt: new Date().toISOString() };
     looks.push(look);
@@ -94,11 +119,14 @@ export function ensureLookForPhoto(client, photoUrl, { name = '' } = {}) {
   return look.id;
 }
 
-/** Tomas de la carpeta Avatar que todavía no tienen look: [{ key, uploads }]. */
-export function unassignedTakes(uploads = []) {
+/** Tomas de la carpeta Avatar que todavía no tienen look (o apuntan a un look inexistente): [{ key, uploads }]. */
+export function unassignedTakes(uploads = [], validLookIds = null) {
+  const valid = validLookIds instanceof Set ? validLookIds : null;
   const byTake = new Map();
   for (const u of Array.isArray(uploads) ? uploads : []) {
-    if (!isAvatarFolderVideo(u) || u.avatarLookId) continue;
+    if (!isAvatarFolderVideo(u)) continue;
+    const hasValidLook = u.avatarLookId && (!valid || valid.has(u.avatarLookId));
+    if (hasValidLook) continue;
     const k = takeKeyOf(u);
     if (!byTake.has(k)) byTake.set(k, []);
     byTake.get(k).push(u);
@@ -111,7 +139,8 @@ export function buildLooksPrompt({ count, refs = [] }) {
   return [
     `Te paso ${count} fotos numeradas (Foto 1…Foto ${count}) de la MISMA persona, sacadas de videos distintos.`,
     'Agrupalas por VESTIMENTA: tipo de prenda, color, campera/buzo, gorra u otros accesorios.',
-    'Ignorá el fondo, la luz, el encuadre, la expresión y los gestos: solo importa la ropa.',
+    'Ignorá el fondo, el lugar, la luz, el encuadre, el ángulo de cámara, la toma (selfie, sentado, plano medio, etc.), la expresión y los gestos: solo importa la ropa.',
+    'Si dos fotos muestran la misma ropa en tomas o lugares distintos, SIEMPRE van en el MISMO grupo.',
     refs.length
       ? `Ya existen estos looks (algunos con foto «Referencia <id>», otros solo con el nombre): ${refs.map(r => `${r.id} = «${r.name}»`).join(', ')}. Si una foto tiene la misma ropa que uno de ellos, usá ese lookId.`
       : 'Todavía no hay looks creados.',
@@ -178,7 +207,8 @@ export function applyLookGroups(client, takes, groups, covers = []) {
 export async function classifyClientLooks(client, { apiKey, fileOf, saveCover, tmpDir }) {
   ensureWhiteLook(client);
   // Solo tomas con video local (si no, las primeras sin archivo tapaban a las demás en cada tanda).
-  const pending = unassignedTakes(client.uploads || []).filter(t => t.uploads.some(u => fileOf(u))).slice(0, MAX_IMAGES_PER_CALL);
+  const validLookIds = new Set(looksOf(client).map(l => l.id));
+  const pending = unassignedTakes(client.uploads || [], validLookIds).filter(t => t.uploads.some(u => fileOf(u))).slice(0, MAX_IMAGES_PER_CALL);
   if (!pending.length) return { marked: 0, looks: looksOf(client).length };
   fs.mkdirSync(tmpDir, { recursive: true });
   const takes = [];
