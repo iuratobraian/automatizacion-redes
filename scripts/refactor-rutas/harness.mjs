@@ -8,7 +8,7 @@ import path from 'node:path';
 const [, , appDir, outFile] = process.argv;
 const require = createRequire(import.meta.url);
 const events = [];
-const norm = s => String(s).replace(/\b(\w+): (?:deps|routeDeps|sharedDeps)\.\1\b/g, '$1').replace(/\b(?:deps|routeDeps|sharedDeps)\./g, '');
+const norm = s => String(s).replace(/import\((['"])\.\.?\//g, 'import($1./').replace(/\b(\w+): (?:deps|routeDeps|sharedDeps)\.\1\b/g, '$1').replace(/\b(?:deps|routeDeps|sharedDeps)\./g, '');
 const h = s => crypto.createHash('sha1').update(norm(s)).digest('hex').slice(0, 12);
 
 // Timers: se anotan pero NUNCA corren.

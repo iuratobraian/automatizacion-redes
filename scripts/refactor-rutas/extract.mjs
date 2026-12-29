@@ -108,11 +108,22 @@ for (const [name, d] of deps) {
     else reps.push({ s: r.start, e: r.end, t: `${D}.${name}` });
   }
 }
+// import('./x') dinámicos: la ruta es relativa al archivo, así que se reescribe igual que los imports estáticos.
+const relSrc = s => (s.startsWith('./routes/') ? './' + s.slice(9) : s.startsWith('./') ? '../' + s.slice(2) : (s.startsWith('../') ? '../' + s : s));
+(function walk(n) {
+  if (!n || typeof n.type !== 'string') return;
+  if (n.type === 'ImportExpression' && n.start >= bStart && n.end <= bEnd) {
+    const a = n.source;
+    if (a.type === 'Literal' && typeof a.value === 'string') {
+      if (a.value.startsWith('.')) reps.push({ s: a.start, e: a.end, t: `'${relSrc(a.value)}'` });
+    } else errors.push(`import() con ruta no literal en línea ${src.slice(0, n.start).split('\n').length}: revisar a mano`);
+  }
+  for (const k in n) { const v = n[k]; if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v.type === 'string') walk(v); }
+})(ast);
 reps.sort((a, b) => b.s - a.s);
 for (const rp of reps) blockText = blockText.slice(0, rp.s - bStart) + rp.t + blockText.slice(rp.e - bStart);
 
 // --- imports del módulo nuevo
-const relSrc = s => (s.startsWith('./routes/') ? './' + s.slice(9) : s.startsWith('./') ? '../' + s.slice(2) : (s.startsWith('../') ? '../' + s : s));
 const bySource = new Map();
 for (const [b, spec] of imports) {
   const source = b.declNode.source.value;
