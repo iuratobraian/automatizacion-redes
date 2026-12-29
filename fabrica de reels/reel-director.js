@@ -1561,11 +1561,33 @@
         try { return await ac.decodeAudioData(await f.arrayBuffer()); } finally { ac.close?.().catch?.(() => {}); }
       };
       let voiceOkAll = true;
+      const prepSpeak = s => String(s || '')
+        .replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.')
+        .replace(/[\u20E3\uFE0F\uFE0E\u200D\uFFFD]/g, '')
+        .replace(/[\u2010\u2011\u2012]/g, '-')
+        .replace(/[🎁👇💬📌«»""]/gu, '')
+        .replace(/(\d)\s*-\s*(?=\d)/g, '$1, ')
+        .replace(/\s*[—–]\s*/g, ', ')
+        .replace(/\s+-\s+/g, ', ')
+        .replace(/([\p{L}])-(?=[\p{L}])/gu, '$1 ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const normSpeak = s => prepSpeak(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      let lastSpokenNorm = '';
       for (let k = 0; k < beats.length; k++) {
-        const headClean = String(beats[k].text || '').replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.').replace(/[\u20E3\uFE0F\uFE0E\u200D\uFFFD]/g, '').replace(/[🎁👇💬📌]/gu, '').trim();
-        const subClean = String(beats[k].sub || '').replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.').replace(/[\u20E3\uFE0F\uFE0E\u200D\uFFFD]/g, '').replace(/[🎁👇💬📌]/gu, '').trim();
+        const headClean = prepSpeak(beats[k].text || '');
+        let subClean = prepSpeak(beats[k].sub || '');
+        const hNorm = normSpeak(headClean);
+        const sNorm = normSpeak(subClean);
+        // Evitar repetir la misma frase o el mismo CTA ("Comentá PAUSA" dos veces seguidas)
+        if (sNorm && hNorm && (sNorm === hNorm || hNorm.includes(sNorm) || (/^comenta\s+\w+/.test(sNorm) && /^comenta\s+\w+/.test(hNorm)))) {
+          subClean = '';
+        }
         const headEnd = /[.!?,;:]$/.test(headClean) ? '' : (subClean && !/^[¿¡]/.test(subClean) ? ': ' : '. ');
-        const speakTxt = (headClean && subClean ? `${headClean}${headEnd}${subClean}` : (headClean || subClean)).trim();
+        let speakTxt = (headClean && subClean ? `${headClean}${headEnd}${subClean}` : (headClean || subClean)).trim();
+        speakTxt = speakTxt.replace(/\b(coment[aá]\s+\p{L}{2,20})\b[.,;\s]+(?:y\s+(?:otra\s+vez\s+)?)?\1\b/giu, '$1');
+        if (normSpeak(speakTxt) && normSpeak(speakTxt) === lastSpokenNorm) { voiceParts.push(null); continue; }
+        lastSpokenNorm = normSpeak(speakTxt);
         if (!speakTxt || speakTxt.length < 4) { voiceParts.push(null); continue; }
         log?.(`🎙️ Voz editorial placa ${k + 1}/${beats.length}…`);
         let f = null;

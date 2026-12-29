@@ -151,7 +151,7 @@
         </nav>
         <div class="ksd-hdr-right ksx-right">
           ${(() => { const cur = S.clientId ? clientById(S.clientId) : null; const lbl = cur ? `Abrir Fábrica de Reels con ${esc(nameOf(cur))}` : 'Abrir Fábrica de Reels'; return `<button type="button" data-a="openFabrica" title="${lbl}" class="ksx-btn"><span class="material-symbols-outlined ksx-ic pri" aria-hidden="true">movie_edit</span>Fábrica de Reels</button>`; })()}
-          <button type="button" data-a="click" data-id="notifsBtn" aria-label="Notificaciones" class="ksx-icon-btn"><span class="material-symbols-outlined ksx-ic lg" aria-hidden="true">notifications</span>${unread ? `<span class="ksx-count ksx-badge">${unread}</span>` : ''}</button>
+          <button type="button" data-a="openNotifsCenter" aria-label="Notificaciones" class="ksx-icon-btn"><span class="material-symbols-outlined ksx-ic lg" aria-hidden="true">notifications</span>${unread ? `<span class="ksx-count ksx-badge">${unread}</span>` : ''}</button>
           <button type="button" data-a="newClient" class="ksx-cta"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">add</span>Nuevo cliente</button>
           <button type="button" data-a="menu" aria-label="Más opciones" class="ksx-icon-btn"><span class="material-symbols-outlined ksx-ic lg" aria-hidden="true">more_horiz</span></button>
           ${S.menuOpen ? `<div class="ksx-menu">
@@ -254,6 +254,7 @@
           <p>Primero lo que necesita una decisión tuya; lo demás lo hacen los bots solos.</p></div>
         <span class="ksx-sync">${ic(online ? 'cloud_done' : 'cloud')}${online ? 'Nube + PC sincronizadas' : 'Solo nube · PC apagada'}</span>
       </section>
+      <div id="ksLiveProductionMount"></div>
       <section class="ksx-g2">
         ${dayBanner(published, published + todayPosts.length, todayPosts.length)}
         ${weekBanner(wDone, wTotal, cs.length)}
@@ -679,7 +680,10 @@
     const mini = (label, val, on) => `<div class="kst-mini"><div><span class="ksx-body-sm" style="display:block">${label}</span><span class="kst-t15">${val}</span></div><span class="kst-dot${on ? '' : ' off'}" aria-hidden="true"></span></div>`;
     const bots = `<section class="kst-card kst-box">
       <div class="ksx-between"><div class="kst-ttl">${ic('smart_toy', 'lg c-ter')}<h2>Bots y Avisos</h2></div>
-        <button type="button" data-a="focusAviso" class="kst-chipbtn">${ic('campaign')}Nuevo aviso</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" data-a="openFollowBot" class="kst-chipbtn" title="Abrir Bot de seguir / dejar de seguir (prueba)">🧪 Bot de seguir</button>
+          <button type="button" data-a="focusAviso" class="kst-chipbtn">${ic('campaign')}Nuevo aviso</button>
+        </div></div>
       <div class="kst-g2">${mini('Comentarios auto', `${fmtN(comAuto)} respondidos`, isConnected(c))}${mini('DMs auto', `${fmtN(dmAuto)} hoy`, isConnected(c))}</div>
       <div><div class="kst-aviso"><input id="ksdAvisoInput" type="text" maxlength="400" aria-label="Aviso destacado para el portal del cliente" placeholder="${esc(lastRec?.message || lastRec?.title || `Escribí un aviso para ${handleOf(c)}…`)}">
         <button type="button" data-a="sendAviso" class="kst-ibtn pri lg" title="Enviar aviso al portal" aria-label="Enviar aviso al portal">${ic('send')}</button></div></div>
@@ -2656,9 +2660,26 @@
     };
     const avOn = S.matFolder === 'folder_avatar';
     const clOn = S.matFolder === 'folder_mi_clon';
+    const prodCfg = c.autoContentConfig || {};
+    const activeProdMode = ['client_as_is', 'client_to_factory', 'factory_full'].includes(prodCfg.productionMode)
+      ? prodCfg.productionMode
+      : ((prodCfg.autoAvatarDaily || prodCfg.autoFactoryReels || prodCfg.autoChatgptCarousels || prodCfg.autoDailyStories || prodCfg.autoCloudflareImages || prodCfg.autoCartoonFlow) && prodCfg.useClientReelsFolder === false
+        ? 'factory_full'
+        : (prodCfg.useClientReelsFolder !== false ? 'client_to_factory' : 'client_as_is'));
+    const modeChip = (m, label, title) => {
+      const on = activeProdMode === m;
+      return `<button type="button" data-a="setProductionMode" data-mode="${m}" title="${esc(title)}" style="height:30px;padding:0 11px;border-radius:999px;border:1px solid ${on ? 'rgba(16,185,129,0.6)' : 'rgba(var(--ks-ink-rgb),0.14)'};background:${on ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${on ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:11.5px;font-weight:${on ? '700' : '600'};cursor:pointer;white-space:nowrap">${label}</button>`;
+    };
+    const prodModeBar = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 12px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.1)">
+      <span style="font-size:12px;font-weight:700;color:var(--ks-text);margin-right:4px">🎬 Modo de producción:</span>
+      ${modeChip('client_as_is', '📤 Usar tal cual', 'Publica el material que sube el cliente tal cual lo envía.')}
+      ${modeChip('client_to_factory', '✨ Material → Fábrica', 'Usa las fotos y videos del cliente para generar Reels y Carruseles.')}
+      ${modeChip('factory_full', '🏭 100% Fábrica orgánica', 'Genera todo con nuestra fábrica (avatares, guiones, reels, carruseles, historias, imágenes y Flow) sin tocar lo que sube el cliente.')}
+    </div>`;
     const iconCircle = 'width:36px;height:36px;border-radius:999px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:0 1px 3px rgba(0,0,0,0.06)';
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 24px 28px;display:flex;flex-direction:column;gap:16px">
       <section aria-label="Material" style="width:100%;min-width:0;display:flex;flex-direction:column;gap:16px">
+        ${prodModeBar}
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
           <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.1);padding:4px;box-shadow:0 2px 8px rgba(11,28,48,0.06);max-width:100%">
             ${navChip('available', 'Material', counts.available)}${folderPill('folder_feed', `Feed · ${feedCount}`, '59,130,246')}${folderPill('folder_story', `Historias · ${storyCount}`, '236,72,153')}${folderPill('folder_reel', `Reels · ${reelCount}`, '16,185,129')}${navChip('photo', 'Fotos')}${navChip('video', 'Videos')}${navChip('scheduled', 'Programados', counts.scheduled)}${navChip('published', 'Publicados', counts.published)}${navChip('trashed', 'Papelera', counts.trashed)}
@@ -3106,7 +3127,7 @@
   };
   function renderPage(k) {
     const p = PAGES[k];
-    if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div></main>`;
+    if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div><div id="ksSetterStatsMount"></div></main>`;
     if (k === 'sala') return `<main class="ksd-main ksx-main"><div id="ksSalaMount"></div></main>`;
     if (k === 'publicidad') return `<main class="ksd-main ksx-main"><div id="ksAdsMount"></div></main>`;
     if (k === 'agencia') {
@@ -3290,6 +3311,7 @@
     // Mantener el foco del buscador mientras se re-dibuja
     const hadFocus = document.activeElement?.id === 'ksdSearch';
     el.innerHTML = html;
+    if (!S.clientId && S.section === 'inicio') window.KSLiveProduction?.mount?.($id('ksLiveProductionMount'));
     if (!S.clientId && S.section === 'prospectos') window.KSProspects?.mount($id('ksProspectsMount'));
     if (!S.clientId && S.section === 'sala') window.KSSalaTrabajo?.mount($id('ksSalaMount'));
     if (S.clientId && S.tab === 'virales') window.KSVirales?.mount($id('ksViralesMount'), S.clientId);
@@ -3298,6 +3320,7 @@
     if (S.clientId && S.tab === 'whatsapp') window.KSWhatsapp?.mount($id('ksWhatsappMount'), c);
     window.KSAdminOpenTab = tabId => { S.tab = tabId; renderScreen(); applyViews(); };
     if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
+    if (!S.clientId && S.section === 'prospectos') { window.KSSetterStats?.mount($id('ksSetterStatsMount')); }
     if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); mountAgencyDriveCard($id('ksAgencyDriveMount')); window.KSControlCenter?.mount($id('ksSystemControlsMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
@@ -3437,6 +3460,8 @@
     menu: () => { S.menuOpen = !S.menuOpen; renderHeader(); },
     newClient: () => { S.menuOpen = false; $id('newClientBtn')?.click(); },
     click: (el) => { S.menuOpen = false; $id(el.dataset.id)?.click(); renderHeader(); },
+    openNotifsCenter: () => { S.menuOpen = false; if (window.KSNotifsCenter?.open) window.KSNotifsCenter.open(); else $id('notifsBtn')?.click(); },
+    openFollowBot: () => { const c = clientById(S.clientId); if (c && window.KSFollow?.open) window.KSFollow.open(c); else g('showToast')?.('No se pudo abrir el Bot de seguir en este momento.'); },
     dialog: (el) => $id(el.dataset.id)?.showModal?.(),
     fn: (el) => { const f = g(el.dataset.id); if (typeof f === 'function') f(); },
     tech: () => { techOpen = true; $id('botMonitorDialog')?.classList.remove('hidden'); },
@@ -4381,6 +4406,26 @@
       toast(`🗑️ ${ok} publicación(es) borrada(s)`);
       await g('loadOverview')?.(true);
     },
+    setProductionMode: async (el) => {
+      const c = clientById(S.clientId);
+      const mode = el?.dataset?.mode;
+      if (!c || !mode) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/auto-content-config`, {
+          method: 'PUT',
+          body: JSON.stringify({ productionMode: mode })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo cambiar el modo de producción');
+        c.autoContentConfig = res.autoContentConfig;
+        const labels = {
+          client_as_is: 'Usar material tal cual lo envía',
+          client_to_factory: 'Usar material para generar contenido',
+          factory_full: 'Generar todo con nuestra fábrica (100% orgánico)'
+        };
+        toast(`✅ Modo activo: ${labels[mode] || mode}`);
+        renderScreen();
+      } catch (err) { toast(String(err.message || err)); }
+    },
     toggleAutoContent: async (el) => {
       const c = clientById(S.clientId);
       const key = el?.dataset?.key;
@@ -4400,7 +4445,10 @@
           autoCarouselsFromFeed: 'Auto-Carruseles desde Feed',
           autoDailyStories: 'Auto-Historias diarias (frases + stock)',
           autoAvatarDaily: 'Auto-Avatar diario',
-          autoChatgptCarousels: 'Auto-Carruseles con ChatGPT'
+          autoChatgptCarousels: 'Auto-Carruseles con ChatGPT',
+          autoFactoryReels: 'Auto-Reels orgánicos con Avatar y guion',
+          autoCloudflareImages: 'Banco diario de imágenes (Cloudflare)',
+          autoCartoonFlow: 'Videos animados automáticos (Google Flow)'
         };
         toast(`${nextVal ? '🟢 Activado' : '⏸ Pausado'}: ${labels[key] || key}`);
         renderScreen();

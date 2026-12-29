@@ -361,6 +361,13 @@
         const i = Number(t.dataset.fbMentor);
         const r = studio()?.state?.rows?.[i];
         if (r?.directorPlan && window.DirectorMind?.critiqueWithAI) {
+          // Antes de pedirle opinión al Mentor, el Director arregla lo que ya sabe arreglar
+          const fixes = window.DirectorHead?.selfCorrect?.(r, i) || [];
+          if (fixes.length) {
+            r.directorPlan.thoughts = [`Corregí en vivo: ${fixes.join(' · ')}.`, ...(r.directorPlan.thoughts || [])].slice(0, 9);
+            studio()?.refreshTimeline?.();
+            studio()?.changed?.();
+          }
           t.disabled = true;
           t.textContent = '⏳ Revisando...';
           const niche = window.__reelsFactory?.clientTopicId?.() || 'general';

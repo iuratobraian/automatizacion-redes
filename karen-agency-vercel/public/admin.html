@@ -569,6 +569,9 @@
         <span class="ks-drawer-group-label">Herramientas de Agencia</span>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('newClientBtn')?.click()"><span>➕ Nuevo Cliente</span><span>+</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openFabricaReelsBtn')?.click()"><span>🎬 Fábrica de Reels</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('topQueueBtn')?.click()"><span>🏭 Cola de creación</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('topMetaBtn')?.click()"><span>🎥 Meta AI</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('topProspectsBtn')?.click()"><span>🎯 Prospectos</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSVirales?.open()"><span>🔥 Virales del nicho</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSImageStudio?.open()"><span>🎨 Estudio de Imágenes Gratis</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSSalaTrabajo?.open()"><span>🏢 Sala de Trabajo</span><span>↗</span></button>
@@ -1334,6 +1337,7 @@
             <option value="sales">💰 Ventas</option>
           </select>
           <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm" title="Usuarios excluidos">🚫 <span id="dmExcludedBadge">0</span></button>
+          <button type="button" id="syncDmsApiBtn" class="btn btn-gold btn-sm" title="Trae DMs recibidos desde la API oficial y corre el agente setter">🔄 Sincronizar DMs (API)</button>
           <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda</button>
         </div>
         <div id="dmInboxList" class="scroll-box" style="max-height:340px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
@@ -2987,7 +2991,53 @@
           dmsReceived: Math.max(cloudC.metrics?.dmsReceived || 0, localC.metrics?.dmsReceived || 0),
           dmsSent: Math.max(cloudC.metrics?.dmsSent || 0, localC.metrics?.dmsSent || 0)
         },
-        uploads: mergeById(cloudC.uploads, localC.uploads),
+        // Material borrado en cualquiera de los dos lados no vuelve por sincronización; papelera/restauración gana el último cambio
+        deletedUploadIds: [...new Set([...(localC.deletedUploadIds || []), ...(cloudC.deletedUploadIds || [])].map(x => String(x || '').trim()).filter(Boolean).reverse())].reverse().slice(-1500),
+        deletedUploadKeys: [...new Set([...(localC.deletedUploadKeys || []), ...(cloudC.deletedUploadKeys || [])].map(x => String(x || '').trim()).filter(Boolean).reverse())].reverse().slice(-1500),
+        uploads: (() => {
+          const delSet = new Set([...(cloudC.deletedUploadIds || []), ...(localC.deletedUploadIds || [])].map(x => String(x || '').trim()).filter(Boolean));
+          const map = new Map();
+          const decisionTs = (u) => {
+            const t = u?.trashedAt ? (Date.parse(u.trashedAt) || 0) : 0;
+            const r = u?.restoredAt ? (Date.parse(u.restoredAt) || 0) : 0;
+            return Math.max(t, r);
+          };
+          for (const u of localC.uploads || []) { if (u?.id && !delSet.has(String(u.id).trim())) map.set(u.id, u); }
+          for (const u of cloudC.uploads || []) {
+            if (!u?.id || delSet.has(String(u.id).trim())) continue;
+            const prev = map.get(u.id);
+            if (!prev) { map.set(u.id, u); continue; }
+            const prevDt = decisionTs(prev);
+            const curDt = decisionTs(u);
+            const winner = prevDt > curDt ? prev : u;
+            const merged = { ...prev, ...u };
+            if (prevDt || curDt) {
+              merged.status = winner.status;
+              if (winner.status === 'trashed') {
+                merged.trashedAt = winner.trashedAt;
+                merged.previousStatus = winner.previousStatus || merged.previousStatus || 'pending';
+                delete merged.restoredAt;
+              } else {
+                delete merged.trashedAt;
+                delete merged.previousStatus;
+                if (winner.restoredAt) merged.restoredAt = winner.restoredAt;
+              }
+            } else if ((prev.status === 'published' || prev.status === 'used') && u.status === 'pending') {
+              merged.status = prev.status;
+            } else if (prev.status === 'trashed' && u.status !== 'trashed') {
+              // Papelera sin marca de hora en un lado: respetar papelera frente a estado viejo pendiente
+              if (u.status === 'pending') {
+                merged.status = 'trashed';
+                if (prev.previousStatus) merged.previousStatus = prev.previousStatus;
+              }
+            }
+            if (typeof prev.usageCount === 'number' || typeof u.usageCount === 'number') {
+              merged.usageCount = Math.max(Number(prev.usageCount || 0), Number(u.usageCount || 0));
+            }
+            map.set(u.id, merged);
+          }
+          return Array.from(map.values());
+        })(),
         audioLibrary: mergeById(cloudC.audioLibrary, localC.audioLibrary).filter(a => !(cloudC.deletedAudioIds || []).concat(localC.deletedAudioIds || []).includes(a.id)),
         deletedAudioIds: [...new Set([...(cloudC.deletedAudioIds || []), ...(localC.deletedAudioIds || [])])],
         // Preferencia de fotos: gana la guardada más recientemente (el cliente suele cambiarla en la nube)
@@ -3925,7 +3975,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 14px; border-radius:14px; background:rgba(245,185,66,.07); border:1px solid rgba(245,185,66,.28);">
               <div style="display:flex; align-items:center; gap:12px; min-width:220px; flex:1;">
                 ${p.receiptImage
-                  ? `<img loading="lazy" decoding="async" src="${escapeHtml(p.receiptImage)}" alt="Comprobante" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(var(--ks-ink-rgb),.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
+                  ? `<img loading="lazy" decoding="async" src="${escapeHtml(p.receiptImage)}" alt="Comprobante" onclick="openReceiptLightbox(${jsArg(cacheKey)}, ${jsArg(`${p.businessName || ''} · US$ ${p.amountUSD ?? ''}`)})" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(var(--ks-ink-rgb),.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
                   : `<div style="width:54px; height:54px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.05); border:1px dashed rgba(var(--ks-ink-rgb),.18); display:grid; place-items:center; font-size:18px; flex-shrink:0;">🧾</div>`}
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -3936,7 +3986,7 @@
                   <div style="font-size:12px; color:var(--gold-light); margin-top:2px;">${escapeHtml(p.serviceTitle || p.notes || 'Plan / Servicio')}</div>
                   <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
                     Ref: <b>${escapeHtml(p.reference || '—')}</b> ${dateStr ? `· ${dateStr}` : ''}
-                    ${p.receiptImage ? `· <a href="javascript:void(0)" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="color:var(--ks-green-text); text-decoration:underline;">Ver captura</a>` : ''}
+                    ${p.receiptImage ? `· <a href="javascript:void(0)" onclick="openReceiptLightbox(${jsArg(cacheKey)}, ${jsArg(`${p.businessName || ''} · US$ ${p.amountUSD ?? ''}`)})" style="color:var(--ks-green-text); text-decoration:underline;">Ver captura</a>` : ''}
                   </div>
                 </div>
               </div>
@@ -3964,7 +4014,7 @@
                 </div>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
-                ${p.receiptImage ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 8px;" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')">🖼️ Comprobante</button>` : ''}
+                ${p.receiptImage ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 8px;" onclick="openReceiptLightbox(${jsArg(cacheKey)}, ${jsArg(`${p.businessName || ''} · US$ ${p.amountUSD ?? ''}`)})">🖼️ Comprobante</button>` : ''}
                 <strong class="tabular" style="color:var(--ks-green-text); font-size:14px;">US$ ${Number(p.amountUSD || 0)}</strong>
               </div>
             </div>`;
@@ -4092,7 +4142,7 @@
         const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
         const thumbHtml = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;' })
-          : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
+          : `<img loading="lazy" decoding="async" src="${escapeHtml(p.mediaUrl || '')}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
         return `
         <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.rescheduledByClient ? 'rgba(251,146,60,.65)' : p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
@@ -4147,7 +4197,7 @@
         $('publishedPostsBox').innerHTML = published.length ? published.map(p => {
           const pubThumb = window.karenPostMediaHtml
             ? window.karenPostMediaHtml(p, { style: 'width:38px; height:38px; border-radius:8px; object-fit:cover; flex-shrink:0;' })
-            : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />`;
+            : `<img loading="lazy" decoding="async" src="${escapeHtml(p.mediaUrl || '')}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />`;
           return `
           <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
             ${pubThumb}
@@ -6129,7 +6179,7 @@
       const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}${postInfo?.post?.publishedAt ? ' · Pub. ' + fmtAdminShortDate(postInfo.post.publishedAt) : (postInfo?.post?.scheduledAt ? ' · Prog. ' + fmtAdminShortDate(postInfo.post.scheduledAt) : '')}`;
       const media = (u.type === 'video' || window.karenIsVideoUrl?.(u.url)) && window.karenPostMediaHtml
         ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: safeNotes }, { isVideo: true })
-        : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+        : `<img src="${escapeHtml(u.url)}" alt="${safeNotes}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
       const actionBtns = isTrashed
         ? `<button type="button" onclick="event.stopPropagation(); restoreAdminUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(110,231,183,.4);border-radius:7px;padding:3px 6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);font-size:11px;cursor:pointer;">↩</button>
            <button type="button" onclick="event.stopPropagation(); deleteAdminUploadPermanent('${u.id}')" title="Eliminar definitivamente" style="position:absolute;top:8px;right:8px;z-index:5;border:1px solid rgba(251,113,133,.5);border-radius:7px;padding:3px 6px;background:rgba(127,29,29,.9);color:var(--ks-rose-text);font-size:11px;cursor:pointer;">🗑️</button>`
@@ -6282,7 +6332,7 @@
         const fName = folderNameOf(cover);
         const coverEl = cover.type === 'video' && window.karenPostMediaHtml
           ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
-          : `<img src="${cover.thumbnailUrl || cover.url}" alt="${escapeHtml(fName)}" loading="lazy" referrerpolicy="no-referrer" onerror="window.karenAdminImgError ? window.karenAdminImgError(this, '${escapeHtml(cover.url || '')}', '', '🖼️', '') : (window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', ''))" />`;
+          : `<img src="${escapeHtml(cover.thumbnailUrl || cover.url)}" alt="${escapeHtml(fName)}" loading="lazy" referrerpolicy="no-referrer" onerror="window.karenAdminImgError ? window.karenAdminImgError(this, '${escapeHtml(cover.url || '')}', '', '🖼️', '') : (window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', ''))" />`;
         const dndAttrs = isAlbum
           ? ''
           : ` ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._adminDraggingUploadId||''; window._adminDraggingUploadId=''; const ids=did&&selectedUploadIds.has(did)?[...selectedUploadIds]:(did?[did]:[]); if(ids.length) addAdminUploadsToCarousel(ids, '${escapeHtml(gid)}');"`;
@@ -6868,18 +6918,18 @@
         const when = (d.timestamp || d.receivedAt) ? new Date(d.timestamp || d.receivedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const igProfileUrl = `https://www.instagram.com/${encodeURIComponent(String(d.username || '').replace(/^@/, ''))}/`;
         return `
-          <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')" style="padding:7px 10px;">
+          <div class="dm-inbox-row" onclick="openDmThreadPopup(${jsArg(d.id)})" style="padding:7px 10px;">
             <span title="${statusTitle}" style="font-size:14px;">${statusIcon}</span>
             <div style="min-width:125px;">
-              <a href="${igProfileUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:12.5px; font-weight:700; color:var(--text-main); text-decoration:none;">@${d.username}</a>
+              <a href="${igProfileUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:12.5px; font-weight:700; color:var(--text-main); text-decoration:none;">@${escapeHtml(d.username)}</a>
               ${entry.count > 1 ? `<span style="font-size:10px; color:var(--text-muted); margin-left:3px;">(${entry.count})</span>` : ''}
               <div style="font-size:10.5px; color:var(--text-muted);">${when}</div>
             </div>
             <div style="flex:1; min-width:0; font-size:12.5px; color:var(--text-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              ${d.message}
+              ${escapeHtml(d.message)}
             </div>
-            <button type="button" class="btn btn-outline btn-sm" title="No auto-responder" onclick="event.stopPropagation(); excludeDmUser('${d.username}')">🚫</button>
-            <button type="button" class="btn btn-outline btn-sm" title="Abrir chat" onclick="event.stopPropagation(); openDmThreadPopup('${d.id}')">💬</button>
+            <button type="button" class="btn btn-outline btn-sm" title="No auto-responder" onclick="event.stopPropagation(); excludeDmUser(${jsArg(d.username)})">🚫</button>
+            <button type="button" class="btn btn-outline btn-sm" title="Abrir chat" onclick="event.stopPropagation(); openDmThreadPopup(${jsArg(d.id)})">💬</button>
           </div>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px; padding:10px;">Sin mensajes en esta vista.</div>';
     }
@@ -6915,7 +6965,7 @@
       $('dmThreadMessages').innerHTML = thread.length ? thread.map(m => {
         const dirCls = m.direction === 'sent' ? 'sent' : 'received';
         const timeStr = m.timestamp ? new Date(m.timestamp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
-        return `<div class="dm-thread-bubble ${dirCls}"><div>${m.message}</div><div style="font-size:10px; opacity:.65; margin-top:4px; text-align:right;">${m.direction === 'sent' ? 'Tú' : '@' + m.username} · ${timeStr}</div></div>`;
+        return `<div class="dm-thread-bubble ${dirCls}"><div>${escapeHtml(m.message)}</div><div style="font-size:10px; opacity:.65; margin-top:4px; text-align:right;">${m.direction === 'sent' ? 'Tú' : '@' + escapeHtml(m.username)} · ${timeStr}</div></div>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin mensajes en el hilo.</div>';
 
       $('dmThreadReplyInput').value = dm.aiSuggestedReply || dm.replyText || '';
@@ -8624,9 +8674,9 @@
         const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
         const cellMedia = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
-          : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
+          : `<img loading="lazy" decoding="async" src="${escapeHtml(p.mediaUrl || '')}" alt="${p.title || ''}" />`;
         if (href) {
-          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell" style="display:block;" title="${title}">${adBadge}${delBtn}${cellMedia}</a>`;
+          return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="ig-cell" style="display:block;" title="${title}">${adBadge}${delBtn}${cellMedia}</a>`;
         }
         return `<div class="ig-cell">${adBadge}${delBtn}${cellMedia}</div>`;
       }).join('');
@@ -9013,8 +9063,8 @@
             const active = composerMediaUrls.includes(u.url);
             const state = u.photoEnhancement;
             const media = u.type === 'video'
-              ? `<video src="${u.url}" preload="metadata" style="width:100%; height:62px; object-fit:cover;"></video>`
-              : `<img loading="lazy" decoding="async" src="${u.url}" alt="" style="width:100%; height:62px; object-fit:cover;" />`;
+              ? `<video src="${escapeHtml(u.url)}" preload="metadata" style="width:100%; height:62px; object-fit:cover;"></video>`
+              : `<img loading="lazy" decoding="async" src="${escapeHtml(u.url)}" alt="" style="width:100%; height:62px; object-fit:cover;" />`;
             return `<div onclick="togglePickerMediaUrl('${u.url}')" title="${state ? 'Foto ya mejorada' + (state.filter && state.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}" style="position:relative; cursor:pointer; border-radius:8px; overflow:hidden; border:2px solid ${active ? '#ec4899' : 'transparent'};">${media}${state ? `<span style="position:absolute;left:3px;bottom:3px;padding:2px 4px;border-radius:5px;background:rgba(0,0,0,.78);font-size:11px;">${state.enhanced ? '✨' : ''}${state.filter && state.filter !== 'none' ? '🎨' : ''}</span>` : ''}</div>`;
           }).join('') : '<div style="grid-column:1/-1; font-size:11.5px; color:var(--text-muted);">Sin material subido todavía.</div>';
         }
@@ -12528,7 +12578,11 @@
     };
 
     function escapeHtml(str) {
-      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    // Argumento seguro para handlers inline: onclick="fn(${jsArg(texto)})" (escapa para JS y para el atributo HTML)
+    function jsArg(value) {
+      return escapeHtml(JSON.stringify(String(value ?? '')));
     }
 
     let activeNotifCategory = 'all';
@@ -13362,7 +13416,7 @@
 <script src="/agency-assets/pwa.js?v=20261223a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261229b"></script>
+<script src="/agency-assets/admin-design.js?v=20261229d"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
 <script src="/agency-assets/admin-dibujos.js?v=20261229a"></script>
@@ -13373,9 +13427,9 @@
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>
-<script src="/agency-assets/admin-follow.js?v=20261223a"></script>
-<script src="/agency-assets/admin-control-center.js?v=20261229a"></script>
-<script src="/agency-assets/admin-catalog.js?v=20261229a"></script>
+<script src="/agency-assets/admin-follow.js?v=20261229a"></script>
+<script src="/agency-assets/admin-control-center.js?v=20261229i"></script>
+<script src="/agency-assets/admin-catalog.js?v=20261229c"></script>
 <script src="/agency-assets/admin-image-studio.js?v=20261228a"></script>
 </body>
 </html>

@@ -24,6 +24,15 @@ export const SYSTEM_CONTROLS_SCHEMA = [
     defaultReason: 'Activo por API oficial sin abrir Instagram en Chrome.'
   },
   {
+    key: 'meta_api_dm_agent',
+    group: 'api',
+    label: 'Agente Setter autónomo de DMs (API)',
+    description: 'Sincroniza cada pocos minutos y responde automáticamente los DMs nuevos con entrenamiento consultivo de ventas (sin navegador).',
+    usesBrowser: false,
+    defaultEnabled: true,
+    defaultReason: 'Activo: responde rápido (<5 min) dentro de la ventana oficial de 24 h y avisa ante compradores calientes.'
+  },
+  {
     key: 'meta_api_stats',
     group: 'api',
     label: 'Estadísticas y métricas por API oficial',

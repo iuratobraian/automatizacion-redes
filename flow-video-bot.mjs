@@ -86,6 +86,8 @@ export function normalizePlan(raw) {
     proyecto: /^https:\/\/flow\.google\.com\/project\/[\w-]+$/.test(String(p.proyecto || '')) ? p.proyecto : '',
     maxPuntosClip: Math.max(5, Math.min(200, Number(p.maxPuntosClip) || 40)),
     personaje: String(p.personaje || '').trim().slice(0, 40),
+    // Personaje prediseñado (no vive en Flow): su imagen local se sube como referencia en cada clip.
+    personajeImg: /\.(jpe?g|png|webp)$/i.test(String(p.personajeImg || '')) ? path.resolve(String(p.personajeImg)) : '',
     continuidad: p.continuidad === true
   };
 }
@@ -120,7 +122,8 @@ export async function openFlow({ cuenta, log }) {
   const h = await import('./playwriter-helper.mjs');
   const { getCdpUrl } = await import('playwriter');
   await h.ensurePlaywriterReady({ log });
-  const release = await h.acquireChromeTurn('flow-dibujos', { log });
+  // Flow tiene su propio lugar además de las ventanas de los otros bots (avatar, carruseles): no espera a que terminen.
+  const release = await h.acquireChromeTurn('flow-dibujos', { log, maxSlots: Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2) + 1 });
   const want = String(cuenta || '').toLowerCase();
   try {
     const st = await h.daemonStatus();
@@ -139,7 +142,14 @@ export async function openFlow({ cuenta, log }) {
         await page.locator(SEL.account).first().waitFor({ timeout: 20_000 }).catch(() => {});
         const label = (await accountLabel(page)) || '';
         let ok = false;
-        try { ok = Boolean(label) && (want ? label.toLowerCase().includes(want) : /PRO|ULTRA/i.test((await readBalance(page))?.plan || '')); } catch { ok = false; }
+        try {
+          if (label && want) ok = label.toLowerCase().includes(want);
+          else if (label) {
+            const bal = await readBalance(page);
+            // Flow cambia seguido dónde muestra el plan: si no se pudo leer, se acepta tu Chrome personal
+            // (el sin email de cliente) con sesión de Google; si no hay puntos, Flow lo avisa al generar.
+            ok = /PRO|ULTRA/i.test(bal?.plan || '') || (!bal && rank(ext) === 1);          }
+        } catch { ok = false; }
         if (!label) sawLogin = true;
         else if (ok) {
           const close = async () => {
@@ -181,6 +191,8 @@ export async function readBalance(page) {
     // Algunas versiones de Flow muestran el saldo solo dentro de un proyecto: entra al más reciente.
     const id = await page.evaluate(() => (document.body.innerHTML.match(/project\/([0-9a-f-]{36})/) || [])[1] || '');
     if (id) await page.goto(`${FLOW_HOME}project/${id}`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    // Cuenta sin proyectos: el saldo solo se ve adentro de uno, así que se crea uno vacío (sin generar nada).
+    else await newProject(page).catch(() => {});
   }
   let info = null;
   for (let attempt = 0; attempt < 3 && !info; attempt++) {
@@ -379,7 +391,10 @@ async function downloadVideo(page, src, outFile) {
 
 /** Adjunta al pedido el personaje fijo y, desde el clip 2, el último cuadro del clip anterior. Si falla, avisa y sigue. */
 async function attachIngredients(page, plan, i, outDir, log) {
-  if (plan.personaje) {
+  if (plan.personajeImg) {
+    try { await attachImage(page, plan.personajeImg); }
+    catch (err) { log(`⚠️ Personaje: ${err.message}`); emit('aviso', { clip: i + 1, message: `Personaje: ${err.message}` }); }
+  } else if (plan.personaje) {
     try { await attachCharacter(page, plan.personaje); }
     catch (err) { log(`⚠️ ${err.message}`); emit('aviso', { clip: i + 1, message: err.message }); }
   }

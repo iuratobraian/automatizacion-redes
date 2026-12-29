@@ -53,6 +53,41 @@ const xmlSafe = s => String(s || '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
+/**
+ * Limpia el texto antes de pasarlo a la voz neuronal:
+ * - Evita que lea guiones/rayas literalmente ("4-7-8" → "4, 7, 8", "—" → ", ", "micro-tareas" → "micro tareas").
+ * - Elimina comillas latinas/cajitas/glifos rotos y frases repetidas seguidas ("comentá pausa... comentá pausa").
+ */
+export function sanitizeForSpeech(raw = '') {
+  let s = String(raw || '')
+    .replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.')
+    .replace(/[\u20E3\uFE0F\uFE0E\u200D\u200B\u200C\uFFFD]/g, '')
+    .replace(/[\u2010\u2011\u2012]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[«»""„‟]/g, '')
+    .replace(/(\d)\s*-\s*(?=\d)/g, '$1, ')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/\s+-\s+/g, ', ')
+    .replace(/([\p{L}])-(?=[\p{L}])/gu, '$1 ')
+    .replace(/[,;]{2,}/g, ',')
+    .replace(/\s*,\s*\./g, '.')
+    .replace(/\.\s*,/g, '.')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Quitar frases idénticas repetidas seguidas (ej. "Comentá pausa. Comentá pausa y guardá este reel")
+  s = s.replace(/\b(coment[aá]\s+\p{L}{2,20})\b[.,;\s]+(?:y\s+(?:otra\s+vez\s+)?)?\1\b/giu, '$1');
+  const clauses = s.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean);
+  const out = [];
+  for (const c of clauses) {
+    const norm = c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const prevNorm = out.length ? out[out.length - 1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() : '';
+    if (norm && prevNorm && (norm === prevNorm || prevNorm.includes(norm))) continue;
+    out.push(c);
+  }
+  return out.join(' ').replace(/\s*,\s*$/g, '').trim();
+}
+
 // El "tono" que se elige en la Fábrica ajusta la velocidad (mantiene ritmo ágil para reels)
 function styleRate(style = '') {
   const s = String(style).toLowerCase();
@@ -68,7 +103,7 @@ const addPct = (base, extra) => { const n = (parseInt(base, 10) || 0) + extra; r
  * @returns {Promise<{audioBase64:string, mimeType:string, durationSeconds:number, provider:string, voiceUsed:string}>}
  */
 export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {}) {
-  const clean = String(text || '').trim();
+  const clean = sanitizeForSpeech(text);
   if (!clean) throw new Error('Falta el texto de la voz.');
   if (clean.length > 3000) throw new Error('El texto es demasiado largo para una sola voz (máximo 3000 caracteres).');
   const m = VOICE_MAP[voice] || { voice: MALE_HINT.test(voice) ? MALE_FALLBACK : FEMALE_FALLBACK, pitch: '+0Hz', rate: '+20%' };

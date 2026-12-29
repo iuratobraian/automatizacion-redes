@@ -196,9 +196,104 @@
     return { start: round(best.start), end: round(best.end) };
   }
 
+  /* ---------- La voz sigue a los clips de video (recortar / borrar / mover un clip) ----------
+   * Un «layout» es la fila de clips del reel en orden: [{ key, dur, avatar, trimStart, factor, cap }].
+   * key identifica el clip (el mismo objeto antes y después de editar), avatar = el avatar HABLA en ese
+   * tramo, cap = cuántos segundos puede estirarse ese apoyo si la voz necesita lugar. */
+
+  const startsOf = layout => {
+    let t = 0;
+    return (layout || []).map(e => { const s = t; t += Math.max(0, Number(e.dur) || 0); return s; });
+  };
+  const totalOf = layout => (layout || []).reduce((s, e) => s + Math.max(0, Number(e.dur) || 0), 0);
+
+  /** Lleva un segundo del reel viejo al reel nuevo: el contenido que estaba ahí se movió con su clip. */
+  function mapTime(oldLayout, newLayout, t) {
+    const os = startsOf(oldLayout);
+    const ns = startsOf(newLayout);
+    const oldTotal = totalOf(oldLayout);
+    const newTotal = totalOf(newLayout);
+    if (t >= oldTotal) return round(t - oldTotal + newTotal);
+    const at = new Map(newLayout.map((e, k) => [e.key, k]));
+    for (let k = 0; k < oldLayout.length; k++) {
+      const e = oldLayout[k];
+      if (t < os[k] || t >= os[k] + e.dur) continue;
+      const n = at.get(e.key);
+      if (n !== undefined) {
+        const ne = newLayout[n];
+        // Si se recortó el principio del clip, lo que seguía quedó antes
+        const shift = ((Number(ne.trimStart) || 0) - (Number(e.trimStart) || 0)) / (Number(ne.factor) || 1);
+        return round(ns[n] + clamp(t - os[k] - shift, 0, Math.max(0, ne.dur - 0.01)));
+      }
+      // Clip borrado: va a donde arranca el siguiente que sigue estando
+      for (let j = k + 1; j < oldLayout.length; j++) {
+        const m = at.get(oldLayout[j].key);
+        if (m !== undefined) return round(ns[m]);
+      }
+      return round(newTotal);
+    }
+    return round(t);
+  }
+
+  /** Cuántas claves del layout viejo siguen en el nuevo (0 = se rearmó todo el reel, no es una edición). */
+  const sharedKeys = (oldLayout, newLayout) => {
+    const keys = new Set((newLayout || []).map(e => e.key));
+    return (oldLayout || []).filter(e => keys.has(e.key)).length;
+  };
+
+  /**
+   * Reubica los cortes de la voz en off después de editar los clips, sin pisar nunca al avatar que habla.
+   * 1) cada corte se corre con el clip sobre el que arrancaba; 2) si arranca dentro del avatar pasa a después;
+   * 3) si no le alcanza el lugar antes del próximo avatar, se estiran los apoyos de antes (cap) para que el
+   * avatar espere a que la voz termine. Devuelve { clips, grow (segundos a estirar por tramo), short (lo que
+   * no se pudo hacer lugar), shift (cuánto se corrió el final del reel) }.
+   */
+  function followLayout(oldLayout, newLayout, clips, mediaDur, { lead = 0.15, pad = 0.06, gap = 0 } = {}) {
+    const layout = newLayout.map(e => ({ ...e, dur: Math.max(0, Number(e.dur) || 0) }));
+    const grow = layout.map(() => 0);
+    let short = 0;
+    const voice = byStart(clips).map(c => ({ ...c, start: mapTime(oldLayout, newLayout, c.start) }));
+    let prevEnd = -Infinity;
+    for (let v = 0; v < voice.length; v++) {
+      const c = voice[v];
+      const dur = clipDuration(c, 0, mediaDur, false);
+      let s = Math.max(c.start, prevEnd + gap);
+      for (let guard = 0; guard < 50; guard++) {
+        const starts = startsOf(layout);
+        const wins = layout.map((e, k) => (e.avatar ? [starts[k], starts[k] + e.dur, k] : null)).filter(Boolean);
+        const inside = wins.find(([a, b]) => s >= a - 0.02 && s < b - 0.02);
+        if (inside) { s = inside[1] + lead; continue; }
+        const hit = wins.find(([a]) => a >= s - 0.02 && a < s + dur + pad);
+        if (!hit) break;
+        let need = s + dur + pad - hit[0];
+        // Se estiran los apoyos entre el inicio de la voz y el avatar, empezando por el más cercano al avatar
+        let got = 0;
+        for (let k = hit[2] - 1; k >= 0 && need - got > 0.005; k--) {
+          if (layout[k].avatar || starts[k] + layout[k].dur <= s - 0.02) break;
+          const room = Math.max(0, (Number(layout[k].cap) || 0) - grow[k]);
+          const take = Math.min(room, need - got);
+          if (take <= 0) continue;
+          grow[k] += take;
+          layout[k].dur += take;
+          got += take;
+        }
+        // Lo que venía después del avatar se corre lo mismo que el avatar
+        for (let w = v + 1; w < voice.length; w++) if (voice[w].start >= hit[0] - 0.001) voice[w].start = round(voice[w].start + got);
+        if (got < need - 0.005) {
+          // No hay apoyo que estirar: la voz pasa a después de ese avatar (no se pisan nunca)
+          short += need - got;
+          s = hit[1] + got + lead;
+        }
+      }
+      c.start = round(Math.max(0, s));
+      prevEnd = c.start + dur;
+    }
+    return { clips: voice, grow: grow.map(round), short: round(short), shift: round(totalOf(layout) - totalOf(newLayout)) };
+  }
+
   const api = Object.freeze({
     MIN, RATE_MIN, RATE_MAX, newClip, rateOf, clipDuration, playingAt, splitAt, applyDrag, endOf, gainFor,
-    setRate, rippleDelete, removeSilences, reelToSrc, srcRangeToReel
+    setRate, rippleDelete, removeSilences, reelToSrc, srcRangeToReel, mapTime, sharedKeys, followLayout, totalOf
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReelAudioTimeline = api;

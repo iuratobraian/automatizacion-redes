@@ -2142,6 +2142,7 @@ export async function analyzeAndReplyDm({
   displayName = '',
   threadHistory = [],
   recentReplies = [],
+  coachingHint = '',
   fetchImpl = fetch,
   apiKey
 } = {}) {
@@ -2195,7 +2196,8 @@ export async function analyzeAndReplyDm({
     client,
     extraRules: [
       `Sos el asistente humano real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal}`,
-      `- "reply": 1 solo mensaje breve (1 a 2 oraciones, máximo 280 caracteres), natural, cálido, máximo 1 emoji, sin repetir saludos ni frases de mensajes previos.`,
+      `- "reply": 1 solo mensaje breve (1 a 2 oraciones, máximo 280 caracteres), natural, cálido, máximo 1 emoji, sin repetir saludos ni frases de mensajes previos. Cerrá con 1 sola pregunta corta y fácil de responder.`,
+      coachingHint ? `- ASESORAMIENTO Y APRENDIZAJE: ${String(coachingHint).slice(0, 420)}` : '',
       `- "hotLead": true solo si la persona pregunta por precio, turno, disponibilidad, link de compra, presupuesto o muestra interés claro en avanzar/contratar.`,
       `- "intent": etiqueta corta en español (ej. "consulta precio", "quiere turno", "interés general", "saludo", "duda producto").`,
       `- "summary": frase de 5 a 10 palabras resumiendo qué necesita.`,

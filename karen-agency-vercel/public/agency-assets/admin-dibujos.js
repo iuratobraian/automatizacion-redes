@@ -56,10 +56,13 @@
   .ksdb .stat{border-radius:14px;padding:12px;background:rgba(var(--ks-ink-rgb),.035)}
   .ksdb .stat b{display:block;font-size:22px;letter-spacing:-.02em}
   .ksdb .stat span{font-size:11.5px;color:var(--ks-text-muted)}
-  .ksdb .cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-  .ksdb .who{border-radius:16px;border:1px solid rgba(var(--ks-ink-rgb),.12);overflow:hidden;display:flex;flex-direction:column;background:rgba(var(--ks-ink-rgb),.02)}
-  .ksdb .who .pic{aspect-ratio:1/1;background:linear-gradient(160deg,#ede9fe,#fce7f3);display:grid;place-items:center;font-size:44px}
-  .ksdb .who .pic img{width:100%;height:100%;object-fit:cover}
+  .ksdb .cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .ksdb .presets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+  .ksdb .who{border-radius:16px;border:1px solid rgba(var(--ks-ink-rgb),.12);overflow:hidden;display:flex;flex-direction:column;background:rgba(var(--ks-ink-rgb),.02);position:relative}
+  .ksdb .who.rec{border:2px solid var(--a1);box-shadow:0 10px 26px -14px rgba(124,58,237,.55)}
+  .ksdb .who .pic{aspect-ratio:3/4;background:linear-gradient(180deg,#f5f3ff,#fdf2f8);display:grid;place-items:center;font-size:44px;overflow:hidden;padding:4px}
+  .ksdb .who .pic img{width:100%;height:100%;object-fit:contain;display:block}
+  .ksdb .who .rec-badge{position:absolute;top:8px;left:8px;z-index:2;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2));color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.2)}
   .ksdb .who .body{padding:12px;display:flex;flex-direction:column;gap:6px;flex:1}
   .ksdb .shelf{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,230px);gap:12px;overflow-x:auto;padding-bottom:6px}
   .ksdb .poster{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:3/4;background:linear-gradient(160deg,#4c1d95,#be185d);color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:12px;border:2px solid transparent}
@@ -183,22 +186,41 @@
   function character(d) {
     const p = d.personaje;
     if (p?.elegido) return '';
+    const presets = Array.isArray(d.presets) ? d.presets : [];
+    const preId = p?.preseleccionadoId || d.preseleccionadoId || '';
+    const prePreset = presets.find(x => x.id === preId) || presets[0] || null;
     const opts = p?.opciones || [];
     const creating = p?.estado === 'en-cola' || p?.estado === 'creando';
-    const cards = opts.map((o, i) => `<article class="who">
+    const sortedPresets = [...presets].sort((a, b) => (a.id === preId ? -1 : b.id === preId ? 1 : 0));
+    const presetCards = sortedPresets.map(pr => {
+      const isRec = pr.id === preId;
+      return `<article class="who ${isRec ? 'rec' : ''}">
+        ${isRec ? '<span class="rec-badge">⭐ Pre-elegido para esta cuenta</span>' : ''}
+        <div class="pic"><img src="${esc(media(pr.img))}" alt="${esc(pr.nombre)}"></div>
+        <div class="body">
+          <b>${esc(pr.nombre)}</b>
+          <span class="muted" style="font-size:11.5px;font-weight:700;color:var(--a1)">${esc(pr.rubro || '')}</span>
+          <span class="muted" style="font-size:11.5px">${esc(pr.personalidad || pr.descripcion || '')}</span>
+          <button type="button" class="btn ${isRec ? 'hot' : 'go'}" data-a="elegirPreset" data-pid="${esc(pr.id)}" data-pname="${esc(pr.nombre)}" ${dis('elegir')}>${isRec ? `⭐ Confirmar a ${esc(pr.nombre)}` : `Elegir a ${esc(pr.nombre)}`}</button>
+        </div>
+      </article>`;
+    }).join('');
+    const cards = opts.map((o, i) => `<article class="who ${o.preseleccionado ? 'rec' : ''}">
+      ${o.preseleccionado ? '<span class="rec-badge">⭐ Pre-elegido</span>' : ''}
       <div class="pic">${o.img ? `<img src="${esc(media(o.img))}" alt="${esc(o.nombre)}">` : creating ? '<span class="muted">🎨 Dibujando…</span>' : '🧑'}</div>
       <div class="body">
-        ${p.estado === 'propuestas' ? `<input class="field" data-pj="${i}" data-k="nombre" value="${esc(o.nombre)}" aria-label="Nombre"><textarea class="field" data-pj="${i}" data-k="descripcion" rows="4" aria-label="Cómo se ve">${esc(o.descripcion)}</textarea>`
+        ${p.estado === 'propuestas' && !o.img ? `<input class="field" data-pj="${i}" data-k="nombre" value="${esc(o.nombre)}" aria-label="Nombre"><textarea class="field" data-pj="${i}" data-k="descripcion" rows="4" aria-label="Cómo se ve">${esc(o.descripcion)}</textarea>`
           : `<b>${esc(o.nombre)}</b><span class="muted">${esc(o.descripcion)}</span>`}
         ${o.personalidad ? `<span class="muted">💬 ${esc(o.personalidad)}</span>` : ''}
-        ${o.img && p.estado === 'eligiendo' ? `<button type="button" class="btn hot" data-a="elegir" data-i="${i}" ${dis('elegir')}>⭐ Elegir a ${esc(o.nombre)}</button>` : ''}
+        ${o.img && ['eligiendo', 'propuestas'].includes(p.estado) ? `<button type="button" class="btn hot" data-a="elegir" data-i="${i}" ${dis('elegir')}>⭐ Elegir a ${esc(o.nombre)}</button>` : ''}
       </div></article>`).join('');
     return `<section class="card" aria-label="Personaje del cliente">
-      <div class="between"><div><h3>🧑‍🎨 Paso 1 · El personaje de ${esc(d.nicho || 'tu marca')}</h3><p class="muted" style="margin:4px 0 0">Una persona en dibujo animado que protagoniza todas las series. Se elige <b>una sola vez</b> y no hay que volver a crearla.</p></div>
-      ${!creating ? `<div class="row"><input class="field" id="ksdbPjNotas" placeholder="Opcional: cómo te lo imaginás (edad, estilo…)" style="width:260px"><button type="button" class="btn ${opts.length ? '' : 'go'}" data-a="pjSugerir" ${dis('pjSugerir')}>${busy('pjSugerir') ? 'Pensando…' : opts.length ? '🔄 Otras propuestas' : '✨ Proponer 3 personajes'}</button></div>` : ''}</div>
+      <div class="between"><div><h3>🧑‍🎨 Paso 1 · Elegí el personaje de ${esc(d.nicho || 'tu marca')}</h3><p class="muted" style="margin:4px 0 0">${prePreset ? `Te dejamos pre-elegido a <b>${esc(prePreset.nombre)}</b> para esta cuenta. Podés confirmarlo o elegir cualquiera de los ${presets.length} avatares de cuerpo entero.` : 'Una persona en dibujo animado de cuerpo entero que protagoniza todas las series. Se elige <b>una sola vez</b> y no hay que volver a crearla.'}</p></div>
+      ${!creating ? `<div class="row"><input class="field" id="ksdbPjNotas" placeholder="Opcional: cómo te lo imaginás (edad, estilo…)" style="width:260px"><button type="button" class="btn" data-a="pjSugerir" ${dis('pjSugerir')}>${busy('pjSugerir') ? 'Pensando…' : '🔄 Otras propuestas con Flow'}</button></div>` : ''}</div>
       ${p?.error ? `<p class="muted" style="color:#b91c1c">⚠️ ${esc(p.error)}</p>` : ''}
-      ${opts.length ? `<div class="cast" style="margin-top:14px">${cards}</div>` : ''}
-      ${p?.estado === 'propuestas' || p?.estado === 'error' ? `<div class="row" style="margin-top:12px"><button type="button" class="btn go" data-a="pjCrear" ${dis('pjCrear')}>🎨 Dibujarlos en Flow</button><span class="muted">Flow crea una imagen de cada uno (sin gastar puntos de video) y después elegís.</span></div>` : ''}
+      ${presets.length ? `<div class="presets-grid" style="margin-top:14px">${presetCards}</div>` : ''}
+      ${!presets.length && opts.length ? `<div class="cast" style="margin-top:14px">${cards}</div>` : ''}
+      ${!presets.length && (p?.estado === 'propuestas' || p?.estado === 'error') ? `<div class="row" style="margin-top:12px"><button type="button" class="btn go" data-a="pjCrear" ${dis('pjCrear')}>🎨 Dibujarlos en Flow</button><span class="muted">Flow crea una imagen de cada uno (sin gastar puntos de video) y después elegís.</span></div>` : ''}
       ${creating ? '<p class="muted" style="margin-top:10px">🎨 Flow está dibujando las opciones… tarda 1-2 minutos.</p>' : ''}
     </section>`;
   }
@@ -417,6 +439,12 @@
       const o = S.data.personaje?.opciones?.[Number(el.dataset.i)];
       if (!o || !confirm(`¿Elegir a ${o.nombre} como personaje fijo? Se usa en todos los videos y no se vuelve a elegir.`)) return;
       return run('elegir', () => call(`${base()}/personaje/elegir`, 'POST', { indice: Number(el.dataset.i) }), `⭐ ${o.nombre} es el personaje del cliente`);
+    },
+    elegirPreset: el => {
+      const pid = el.dataset.pid;
+      const pname = el.dataset.pname || 'este personaje';
+      if (!pid || !confirm(`¿Elegir a ${pname} como personaje fijo de cuerpo entero? Se usa en todos los videos.`)) return;
+      return run('elegir', () => call(`${base()}/personaje/elegir-preset`, 'POST', { presetId: pid }), `⭐ ${pname} quedó elegido como personaje del cliente`);
     },
     serieSugerir: () => run('serieSugerir', async () => { S.seriesIdeas = (await call(`${base()}/series/sugerir`, 'POST')).ideas || []; }),
     serieCrear: el => { const x = S.seriesIdeas?.[Number(el.dataset.i)]; if (!x) return; S.seriesIdeas = null; return run('serieCrear', () => call(`${base()}/series`, 'POST', x), `📺 Serie «${x.titulo}» creada`); },

@@ -78,11 +78,13 @@ import {
 } from './_shared/studio-ks-bible.mjs';
 import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './_shared/agency-alerts.mjs';
 import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes, prepayQuote, firstPaymentTerms, approveMonthlyPayment } from './_shared/agency-finance.mjs';
+import { CONTENT_PRODUCTION_MODES, normalizeProductionMode, applyProductionMode } from './_shared/content-production-modes.mjs';
 import { mergeAds } from './_shared/agency-ads.mjs';
 import { mountAdsRoutes } from './_shared/agency-ads-routes.mjs';
 import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './_shared/agency-catalog.mjs';
 import { nextSlots as regimeNextSlots } from './_shared/publishing-regimes.mjs';
 import { applyPostTombstones, recordPostTombstone } from './_shared/post-tombstones.mjs';
+import { applyUploadTombstones, recordUploadTombstones, isUploadSourceKeyDeleted } from './_shared/upload-tombstones.mjs';
 
 const app = express();
 
@@ -2317,6 +2319,38 @@ function isValidIgHandleFormat(raw) {
   return true;
 }
 
+function decodeHtmlEntitiesBasic(str) {
+  return String(str || '')
+    .replace(/&#0*64;|&#x0*40;/gi, '@')
+    .replace(/&#x2022;|&#8226;/gi, '•')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+function parseIgProfileFromHtml(html, clean) {
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const handleRe = new RegExp(`\\(@${escaped}\\)`, 'i');
+  const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
+  const ogTitleMatch = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i.exec(html)
+    || /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i.exec(html);
+  const candidates = [titleMatch?.[1], ogTitleMatch?.[1]].filter(Boolean).map(decodeHtmlEntitiesBasic);
+  for (const text of candidates) {
+    if (handleRe.test(text)) {
+      const fullName = text.split(/\s*\(@/i)[0].trim();
+      return { validFormat: true, exists: true, username: clean, fullName, verifiedVia: 'ig_html' };
+    }
+  }
+  const ogUrlMatch = /<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i.exec(html)
+    || /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:url["']/i.exec(html);
+  if (ogUrlMatch?.[1] && new RegExp(`^https?://(?:www\\.)?instagram\\.com/${escaped}/?(?:[?#]|$)`, 'i').test(decodeHtmlEntitiesBasic(ogUrlMatch[1]).trim())) {
+    return { validFormat: true, exists: true, username: clean, fullName: '', verifiedVia: 'ig_html' };
+  }
+  return null;
+}
+
 async function verifyInstagramHandle(rawHandle) {
   const clean = normalizeCleanIgHandle(rawHandle);
   if (!isValidIgHandleFormat(clean)) {
@@ -2334,17 +2368,25 @@ async function verifyInstagramHandle(rawHandle) {
   }
   let result = null;
   try {
-    const resp = await fetch(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(clean)}`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        'x-ig-app-id': '936619743392459',
-        Accept: 'application/json'
-      },
-      signal: AbortSignal.timeout(6000)
+    const resp = await fetch(`https://www.instagram.com/${encodeURIComponent(clean)}/`, {
+      headers: { Accept: 'text/html' },
+      signal: AbortSignal.timeout(5000)
     });
-    if (resp.status === 404) {
-      result = { validFormat: true, exists: false, username: clean, verifiedVia: 'ig_web' };
-    } else if (resp.ok) {
+    if (resp.ok) {
+      const html = await resp.text().catch(() => '');
+      result = parseIgProfileFromHtml(html, clean);
+    }
+  } catch {}
+
+  if (!result) {
+    try {
+      const resp = await fetch(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(clean)}`, {
+        headers: {
+          'x-ig-app-id': '936619743392459',
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(6000)
+      });
       const ct = String(resp.headers.get('content-type') || '');
       if (ct.includes('json')) {
         const data = await resp.json().catch(() => null);
@@ -2361,28 +2403,6 @@ async function verifyInstagramHandle(rawHandle) {
           };
         } else if (data?.data && data.data.user === null) {
           result = { validFormat: true, exists: false, username: clean, verifiedVia: 'ig_web' };
-        }
-      }
-    }
-  } catch {}
-
-  if (!result) {
-    try {
-      const resp = await fetch(`https://www.instagram.com/${encodeURIComponent(clean)}/`, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          Accept: 'text/html'
-        },
-        signal: AbortSignal.timeout(5000)
-      });
-      if (resp.status === 404) {
-        result = { validFormat: true, exists: false, username: clean, verifiedVia: 'ig_html' };
-      } else if (resp.ok) {
-        const html = await resp.text().catch(() => '');
-        const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
-        const title = titleMatch ? titleMatch[1] : '';
-        if (title && new RegExp(`\\(@${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`, 'i').test(title)) {
-          result = { validFormat: true, exists: true, username: clean, fullName: title.split('(@')[0].trim(), verifiedVia: 'ig_html' };
         }
       }
     } catch {}
@@ -2712,6 +2732,53 @@ app.put('/api/agency/client/photo-settings', async (req, res) => {
   res.json({ success: true, photoSettings: client.photoSettings });
 });
 
+// Selector de los 3 modos de producción por el propio cliente
+app.put('/api/agency/client/content-production-mode', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const mode = String(req.body?.mode || '').trim();
+  if (!CONTENT_PRODUCTION_MODES[mode]) {
+    return res.status(400).json({ success: false, error: 'Modo inválido. Elegí client_as_is, client_to_factory o factory_full.' });
+  }
+  client.autoContentConfig = applyProductionMode(client.autoContentConfig, mode);
+  await saveDB(db);
+  return res.json({
+    success: true,
+    productionMode: client.autoContentConfig.productionMode,
+    autoContentConfig: client.autoContentConfig
+  });
+});
+
+// Interruptores por cliente en producción (Vercel): 3 modos + flags de fábrica orgánica
+app.put('/api/agency/admin/clients/:id/auto-content-config', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+  const prev = client.autoContentConfig && typeof client.autoContentConfig === 'object' ? client.autoContentConfig : {};
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const base = body.productionMode && CONTENT_PRODUCTION_MODES[String(body.productionMode).trim()]
+    ? applyProductionMode(prev, String(body.productionMode).trim())
+    : { ...prev };
+  const next = {
+    ...base,
+    useClientReelsFolder: body.useClientReelsFolder !== undefined ? Boolean(body.useClientReelsFolder) : (base.useClientReelsFolder !== false),
+    autoCarouselsFromFeed: body.autoCarouselsFromFeed !== undefined ? Boolean(body.autoCarouselsFromFeed) : Boolean(base.autoCarouselsFromFeed),
+    autoDailyStories: body.autoDailyStories !== undefined ? Boolean(body.autoDailyStories) : Boolean(base.autoDailyStories),
+    autoAvatarDaily: body.autoAvatarDaily !== undefined ? Boolean(body.autoAvatarDaily) : Boolean(base.autoAvatarDaily),
+    autoChatgptCarousels: body.autoChatgptCarousels !== undefined ? Boolean(body.autoChatgptCarousels) : Boolean(base.autoChatgptCarousels),
+    autoFactoryReels: body.autoFactoryReels !== undefined ? Boolean(body.autoFactoryReels) : Boolean(base.autoFactoryReels),
+    autoCloudflareImages: body.autoCloudflareImages !== undefined ? Boolean(body.autoCloudflareImages) : Boolean(base.autoCloudflareImages),
+    autoCartoonFlow: body.autoCartoonFlow !== undefined ? Boolean(body.autoCartoonFlow) : Boolean(base.autoCartoonFlow),
+    updatedAt: new Date().toISOString()
+  };
+  next.productionMode = normalizeProductionMode(body.productionMode, next);
+  client.autoContentConfig = next;
+  await saveDB(db);
+  return res.json({ success: true, productionMode: next.productionMode, autoContentConfig: client.autoContentConfig });
+});
+
 app.get('/api/agency/bible', (req, res) => {
   res.json({
     success: true,
@@ -2830,7 +2897,12 @@ app.post('/api/agency/client/upload', async (req, res) => {
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
   const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId, autoCreateReel } = req.body || {};
-  let finalUrl = url || '';
+  // Solo URLs https sin comillas ni espacios (evita inyectar atributos HTML y pedidos a la red interna)
+  const rawUrl = String(url || '').trim();
+  if (rawUrl && (!/^https:\/\/[^\s"'<>`]+$/i.test(rawUrl) || /^https:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(rawUrl))) {
+    return res.status(400).json({ success: false, error: 'El link del archivo no es válido (tiene que ser https).' });
+  }
+  let finalUrl = rawUrl;
   // Subida directa desde el navegador: el archivo ya está en Cloudinary (o en el Drive del cliente)
   let provider = /^https:\/\/res\.cloudinary\.com\//.test(finalUrl) ? 'cloudinary'
     : /^https:\/\/(drive|docs)\.google\.com\//.test(finalUrl) ? 'google-drive' : 'external';
@@ -2936,8 +3008,8 @@ Reglas:
 - Incluí 4 a 6 hashtags relevantes al final.
 - NO menciones nombres de archivos ni pongas título.`
           }];
-          if (finalUrl && /^https?:\/\//i.test(finalUrl)) {
-            const imgResp = await fetch(finalUrl).catch(() => null);
+          if (finalUrl && /^https:\/\//i.test(finalUrl)) {
+            const imgResp = await fetch(finalUrl, { redirect: 'error', signal: AbortSignal.timeout(15_000) }).catch(() => null);
             if (imgResp?.ok) {
               const ct = imgResp.headers.get('content-type') || 'image/jpeg';
               if (ct.startsWith('image/')) {
@@ -4997,12 +5069,14 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
       if (up.status !== 'trashed') up.previousStatus = up.status || 'pending';
       up.status = 'trashed';
       up.trashedAt = new Date().toISOString();
+      delete up.restoredAt;
     } else {
       const wasTrashed = up.status === 'trashed';
       up.status = nextStatus;
       if (wasTrashed) {
         delete up.trashedAt;
         delete up.previousStatus;
+        up.restoredAt = new Date().toISOString();
       }
       if (!wasTrashed && (nextStatus === 'used' || nextStatus === 'published')) {
         up.usedAt = new Date().toISOString();
@@ -5023,6 +5097,7 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
       up.status = up.previousStatus || 'pending';
       delete up.trashedAt;
       delete up.previousStatus;
+      up.restoredAt = new Date().toISOString();
     }
   }
   if (req.body?.photoEnhancement && up.type !== 'video') up.photoEnhancement = {
@@ -5059,10 +5134,11 @@ app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
   let updated = 0;
 
   if (action === 'delete') {
-    const before = (client.uploads || []).length;
+    const removed = (client.uploads || []).filter(u => idSet.has(String(u?.id || '')));
     client.uploads = (client.uploads || []).filter(u => !idSet.has(String(u?.id || '')));
-    updated = before - client.uploads.length;
+    updated = removed.length;
     if (!updated) return res.status(404).json({ success: false, error: 'Material no encontrado' });
+    recordUploadTombstones(client, removed, { recordSourceKeys: true });
   } else {
     const nextStatus = req.body?.status ? String(req.body.status) : '';
     const nextFormat = req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))
@@ -5079,12 +5155,14 @@ app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
           if (up.status !== 'trashed') up.previousStatus = up.status || 'pending';
           up.status = 'trashed';
           up.trashedAt = nowIso;
+          delete up.restoredAt;
         } else {
           const wasTrashed = up.status === 'trashed';
           up.status = nextStatus;
           if (wasTrashed) {
             delete up.trashedAt;
             delete up.previousStatus;
+            up.restoredAt = nowIso;
           }
           if (!wasTrashed && (nextStatus === 'used' || nextStatus === 'published')) {
             up.usedAt = nowIso;
@@ -5103,6 +5181,7 @@ app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
           up.status = up.previousStatus || 'pending';
           delete up.trashedAt;
           delete up.previousStatus;
+          up.restoredAt = nowIso;
         }
       }
       updated++;
@@ -5118,9 +5197,10 @@ app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) =
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-  const before = (client.uploads || []).length;
+  const removed = (client.uploads || []).filter(u => u.id === req.params.uploadId);
+  if (!removed.length) return res.status(404).json({ success: false, error: 'Material no encontrado' });
   client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
-  if (client.uploads.length === before) return res.status(404).json({ success: false, error: 'Material no encontrado' });
+  recordUploadTombstones(client, removed, { recordSourceKeys: true });
   await saveDB(db);
   res.json({ success: true });
 });
@@ -5776,7 +5856,7 @@ app.put('/api/agency/client/uploads/group/:groupId', async (req, res) => {
         u.groupId = gid;
         u.groupName = nextName;
         if (!u.targetFormat || u.targetFormat === 'photo_bank') u.targetFormat = targetFmt;
-        if (u.status === 'trashed') { u.status = u.previousStatus || 'pending'; delete u.trashedAt; delete u.previousStatus; }
+        if (u.status === 'trashed') { u.status = u.previousStatus || 'pending'; delete u.trashedAt; delete u.previousStatus; u.restoredAt = new Date().toISOString(); }
       }
     }
   }
@@ -5813,6 +5893,7 @@ app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
       upload.status = upload.previousStatus || 'pending';
       delete upload.trashedAt;
       delete upload.previousStatus;
+      upload.restoredAt = new Date().toISOString();
     }
   }
   if (req.body?.maxUses !== undefined) {
@@ -5827,10 +5908,12 @@ app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
         if (upload.status !== 'trashed') upload.previousStatus = upload.status || 'pending';
         upload.status = 'trashed';
         upload.trashedAt = new Date().toISOString();
+        delete upload.restoredAt;
       } else {
         upload.status = nextStatus === 'pending' && upload.previousStatus ? upload.previousStatus : nextStatus;
         delete upload.trashedAt;
         delete upload.previousStatus;
+        upload.restoredAt = new Date().toISOString();
       }
     }
   }
@@ -5843,9 +5926,10 @@ app.delete('/api/agency/client/uploads/:uploadId', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  const before = (client.uploads || []).length;
+  const removed = (client.uploads || []).filter(u => u.id === req.params.uploadId);
+  if (!removed.length) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
   client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
-  if (client.uploads.length === before) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+  recordUploadTombstones(client, removed, { recordSourceKeys: true });
   await saveDB(db);
   res.json({ success: true, client: sanitizeClientForPublic(client) });
 });
@@ -6064,6 +6148,7 @@ app.get('/api/agency/one-time-services', async (req, res) => {
 });
 
 app.post('/api/agency/one-time-orders', async (req, res) => {
+  if (!checkIpRateLimit(req, res, 'one-time-orders', 6)) return;
   const db = await readDB();
   const catalog = getEffectiveServicesCatalog(db);
   const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename, billingMonths } = req.body || {};
@@ -6468,10 +6553,10 @@ async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', pro
       const html = await fetch(`https://drive.google.com/drive/folders/${folderMatch[1]}`).then(r => r.text());
       const matches = [...html.matchAll(/\["([a-zA-Z0-9_-]{25,45})"/g)].map(m => m[1]);
       for (const id of new Set(matches)) {
-        if (id !== folderMatch[1] && !existingIds.has(id) && fileIds.length < 15) fileIds.push(id);
+        if (id !== folderMatch[1] && !existingIds.has(id) && !isUploadSourceKeyDeleted(client, `drive:${id}`) && fileIds.length < 15) fileIds.push(id);
       }
     } catch {}
-  } else if (fileMatch && !existingIds.has(fileMatch[1])) {
+  } else if (fileMatch && !existingIds.has(fileMatch[1]) && !isUploadSourceKeyDeleted(client, `drive:${fileMatch[1]}`)) {
     fileIds.push(fileMatch[1]);
   }
 
@@ -6517,18 +6602,35 @@ async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', pro
 
 async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'photo_bank', notes = '', processingMode = 'edit', albumName = '' } = {}) {
   const cleanUrl = String(photosUrl || '').trim();
-  if (!cleanUrl || !/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(cleanUrl)) {
+  // Solo hosts reales de Google Photos (evita que el servidor pida URLs internas o ajenas)
+  const PHOTOS_HOSTS = /^(photos\.app\.goo\.gl|photos\.google\.com|goo\.gl)$/i;
+  let parsedUrl = null;
+  try { parsedUrl = new URL(cleanUrl); } catch {}
+  if (!parsedUrl || parsedUrl.protocol !== 'https:' || !PHOTOS_HOSTS.test(parsedUrl.hostname)) {
     throw new Error('Link inválido. Pegá un enlace compartido de Google Photos (photos.app.goo.gl/... o photos.google.com/share/...).');
   }
 
-  const resp = await fetch(cleanUrl, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(20_000),
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-      'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8'
+  // Seguir redirecciones a mano y solo hacia dominios de Google
+  let resp = null;
+  let nextUrl = parsedUrl.href;
+  for (let hop = 0; hop < 5; hop++) {
+    resp = await fetch(nextUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20_000),
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8'
+      }
+    });
+    if (resp.status < 300 || resp.status >= 400) break;
+    const loc = resp.headers.get('location');
+    let target = null;
+    try { target = new URL(loc || '', nextUrl); } catch {}
+    if (!target || target.protocol !== 'https:' || !/(^|\.)(google\.com|goo\.gl|googleusercontent\.com)$/i.test(target.hostname)) {
+      throw new Error('El link de Google Photos redirige a un sitio no permitido.');
     }
-  });
+    nextUrl = target.href;
+  }
   if (!resp.ok) {
     throw new Error(`No se pudo abrir el álbum de Google Photos (HTTP ${resp.status}). Verificá que sea público.`);
   }
@@ -6620,6 +6722,7 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     }
     if (usedKeys.has(dedupeKey)) alreadyUsedCount++;
     const photoId = baseUrl.split('/').pop() || generateId('gp');
+    if (isUploadSourceKeyDeleted(client, `gp:${photoId}`)) continue;
     const mediaType = typeByBase.get(baseUrl) === 'video' ? 'video' : 'image';
     const item = {
       id: generateId('up'),
@@ -6901,7 +7004,9 @@ app.post('/api/agency/admin/clients/:id/uploads/remove-duplicates', async (req, 
       return res.json({ success: true, removedCount: 0, message: 'No hay copias duplicadas sin usar para eliminar en este álbum.' });
     }
     const delSet = new Set(idsToDelete);
+    const removed = (client.uploads || []).filter(u => delSet.has(String(u?.id || '')));
     client.uploads = (client.uploads || []).filter(u => !delSet.has(String(u?.id || '')));
+    recordUploadTombstones(client, removed, { recordSourceKeys: false });
     await saveDB(db);
     res.json({ success: true, removedCount: idsToDelete.length });
   } catch (err) {
@@ -6923,7 +7028,9 @@ app.post('/api/agency/client/uploads/remove-duplicates', async (req, res) => {
       return res.json({ success: true, removedCount: 0, message: 'No hay copias duplicadas sin usar para eliminar en este álbum.' });
     }
     const delSet = new Set(idsToDelete);
+    const removed = (client.uploads || []).filter(u => delSet.has(String(u?.id || '')));
     client.uploads = (client.uploads || []).filter(u => !delSet.has(String(u?.id || '')));
+    recordUploadTombstones(client, removed, { recordSourceKeys: false });
     await saveDB(db);
     res.json({ success: true, removedCount: idsToDelete.length });
   } catch (err) {
@@ -7170,6 +7277,7 @@ app.post('/api/agency/sync/import', async (req, res) => {
       }
     }
     applyPostTombstones(merged, prev);
+    applyUploadTombstones(merged, prev);
     return merged;
   });
   // Clientes que solo están en la nube (altas recién hechas) no se pierden: borrar es solo con deletedClientIds
@@ -7324,10 +7432,23 @@ const handleVercelFactoryIdeas = async (req, res) => {
   }
 };
 
+// La IA gasta cuota del servidor: solo admin o cliente con sesión, y con límite por IP
+async function requireAdminOrClientForAi(req, res, next) {
+  const token = getClientTokenFromReq(req);
+  if (!isValidAdminToken(token)) {
+    const db = await readDB();
+    if (!token || !(db.clients || []).some(c => c.token === token)) {
+      return res.status(401).json({ success: false, error: 'Iniciá sesión para generar ideas.' });
+    }
+    if (!checkIpRateLimit(req, res, 'generate-ideas', 30)) return;
+  }
+  next();
+}
+
 app.get('/api/status', handleVercelFactoryStatus);
-app.post('/api/generate-ideas', handleVercelFactoryIdeas);
+app.post('/api/generate-ideas', requireAdminOrClientForAi, handleVercelFactoryIdeas);
 app.get('/api/fabrica-reels/status', handleVercelFactoryStatus);
-app.post('/api/fabrica-reels/generate-ideas', handleVercelFactoryIdeas);
+app.post('/api/fabrica-reels/generate-ideas', requireAdminOrClientForAi, handleVercelFactoryIdeas);
 
 app.get('/api/agency/admin/clients/:id/reels-factory/videos', async (req, res) => {
   const db = await readDB();
@@ -7700,9 +7821,11 @@ app.post('/api/agency/admin/clients/:id/reels-factory/auto-produce', async (req,
 
 // --- TIENDACLOUD OPERATIONAL BRIDGE ---
 const TIENDACLOUD_CONVEX_SITE_URL = (process.env.TIENDACLOUD_CONVEX_SITE_URL || 'https://rare-pika-277.convex.site').replace(/\/+$/, '');
-const TIENDACLOUD_BRIDGE_KEY = process.env.TIENDACLOUD_AGENCY_BRIDGE_SECRET || 'karen-tiendacloud-bridge-2026';
+// Sin valor por defecto: la clave vive solo en las variables de entorno (nunca en el código).
+const TIENDACLOUD_BRIDGE_KEY = String(process.env.TIENDACLOUD_AGENCY_BRIDGE_SECRET || '').trim();
 
 async function callTiendaCloudBridge(endpoint, { method = 'GET', body = null } = {}) {
+  if (!TIENDACLOUD_BRIDGE_KEY) throw new Error('Falta TIENDACLOUD_AGENCY_BRIDGE_SECRET en el servidor.');
   const url = `${TIENDACLOUD_CONVEX_SITE_URL}${endpoint}`;
   const res = await fetch(url, {
     method,

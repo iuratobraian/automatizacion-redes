@@ -20,12 +20,35 @@ const jitter = (lo, hi) => Math.round(lo + Math.random() * (hi - lo));
 export async function igGet(page, url) {
   return page.evaluate(async ({ url, appId }) => {
     try {
-      const r = await fetch(url, { headers: { 'x-ig-app-id': appId, 'x-requested-with': 'XMLHttpRequest' }, credentials: 'include' });
+      const csrf = (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '';
+      const headers = { 'x-ig-app-id': appId, 'x-requested-with': 'XMLHttpRequest' };
+      if (csrf) headers['x-csrftoken'] = decodeURIComponent(csrf);
+      const r = await fetch(url, { headers, credentials: 'include' });
       let json = null;
       try { json = await r.json(); } catch {}
       return { status: r.status, json };
     } catch (e) { return { status: 0, json: null, error: String(e?.message || e) }; }
   }, { url, appId: IG_APP_ID }).catch(e => ({ status: 0, json: null, error: e.message }));
+}
+
+/** Lee el ID numérico del usuario logueado desde las cookies de instagram.com (respaldo si web_profile_info falla). */
+export async function getViewerUserId(page) {
+  return page.evaluate(() => {
+    const m = document.cookie.match(/(?:^|;\s*)ds_user_id=([0-9]+)/);
+    return m ? m[1] : '';
+  }).catch(() => '');
+}
+
+/**
+ * Confirma que el ID de la sesión de Chrome sea de la cuenta que se está escaneando.
+ * Devuelve 'match', 'mismatch' o 'unknown' (si Instagram no informa el usuario).
+ */
+export async function viewerMatchesHandle(page, uid, handle) {
+  if (!uid || !handle) return 'unknown';
+  const res = await igGet(page, `https://www.instagram.com/api/v1/users/${encodeURIComponent(uid)}/info/`);
+  const username = res?.json?.user?.username;
+  if (!username) return 'unknown';
+  return normalizeUsername(username) === normalizeUsername(handle) ? 'match' : 'mismatch';
 }
 
 const looksBlocked = (res) => res.status === 429 || Boolean(res.json && (res.json.spam || isBlockText(res.json.message) || isBlockText(res.json.feedback_title) || /checkpoint|challenge/i.test(String(res.json.message || ''))));

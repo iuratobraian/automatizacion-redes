@@ -28,13 +28,14 @@
   });
   // Con avatar hablando a cámara la mitad de arriba es la cara: lo automático va de la mitad para abajo.
   const AVATAR_TOP = 0.5;
-  const hasAvatar = row => Boolean(row?.avatarMode || (Array.isArray(row?.clips) && row.clips.some(c => c && c.avatar)));
+  // opts.avatar lo pasa la app (también detecta videos de la carpeta Avatar sin la marca `avatar` en el clip)
+  const hasAvatar = (row, opts) => Boolean(opts?.avatar || row?.avatarMode || (Array.isArray(row?.clips) && row.clips.some(c => c && c.avatar)));
   function resolveZone(row, opts) {
     const z = opts?.safeZone ?? row?.cfg?.safeZone;
     const base = z && typeof z === 'object'
       ? { top: num(z.top, SAFE_ZONES.generic.top), bottom: num(z.bottom, SAFE_ZONES.generic.bottom), right: num(z.right, 0) }
       : SAFE_ZONES[String(z || '').toLowerCase()] || SAFE_ZONES.generic;
-    return hasAvatar(row) ? { ...base, top: Math.max(base.top, AVATAR_TOP) } : base;
+    return hasAvatar(row, opts) ? { ...base, top: Math.max(base.top, AVATAR_TOP) } : base;
   }
   const IGNORE = new Set(['media']);
 

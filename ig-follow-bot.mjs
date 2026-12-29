@@ -21,7 +21,7 @@ import {
   loadState, withState, canAct, recordAction, applyBlock, applyScan, addCandidates, nextSeed, evaluateCandidate,
   queueExpiredBotFollows, readyUnfollows, pickPauseMs, pickSessionSize, pickRestMs, normalizeUsername
 } from './ig-follow-engine.mjs';
-import { profileInfo, openProfile, clickFollow, clickUnfollow, readFollowList, harvestCommenters, sleep } from './ig-follow-browser.mjs';
+import { profileInfo, openProfile, clickFollow, clickUnfollow, readFollowList, harvestCommenters, getViewerUserId, viewerMatchesHandle, sleep } from './ig-follow-browser.mjs';
 
 const arg = (name) => (process.argv.slice(2).find(a => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
 const CLIENT_ID = arg('client-id');
@@ -84,17 +84,30 @@ async function runScan(handle, page) {
   log('📋 Leo tus seguidores y seguidos (de a poco)…');
   const me = await profileInfo(page, handle);
   if (me.blocked) return { blocked: me.detail };
-  const uid = me.user?.id;
-  if (!uid) return { error: 'No pude leer tu perfil' };
-  const followers = await readFollowList(page, uid, 'followers', me.user.edge_followed_by?.count || 0, { log });
+  let uid = me.user?.id || '';
+  let sessionUnverified = false;
+  if (!uid) {
+    uid = await getViewerUserId(page);
+    if (uid) {
+      // La sesión de Chrome puede ser de otra cuenta: nunca calcular "No te siguen" con datos ajenos.
+      const check = await viewerMatchesHandle(page, uid, handle);
+      if (check === 'mismatch') return { error: `La sesión abierta en Chrome no es @${handle}. Cambiá de cuenta y reintentá.` };
+      sessionUnverified = check !== 'match';
+      log(`ℹ️ Usando tu sesión activa (respuesta web_profile_info: ${me.status || 'sin respuesta'})${sessionUnverified ? ' — no pude confirmar la cuenta, no actualizo "No te siguen"' : ''}.`);
+    }
+  }
+  if (!uid) return { error: `No pude leer tu perfil (estado ${me.status || 'sin respuesta'})` };
+  const followers = await readFollowList(page, uid, 'followers', me.user?.edge_followed_by?.count || 0, { log });
   if (followers.blocked) return { blocked: followers.detail };
+  if (followers.detail) log(`⚠️ Lectura de seguidores: ${followers.detail}`, 'WARN');
   await nap(10_000 + Math.random() * 20_000);
-  const following = await readFollowList(page, uid, 'following', me.user.edge_follow?.count || 0, { log });
+  const following = await readFollowList(page, uid, 'following', me.user?.edge_follow?.count || 0, { log });
   if (following.blocked) return { blocked: following.detail };
-  const r = withState(handle, s => applyScan(s, { followers: followers.users, following: following.users, complete: followers.complete && following.complete }));
+  if (following.detail) log(`⚠️ Lectura de seguidos: ${following.detail}`, 'WARN');
+  const r = withState(handle, s => applyScan(s, { followers: followers.users, following: following.users, complete: !sessionUnverified && followers.complete && following.complete }));
   log(r.complete
     ? `✅ ${followers.users.length} seguidores · ${following.users.length} seguidos · ${r.nonFollowers} no te siguen · ${r.queued} nuevos a la lista · ${r.newBacks} te devolvieron el follow.`
-    : `⚠️ La lectura quedó incompleta: no actualizo "No te siguen" (para no marcar mal a nadie). ${r.newBacks} follow-backs nuevos.`);
+    : `⚠️ La lectura quedó incompleta (${followers.users.length} seg. / ${following.users.length} seguidos): no actualizo "No te siguen" (para no marcar mal a nadie). ${r.newBacks} follow-backs nuevos.`);
   return { ok: true };
 }
 

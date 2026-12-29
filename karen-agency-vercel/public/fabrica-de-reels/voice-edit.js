@@ -140,6 +140,18 @@
   /** Ventanas [inicio, fin] donde habla el avatar en el reel (para que la voz nunca se le encime). */
   function avatarWindowsOf(r) {
     const out = [];
+    // Con el editor cargado se usa la fila real (incluye las pausas-plantilla entre clips, que antes no se contaban)
+    const s = studio();
+    const idx = s?.state?.rows ? s.state.rows.indexOf(r) : -1;
+    if (idx >= 0 && s.timelineEntries) {
+      let cur = 0;
+      for (const e of s.timelineEntries(idx)) {
+        const d = Number(e.duration) || 0;
+        if (e.kind === 'media' && e.clip?.avatar === true && !e.clip.muted && d > 0) out.push([round(cur), round(cur + d)]);
+        cur += Math.max(0, d);
+      }
+      if (out.length) return out;
+    }
     const baseSpeed = Number(r?.cfg?.speed) || 1;
     if (Array.isArray(r?.clips) && r.clips.length) {
       let cur = 0;
@@ -334,7 +346,155 @@
     if ($('tlVoiceRipple')) $('tlVoiceRipple').onclick = () => rippleDelete();
   }
 
+  /* ---------- La voz (y las capas del Director) siguen a los clips de video ----------
+   * Al achicar, borrar o mover un clip, lo que viene después se corre en el video; la voz en off y los
+   * textos/stickers/sonidos del Director tienen tiempos fijos y quedaban encima del avatar. Acá se guarda
+   * una foto de la fila de clips y, en cada cambio, se lleva todo al reloj nuevo sin pisar al avatar. */
+
+  const clipSnaps = new WeakMap(); // row → { layout, voiceRef }
+
+  /** Fila de clips del reel i (sin la pantalla final, que se estira sola). */
+  function layoutOf(i) {
+    const s = studio();
+    const entries = s?.timelineEntries?.(i) || [];
+    const speed = Number(s.value?.(i, 'speed')) || 1;
+    return entries.filter(e => !e.tail).map(e => {
+      if (e.kind !== 'media') return { key: e.segment || e.templateId, dur: Number(e.duration) || 0, avatar: false, cap: 0 };
+      const c = e.clip;
+      const factor = speed * Math.max(0.25, Number(c.speed) || 1);
+      const talking = Boolean(s.isAvatarClip?.(c) && !c.muted);
+      let cap = 0;
+      if (!talking && c.type === 'image') cap = Math.max(0, 12 - (Number(e.duration) || 0));
+      else if (!talking && c.type === 'video') {
+        const src = Number(s.clipSourceDuration?.(c)) || 0;
+        const len = Math.max(0, (Number(c.trimEnd) || src) - (Number(c.trimStart) || 0));
+        // Puede mostrar más de su video (hasta el principio y el final) y, si no alcanza, ir más lento (hasta 0,6×)
+        cap = Math.max(0, (src / factor) / 0.6 - len / factor);
+      }
+      return { key: c, dur: Number(e.duration) || 0, avatar: talking, trimStart: Number(c.trimStart) || 0, factor, cap };
+    });
+  }
+
+  /** Estira un apoyo `sec` segundos del reel: primero más video, después cámara lenta suave. */
+  function growClip(c, sec, speed, srcDur) {
+    if (!(sec > 0)) return;
+    if (c.type === 'image') { c.duration = round((Number(c.duration) || 1.8) + sec); return; }
+    const factor = speed * Math.max(0.25, Number(c.speed) || 1);
+    let a = Number(c.trimStart) || 0;
+    let b = Number(c.trimEnd) > 0 ? Number(c.trimEnd) : srcDur;
+    const target = (b - a) / factor + sec;
+    const more = Math.min(srcDur - b, sec * factor);
+    b += more;
+    a = Math.max(0, a - Math.max(0, sec * factor - more));
+    c.trimStart = round(a);
+    c.trimEnd = round(b);
+    if ((b - a) / factor < target - 0.02) c.speed = round(Math.max(0.6, (b - a) / (target * speed)));
+  }
+
+  /** Mueve los textos, stickers, escenas y sonidos que puso el Director (los del usuario no se tocan). */
+  function remapDirectorLayers(r, map) {
+    const cfg = r.cfg || {};
+    for (const k of ['dynamicFx', 'ksElements', 'stickers', 'customSfx']) {
+      for (const it of Array.isArray(cfg[k]) ? cfg[k] : []) {
+        // Solo lo del Director: las etapas de texto automáticas se reacomodan solas por duración (moverlas acá las congelaría)
+        if (!it?.autoDirector) continue;
+        if (Number.isFinite(Number(it.time))) it.time = map(Number(it.time));
+        if (Number.isFinite(Number(it.start))) {
+          const a = Number(it.start);
+          const lenKey = Number.isFinite(Number(it.duration)) ? 'duration' : Number.isFinite(Number(it.dur)) ? 'dur' : null;
+          it.start = map(a);
+          if (lenKey) it[lenKey] = round(Math.max(0.3, map(a + Number(it[lenKey])) - it.start));
+        }
+      }
+    }
+    const plan = r.directorPlan;
+    if (Array.isArray(plan?.beats)) {
+      plan.beats = plan.beats.map(b => {
+        const a = map(Number(b.start) || 0);
+        const e = map((Number(b.start) || 0) + (Number(b.dur) || 0));
+        return { ...b, start: a, dur: round(Math.max(0, e - a)) };
+      }).filter(b => b.dur > 0.05 || b.kind === 'cta');
+    }
+    const sil = plan?.strategicSilence;
+    if (sil && Number.isFinite(Number(sil.start))) sil.start = map(Number(sil.start));
+  }
+
+  /**
+   * Se llama en cada cambio del proyecto. Si cambió la fila de clips (y no fue un rearmado completo),
+   * corre la voz y las capas del Director con su clip y se asegura de que la voz no pise al avatar.
+   */
+  function followClips(i = studio()?.state.current) {
+    const s = studio();
+    const r = s?.state.rows[i];
+    if (!r || !Array.isArray(r.clips) || !r.clips.length || !s.timelineEntries) return null;
+    const now = layoutOf(i);
+    const snap = clipSnaps.get(r);
+    const save = layout => clipSnaps.set(r, { layout, voiceRef: r.voiceClips });
+    const sameLayout = snap && snap.layout.length === now.length
+      && snap.layout.every((e, k) => e.key === now[k].key && Math.abs(e.dur - now[k].dur) < 0.005 && Math.abs((e.trimStart || 0) - (now[k].trimStart || 0)) < 0.005);
+    // Primera vez, sin cambios, reel rearmado entero o voz cambiada a mano (eso manda el usuario): solo se anota
+    if (!snap || sameLayout || !TL.sharedKeys(snap.layout, now) || snap.voiceRef !== r.voiceClips) { save(now); return null; }
+    // Solo se reordenaron clips (mismos clips, mismas duraciones): la voz no viaja con el apoyo movido, solo evita al avatar
+    const reordered = snap.layout.length === now.length && now.every(e => snap.layout.some(o => o.key === e.key && Math.abs(o.dur - e.dur) < 0.005));
+    return applyFollow(r, i, snap.layout, now, reordered ? now : snap.layout);
+  }
+
+  /** Lleva voz, capas del Director y duración de la fila `old` a la fila `now` (estirando apoyos si hace falta). */
+  function applyFollow(r, i, old, now, voiceOld = old) {
+    const s = studio();
+    const hasVoice = Boolean(r.voice && Array.isArray(r.voiceClips) && r.voiceClips.length);
+    const res = hasVoice ? TL.followLayout(voiceOld, now, r.voiceClips, Number(r.voice.duration) || 0) : null;
+    // Estirar los apoyos que hacen falta para que el avatar espere a que la voz termine
+    if (res) {
+      const speed = Number(s.value?.(i, 'speed')) || 1;
+      res.grow.forEach((g, k) => { if (g > 0 && now[k].key?.type) growClip(now[k].key, g, speed, Number(s.clipSourceDuration?.(now[k].key)) || 0); });
+    }
+    const after = layoutOf(i);
+    // Capas del Director: se mueven con su clip (calculado contra la fila ya estirada)
+    remapDirectorLayers(r, t => TL.mapTime(old, after, t));
+    // El reel dura lo que duran ahora sus clips (antes la pantalla final se estiraba para rellenar)
+    const delta = TL.totalOf(after) - TL.totalOf(old);
+    if (Math.abs(delta) > 0.005) {
+      if (r.cfg?.director && Number(r.cfg.duration) > 0) r.cfg.duration = round(Math.max(1.5, Number(r.cfg.duration) + delta));
+      if (Number(r.directorPlan?.total) > 0) r.directorPlan.total = round(Math.max(1.5, Number(r.directorPlan.total) + delta));
+    }
+    if (res) {
+      // La voz se calcula contra la fila sin estirar y followLayout ya sumó lo que se estiró
+      ensureSnapshot(r);
+      r.voiceClips = res.clips;
+      remap(r);
+      refreshPanel();
+    }
+    clipSnaps.set(r, { layout: layoutOf(i), voiceRef: r.voiceClips });
+    if (res?.short > 0.05) s.toast?.('🎙 No había apoyo para estirar: un tramo de la voz pasó a después del avatar para no pisarlo.');
+    else if (res?.grow.some(g => g > 0)) s.toast?.('🎙 La voz necesitaba más lugar: estiré el apoyo para que el avatar no la pise.');
+    return { moved: Boolean(res), grow: res?.grow || [], short: res?.short || 0 };
+  }
+
+  /** ¿Algún tramo de la voz en off suena encima del avatar que habla? */
+  function voiceClashes(r) {
+    const md = Number(r?.voice?.duration) || 0;
+    const wins = avatarWindowsOf(r);
+    const clash = (a, b) => wins.some(([x, y]) => a < y - 0.02 && b > x + 0.02);
+    return (r?.voiceClips || []).filter(c => clash(Number(c.start) || 0, (Number(c.start) || 0) + TL.clipDuration(c, 0, md, false))).length;
+  }
+
+  /** Corrige un reel ya armado cuya voz pisa al avatar (p. ej. la voz generada salió más larga que lo planeado). */
+  function fixAvatarOverlap(i = studio()?.state.current) {
+    const s = studio();
+    const r = s?.state.rows[i];
+    if (!r?.voice || !r.voiceClips?.length || !s?.timelineEntries || !voiceClashes(r)) return null;
+    const now = layoutOf(i);
+    return applyFollow(r, i, now, now);
+  }
+
+  /** Anota la fila de clips actual sin mover nada (al dibujar la línea de tiempo, antes de editar). */
+  function noteClips(i = studio()?.state.current) {
+    const r = studio()?.state.rows[i];
+    if (r && !clipSnaps.has(r) && studio().timelineEntries) clipSnaps.set(r, { layout: layoutOf(i), voiceRef: r.voiceClips });
+  }
+
   bind();
-  window.VoiceEdit = Object.freeze({ remap, reset, ensureSnapshot, setRate, rippleDelete, removeSilences, restore, refreshPanel, refreshInspector, avatarWindowsOf, spansAtRate });
+  window.VoiceEdit = Object.freeze({ remap, reset, ensureSnapshot, setRate, rippleDelete, removeSilences, restore, refreshPanel, refreshInspector, avatarWindowsOf, spansAtRate, followClips, noteClips, voiceClashes, fixAvatarOverlap });
   refreshPanel();
 })();

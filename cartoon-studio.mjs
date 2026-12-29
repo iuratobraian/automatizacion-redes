@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { suggestCharacters, suggestSeries, suggestStories, writeEpisode, characterImagePrompt, normalizeCharacter } from './cartoon-series-writer.mjs';
 import { planPublications, pieceState, nextSlot, resultsSummary, buildFeedFrames } from './cartoon-publish.mjs';
 import { spawnYouTubeBot } from './youtube-publisher.mjs';
+import { findCartoonPreset, resolvePresetList } from './cartoon-presets.mjs';
 
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const later = (fn, ms) => setTimeout(fn, ms).unref?.();
@@ -131,6 +132,38 @@ export function mountCartoonStudio(app, ctx) {
     });
     if (out === 'elegido') return res.status(409).json({ success: false, error: 'El personaje ya está elegido.' });
     if (out === 'no') return res.status(400).json({ success: false, error: 'Esa opción todavía no tiene imagen.' });
+    res.json({ success: true, personaje: out });
+  });
+
+  /** 3b) El cliente elige uno de los 10 avatares animados predeterminados de cuerpo entero. */
+  app.post('/api/agency/admin/clients/:id/dibujos/personaje/elegir-preset', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    const presetId = str(req.body?.presetId, 60);
+    const preset = findCartoonPreset(presetId);
+    if (!preset) return res.status(404).json({ success: false, error: 'Ese personaje predeterminado no existe.' });
+    const out = store.update(d => {
+      const c = entry(d, client.id);
+      if (c.personaje?.elegido) return 'elegido';
+      const resolved = resolvePresetList(d.presetUrls || {}).find(x => x.id === preset.id) || { ...preset, img: `/media/historias-animadas/preset-characters/${preset.filename}` };
+      c.personaje = {
+        estado: 'listo',
+        preseleccionadoId: preset.id,
+        elegido: {
+          id: resolved.id,
+          nombre: resolved.nombre,
+          descripcion: resolved.descripcion,
+          personalidad: resolved.personalidad,
+          rubro: resolved.rubro,
+          img: resolved.img,
+          preset: true,
+          elegidoEn: new Date().toISOString()
+        },
+        opciones: c.personaje?.opciones || []
+      };
+      return c.personaje;
+    });
+    if (out === 'elegido') return res.status(409).json({ success: false, error: 'El personaje ya está elegido.' });
     res.json({ success: true, personaje: out });
   });
 
@@ -387,6 +420,7 @@ export function mountCartoonStudio(app, ctx) {
       for (const [clientId, raw] of Object.entries(d.clients)) {
         const c = studioDefaults({ ...raw });
         if (raw.enabled !== true || c.modo !== 'auto' || !c.personaje?.elegido) continue;
+        if (raw.pausaGasto) continue;
         for (const h of c.historias || []) {
           if (h.estado === 'listo' && !h.publicacion) await schedule(clientId, h.id).catch(err => log(`🎨 Auto ${clientId}: ${err.message}`));
         }

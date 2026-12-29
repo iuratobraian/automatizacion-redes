@@ -96,7 +96,7 @@
     const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><strong style="font-size:16px">🧪 Bot de seguir <small style="opacity:.6;font-weight:500">en prueba · usa tu Chrome</small></strong><button style="${B}" data-fa="close">Cerrar</button></div>`;
     if (!res) { d.innerHTML = `${head}<p>Cargando…</p>`; return; }
     if (res.error) { d.innerHTML = `${head}<p style="color:#fb7185">${esc(res.error)}</p><p style="font-size:12.5px;opacity:.7">El bot funciona solo con el puente de la PC prendido.</p>`; return; }
-    if (!res.enabled) { d.innerHTML = `${head}<p>Este perfil no tiene habilitado el Bot de seguir. Activalo en Ajustes del cliente → Módulos.</p>`; return; }
+    if (!res.enabled) { d.innerHTML = `${head}<p style="margin:6px 0 12px">Este perfil todavía no tiene habilitado el Bot de seguir.</p><button type="button" style="${GOLD}" data-fa="enableHere">✅ Activar Bot de seguir en esta cuenta</button>`; return; }
     const s = res.summary;
     const cooldown = s.cooldownUntil ? `<div style="padding:10px 12px;border-radius:10px;background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.4);margin-bottom:10px;font-size:13px">⛔ Instagram mostró un aviso de límite. El bot queda frenado hasta <b>${when(s.cooldownUntil)}</b>.${s.lastBlock ? ` <small style="opacity:.7">(${esc(s.lastBlock.detail)})</small>` : ''}</div>` : '';
     const tabs = [['nonf', `No te siguen (${s.nonFollowers.length})`], ['queue', `Para dejar de seguir (${s.unfollowQueue.length})`], ['bot', `Seguidos por el bot (${s.followedByBot})`], ['prot', `Protegidos (${s.protected.length})`], ['log', 'Registro']];
@@ -138,6 +138,7 @@
     if (!el) return;
     const a = el.dataset.fa, u = el.dataset.u;
     if (a === 'close') return S.dlg.close();
+    if (a === 'enableHere') return act(() => api(`${base()}/panels`, { method: 'PUT', body: JSON.stringify({ enabledPanels: { follow: true } }) }), '✅ Bot de seguir activado en esta cuenta');
     if (a === 'reload') return load();
     if (a === 'tab') { S.tab = el.dataset.tab; return paint(); }
     if (a === 'run') {

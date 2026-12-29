@@ -326,7 +326,7 @@ export async function askGeminiJson(prompt, { apiKey, temperature = 0.9, fetchIm
   for (const model of geminiTextModels()) {
     try {
       const json = await apiJson(`${API}/models/${model}:generateContent`, {
-        apiKey, method: 'POST', fetchImpl, timeoutMs: 120_000,
+        apiKey, method: 'POST', fetchImpl, timeoutMs: 25_000,
         body: { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature, responseMimeType: 'application/json' } }
       });
       const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';

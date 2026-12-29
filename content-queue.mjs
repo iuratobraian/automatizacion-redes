@@ -14,7 +14,7 @@ import path from 'path';
 export const DEFAULT_QUEUE_SETTINGS = {
   enabled: true,        // procesar videos nuevos con la Fábrica
   kind: 'auto',         // 'auto' (según el régimen: reel + historia si el régimen pide historias) | 'reel' | 'both'. Un video marcado como "historia" siempre sale historia.
-  autoPublish: false,   // aprobación automática: true = Gemini aprueba lo que supere autoApproveScore
+  autoPublish: true,    // aprobación automática: true = Gemini aprueba y programa lo que supere autoApproveScore
   maxPerJob: 4,         // videos por tanda (cada uno usa una plantilla distinta)
   geminiVideo: true,    // Gemini mira cada video antes de escribir el guion
   qualityGate: true,    // Gemini revisa cada pieza terminada
@@ -67,7 +67,7 @@ export function createContentQueue(filePath) {
     },
 
     /** force: permite volver a encolar un video ya procesado (para rehacerlo); nunca duplica uno activo. */
-    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0, idea = null }) {
+    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0, idea = null, isFactoryAvatarReel = false }) {
       if (!clientId || !uploadId) return null;
       const state = read();
       const same = state.items.filter(i => i.uploadId === uploadId && i.status !== 'cancelled');
@@ -82,7 +82,8 @@ export function createContentQueue(filePath) {
         status: 'pending',
         attempts: 0,
         regen: Number(regen) || 0,
-        // Guion ya escrito (ej. desde 🔥 Virales): la Fábrica lo usa en vez de pedirle uno a Gemini
+        ...(isFactoryAvatarReel ? { isFactoryAvatarReel: true } : {}),
+        // Guion ya escrito (ej. desde 🔥 Virales o fábrica orgánica): la Fábrica lo usa en vez de pedirle uno a Gemini
         ...(idea && typeof idea === 'object' ? { idea } : {}),
         createdAt: new Date().toISOString()
       };

@@ -364,18 +364,33 @@ function parseArgs(argv = process.argv.slice(2)) {
   return out;
 }
 
-const COMPOSER_SEL = 'textarea[placeholder*="Pregunta" i], textarea[placeholder*="Ask" i], textarea[placeholder*="Imagin" i], textarea, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]';
+const COMPOSER_GROUPS = [
+  'textarea[placeholder*="Pregunta" i], textarea[placeholder*="Ask" i], textarea[placeholder*="Imagin" i]',
+  'div[contenteditable="true"][role="textbox"], div[contenteditable="true"][aria-label*="Pregunta" i], div[contenteditable="true"][aria-label*="Ask" i], div[contenteditable="true"][aria-label*="Imagin" i]',
+  'textarea:not([disabled]):not([readonly])',
+  'div[contenteditable="true"]'
+];
+const COMPOSER_SEL = COMPOSER_GROUPS.join(', ');
 const LOGIN_BTN_SEL = 'header a:has-text("Iniciar sesión"), header button:has-text("Iniciar sesión"), header a:has-text("Log in"), header button:has-text("Log in"), nav a:has-text("Iniciar sesión"), nav button:has-text("Iniciar sesión"), nav a:has-text("Log in"), nav button:has-text("Log in"), [role="dialog"] button:has-text("Iniciar sesión"), [role="dialog"] button:has-text("Log in")';
 
 async function findVisibleComposer(page, timeoutMs = 15_000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    const loc = page.locator(COMPOSER_SEL);
-    const n = await loc.count().catch(() => 0);
-    for (let i = 0; i < n; i++) {
-      const el = loc.nth(i);
-      const vis = await el.isVisible().catch(() => false);
-      if (vis) return el;
+    for (const sel of COMPOSER_GROUPS) {
+      const loc = page.locator(sel);
+      const n = await loc.count().catch(() => 0);
+      for (let i = 0; i < n; i++) {
+        const el = loc.nth(i);
+        const vis = await el.isVisible().catch(() => false);
+        if (!vis) continue;
+        const usable = await el.evaluate(node => {
+          if (node.disabled || node.readOnly) return false;
+          if (node.getAttribute('aria-disabled') === 'true') return false;
+          const r = node.getBoundingClientRect();
+          return r.width >= 80 && r.height >= 20;
+        }).catch(() => false);
+        if (usable) return el;
+      }
     }
     await sleep(300);
   }
@@ -422,11 +437,12 @@ async function listGeneratedImagesAfter(page, snippet = '') {
     }
     return imgs
       .filter(img => {
+        if (img.complete === false) return false;
         const w = img.naturalWidth || img.width || 0;
         const h = img.naturalHeight || img.height || 0;
         const src = String(img.currentSrc || img.src || '');
-        if (!src || /^data:image\/svg/i.test(src)) return false;
-        return w >= 400 && h >= 400;
+        if (!src || /^data:image\/svg/i.test(src) || /\.svg(\?|$)/i.test(src)) return false;
+        return w >= 600 && h >= 600;
       })
       .map(img => String(img.currentSrc || img.src || ''));
   }, snippet).catch(() => []);
@@ -439,41 +455,78 @@ async function sendMessage(page, text) {
   await box.click({ timeout: 5000 }).catch(() => {});
   await box.focus().catch(() => {});
   await sleep(250);
-  const isTextarea = await box.evaluate(el => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT').catch(() => false);
-  if (isTextarea) {
-    await box.fill(text, { timeout: 8000 }).catch(async () => {
+  const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const targetNorm = norm(text);
+  const minOkLen = Math.max(1, Math.min(20, targetNorm.length));
+  const readTyped = async () => norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => ''));
+  const clearBox = async (isTa) => {
+    await box.click({ timeout: 5000 }).catch(() => {});
+    await box.focus().catch(() => {});
+    if (isTa) {
+      await box.fill('').catch(() => {});
+    } else {
       await page.keyboard.press('Control+A').catch(() => {});
       await page.keyboard.press('Backspace').catch(() => {});
+    }
+  };
+  const isTextarea = await box.evaluate(el => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT').catch(() => false);
+  // 1) Intento directo (fill para textarea, insertText para contenteditable)
+  if (isTextarea) {
+    await box.fill(text, { timeout: 8000 }).catch(async () => {
+      await clearBox(true);
       await page.keyboard.insertText(text);
     });
   } else {
-    await page.keyboard.press('Control+A').catch(() => {});
-    await page.keyboard.press('Backspace').catch(() => {});
+    await clearBox(false);
     await page.keyboard.insertText(text);
   }
   await sleep(350);
-  // Confirmar que el texto completo entró antes de enviar; si falló, limpiar y reintentar sin truncar
-  const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
-  const targetNorm = norm(text);
-  let typed = norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => ''));
+  let typed = await readTyped();
+  // 2) Respaldo compatible con editores Lexical/React: evento paste sintético
   if (typed.length < Math.floor(targetNorm.length * 0.85)) {
-    await box.click({ timeout: 5000 }).catch(() => {});
-    if (isTextarea) await box.fill('').catch(() => {});
-    else {
-      await page.keyboard.press('Control+A').catch(() => {});
-      await page.keyboard.press('Backspace').catch(() => {});
+    await clearBox(isTextarea);
+    await box.evaluate((el, val) => {
+      el.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', val);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, text).catch(() => {});
+    await sleep(450);
+    typed = await readTyped();
+  }
+  // 3) Respaldo final en una sola línea (evita saltos que corten/envíen antes de tiempo en Meta AI)
+  if (typed.length < Math.floor(targetNorm.length * 0.85)) {
+    const flatText = targetNorm;
+    await clearBox(isTextarea);
+    await box.evaluate((el, val) => {
+      el.focus();
+      try { document.execCommand('insertText', false, val); } catch {}
+    }, flatText).catch(() => {});
+    await sleep(350);
+    typed = await readTyped();
+    if (typed.length < minOkLen) {
+      await clearBox(isTextarea);
+      await page.keyboard.insertText(flatText).catch(() => {});
+      await sleep(400);
+      typed = await readTyped();
     }
-    await page.keyboard.insertText(text);
-    await sleep(400);
-    typed = norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => ''));
-    if (typed.length < Math.min(20, targetNorm.length)) {
-      throw new Error('No se pudo escribir el prompt completo en el cuadro de meta.ai.');
+    if (typed.length < minOkLen) {
+      const meta = await box.evaluate(el => `${el.tagName}${el.getAttribute('role') ? `[role=${el.getAttribute('role')}]` : ''}`).catch(() => 'desconocido');
+      throw new Error(`No se pudo escribir el prompt completo en el cuadro de meta.ai (${meta}: ${typed.length}/${targetNorm.length} caracteres).`);
     }
   }
   const send = page.locator('button[aria-label="Enviar"], button[aria-label="Send"], button[aria-label*="Enviar mensaje" i], button[aria-label*="Send message" i], button[type="submit"]').last();
-  if (await send.isVisible().catch(() => false) && await send.isEnabled().catch(() => false)) {
-    await send.click();
-  } else {
+  const btnWaitUntil = Date.now() + 2500;
+  let clicked = false;
+  while (Date.now() < btnWaitUntil) {
+    if (await send.isVisible().catch(() => false) && await send.isEnabled().catch(() => false)) {
+      await send.click();
+      clicked = true;
+      break;
+    }
+    await sleep(250);
+  }
+  if (!clicked) {
     await page.keyboard.press('Enter');
   }
   await sleep(800);
@@ -661,14 +714,11 @@ export async function runMetaAiCarouselBot(opts = {}) {
       }
       const prompt = String(sheet.gridPrompt || '').trim();
       log(`✨ Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en Meta AI${activeModelName ? ` · modelo "${activeModelName}"` : ''} (${curUsage.count + 1}/${META_DAILY_MAX_GENERATIONS} del día)...`);
+      await sendMessage(page, prompt);
       const savedUsage = incrementMetaDailyUsage(account, 1);
       if (!savedUsage.persisted) {
-        const msg = `No se pudo leer o guardar el contador diario de Meta AI para KS-${account}; se frena por seguridad.`;
-        console.log(`LIMIT:${JSON.stringify({ message: msg })}`);
-        log(`🛑 ${msg}`);
-        return META_CAROUSEL_EXIT.LIMIT;
+        log(`⚠️ No se pudo guardar el contador diario de Meta AI para KS-${account}; continuo con la hoja ya enviada.`);
       }
-      await sendMessage(page, prompt);
       const got = await waitForNewImage(page, seen, prompt);
       if (got?.limit) {
         console.log(`LIMIT:${JSON.stringify({ message: got.limit })}`);
@@ -682,7 +732,11 @@ export async function runMetaAiCarouselBot(opts = {}) {
       seen.add(got.url);
       const sheetFile = path.join(job.outDir, `meta-sheet-${sheetNum}.png`);
       try {
-        await saveImageFromPage(page, context, got.url, sheetFile);
+        const savedBytes = await saveImageFromPage(page, context, got.url, sheetFile);
+        if (savedBytes < 40_000) {
+          fs.unlinkSync(sheetFile);
+          throw new Error(`Imagen demasiado chica (${savedBytes} bytes): se descarta por seguridad.`);
+        }
         const cutSlides = await splitCarouselGridSheet(sheetFile, job.outDir, {
           startIndex: (sheetNum - 1) * 4 + 1
         });

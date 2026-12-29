@@ -38,7 +38,12 @@ export async function minimizeChromeWindow(context, page, { log = () => {} } = {
     log('🗕 Ventana de Chrome del bot minimizada.');
     return true;
   } catch (err) {
-    log(`⚠️ No pude minimizar Chrome por CDP (${err?.message || err}).`);
+    const msg = String(err?.message || err);
+    if (/Target\.attachToTarget is not supported|Only Playwriter\.\* methods/i.test(msg)) {
+      log('ℹ️ Ventana de Chrome lista (minimizado automático no disponible en esta versión de Playwriter).');
+      return false;
+    }
+    log(`⚠️ No pude minimizar Chrome por CDP (${msg}).`);
     return false;
   } finally {
     if (cdp) await cdp.detach().catch(() => {});

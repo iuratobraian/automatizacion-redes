@@ -76,34 +76,108 @@
     document.head.appendChild(st);
   }
 
+  const CLOUD_ORIGIN = 'https://autredes.vercel.app';
+  const bridgeUrl = () => (typeof g('bridge') === 'function' ? g('bridge')() : '') || '';
+  const isOnBridgePage = () => {
+    const b = bridgeUrl();
+    return Boolean((b && location.origin === b) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(location.origin));
+  };
+  const cloudBase = () => isOnBridgePage() ? CLOUD_ORIGIN : '';
+  const localBase = () => isOnBridgePage() ? '' : ((g('bridgeOnline') && bridgeUrl()) ? bridgeUrl() : '');
+
   async function call(base, path, opts, bridgeSide) {
     const r = await g('fetchAdminEndpoint')(base, path, opts || {}, g('getAdminToken')(bridgeSide));
     if (!r?.data?.success) throw new Error(r?.data?.error || `Error ${r?.resp?.status || ''}`);
     return r.data;
   }
-  const bridgeBase = () => (g('bridgeOnline') && g('bridge') && location.origin !== g('bridge')()) ? g('bridge')() : '';
 
   async function load() {
     if (S.loading) return;
     S.loading = true; S.error = ''; paint();
     try {
-      try { S.data = await call('', '/api/agency/admin/catalog', {}, false); }
+      const firstBase = isOnBridgePage() ? '' : cloudBase();
+      const firstBridge = isOnBridgePage();
+      try { S.data = await call(firstBase, '/api/agency/admin/catalog', {}, firstBridge); }
       catch (err) {
-        const b = bridgeBase();
-        if (!b) throw err;
-        S.data = await call(b, '/api/agency/admin/catalog', {}, true);
+        const altBase = isOnBridgePage() ? CLOUD_ORIGIN : localBase();
+        const altBridge = !firstBridge;
+        if (!altBase && altBase !== '') throw err;
+        S.data = await call(altBase, '/api/agency/admin/catalog', {}, altBridge);
       }
       S.dirty = {}; S.cfgDirty = {};
     } catch (err) { S.error = err.message || String(err); }
     S.loading = false; paint();
   }
 
+  async function callCloudViaProxy(path, opts = {}) {
+    const headers = { 'Content-Type': 'application/json' };
+    const bridgeTok = g('getAdminToken')(true);
+    const cloudTok = g('getAdminToken')(false);
+    if (bridgeTok) headers.Authorization = `Bearer ${bridgeTok}`;
+    if (cloudTok) headers['x-cloud-token'] = cloudTok;
+    const resp = await fetch('/api/agency/admin/cloud-proxy', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        path,
+        method: opts.method || 'GET',
+        body: opts.body ? JSON.parse(opts.body) : undefined
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data?.success === false) {
+      throw new Error(data?.error || `HTTP ${resp.status}`);
+    }
+    return data;
+  }
+
   async function saveBoth(path, method, body) {
     const opts = { method, body: JSON.stringify(body) };
-    const cloud = await call('', path, opts, false);
-    const b = bridgeBase();
-    if (b) { try { await call(b, path, opts, true); } catch (err) { toast(`Guardado en la nube; la PC no respondió (${err.message})`); } }
-    return cloud;
+    const cBase = cloudBase();
+    const lBase = localBase();
+    let localRes = null;
+    let cloudRes = null;
+    let cloudErr = '';
+    if (isOnBridgePage()) {
+      localRes = await call('', path, opts, true);
+      try { cloudRes = await callCloudViaProxy(path, opts); }
+      catch (err) { cloudErr = err.message || String(err); }
+      if (!cloudRes) throw new Error(`Guardado en tu PC, pero NO se pudo actualizar la nube (${cloudErr || 'sin sesión en la nube'}). Verificá sesión o conexión e intentá de nuevo.`);
+      return localRes;
+    }
+    cloudRes = await call(cBase, path, opts, false);
+    if (lBase) { try { await call(lBase, path, opts, true); } catch (err) { toast(`Guardado en la nube; la PC no respondió (${err.message})`); } }
+    return cloudRes;
+  }
+
+  async function syncLocalToCloud() {
+    if (!S.data || S.saving) return;
+    S.saving = true; paint();
+    try {
+      const services = {};
+      for (const s of S.data.services || []) {
+        services[s.id] = {
+          priceUSD: Number(S.dirty[s.id]?.priceUSD ?? s.priceUSD),
+          visible: Boolean(S.dirty[s.id]?.visible ?? s.visible)
+        };
+      }
+      const cfg = S.data.pricingConfig || {};
+      const pricingPatch = {
+        baseManagementUSD: Number(S.cfgDirty.baseManagementUSD ?? cfg.baseManagementUSD),
+        perFeedPostUSD: Number(S.cfgDirty.perFeedPostUSD ?? cfg.perFeedPostUSD),
+        perReelUSD: Number(S.cfgDirty.perReelUSD ?? cfg.perReelUSD),
+        perDailyStorySlotUSD: Number(S.cfgDirty.perDailyStorySlotUSD ?? cfg.perDailyStorySlotUSD),
+        contentCreationMultiplier: {
+          ...(cfg.contentCreationMultiplier || {}),
+          ...(S.cfgDirty.hybrid !== undefined ? { hybrid: Number(S.cfgDirty.hybrid) } : {})
+        }
+      };
+      await saveBoth('/api/agency/admin/settings', 'PUT', { pricingConfig: pricingPatch });
+      S.data = await saveBoth('/api/agency/admin/catalog', 'PUT', { services });
+      S.dirty = {}; S.cfgDirty = {};
+      toast('☁️ ¡Todos los precios quedaron sincronizados en tu PC y en la nube (web pública)!');
+    } catch (err) { toast('❌ ' + (err.message || err)); }
+    S.saving = false; paint();
   }
 
   async function save() {
@@ -142,6 +216,7 @@
         <div style="font-size:12.5px;color:var(--ks-text-muted)">Comparados contra valores reales del mercado AR/LATAM para no quedar ni baratos ni caros.</div>
       </div>
       <button type="button" data-ca="reload" class="ksc-btn">↻ Recargar</button>
+      <button type="button" data-ca="syncCloud" class="ksc-btn" ${S.saving || !d ? 'disabled' : ''} title="Copia todos los precios actuales a tu PC y a la nube (web pública)">☁️ Sincronizar nube</button>
       <button type="button" data-ca="save" class="ksc-btn gold" ${S.saving || !dirtyCount ? 'disabled' : ''}>${S.saving ? 'Guardando…' : dirtyCount ? `Guardar cambios (${dirtyCount})` : 'Guardar cambios'}</button>
     </div>`;
 
@@ -242,6 +317,7 @@
     const el = e.target.closest('[data-ca]');
     if (!el || !S.mount?.contains(el)) return;
     if (el.dataset.ca === 'reload') load();
+    else if (el.dataset.ca === 'syncCloud') syncLocalToCloud();
     else if (el.dataset.ca === 'save') save();
     else if (el.dataset.ca === 'cat') { S.cat = el.dataset.cat; paint(); }
     else if (el.dataset.ca === 'suggest') {

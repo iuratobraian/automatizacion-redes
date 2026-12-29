@@ -15,14 +15,42 @@ import { fileURLToPath } from 'node:url';
 import { writeStory, normalizeStory, scenePrompt, loadGeminiKey } from './cartoon-story-bot.mjs';
 import { mountCartoonStudio, studioDefaults, withPublication, characterJob } from './cartoon-studio.mjs';
 import { buildFeedFrames } from './cartoon-publish.mjs';
+import { resolvePresetList, recommendPresetForClient } from './cartoon-presets.mjs';
+import { createFlowAccountsStore, pickNextFlowAccount, applyFlowBalance, totalFlowPoints, ensureFlowChromeProfiles } from './flow-profiles.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 export const CARTOON_MEDIA_DIR = path.join(DIR, 'media', 'historias-animadas');
+
+/** Archivo local de la imagen de un personaje prediseñado (/media/historias-animadas/... o preset por id/filename), sin salir de esa carpeta. */
+export function presetImageFile(url, elegido = null) {
+  const clean = String(url || '').split('?')[0];
+  if (clean.startsWith('/media/historias-animadas/')) {
+    const rel = clean.slice('/media/historias-animadas/'.length);
+    const file = path.resolve(CARTOON_MEDIA_DIR, rel);
+    if (file.startsWith(CARTOON_MEDIA_DIR + path.sep) && fs.existsSync(file)) return file;
+  }
+  const fname = elegido?.filename ? path.basename(String(elegido.filename)) : '';
+  if (fname) {
+    const file = path.resolve(CARTOON_MEDIA_DIR, 'preset-characters', fname);
+    if (file.startsWith(CARTOON_MEDIA_DIR + path.sep) && fs.existsSync(file)) return file;
+  }
+  const id = String(elegido?.id || '').trim();
+  if (id.startsWith('preset-')) {
+    const slug = id.slice('preset-'.length).replace(/[^a-z0-9_-]/gi, '');
+    const file = path.resolve(CARTOON_MEDIA_DIR, 'preset-characters', `${slug}.jpg`);
+    if (file.startsWith(CARTOON_MEDIA_DIR + path.sep) && fs.existsSync(file)) return file;
+  }
+  return '';
+}
 const BOT = path.join(DIR, 'flow-video-bot.mjs');
 const CHAR_BOT = path.join(DIR, 'flow-character-bot.mjs');
 const MAX_HISTORIAS = 60;
 const MAX_CONSUMO = 1000;
 const ESTADOS_ACTIVOS = new Set(['en-cola', 'generando']);
+// Errores de Chrome que no son culpa de la historia (otro bot cerró la ventana o Chrome estuvo lleno).
+const CHROME_TRANSITORIO = /has been closed|Chrome estuvo ocupado|Target closed|browser has disconnected/i;
+const MAX_REINTENTOS = 3;
+const REINTENTO_MS = 10 * 60_000;
 
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const later = (fn, ms) => setTimeout(fn, ms).unref?.();
@@ -81,11 +109,11 @@ export function creditSummary(data, now = new Date()) {
 }
 
 /** Lo que el bot de Flow recibe: un prompt completo por clip (estilo + personajes + escena). */
-export function planFromStory(story, { maxPuntosClip = 40, proyecto = '', personaje = '', continuidad = false } = {}) {
+export function planFromStory(story, { maxPuntosClip = 40, proyecto = '', personaje = '', personajeImg = '', continuidad = false } = {}) {
   return {
     titulo: story.titulo, formato: story.formato, resolucion: story.resolucion === '360p' ? '360p' : '720p',
     clips: story.escenas.map((e, k) => ({ prompt: scenePrompt(story, k, { hasPrevFrame: continuidad && k > 0, refNames: personaje ? [personaje] : [] }), duracion: e.duracion })),
-    unir: true, maxPuntosClip, proyecto, personaje, continuidad
+    unir: true, maxPuntosClip, proyecto, personaje, personajeImg, continuidad
   };
 }
 
@@ -98,6 +126,8 @@ export function mountCartoonRoutes(app, deps) {
   const { readAgencyDB, DATA_DIR, nicheOf = () => '', log = m => console.log(m), spawnImpl = spawn, geminiKey = () => loadGeminiKey(),
     addClientPost = () => { throw new Error('Publicar no está conectado.'); }, removeClientPost = () => false } = deps;
   const store = createCartoonStore(path.join(DATA_DIR, 'cartoon.json'));
+  const flowAccounts = createFlowAccountsStore(path.join(DATA_DIR, 'flow-accounts.json'));
+  try { ensureFlowChromeProfiles(); } catch {}
   const findClient = id => (readAgencyDB().clients || []).find(c => c.id === id) || null;
   let running = null; // { clientId, historiaId, child } | { saldo: true, child }
 
@@ -158,14 +188,20 @@ export function mountCartoonRoutes(app, deps) {
     // Con personaje elegido: se usa el proyecto de Flow del cliente (donde vive el personaje) y cada clip sigue al anterior.
     const personaje = c0.personaje?.elegido?.nombre || '';
     const proyecto = h0.proyecto || (personaje ? c0.proyecto || '' : '');
-    fs.writeFileSync(planFile, JSON.stringify(planFromStory(h0.story, { maxPuntosClip: d0.config.maxPuntosClip, proyecto, personaje, continuidad: true }), null, 2));
+    const personajeImg = c0.personaje?.elegido?.preset ? presetImageFile(c0.personaje.elegido.img, c0.personaje.elegido) : '';
+    fs.writeFileSync(planFile, JSON.stringify(planFromStory(h0.story, { maxPuntosClip: d0.config.maxPuntosClip, proyecto, personaje, personajeImg, continuidad: true }), null, 2));
     const patch = fn => store.update(d => { const h = clientEntry(d, clientId).historias.find(x => x.id === historiaId); if (h) fn(h, d); });
     patch(h => { h.estado = 'generando'; h.error = ''; h.inicio = new Date().toISOString(); });
+    const chosenFlow = pickNextFlowAccount(flowAccounts.read(), h0.story?.escenas?.length * 30 || 30);
     const args = [`--plan=${planFile}`, `--salida=${outDir}`];
-    if (d0.config.cuenta) args.push(`--cuenta=${d0.config.cuenta}`);
+    if (chosenFlow?.email) args.push(`--cuenta=${chosenFlow.email}`);
+    else if (d0.config.cuenta) args.push(`--cuenta=${d0.config.cuenta}`);
     let lastError = '';
     const code = await runBot(args, ev => {
-      if (ev.type === 'saldo') store.update(d => setSaldo(d, ev));
+      if (ev.type === 'saldo') {
+        store.update(d => setSaldo(d, ev));
+        if (chosenFlow) flowAccounts.write(applyFlowBalance(flowAccounts.read(), chosenFlow.id, ev));
+      }
       else if (ev.type === 'proyecto') patch((h, d) => { h.proyecto = str(ev.url, 200); const c = clientEntry(d, clientId); if (!c.proyecto && personaje) c.proyecto = h.proyecto; });
       else if (ev.type === 'aviso') patch(h => { h.avisos = [...(h.avisos || []), str(ev.message, 200)].slice(-6); });
       else if (ev.type === 'clip' && Number(ev.puntos) > 0) patch((h, d) => {
@@ -185,11 +221,24 @@ export function mountCartoonRoutes(app, deps) {
       const feed = await buildFeedFrames(outDir, clips, { titulo: h0.story.titulo }).catch(() => []);
       patch(h => { h.archivos.feed = feed.map(f => path.basename(f)); });
     }
+    // Chrome compartido con otros bots: si otro lo cerró o estaba ocupado, se reintenta más tarde (los clips bajados se conservan).
+    let reintento = false;
     patch(h => {
       h.fin = new Date().toISOString();
+      if (code !== 0 && CHROME_TRANSITORIO.test(lastError) && (h.reintentos || 0) < MAX_REINTENTOS) {
+        reintento = true;
+        h.reintentos = (h.reintentos || 0) + 1;
+        h.estado = 'en-cola';
+        h.reintentarDesde = new Date(Date.now() + REINTENTO_MS).toISOString();
+        h.error = '';
+        h.avisos = [...(h.avisos || []), `Chrome ocupado o cerrado por otro bot: reintento ${h.reintentos}/${MAX_REINTENTOS} en 10 min.`].slice(-6);
+        return;
+      }
       h.estado = code === 0 ? 'listo' : 'error';
       h.error = code === 0 ? '' : (lastError || `El bot de Flow terminó con código ${code}.`);
+      if (code === 0) { delete h.reintentos; delete h.reintentarDesde; }
     });
+    if (reintento) { later(pump, REINTENTO_MS + 1000); log(`🎨 Dibujos ${clientId}/${historiaId}: Chrome ocupado (${lastError}); reintento en 10 min.`); return; }
     log(`🎨 Dibujos ${clientId}/${historiaId}: ${code === 0 ? 'listo' : `error (${lastError})`}`);
     if (code === 0 && studioDefaults({ ...store.read().clients[clientId] }).modo === 'auto') {
       await studio.schedule(clientId, historiaId).catch(err => log(`🎨 Auto ${clientId}: ${err.message}`));
@@ -239,7 +288,10 @@ export function mountCartoonRoutes(app, deps) {
     let next = null;
     for (const [clientId, c] of Object.entries(d.clients)) {
       if (c.enabled !== true) continue;
-      for (const h of c.historias || []) if (h.estado === 'en-cola' && (!next || h.encolada < next.h.encolada)) next = { clientId, h };
+      for (const h of c.historias || []) {
+        if (h.estado !== 'en-cola' || (h.reintentarDesde && Date.parse(h.reintentarDesde) > Date.now())) continue;
+        if (!next || h.encolada < next.h.encolada) next = { clientId, h };
+      }
     }
     if (!next) return;
     running = { clientId: next.clientId, historiaId: next.h.id };
@@ -254,6 +306,8 @@ export function mountCartoonRoutes(app, deps) {
     finally { running = null; later(pump, 1000); }
   }
   later(pump, 5000);
+  // Revisa la cola cada 5 min: retoma reintentos pendientes aunque el puente se haya reiniciado.
+  setInterval(() => pump().catch?.(() => {}), 5 * 60_000).unref?.();
 
   const requireClient = (req, res) => {
     const id = safeId(req.params.id);
@@ -271,6 +325,8 @@ export function mountCartoonRoutes(app, deps) {
       success: true,
       cuenta: maskEmail(d.config.cuenta), limiteMensual: d.config.limiteMensual, maxPuntosClip: d.config.maxPuntosClip,
       creditos: creditSummary(d), cola, leyendoSaldo: Boolean(running?.saldo),
+      cuentasFlow: flowAccounts.read(),
+      puntosTotalesFlow: totalFlowPoints(flowAccounts.read()),
       habilitados: Object.entries(d.clients).filter(([, c]) => c.enabled === true).map(([id]) => id)
     });
   });
@@ -310,10 +366,15 @@ export function mountCartoonRoutes(app, deps) {
     const d = store.read();
     const c = studioDefaults({ ...(d.clients[client.id] || { enabled: false, historias: [] }) });
     const historias = (c.historias || []).map(h => publicHistoria(client.id, h));
+    const presets = resolvePresetList(d.presetUrls || {});
+    const preseleccionadoId = c.personaje?.preseleccionadoId || recommendPresetForClient(client)?.id || presets[0]?.id || '';
     res.json({
       success: true, enabled: c.enabled === true,
       modo: c.modo, porSemana: c.porSemana, hora: c.hora, clips: c.clips, redes: c.redes,
       personaje: c.personaje || null, series: c.series, tieneProyecto: Boolean(c.proyecto),
+      pausaGasto: c.pausaGasto || '',
+      presets,
+      preseleccionadoId,
       historias,
       resultados: studio.resultsFor(client, c.historias || []),
       creditos: creditSummary(d),

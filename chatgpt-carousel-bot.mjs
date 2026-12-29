@@ -515,7 +515,7 @@ export async function buildChatgptCarouselPlan({
   });
 }
 
-const COMPOSER_SEL = '#prompt-textarea, div[contenteditable="true"][id="prompt-textarea"], div[contenteditable="true"][role="textbox"], textarea[placeholder*="Message" i], textarea[placeholder*="Pregunta" i], textarea[placeholder*="Mensaje" i], textarea';
+const COMPOSER_SEL = '#prompt-textarea, div[contenteditable="true"][id="prompt-textarea"], div[contenteditable="true"][data-composer-markdown], div[contenteditable="true"][role="textbox"], div[contenteditable="true"][aria-label*="Pregunta" i], div[contenteditable="true"][aria-label*="Ask" i], textarea[placeholder*="Message" i], textarea[placeholder*="Pregunta" i], textarea[placeholder*="Mensaje" i], textarea';
 
 async function findComposer(page, timeoutMs = 20_000) {
   const start = Date.now();
@@ -604,11 +604,12 @@ async function listLargeImageUrls(page, anchorText = '') {
       return false;
     };
 
-    const userSel = '[data-message-author-role="user"]';
-    const turnSel = '[data-message-author-role="assistant"], [data-testid^="conversation-turn"]';
-    let imgs = [];
+    const userSel = '[data-message-author-role="user"], [data-user-message-bubble="true"], [data-accepted-prompt-id], [data-content-search-unit-key$=":user"]';
+    const turnSel = '[data-response-body], [data-message-author-role="assistant"], [data-testid^="conversation-turn"]';
+    const genImgSel = '[data-testid="generated-image-preview"] img, [data-testid="generated-image-gallery"] img, [data-image-preview-tile="true"] img, img[alt^="Imagen generada" i], img[alt^="Generated image" i]';
+    let imgs = [...document.querySelectorAll(genImgSel)].filter(img => !img.closest(userSel) && !img.closest('aside, nav, header, footer'));
     for (const turn of document.querySelectorAll(turnSel)) {
-      if (turn.getAttribute('data-message-author-role') === 'user') continue;
+      if (turn.getAttribute('data-message-author-role') === 'user' || turn.matches?.(userSel)) continue;
       if (turn.closest('aside, nav, header, footer')) continue;
       for (const img of turn.querySelectorAll('img')) {
         if (img.closest(userSel)) continue;
@@ -622,10 +623,15 @@ async function listLargeImageUrls(page, anchorText = '') {
       const clean = snippet.replace(/\s+/g, ' ').trim().slice(0, 48);
       if (clean.length >= 10) {
         const userTurns = [...document.querySelectorAll(userSel)];
-        const matching = userTurns.filter(el => (el.innerText || '').replace(/\s+/g, ' ').trim().includes(clean));
+        const matching = userTurns.filter(el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().includes(clean));
         const anchor = matching[matching.length - 1] || userTurns[userTurns.length - 1];
-        if (!anchor) return [];
-        imgs = imgs.filter(img => Boolean(anchor.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING));
+        if (anchor) {
+          imgs = imgs.filter(img => Boolean(anchor.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING));
+        } else {
+          // Respaldo si OpenAI cambia de nuevo los atributos del mensaje del usuario:
+          // aceptar únicamente imágenes explícitamente marcadas como generadas.
+          imgs = imgs.filter(img => img.matches(genImgSel));
+        }
       }
     }
 
@@ -634,6 +640,10 @@ async function listLargeImageUrls(page, anchorText = '') {
         if (img.complete === false) return false;
         // Evitar tarjetas de anuncios, enlaces externos, citas o banners promocionales
         if (img.closest('aside, nav, header, footer, [data-testid*="search" i], [data-testid*="citation" i], [data-testid*="promo" i], [data-testid*="banner" i], [data-testid*="upsell" i]')) {
+          return false;
+        }
+        const isGeneratedNode = img.matches(genImgSel) || Boolean(img.closest('[data-response-body], [data-testid="generated-image-preview"], [data-testid="generated-image-gallery"]'));
+        if (!isGeneratedNode && img.closest('[role="link"]')) {
           return false;
         }
         const link = img.closest('a[href]');
@@ -659,25 +669,26 @@ async function detectLimitText(page, { includeAssistantTurns = true } = {}) {
   try {
     const candidates = await page.evaluate((includeTurns) => {
       const out = [];
+      const userSel = '[data-message-author-role="user"], [data-user-message-bubble="true"], [data-accepted-prompt-id], [data-content-search-unit-key$=":user"]';
       const bannerSel = '[role="alert"], [role="dialog"], [role="status"], [data-testid*="toast" i], [data-testid*="rate-limit" i], [data-testid*="limit" i], .text-token-text-error';
       for (const el of document.querySelectorAll(bannerSel)) {
         const t = (el.innerText || '').trim();
         if (t) out.push(t.slice(0, 1200));
       }
       if (includeTurns) {
-        const turnSel = '[data-message-author-role="assistant"], [data-testid^="conversation-turn"], article';
+        const turnSel = '[data-response-body], [data-message-author-role="assistant"], [data-testid^="conversation-turn"], article';
         const turns = [...document.querySelectorAll(turnSel)].slice(-4);
         for (const el of turns) {
-          if (el.getAttribute('data-message-author-role') === 'user') continue;
+          if (el.getAttribute('data-message-author-role') === 'user' || el.matches?.(userSel)) continue;
           const clone = el.cloneNode(true);
-          clone.querySelectorAll('[data-message-author-role="user"], #prompt-textarea, textarea').forEach(n => n.remove());
+          clone.querySelectorAll(`${userSel}, #prompt-textarea, textarea`).forEach(n => n.remove());
           const t = (clone.innerText || '').trim();
           if (t) out.push(t.slice(-1200));
         }
         const main = document.querySelector('main');
         if (main) {
           const clone = main.cloneNode(true);
-          clone.querySelectorAll('[data-message-author-role="user"], #prompt-textarea, textarea, form').forEach(n => n.remove());
+          clone.querySelectorAll(`${userSel}, #prompt-textarea, textarea, form`).forEach(n => n.remove());
           const t = (clone.innerText || '').trim();
           if (t) out.push(t.slice(-1600));
         }
@@ -709,10 +720,34 @@ async function sendPromptToChatgpt(page, promptText) {
     await page.keyboard.insertText(promptText);
   }
   await sleep(500);
+  const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const typedLen = norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => '')).length;
+  if (typedLen < Math.min(20, norm(promptText).length)) {
+    await box.click({ timeout: 5000 }).catch(() => {});
+    await box.evaluate((el, val) => {
+      el.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', val);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, promptText).catch(() => {});
+    await sleep(400);
+    const retryLen = norm(await box.evaluate(el => el.value ?? el.innerText ?? el.textContent ?? '').catch(() => '')).length;
+    if (retryLen < Math.min(20, norm(promptText).length)) {
+      throw new Error('No se pudo escribir el prompt en el cuadro de chatgpt.com.');
+    }
+  }
   const sendBtn = page.locator('button[data-testid="send-button"], button[aria-label*="Send" i], button[aria-label*="Enviar" i]').first();
-  if (await sendBtn.isVisible().catch(() => false) && await sendBtn.isEnabled().catch(() => false)) {
-    await sendBtn.click();
-  } else {
+  const btnWaitUntil = Date.now() + 2500;
+  let clicked = false;
+  while (Date.now() < btnWaitUntil) {
+    if (await sendBtn.isVisible().catch(() => false) && await sendBtn.isEnabled().catch(() => false)) {
+      await sendBtn.click();
+      clicked = true;
+      break;
+    }
+    await sleep(250);
+  }
+  if (!clicked) {
     await page.keyboard.press('Enter');
   }
 }
@@ -904,12 +939,11 @@ export async function runChatgptCarouselBot(opts = {}) {
       }
       log(`🎨 Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en ChatGPT (${curUsage.count + 1}/${CHATGPT_DAILY_MAX_GENERATIONS} del día)...`);
       const promptSnippet = String(sheet.gridPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+      await sendPromptToChatgpt(page, sheet.gridPrompt);
       const savedUsage = incrementChatgptDailyUsage(account, 1);
       if (!savedUsage.persisted) {
-        log(`🛑 No se pudo guardar el contador diario para KS-${account}; se frena por seguridad para no superar el tope de ${CHATGPT_DAILY_MAX_GENERATIONS}.`);
-        return CHATGPT_EXIT.LIMIT;
+        log(`⚠️ No se pudo guardar el contador diario para KS-${account}; continuo con la hoja ya enviada.`);
       }
-      await sendPromptToChatgpt(page, sheet.gridPrompt);
       const got = await waitForNewImage(page, seen, promptSnippet);
       if (got?.limit) {
         const saved = recordChatgptCooldown(account, got.limit);

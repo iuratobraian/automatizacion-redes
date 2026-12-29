@@ -7,14 +7,14 @@
  * retirado no corta la cadena (se pasa al siguiente) y se recuerda para no volver a pedirlo en esta ejecución.
  */
 
-// Rápidos primero; los "-latest" siguen a la versión vigente aunque Google retire una; 2.5-flash queda de último.
+// Rápidos y estables primero; los más pesados o aliases "-latest" quedan al final como respaldo.
 export const DEFAULT_GEMINI_TEXT_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-flash-latest',
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
   'gemini-flash-lite-latest',
-  'gemini-2.5-flash'
+  'gemini-2.5-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest'
 ];
 
 const retired = new Set();

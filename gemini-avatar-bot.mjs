@@ -28,6 +28,7 @@ const log = m => console.log(m);
 
 export const GEMINI_LIMIT_RE = /(alcanzaste|llegaste|superaste)[^.]{0,50}l[ií]mite|l[ií]mite (diario|de generaci)|daily limit|limit reached|try again (tomorrow|later)|volv[eé] a intentarlo (ma[ñn]ana|m[aá]s tarde)|no pod[eé]s (crear|generar) m[aá]s v[ií]deos|quota exceeded/i;
 export const GEMINI_REFUSAL_RE = /no puedo crear v[ií]deos de personas reales|i can'?t create videos of real people|no puedo generar este v[ií]deo|violates? (our )?polic/i;
+export const GEMINI_NO_PERSON_RE = /es un logotipo|es un logo|logotipo gr[aá]fico|no muestra a ninguna persona|no contiene (a )?(una |ninguna )?persona|no se ve (a )?(una |ninguna )?persona|sin referencia visual|adjunt[aá] una foto real|no es posible generar un v[ií]deo de un presentador|presentador gen[eé]rico|is a logo|does not show (a |any )?person|doesn'?t show (a |any )?person|no person in the image/i;
 
 function parseArgs(argv = process.argv.slice(2)) {
   const out = {};
@@ -231,6 +232,9 @@ async function waitForGeneratedVideo(page, seen) {
     if (GEMINI_LIMIT_RE.test(tail)) {
       return { limit: tail.match(GEMINI_LIMIT_RE)?.[0] || 'Límite de Gemini alcanzado' };
     }
+    if (GEMINI_NO_PERSON_RE.test(tail)) {
+      return { noPerson: tail.match(GEMINI_NO_PERSON_RE)?.[0] || 'La imagen adjunta es un logo o no muestra una persona' };
+    }
     if (GEMINI_REFUSAL_RE.test(tail)) {
       return { refusal: tail.match(GEMINI_REFUSAL_RE)?.[0] || 'Gemini rechazó el prompt por política de seguridad' };
     }
@@ -381,6 +385,11 @@ export async function runGeminiAvatarBot(opts) {
         console.log(`LIMIT:${JSON.stringify({ message: got.limit })}`);
         log(`🛑 Gemini avisó el límite después de ${done} video(s).`);
         return GEMINI_EXIT.LIMIT;
+      }
+      if (got && got.noPerson) {
+        console.log(`NO_PERSON:${JSON.stringify({ message: got.noPerson, hook: item.hook })}`);
+        log(`🛑 Gemini detectó que la imagen de referencia no muestra una persona (${got.noPerson}). Se requiere avatar predeterminado o foto personal real.`);
+        return done ? GEMINI_EXIT.OK : GEMINI_EXIT.ERROR;
       }
       if (got && got.refusal) {
         log(`🛑 Gemini rechazó "${item.hook}": ${got.refusal}. Probá otra foto de referencia o suavizar el prompt.`);

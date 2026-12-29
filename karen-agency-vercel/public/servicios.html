@@ -10,7 +10,10 @@
   <meta name="theme-color" content="#070b18" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Karen Studio" />
-  <meta property="og:image" content="/agency-assets/karen-portrait.jpg" />
+  <meta property="og:title" content="Servicios — Karen Studio" />
+  <meta property="og:url" content="https://karenstudio.com/servicios" />
+  <meta property="og:image" content="https://karenstudio.com/agency-assets/karen-portrait.jpg" />
+  <link rel="canonical" href="https://karenstudio.com/servicios" />
   <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -139,6 +142,10 @@
 
     document.title = `${sec.navLabel} — Karen Studio`;
     document.querySelector('meta[name="description"]')?.setAttribute('content', sec.lead);
+    const pageUrl = 'https://karenstudio.com' + location.pathname.replace(/\/+$/, '');
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', pageUrl);
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content', pageUrl);
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', document.title);
     const isStore = sec.needs.includes('migrar');
     main.innerHTML = `
       <section class="sv-sec sv-hero">

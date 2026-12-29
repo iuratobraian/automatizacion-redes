@@ -1,6 +1,9 @@
 // Rutas del panel de control de la agencia en el puente local (mismas que la nube).
 // Se montan después de requireAdmin, así que todas piden sesión de admin.
+import fs from 'fs';
+import path from 'path';
 import {
+  DATA_DIR,
   readAgencyDB, saveAgencyDB, addAdminNotification, unlockPanelsForService,
   getEffectiveServicesCatalog, getEffectivePricingConfig, calculateQuotePrice, ONE_TIME_SERVICES_CATALOG
 } from './agency-manager.mjs';
@@ -15,6 +18,7 @@ import {
   getSystemControlsView,
   mergeSystemControlsPatch
 } from './system-controls.mjs';
+import { computeSetterAnalytics } from './setter-analytics.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
 
 function localDateKey(d = new Date()) {
@@ -131,6 +135,121 @@ export function mountAgencyFinanceRoutes(app) {
   }
   app.get('/api/agency/admin/notifications/daily-summary', handleDailySummary);
   app.post('/api/agency/admin/notifications/daily-summary', handleDailySummary);
+
+  // Rendimiento real del Agente Setter + guía consultiva
+  app.get('/api/agency/admin/setter-stats', (req, res) => {
+    res.json({ success: true, ...computeSetterAnalytics(readAgencyDB()) });
+  });
+
+  // Proxy seguro desde el puente local hacia la nube real (evita bloqueos CORS y el dominio viejo deshabilitado)
+  const CLOUD_API_ORIGIN = String(process.env.KS_CLOUD_ORIGIN || process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
+  const CLOUD_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+  let cachedCloudToken = { value: '', expiresAt: 0 };
+  const readStoredCloudToken = () => {
+    try {
+      const f = path.join(DATA_DIR, 'remote-queue-auth.json');
+      if (fs.existsSync(f)) return String(JSON.parse(fs.readFileSync(f, 'utf8')).cloudToken || '').trim();
+    } catch {}
+    return '';
+  };
+  async function getCloudAdminToken(forceRefresh = false) {
+    if (forceRefresh) {
+      cachedCloudToken = { value: '', expiresAt: 0 };
+    } else if (cachedCloudToken.value && Date.now() < cachedCloudToken.expiresAt) {
+      return cachedCloudToken.value;
+    }
+    if (!forceRefresh) {
+      const stored = readStoredCloudToken();
+      if (stored) {
+        cachedCloudToken = { value: stored, expiresAt: Date.now() + 60 * 60 * 1000 };
+        return stored;
+      }
+    }
+    const pass = String(process.env.ADMIN_PASSWORD || '').trim();
+    if (!pass) return '';
+    try {
+      const lr = await fetch(`${CLOUD_API_ORIGIN}/api/agency/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pass }),
+        signal: AbortSignal.timeout(15_000)
+      });
+      if (!lr.ok) return '';
+      const lj = await lr.json().catch(() => ({}));
+      const tok = String(lj?.token || '').trim();
+      if (tok) {
+        cachedCloudToken = { value: tok, expiresAt: Date.now() + CLOUD_TOKEN_TTL_MS };
+        return tok;
+      }
+    } catch {}
+    return '';
+  }
+  const pickExplicitCloudAuth = (req) => {
+    const raw = req.headers['x-cloud-token'] || req.headers['x-cloud-authorization'] || '';
+    if (!raw) return '';
+    const s = String(raw).trim();
+    return /^Bearer\s+/i.test(s) ? s : `Bearer ${s}`;
+  };
+  async function forwardToCloud(req, res, targetPath, method = req.method, body = undefined) {
+    const explicitAuth = pickExplicitCloudAuth(req);
+    const sendOnce = async (authHeader) => {
+      const headers = { 'Content-Type': 'application/json' };
+      if (authHeader) headers.Authorization = authHeader;
+      const up = await fetch(`${CLOUD_API_ORIGIN}${targetPath}`, {
+        method,
+        headers,
+        body: ['GET', 'HEAD'].includes(method) ? undefined : JSON.stringify(body ?? req.body ?? {}),
+        signal: AbortSignal.timeout(20_000)
+      });
+      const text = await up.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { success: up.ok, raw: text.slice(0, 300) }; }
+      return { up, data };
+    };
+    try {
+      let authHeader = explicitAuth;
+      if (!authHeader) {
+        const autoTok = await getCloudAdminToken(false);
+        if (autoTok) authHeader = `Bearer ${autoTok}`;
+      }
+      let { up, data } = await sendOnce(authHeader);
+      if (up.status === 401) {
+        const freshTok = await getCloudAdminToken(true);
+        if (freshTok && `Bearer ${freshTok}` !== authHeader) {
+          ({ up, data } = await sendOnce(`Bearer ${freshTok}`));
+        }
+      }
+      return res.status(up.status).json(data);
+    } catch (err) {
+      return res.status(502).json({ success: false, error: `No se pudo conectar con la nube (${err.message}).` });
+    }
+  }
+  const ALLOWED_DRIVE_SUBPATHS = new Set(['status', 'connect', 'config', 'organize', 'cleanup', 'upload-session', 'disconnect']);
+  const isAllowedDrivePath = (p) => {
+    const clean = String(p || '').split('?')[0];
+    if (!clean.startsWith('/api/agency/admin/drive/')) return false;
+    const sub = clean.slice('/api/agency/admin/drive/'.length).replace(/\/+$/, '');
+    return ALLOWED_DRIVE_SUBPATHS.has(sub);
+  };
+  app.post('/api/agency/admin/cloud-proxy', (req, res) => {
+    const targetPath = String(req.body?.path || '');
+    const method = String(req.body?.method || 'GET').toUpperCase();
+    const allowed = ['/api/agency/admin/catalog', '/api/agency/admin/settings'];
+    if (!allowed.includes(targetPath) && !isAllowedDrivePath(targetPath)) {
+      return res.status(400).json({ success: false, error: 'Ruta de sincronización no permitida.' });
+    }
+    if (!['GET', 'POST', 'PUT'].includes(method)) {
+      return res.status(400).json({ success: false, error: 'Método no permitido.' });
+    }
+    return forwardToCloud(req, res, targetPath, method, req.body?.body);
+  });
+  // Conectar/usar Google Drive (5 TB) desde local usando la conexión real de la nube
+  app.all('/api/agency/admin/drive/*', (req, res) => {
+    if (!isAllowedDrivePath(req.originalUrl)) {
+      return res.status(404).json({ success: false, error: 'Ruta de Drive no encontrada.' });
+    }
+    return forwardToCloud(req, res, req.originalUrl, req.method, req.body);
+  });
 
   // Servicios y precios: precio, visible en la web, chequeo de coherencia y valores de mercado
   const catalogPayload = (db) => {

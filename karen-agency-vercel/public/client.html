@@ -424,6 +424,25 @@
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
           </div>
 
+          <!-- 3 modos de producción de contenido -->
+          <div id="contentProdModeBox" class="photo-set-box" style="margin-bottom:12px;">
+            <div class="photo-set-title">🎬 ¿Cómo querés que produzcamos tu contenido? <small>Elegí una opción; podés cambiarla cuando quieras</small></div>
+            <div id="contentProdModeGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:8px; margin-top:8px;">
+              <button type="button" class="btn btn-outline btn-sm prod-mode-card" data-prod-mode="client_as_is" style="text-align:left; justify-content:flex-start; flex-direction:column; align-items:flex-start; gap:3px; padding:10px 12px; height:auto; white-space:normal;">
+                <strong style="font-size:12.5px;">📤 Usar mi material tal cual lo envío</strong>
+                <span style="font-size:11px; opacity:.82; font-weight:400;">Publicamos tus fotos y videos tal como los subís.</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm prod-mode-card" data-prod-mode="client_to_factory" style="text-align:left; justify-content:flex-start; flex-direction:column; align-items:flex-start; gap:3px; padding:10px 12px; height:auto; white-space:normal;">
+                <strong style="font-size:12.5px;">✨ Usar mi material para generar contenido</strong>
+                <span style="font-size:11px; opacity:.82; font-weight:400;">Editamos tus fotos y videos en la Fábrica para armar Reels y Carruseles.</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm prod-mode-card" data-prod-mode="factory_full" style="text-align:left; justify-content:flex-start; flex-direction:column; align-items:flex-start; gap:3px; padding:10px 12px; height:auto; white-space:normal;">
+                <strong style="font-size:12.5px;">🏭 Generar todo con nuestra fábrica</strong>
+                <span style="font-size:11px; opacity:.82; font-weight:400;">100% orgánico y automático: avatares, guiones, reels, carruseles, historias e imágenes sin que tengas que subir nada.</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Mejoras de fotos: calidad + filtro de color -->
           <div id="photoSettingsBox" class="photo-set-box">
             <div class="photo-set-title">✨ Mejoras de fotos <small>luz, color, nitidez y filtros antes de subir</small></div>
@@ -1467,7 +1486,7 @@
       }
 
       clientData = res.client;
-      setTimeout(() => { try { renderPhotoSettings(); } catch {} }, 0);
+      setTimeout(() => { try { renderPhotoSettings(); renderContentProductionMode(); } catch {} }, 0);
       $('authSection').classList.add('hidden');
       $('dashSection').classList.remove('hidden');
       $('logoutBtn').classList.remove('hidden');
@@ -4006,6 +4025,55 @@
         }
       };
     }
+
+    // ── 3 modos de producción de contenido ──
+    function resolveClientProductionMode() {
+      const cfg = clientData?.autoContentConfig || {};
+      if (['client_as_is', 'client_to_factory', 'factory_full'].includes(cfg.productionMode)) return cfg.productionMode;
+      const anyAuto = Boolean(cfg.autoAvatarDaily || cfg.autoFactoryReels || cfg.autoChatgptCarousels || cfg.autoDailyStories || cfg.autoCloudflareImages || cfg.autoCartoonFlow);
+      if (anyAuto && cfg.useClientReelsFolder === false) return 'factory_full';
+      if (cfg.useClientReelsFolder !== false) return 'client_to_factory';
+      return 'client_as_is';
+    }
+    function renderContentProductionMode() {
+      const box = $('contentProdModeBox');
+      if (!box) return;
+      const mode = resolveClientProductionMode();
+      box.querySelectorAll('.prod-mode-card').forEach(btn => {
+        const active = btn.dataset.prodMode === mode;
+        btn.style.borderColor = active ? '#10b981' : '';
+        btn.style.background = active ? 'rgba(16,185,129,0.14)' : '';
+        btn.style.boxShadow = active ? '0 0 0 1px rgba(16,185,129,0.45)' : '';
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      const procInput = document.querySelector(`input[name="procMode"][value="${mode === 'client_as_is' ? 'as_is' : 'edit'}"]`);
+      if (procInput) procInput.checked = true;
+    }
+    async function saveClientProductionMode(mode) {
+      if (!['client_as_is', 'client_to_factory', 'factory_full'].includes(mode)) return;
+      const labels = {
+        client_as_is: 'Usar mi material tal cual lo envío',
+        client_to_factory: 'Usar mi material para generar contenido',
+        factory_full: 'Generar todo con nuestra fábrica'
+      };
+      const res = await fetch('/api/agency/client/content-production-mode', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ mode })
+      }).then(r => r.json()).catch(() => null);
+      if (!res?.success) {
+        showToast(res?.error || 'No se pudo guardar el modo de producción.');
+        return;
+      }
+      if (clientData) clientData.autoContentConfig = res.autoContentConfig;
+      renderContentProductionMode();
+      showToast(`✅ Modo activo: ${labels[mode]}`);
+    }
+    $('contentProdModeGrid')?.addEventListener('click', e => {
+      const btn = e.target?.closest?.('.prod-mode-card');
+      if (!btn?.dataset?.prodMode) return;
+      saveClientProductionMode(btn.dataset.prodMode);
+    });
 
     // ── Mejoras de fotos (calidad + filtro de color) ──
     async function saveClientPhotoSettings(settings) {

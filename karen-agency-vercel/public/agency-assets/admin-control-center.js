@@ -289,28 +289,62 @@
     });
   }
 
+  function buildClientSummary(list = []) {
+    const unread = list.filter(n => n && !n.read);
+    if (!unread.length) return { summary: 'Todo al día: no tenés notificaciones sin leer en este momento.', priorities: [], local: true };
+    const counts = { urgent: 0, billing: 0, orders: 0, uploads: 0, requests: 0 };
+    const names = new Set();
+    for (const n of unread) {
+      counts[notifCategory(n).cat]++;
+      if (n.clientName) names.add(n.clientName);
+    }
+    const parts = [];
+    const priorities = [];
+    if (counts.urgent) { parts.push(`${counts.urgent} urgente(s)/bots`); priorities.push(`Revisá primero las ${counts.urgent} alertas urgentes o de bots.`); }
+    if (counts.billing) { parts.push(`${counts.billing} cobro(s)/vencimientos`); priorities.push(`Seguí los ${counts.billing} avisos de cobros o vencimientos.`); }
+    if (counts.orders) { parts.push(`${counts.orders} pedido(s)`); priorities.push(`Atendé los ${counts.orders} pedidos o pagos nuevos.`); }
+    if (counts.uploads) parts.push(`${counts.uploads} carga(s) de material`);
+    if (counts.requests) parts.push(`${counts.requests} solicitud(es)`);
+    return {
+      summary: `Tenés ${unread.length} notificación(es) sin leer${names.size ? ` en ${names.size} cuenta(s)` : ''}: ${parts.join(', ')}.`,
+      priorities: priorities.slice(0, 3),
+      local: true
+    };
+  }
+
   async function loadDailySummary(force = false) {
     if (NC.loadingSummary) return;
+    const list = Array.isArray(g('overviewData')?.notifications) ? g('overviewData').notifications : [];
+    if (!NC.summary || force) NC.summary = buildClientSummary(list);
     NC.loadingSummary = true;
     renderNotifsDialog();
     try {
-      NC.summary = await callLocalFirst(`/api/agency/admin/notifications/daily-summary${force ? '?force=1' : ''}`, {
+      const res = await callLocalFirst(`/api/agency/admin/notifications/daily-summary${force ? '?force=1' : ''}`, {
         method: force ? 'POST' : 'GET',
         ...(force ? { body: JSON.stringify({ force: true }) } : {})
       });
-    } catch (err) {
-      NC.summary = { summary: 'No se pudo generar el resumen IA ahora mismo.', priorities: [], error: true };
+      if (res?.summary) NC.summary = res;
+    } catch {
+      NC.summary = buildClientSummary(list);
     }
     NC.loadingSummary = false;
     renderNotifsDialog();
   }
 
   async function markRead(id = null) {
+    const fetchFn = g('fetchAdminEndpoint');
+    const tokenOf = g('getAdminToken');
+    const body = JSON.stringify(id ? { id } : {});
+    const tasks = [];
     try {
-      await callLocalFirst('/api/agency/admin/notifications/read', {
-        method: 'POST',
-        body: JSON.stringify(id ? { id } : {})
-      });
+      const tMain = tokenOf?.(false);
+      if (tMain && fetchFn) tasks.push(fetchFn('', '/api/agency/admin/notifications/read', { method: 'POST', body }, tMain).catch(() => {}));
+      const b = bridgeBase();
+      if (b && fetchFn) {
+        const tB = tokenOf?.(true);
+        if (tB) tasks.push(fetchFn(b, '/api/agency/admin/notifications/read', { method: 'POST', body }, tB).catch(() => {}));
+      }
+      await Promise.all(tasks);
       const list = g('overviewData')?.notifications || [];
       for (const n of list) { if (!id || n.id === id) n.read = true; }
       updateBadges(list);
@@ -365,8 +399,8 @@
 
     const groupsHtml = ['Hoy', 'Ayer', 'Anteriores'].filter(b => buckets[b].length).map(bucket => `
       <div>
-        <div class="ksnp-day">${bucket} (${buckets[b].length})</div>
-        ${buckets[b].map(n => {
+        <div class="ksnp-day">${bucket} (${buckets[bucket].length})</div>
+        ${buckets[bucket].map(n => {
           const meta = notifCategory(n);
           const ts = n.createdAt ? new Date(n.createdAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
           const waMsg = encodeURIComponent(`Hola! Te recordamos desde Karen Studio que tu mensualidad${n.dueDate ? ` (vencimiento ${n.dueDate})` : ''}${n.amountUSD ? ` de US$ ${n.amountUSD}` : ''} está próxima/pendiente de pago. Cualquier consulta nos avisás 🙌`);
@@ -454,37 +488,318 @@
   }
 
   function openNotifs() {
+    injectStyles();
     renderNotifsDialog();
     const dlg = document.getElementById('notifsDialog');
-    if (dlg && !dlg.open) dlg.showModal();
-    if (!NC.summary && !NC.loadingSummary) loadDailySummary(false);
+    if (dlg && !dlg.open) {
+      try { dlg.showModal(); } catch {}
+    }
+    if ((!NC.summary || NC.summary.local) && !NC.loadingSummary) loadDailySummary(false);
   }
 
-  // Intercepta el botón de notificaciones y abre el resumen IA la primera vez del día
+  // Captura cualquier clic en la campana (vieja o nueva) para abrir SIEMPRE el centro premium
   function wireNotifsButton() {
-    const btn = document.getElementById('notifsBtn');
-    if (btn && !btn.dataset.ksnpWired) {
-      btn.dataset.ksnpWired = '1';
-      btn.onclick = openNotifs;
+    if (!document.documentElement.dataset.ksnpCapture) {
+      document.documentElement.dataset.ksnpCapture = '1';
+      document.addEventListener('click', (e) => {
+        const hit = e.target.closest('#notifsBtn, [data-id="notifsBtn"], [data-a="openNotifsCenter"]');
+        if (!hit) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openNotifs();
+      }, true);
+      document.addEventListener('click', async (e) => {
+        const syncBtn = e.target.closest('#syncDmsApiBtn');
+        if (!syncBtn) return;
+        const c = typeof currentClient === 'function' ? currentClient() : null;
+        if (!c) return toast('Seleccioná primero un cliente.');
+        syncBtn.disabled = true;
+        const prev = syncBtn.textContent;
+        syncBtn.textContent = '⏳ Sincronizando…';
+        try {
+          const r = await callLocalFirst(`/api/agency/admin/clients/${encodeURIComponent(c.id)}/dms/sync-api`, {
+            method: 'POST',
+            body: JSON.stringify({ autoReply: true })
+          });
+          toast(`✅ DMs API sincronizados: +${r.added || 0} nuevos · ${r.autoReplied || 0} respondido(s) por el setter${r.flaggedForReview ? ` · ${r.flaggedForReview} a revisión` : ''}.`);
+          if (typeof loadOverview === 'function') loadOverview(true);
+        } catch (err) {
+          toast('❌ ' + (err.message || err));
+        } finally {
+          syncBtn.disabled = false;
+          syncBtn.textContent = prev;
+        }
+      });
     }
     const today = todayKey();
     try {
       if (localStorage.getItem(SEEN_DAY_KEY) !== today) {
-        setTimeout(() => {
-          if (document.hidden || !g('getAdminToken')?.(false)) return;
-          localStorage.setItem(SEEN_DAY_KEY, today);
-          openNotifs();
-        }, 2800);
+        let tries = 0;
+        const waitReady = () => {
+          tries++;
+          const hasData = Array.isArray(g('overviewData')?.notifications);
+          if (!document.hidden && g('getAdminToken')?.(false) && hasData) {
+            localStorage.setItem(SEEN_DAY_KEY, today);
+            openNotifs();
+            return;
+          }
+          if (tries < 20) setTimeout(waitReady, 1500);
+        };
+        setTimeout(waitReady, 2200);
       }
     } catch {}
   }
 
+  // ════════════════════════════════════════════════════════════════
+  // 3. RENDIMIENTO SETTER & GUÍA CONSULTIVA (Admin → Prospectos)
+  // ════════════════════════════════════════════════════════════════
+  const SS = { mount: null, data: null, loading: false, error: '' };
+  async function ssLoad() {
+    if (SS.loading) return;
+    SS.loading = true; SS.error = ''; ssPaint();
+    try { SS.data = await callLocalFirst('/api/agency/admin/setter-stats'); }
+    catch (err) { SS.error = err.message || String(err); }
+    SS.loading = false; ssPaint();
+  }
+  function ssTable(title, rows) {
+    if (!rows?.length) return `<div class="kscc-desc">Todavía sin datos en ${esc(title.toLowerCase())}.</div>`;
+    return `<div style="display:flex;flex-direction:column;gap:4px">
+      <strong style="font-size:12.5px;color:var(--ks-text-soft)">${esc(title)}</strong>
+      <div style="display:flex;flex-direction:column;gap:4px">${rows.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;background:var(--ks-navy);font-size:12px">
+        <span style="font-weight:600;color:var(--ks-text)">${esc(r.label)} <small style="opacity:.65">(${r.sent} env.)</small></span>
+        <span style="font-variant-numeric:tabular-nums;color:var(--ks-gold-text);font-weight:700">${r.replyRatePct}% resp.${r.clients ? ` · ${r.clients} cierre(s)` : ''}</span>
+      </div>`).join('')}</div></div>`;
+  }
+  function ssRender() {
+    const head = `<div class="kscc-head"><div style="margin-right:auto"><h2 class="kscc-title">📊 Rendimiento Setter & Guía Consultiva</h2><p class="kscc-sub">Mide qué enfoque, rubro y país responden mejor para entrenar solos a los agentes de venta.</p></div><button type="button" class="kscc-btn" data-ss="reload">↻ Actualizar</button></div>`;
+    if (!SS.data) return `<section class="kscc-card" style="margin-top:16px">${head}<div class="kscc-desc">${SS.error ? '❌ ' + esc(SS.error) : 'Cargando métricas del setter…'}</div></section>`;
+    const s = SS.data.summary || {};
+    const w = SS.data.winner;
+    const guide = Array.isArray(SS.data.advisoryGuide) ? SS.data.advisoryGuide : [];
+    return `<section class="kscc-card" style="margin-top:16px">
+      ${head}
+      <div class="kscc-kpis">
+        <div class="kscc-kpi"><small>Prospectos contactados</small><strong>${s.totalSent || 0}</strong></div>
+        <div class="kscc-kpi"><small>Tasa de respuesta</small><strong style="color:#6ee7b7">${s.replyRatePct || 0}%</strong></div>
+        <div class="kscc-kpi"><small>Cierres / clientes</small><strong style="color:#f5b942">${s.totalClients || 0} (${s.closeRatePct || 0}%)</strong></div>
+        <div class="kscc-kpi"><small>DMs API auto-respondidos</small><strong style="color:#93c5fd">${s.apiAutoReplied || 0}/${s.apiIncoming || 0}</strong></div>
+        <div class="kscc-kpi"><small>Leads calientes detectados</small><strong style="color:#fda4af">${s.apiHotLeads || 0}</strong></div>
+      </div>
+      ${w ? `<div style="padding:10px 12px;border-radius:11px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);font-size:12.5px;color:#6ee7b7">🏆 Enfoque líder hoy: <b>${esc(w.label)}</b> — ${w.replyRatePct}% de respuestas (${w.replied}/${w.sent}). Los agentes ya priorizan este estilo.</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+        ${ssTable('Por enfoque', SS.data.byApproach)}
+        ${ssTable('Por rubro', SS.data.byNiche)}
+        ${ssTable('Por país', SS.data.byCountry)}
+      </div>
+      ${guide.length ? `<details style="border-radius:12px;background:var(--ks-navy);padding:12px 14px;border:1px solid rgba(var(--ks-ink-rgb),.08)">
+        <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--ks-text)">💡 Mejores prácticas de asesoramiento y setter (entrenadas en los agentes)</summary>
+        <ul style="margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.5;color:var(--ks-text-soft);display:flex;flex-direction:column;gap:5px">${guide.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+      </details>` : ''}
+    </section>`;
+  }
+  function ssPaint() { if (SS.mount?.isConnected) SS.mount.innerHTML = ssRender(); }
+  function mountSetterStats(el) {
+    if (!el) return;
+    injectStyles();
+    SS.mount = el;
+    if (!el.dataset.ssBound) {
+      el.dataset.ssBound = '1';
+      el.addEventListener('click', (e) => { if (e.target.closest('[data-ss="reload"]')) ssLoad(); });
+    }
+    ssPaint();
+    if (!SS.data && !SS.loading) ssLoad();
+  }
+
+  // ════════════════════════════════════════════════════════════════
+  // 4. BOX "PRODUCCIÓN EN VIVO" (Admin Central — Paneo General)
+  // ════════════════════════════════════════════════════════════════
+  const LP = { mount: null, data: null, loading: false, timer: null, error: '', fails: 0, sig: '', visBound: false };
+
+  function lpIsLocal() {
+    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') return true;
+    return Boolean(bridgeBase());
+  }
+
+  function lpSchedule() {
+    if (LP.timer) { clearTimeout(LP.timer); LP.timer = null; }
+    if (document.hidden || !document.getElementById('ksLiveProductionMount')) return;
+    let ms;
+    if (LP.fails > 0) ms = Math.min(120000, 30000 * Math.pow(2, LP.fails - 1));
+    else if (!lpIsLocal()) ms = 60000;
+    else ms = LP.data?.running ? 5000 : 20000;
+    LP.timer = setTimeout(lpLoad, ms);
+  }
+
+  function lpFmtAgo(iso) {
+    if (!iso) return '—';
+    const ms = Date.now() - Date.parse(iso);
+    if (!Number.isFinite(ms) || ms < 0) return 'recién';
+    const sec = Math.floor(ms / 1000);
+    if (sec < 60) return `hace ${sec} s`;
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `hace ${min} min`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `hace ${hr} h`;
+    return new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function lpFmtElapsed(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    return m > 0 ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`;
+  }
+
+  async function lpLoad() {
+    if (LP.loading) return;
+    const target = document.getElementById('ksLiveProductionMount');
+    if (!target) return;
+    LP.mount = target;
+    if (document.hidden) return;
+    if (!g('getAdminToken')?.(false)) return;
+    LP.loading = true;
+    try {
+      const next = await callLocalFirst('/api/agency/admin/production-live');
+      LP.data = next;
+      LP.error = '';
+      LP.fails = 0;
+    } catch (err) {
+      LP.error = err?.message || 'Sin conexión con el estado en vivo.';
+      LP.fails = Math.min(5, LP.fails + 1);
+    } finally {
+      LP.loading = false;
+      lpPaint();
+      lpSchedule();
+    }
+  }
+
+  function lpCleanStep(s) {
+    return String(s || '')
+      .replace(/^(?:\[[^\]]+\]\s*)+/, '')
+      .replace(/^[….\s-]+/, '')
+      .trim() || 'Trabajando en segundo plano…';
+  }
+
+  function lpRender() {
+    const d = LP.data;
+    const running = d?.running || null;
+    const isLive = Boolean(running);
+    const isContent = isLive && /reel|carrusel|historia|produciendo/i.test(String(running.kind || ''));
+    const dotStyle = isLive
+      ? 'background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.22);animation:kslpPulse 1.5s infinite'
+      : (!d
+        ? 'background:#94a3b8;box-shadow:0 0 0 4px rgba(148,163,184,.18)'
+        : (d.autoEnabled ? 'background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.18)' : 'background:#f43f5e'));
+
+    const statusTitle = isLive
+      ? `${isContent ? 'PRODUCIENDO EN VIVO' : 'EN ACTIVIDAD AHORA'} · ${esc(running.clientName)}`
+      : (!d
+        ? (LP.error ? 'SIN CONEXIÓN CON PRODUCCIÓN EN VIVO' : 'CONECTANDO CON PRODUCCIÓN EN VIVO…')
+        : (d.autoEnabled ? 'EN ESPERA · PRODUCCIÓN AUTOMÁTICA ACTIVA' : 'PRODUCCIÓN AUTOMÁTICA EN PAUSA'));
+
+    const last = d?.lastCompleted;
+    const accounts = Array.isArray(d?.activeAccounts) && d.activeAccounts.length ? d.activeAccounts.join(' · ') : 'Sin cuentas asignadas';
+    const feed = Array.isArray(d?.recentTeamFeed) ? d.recentTeamFeed.slice(0, 3) : [];
+    const checkedLabel = d?.checkedAt ? new Date(d.checkedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+
+    return `<section class="ksx-card kslp-card ${isLive ? 'is-live' : ''}" role="status" aria-live="polite">
+      <div class="kslp-top">
+        <span class="kslp-dot" style="${dotStyle}"></span>
+        <span class="kslp-title">${statusTitle}</span>
+        ${checkedLabel ? `<span class="kslp-meta">Actualizado ${esc(checkedLabel)}</span>` : ''}
+        <button type="button" class="kscc-btn" style="height:28px;padding:0 10px;font-size:11.5px" data-lp="reload">${LP.loading ? '…' : '↻ Actualizar'}</button>
+      </div>
+      ${LP.error && !d ? `<div class="kslp-meta" style="color:var(--ks-rose-text,#e11d48)">${esc(LP.error)}</div>` : ''}
+      ${isLive ? `
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ks-text)">
+            <span><strong>${esc(running.kind)}</strong> — ${esc(lpCleanStep(running.currentStep))}</span>
+            <span class="kslp-meta">${esc(lpFmtElapsed(running.elapsedSec))} transcurridos</span>
+          </div>
+          <div class="kslp-bar-wrap"><div class="kslp-bar"></div></div>
+        </div>
+      ` : ''}
+      ${d ? `
+        <div class="kslp-grid">
+          <div class="kslp-cell"><small>Cuentas automáticas</small><strong>${esc(accounts)}</strong></div>
+          <div class="kslp-cell"><small>En cola ahora</small><strong>${d.pendingCount || 0} pieza(s)</strong></div>
+          <div class="kslp-cell"><small>Terminadas hoy</small><strong style="color:var(--ks-green-text,#059669)">${d.doneTodayCount || 0}</strong></div>
+          <div class="kslp-cell"><small>Aprobación automática</small><strong>${d.autoPublish ? `Activa (≥ ${d.autoApproveScore || 85}/100)` : 'Solo borrador'}</strong></div>
+          <div class="kslp-cell"><small>Última entrega</small><strong>${last ? `${esc(last.clientName)} · ${esc(last.kind)} (${esc(lpFmtAgo(last.finishedAt))})` : 'Todavía sin entregas hoy'}</strong></div>
+        </div>
+      ` : ''}
+      ${feed.length ? `<div class="kslp-feed">${feed.map(f => `<div class="kslp-feed-line">• ${esc(f.text)}</div>`).join('')}</div>` : ''}
+    </section>`;
+  }
+
+  function injectLiveStyles() {
+    if (document.getElementById('ksLiveProdStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'ksLiveProdStyles';
+    st.textContent = `
+      @keyframes kslpPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.22)}}
+      @keyframes kslpBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+      .kslp-card{padding:14px 18px;border-radius:18px;border:1px solid rgba(202,138,4,.28);background:var(--ks-card,#ffffff);box-shadow:0 8px 24px rgba(15,23,42,.05);display:flex;flex-direction:column;gap:10px;margin:0}
+      .kslp-card.is-live{border-color:rgba(16,185,129,.48);box-shadow:0 8px 26px rgba(16,185,129,.12)}
+      .kslp-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+      .kslp-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+      .kslp-title{font-size:12.5px;font-weight:800;letter-spacing:.03em;color:var(--ks-text,#1e293b);margin-right:auto}
+      .kslp-meta{font-size:11.5px;color:var(--ks-text-muted,#64748b);font-variant-numeric:tabular-nums}
+      .kslp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px}
+      .kslp-cell{padding:9px 12px;border-radius:12px;background:rgba(15,23,42,.03);border:1px solid rgba(15,23,42,.07)}
+      .kslp-cell small{display:block;font-size:11px;color:var(--ks-text-muted,#64748b);margin-bottom:2px}
+      .kslp-cell strong{font-size:13px;color:var(--ks-text,#0f172a);line-height:1.25}
+      .kslp-bar-wrap{height:5px;border-radius:99px;background:rgba(15,23,42,.08);overflow:hidden}
+      .kslp-bar{width:38%;height:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#f59e0b);animation:kslpBar 1.8s ease-in-out infinite}
+      .kslp-feed{display:flex;flex-direction:column;gap:4px;padding:9px 12px;border-radius:11px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.06);font-size:12px;color:var(--ks-text-soft,#334155)}
+      .kslp-feed-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function lpPaint(force = false) {
+    if (!LP.mount?.isConnected) return;
+    const sig = JSON.stringify([LP.loading, LP.error, LP.data?.running?.currentStep, LP.data?.running?.elapsedSec, LP.data?.running?.clientName, LP.data?.autoEnabled, LP.data?.pendingCount, LP.data?.doneTodayCount, LP.data?.lastCompleted?.finishedAt, LP.data?.recentTeamFeed?.length, LP.data?.checkedAt]);
+    if (!force && sig === LP.sig) return;
+    LP.sig = sig;
+    LP.mount.innerHTML = lpRender();
+  }
+
+  function initLiveProduction(el) {
+    if (!LP.visBound) {
+      LP.visBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (LP.timer) { clearTimeout(LP.timer); LP.timer = null; }
+        } else if (document.getElementById('ksLiveProductionMount')) {
+          lpLoad();
+        }
+      });
+    }
+    const target = el || document.getElementById('ksLiveProductionMount');
+    if (!target) {
+      if (LP.timer) { clearTimeout(LP.timer); LP.timer = null; }
+      return;
+    }
+    injectStyles();
+    injectLiveStyles();
+    LP.mount = target;
+    if (!target.dataset.lpBound) {
+      target.dataset.lpBound = '1';
+      target.addEventListener('click', (e) => { if (e.target.closest('[data-lp="reload"]')) { LP.fails = 0; lpLoad(); } });
+    }
+    lpPaint(true);
+    lpLoad();
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', wireNotifsButton);
+    document.addEventListener('DOMContentLoaded', () => { wireNotifsButton(); initLiveProduction(); });
   } else {
     wireNotifsButton();
+    initLiveProduction();
   }
 
   window.KSControlCenter = { mount: mountControlPanel, reload: ccLoad };
   window.KSNotifsCenter = { open: openNotifs, render: renderNotifsDialog, refreshSummary: () => loadDailySummary(true) };
+  window.KSSetterStats = { mount: mountSetterStats, reload: ssLoad };
+  window.KSLiveProduction = { refresh: lpLoad, mount: initLiveProduction };
 })();

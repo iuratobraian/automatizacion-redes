@@ -732,7 +732,12 @@
       .map(cleanText).filter(Boolean).slice(0, 3)
       .forEach(text => items.push({ kind: 'screen', text, dur: readingDuration(text, '', 2.8, 4.8) }));
     const closeText = cleanText(row.cta || row.question || '¿Qué harías en tu caso?');
-    const closeSub = cleanText(row.reveal || 'Te leo abajo en comentarios.');
+    let closeSub = cleanText(row.reveal || 'Te leo abajo en comentarios.');
+    const normCmp = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const ctN = normCmp(closeText), csN = normCmp(closeSub);
+    if (csN && ctN && (csN === ctN || ctN.includes(csN) || (/^comenta\s+\w+/.test(csN) && ctN.includes(csN.split(' ').slice(0, 2).join(' '))))) {
+      closeSub = row.question && normCmp(row.question) !== ctN ? cleanText(row.question) : '';
+    }
     items.push({
       kind: 'close',
       variant: row.commentKeyword ? 'pregunta' : (row.question ? 'pregunta' : 'guardar'),

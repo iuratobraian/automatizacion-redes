@@ -6,6 +6,7 @@
 import { SERVICES, recommendServices, classifyWebPresence, classifyBusinessModel, detectCountry } from './prospect-search-plan.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
+import { buildSetterCoachingHint } from './setter-analytics.mjs';
 
 export const MESSAGE_VERSION = 3;
 
@@ -427,6 +428,7 @@ export async function personalizeProspectMessageWithAI({
     prospect.bio ? `Bio: ${String(prospect.bio).replace(/\s+/g, ' ').slice(0, 180)}` : ''
   ].filter(Boolean).join(' | ');
 
+  const coachingHint = buildSetterCoachingHint(prospect?.__db || null, { niche: prospect?.niche || '', country: prospect?.country || '' });
   const systemPrompt = buildTrainedSystemPrompt('prospect_outreach', {
     niche: prospect?.niche || '',
     includeLearned: false,
@@ -439,6 +441,7 @@ export async function personalizeProspectMessageWithAI({
       `3. Cerrar con 1 pregunta corta de baja fricción que invite a contestar "sí" o contar cómo lo manejan hoy (ej. si reciben consultas por DM, si quieren ver 2 ideas concretas, si lo llevan ellos o un equipo).`,
       `4. PROHIBIDO: frases cliché ("llevar tu marca al siguiente nivel", "soluciones integrales", "potenciar tus ventas"), párrafos largos, links, precios, listas con viñetas, markdown, comillas envolventes o placeholders entre llaves.`,
       `5. Largo: 1 a 2 oraciones cortas y humanas (máximo 250 caracteres), máximo 1 emoji, saludo distinto a los anteriores.`,
+      `APRENDIZAJE Y ASESORAMIENTO: ${coachingHint}`,
       `Devolvé SOLO el texto final listo para enviar.`
     ].join('\n')
   });

@@ -874,7 +874,29 @@
       }
       if (!file) throw lastErr || new Error('La voz gratis no respondió');
       const rawBuf = await decode(file);
-      const trimmed = trimAudioSilence(rawBuf, file.wordTimings || []);
+      let trimmed = trimAudioSilence(rawBuf, file.wordTimings || []);
+      // Garantía extra: si el primer sello de palabra arranca después de 0.22 s, recortar ese silencio inicial directo
+      const firstWordStart = Number(trimmed.wordTimings?.[0]?.start);
+      if (Number.isFinite(firstWordStart) && firstWordStart > 0.22 && firstWordStart < (trimmed.dur - 0.3)) {
+        const sr = trimmed.buffer.sampleRate || 24000;
+        const cutSec = Math.max(0, firstWordStart - 0.03);
+        const cutIdx = Math.floor(cutSec * sr);
+        const oldData = trimmed.buffer.getChannelData(0);
+        if (cutIdx > 0 && oldData.length - cutIdx > Math.floor(sr * 0.25)) {
+          const sliced = oldData.slice(cutIdx);
+          const newDur = sliced.length / sr;
+          trimmed = {
+            buffer: { sampleRate: sr, duration: newDur, numberOfChannels: 1, getChannelData: () => sliced },
+            dur: newDur,
+            leadTrim: (trimmed.leadTrim || 0) + cutSec,
+            wordTimings: trimmed.wordTimings.map(w => ({
+              ...w,
+              start: Math.max(0, Number(((Number(w.start) || 0) - cutSec).toFixed(3))),
+              end: Math.max(0.02, Number(((Number(w.end) || 0) - cutSec).toFixed(3)))
+            }))
+          };
+        }
+      }
       voiced.push({ buffer: trimmed.buffer, wordTimings: trimmed.wordTimings, dur: trimmed.dur });
     }
 
