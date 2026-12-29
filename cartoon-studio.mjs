@@ -1,0 +1,320 @@
+/**
+ * Estudio de dibujos animados (lo que se suma a cartoon-routes.mjs):
+ *  - Personaje fijo del cliente: se proponen 3 personas en dibujo animado, Flow crea sus imágenes y el cliente elige UNO (una sola vez).
+ *  - Series: capítulos con el mismo personaje que recuerdan lo anterior.
+ *  - Modo manual (revisás el guion y generás) o automático (escribe, genera y programa solo, N por semana).
+ *  - Publicar: reel (+TikTok y Shorts), historia con el clip 1 y carrusel en el feed, como posts del cliente.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { suggestCharacters, suggestSeries, suggestStories, writeEpisode, characterImagePrompt, normalizeCharacter } from './cartoon-series-writer.mjs';
+import { planPublications, pieceState, nextSlot, resultsSummary, buildFeedFrames } from './cartoon-publish.mjs';
+
+const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
+const newId = p => `${p}${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+const WEEK = 7 * 24 * 3600_000;
+export const MODOS = ['manual', 'auto'];
+
+/** Ajustes del cliente con valores por defecto (todo arranca apagado y en manual). */
+export function studioDefaults(c) {
+  c.modo = MODOS.includes(c.modo) ? c.modo : 'manual';
+  c.porSemana = Math.max(1, Math.min(14, Math.round(Number(c.porSemana) || 2)));
+  const hora = Number(c.hora ?? 19);
+  c.hora = Number.isFinite(hora) ? Math.max(0, Math.min(23, Math.round(hora))) : 19;
+  c.clips = [2, 3].includes(Number(c.clips)) ? Number(c.clips) : 3;
+  c.redes = { instagram: c.redes?.instagram !== false, tiktok: c.redes?.tiktok !== false, youtube: c.redes?.youtube !== false };
+  if (!Array.isArray(c.series)) c.series = [];
+  if (c.personaje && typeof c.personaje !== 'object') c.personaje = null;
+  c.proyecto = /^https:\/\/flow\.google\.com\/project\/[\w-]+$/.test(String(c.proyecto || '')) ? c.proyecto : '';
+  return c;
+}
+
+/** Estado de publicación de cada pieza, leído de los posts del cliente (el publicador los va actualizando). */
+export function withPublication(client, h) {
+  if (!h.publicacion) return h;
+  const posts = client?.posts || [];
+  const pub = {};
+  for (const [k, v] of Object.entries(h.publicacion)) {
+    if (!v?.postId) { pub[k] = v; continue; }
+    pub[k] = { postId: v.postId, ...pieceState(posts.find(p => p.id === v.postId)) };
+  }
+  const piezas = ['reel', 'historia', 'feed'].map(k => pub[k]).filter(Boolean);
+  const estadoPub = piezas.length && piezas.every(p => p.estado === 'publicado') ? 'publicado'
+    : piezas.some(p => p.estado === 'publicado') ? 'parcial' : piezas.some(p => p.estado === 'error') ? 'error' : piezas.length ? 'programado' : '';
+  return { ...h, publicacion: pub, estadoPub };
+}
+
+export function mountCartoonStudio(app, ctx) {
+  const { store, clientEntry, requireClient, requireEnabled, findClient, publicHistoria, kick, geminiKey, nicheOf, addClientPost, removeClientPost, log, mediaDir } = ctx;
+  const entry = (d, id) => studioDefaults(clientEntry(d, id));
+  const needKey = res => { const k = geminiKey(); if (!k) res.status(503).json({ success: false, error: 'No hay clave de Gemini para escribir.' }); return k; };
+
+  // ── Personaje fijo ───────────────────────────────────────
+  /** 1) Gemini propone 3 personas en dibujo animado según el rubro (no gasta puntos). */
+  app.post('/api/agency/admin/clients/:id/dibujos/personaje/sugerir', async (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    if (store.read().clients[client.id]?.personaje?.elegido) return res.status(409).json({ success: false, error: 'Este cliente ya eligió su personaje.' });
+    const apiKey = needKey(res); if (!apiKey) return;
+    try {
+      const opciones = await suggestCharacters({ nicho: str(nicheOf(client), 120), notas: str(req.body?.notas, 400) }, { apiKey });
+      if (!opciones.length) throw new Error('no devolvió personajes');
+      store.update(d => { entry(d, client.id).personaje = { estado: 'propuestas', opciones, creado: new Date().toISOString() }; });
+      res.json({ success: true, opciones });
+    } catch (err) { res.status(502).json({ success: false, error: `No se pudieron proponer personajes: ${err.message}` }); }
+  });
+
+  /** 2) Flow dibuja las opciones (una imagen por personaje, en el proyecto del cliente). Se pueden editar antes. */
+  app.post('/api/agency/admin/clients/:id/dibujos/personaje/crear', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    let opciones;
+    try { opciones = (Array.isArray(req.body?.opciones) ? req.body.opciones : []).slice(0, 3).map(normalizeCharacter); }
+    catch (err) { return res.status(400).json({ success: false, error: err.message }); }
+    const out = store.update(d => {
+      const c = entry(d, client.id);
+      if (c.personaje?.elegido) return 'elegido';
+      if (c.personaje?.estado === 'en-cola' || c.personaje?.estado === 'creando') return 'ocupado';
+      const list = opciones.length ? opciones : (c.personaje?.opciones || []);
+      if (!list.length) return 'vacio';
+      c.personaje = { ...(c.personaje || {}), estado: 'en-cola', opciones: list.map(o => ({ ...o, img: '' })), encolado: new Date().toISOString(), error: '' };
+      return c.personaje;
+    });
+    if (out === 'elegido') return res.status(409).json({ success: false, error: 'Este cliente ya eligió su personaje.' });
+    if (out === 'ocupado') return res.json({ success: true, yaEnCurso: true });
+    if (out === 'vacio') return res.status(400).json({ success: false, error: 'Primero pedí propuestas de personaje.' });
+    kick();
+    res.json({ success: true, personaje: out });
+  });
+
+  /** 3) El cliente elige su personaje: queda fijo para siempre en todos sus videos. */
+  app.post('/api/agency/admin/clients/:id/dibujos/personaje/elegir', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    const i = Number(req.body?.indice);
+    const out = store.update(d => {
+      const c = entry(d, client.id);
+      const p = c.personaje;
+      if (p?.elegido) return 'elegido';
+      const o = p?.opciones?.[i];
+      if (!o?.img) return 'no';
+      c.personaje = { estado: 'listo', elegido: { ...o, elegidoEn: new Date().toISOString() }, opciones: p.opciones };
+      return c.personaje;
+    });
+    if (out === 'elegido') return res.status(409).json({ success: false, error: 'El personaje ya está elegido.' });
+    if (out === 'no') return res.status(400).json({ success: false, error: 'Esa opción todavía no tiene imagen.' });
+    res.json({ success: true, personaje: out });
+  });
+
+  /** Solo admin: empezar de nuevo (por si se eligió por error). Pide confirmar en el panel. */
+  app.delete('/api/agency/admin/clients/:id/dibujos/personaje', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    if (req.body?.confirmar !== true) return res.status(400).json({ success: false, error: 'Falta confirmar.' });
+    store.update(d => { entry(d, client.id).personaje = null; });
+    res.json({ success: true });
+  });
+
+  // ── Series e ideas ───────────────────────────────────────
+  app.post('/api/agency/admin/clients/:id/dibujos/series/sugerir', async (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    const personaje = store.read().clients[client.id]?.personaje?.elegido;
+    if (!personaje) return res.status(409).json({ success: false, error: 'Primero elegí el personaje del cliente.' });
+    const apiKey = needKey(res); if (!apiKey) return;
+    try { res.json({ success: true, ideas: await suggestSeries({ nicho: str(nicheOf(client), 120), personaje }, { apiKey }) }); }
+    catch (err) { res.status(502).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/clients/:id/dibujos/series', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    const titulo = str(req.body?.titulo, 100);
+    const premisa = str(req.body?.premisa, 400);
+    if (!titulo || !premisa) return res.status(400).json({ success: false, error: 'La serie necesita título y premisa.' });
+    const serie = { id: newId('s'), titulo, premisa, tono: str(req.body?.tono, 80), creada: new Date().toISOString(), activa: true };
+    store.update(d => {
+      const c = entry(d, client.id);
+      c.series.forEach(s => { s.activa = false; });
+      c.series.unshift(serie);
+      c.series = c.series.slice(0, 20);
+    });
+    res.json({ success: true, serie });
+  });
+
+  app.put('/api/agency/admin/clients/:id/dibujos/series/:sid', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    const out = store.update(d => {
+      const c = entry(d, client.id);
+      const s = c.series.find(x => x.id === req.params.sid);
+      if (!s) return null;
+      if (req.body?.activa === true) c.series.forEach(x => { x.activa = x.id === s.id; });
+      if (req.body?.titulo) s.titulo = str(req.body.titulo, 100);
+      if (req.body?.premisa) s.premisa = str(req.body.premisa, 400);
+      return s;
+    });
+    if (!out) return res.status(404).json({ success: false, error: 'Esa serie no existe.' });
+    res.json({ success: true, serie: out });
+  });
+
+  app.post('/api/agency/admin/clients/:id/dibujos/ideas', async (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    const c = store.read().clients[client.id] || {};
+    if (!c.personaje?.elegido) return res.status(409).json({ success: false, error: 'Primero elegí el personaje del cliente.' });
+    const serie = (c.series || []).find(s => s.id === req.body?.serieId) || null;
+    const apiKey = needKey(res); if (!apiKey) return;
+    const anteriores = (c.historias || []).filter(h => !serie || h.serieId === serie.id).map(h => ({ titulo: h.story?.titulo }));
+    try { res.json({ success: true, ideas: await suggestStories({ nicho: str(nicheOf(client), 120), personaje: c.personaje.elegido, serie, anteriores }, { apiKey }) }); }
+    catch (err) { res.status(502).json({ success: false, error: err.message }); }
+  });
+
+  /** Escribe el próximo capítulo (con el personaje fijo y lo que pasó antes). Lo usan el botón y el modo automático. */
+  async function writeNextEpisode(clientId, { serieId, idea = '', clips } = {}) {
+    const client = findClient(clientId);
+    const c = store.read().clients[clientId];
+    const personaje = c?.personaje?.elegido;
+    if (!client || !personaje) throw Object.assign(new Error('Primero elegí el personaje del cliente.'), { status: 409 });
+    const serie = (c.series || []).find(s => s.id === serieId) || (serieId === '' ? null : (c.series || []).find(s => s.activa)) || null;
+    const anteriores = (c.historias || []).filter(h => serie && h.serieId === serie.id)
+      .map(h => ({ capitulo: h.capitulo, titulo: h.story?.titulo, resumen: h.resumen })).sort((a, b) => a.capitulo - b.capitulo);
+    const capitulo = serie ? anteriores.length + 1 : 0;
+    const escenas = [2, 3].includes(Number(clips)) ? Number(clips) : (c.clips || 3);
+    const apiKey = geminiKey();
+    if (!apiKey) throw Object.assign(new Error('No hay clave de Gemini para escribir.'), { status: 503 });
+    const { story, resumen } = await writeEpisode({ nicho: str(nicheOf(client), 120), personaje, serie, anteriores, capitulo, idea, escenas, duracion: 10 }, { apiKey });
+    const historia = { id: newId('h'), idea, creada: new Date().toISOString(), estado: 'borrador', story, resumen, serieId: serie?.id || '', capitulo, puntos: 0, archivos: { clips: [] } };
+    store.update(d => {
+      const e = entry(d, clientId);
+      e.historias.unshift(historia);
+      e.historias = e.historias.slice(0, 60);
+    });
+    return historia;
+  }
+
+  app.post('/api/agency/admin/clients/:id/dibujos/capitulo', async (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    try {
+      const h = await writeNextEpisode(client.id, { serieId: req.body?.serieId, idea: str(req.body?.idea, 800), clips: req.body?.clips });
+      res.json({ success: true, historia: publicHistoria(client.id, h) });
+    } catch (err) { res.status(err.status || 502).json({ success: false, error: `No se pudo escribir el capítulo: ${err.message}` }); }
+  });
+
+  // ── Publicar ─────────────────────────────────────────────
+  async function schedule(clientId, hid, { cuando } = {}) {
+    const d = store.read();
+    const c = entry(d, clientId);
+    const h = c.historias.find(x => x.id === hid);
+    if (!h || h.estado !== 'listo' || !h.archivos?.reel) throw Object.assign(new Error('La historia todavía no tiene el reel terminado.'), { status: 409 });
+    if (h.publicacion?.reel?.postId) throw Object.assign(new Error('Ya está programada.'), { status: 409 });
+    const dir = path.join(mediaDir, clientId, hid);
+    if (!(h.archivos.feed || []).length) {
+      const clips = (h.archivos.clips || []).map(f => path.join(dir, f));
+      const feed = await buildFeedFrames(dir, clips, { titulo: h.story.titulo }).catch(() => []);
+      h.archivos.feed = feed.map(f => path.basename(f));
+    }
+    const ocupados = c.historias.map(x => x.publicacion?.reel?.programado).filter(Boolean);
+    const t = cuando && !Number.isNaN(Date.parse(cuando)) ? new Date(cuando) : nextSlot(ocupados, { hora: c.hora });
+    const posts = planPublications(`/media/historias-animadas/${clientId}/${hid}`, h, { cuando: t, redes: c.redes });
+    const publicacion = {};
+    for (const [k, fields] of Object.entries(posts)) {
+      if (k !== 'reel' && !c.redes.instagram) continue;
+      const post = addClientPost(clientId, fields);
+      publicacion[k] = { postId: post.id, programado: post.scheduledAt };
+    }
+    // YouTube Shorts todavía no tiene publicador automático: queda marcado para subirlo.
+    if (c.redes.youtube) publicacion.youtube = { estado: 'pendiente', programado: t.toISOString(), nota: 'Subir a YouTube Shorts' };
+    store.update(x => {
+      const hh = entry(x, clientId).historias.find(y => y.id === hid);
+      if (hh) { hh.publicacion = publicacion; hh.archivos.feed = h.archivos.feed; }
+    });
+    log(`🎨 Dibujos ${clientId}/${hid}: programado para ${t.toLocaleString('es-AR')}`);
+    return publicacion;
+  }
+
+  app.post('/api/agency/admin/clients/:id/dibujos/historia/:hid/publicar', async (req, res) => {
+    const client = requireClient(req, res);
+    if (!client || !requireEnabled(client, res)) return;
+    try { res.json({ success: true, publicacion: await schedule(client.id, String(req.params.hid), { cuando: req.body?.cuando }) }); }
+    catch (err) { res.status(err.status || 500).json({ success: false, error: err.message }); }
+  });
+
+  /** Cancela lo programado que todavía no salió (lo publicado no se toca). */
+  app.delete('/api/agency/admin/clients/:id/dibujos/historia/:hid/publicar', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    const h = store.read().clients[client.id]?.historias?.find(x => x.id === req.params.hid);
+    if (!h?.publicacion) return res.status(404).json({ success: false, error: 'No hay nada programado.' });
+    let quedan = 0;
+    const pub = {};
+    for (const [k, v] of Object.entries(h.publicacion)) {
+      if (v?.postId && !removeClientPost(client.id, v.postId)) { pub[k] = v; quedan++; }
+    }
+    store.update(d => { const hh = entry(d, client.id).historias.find(y => y.id === h.id); if (hh) hh.publicacion = quedan ? pub : null; });
+    res.json({ success: true, quedanPublicados: quedan });
+  });
+
+  app.post('/api/agency/admin/clients/:id/dibujos/historia/:hid/youtube', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    const url = str(req.body?.url, 200);
+    if (url && !/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(url)) return res.status(400).json({ success: false, error: 'Pegá el enlace del Short de YouTube.' });
+    const ok = store.update(d => {
+      const h = entry(d, client.id).historias.find(y => y.id === req.params.hid);
+      if (!h) return false;
+      h.publicacion = { ...(h.publicacion || {}), youtube: { estado: 'publicado', url, publicadoEn: new Date().toISOString() } };
+      return true;
+    });
+    if (!ok) return res.status(404).json({ success: false, error: 'Esa historia ya no existe.' });
+    res.json({ success: true });
+  });
+
+  // ── Modo automático ──────────────────────────────────────
+  /**
+   * Cada 15 min, para clientes habilitados en modo automático con personaje elegido:
+   * programa lo que ya está listo y, si faltan capítulos esta semana y no hay nada en marcha, escribe y encola el próximo.
+   */
+  let ticking = false;
+  async function autoTick() {
+    if (ticking) return;
+    ticking = true;
+    try {
+      const d = store.read();
+      for (const [clientId, raw] of Object.entries(d.clients)) {
+        const c = studioDefaults({ ...raw });
+        if (raw.enabled !== true || c.modo !== 'auto' || !c.personaje?.elegido) continue;
+        for (const h of c.historias || []) {
+          if (h.estado === 'listo' && !h.publicacion) await schedule(clientId, h.id).catch(err => log(`🎨 Auto ${clientId}: ${err.message}`));
+        }
+        const enMarcha = (c.historias || []).some(h => ['en-cola', 'generando'].includes(h.estado) || (h.auto && h.estado === 'borrador'));
+        const semana = (c.historias || []).filter(h => Date.now() - Date.parse(h.creada) < WEEK).length;
+        const costo = c.clips * 30;
+        if (enMarcha || semana >= c.porSemana || (d.saldo?.puntos != null && d.saldo.puntos < costo)) continue;
+        try {
+          const h = await writeNextEpisode(clientId, {});
+          store.update(x => { const hh = entry(x, clientId).historias.find(y => y.id === h.id); if (hh) { hh.estado = 'en-cola'; hh.encolada = new Date().toISOString(); hh.auto = true; } });
+          log(`🎨 Auto ${clientId}: escribí "${h.story.titulo}" y lo mandé a Flow.`);
+          kick();
+        } catch (err) { log(`🎨 Auto ${clientId}: ${err.message}`); }
+      }
+    } finally { ticking = false; }
+  }
+  const timer = setInterval(autoTick, 15 * 60_000);
+  timer.unref?.();
+  setTimeout(autoTick, 60_000).unref?.();
+
+  return { schedule, autoTick, writeNextEpisode, resultsFor: (client, historias) => resultsSummary(historias.map(h => withPublication(client, h))) };
+}
+
+/** Texto que Flow recibe para dibujar cada opción de personaje. */
+export function characterJob(c) {
+  return {
+    proyecto: c.proyecto || '',
+    personajes: (c.personaje?.opciones || []).map(o => ({ nombre: o.nombre, prompt: characterImagePrompt(o), info: [o.personalidad, o.porQue].filter(Boolean).join(' ') }))
+  };
+}
+
+export const fileExists = f => { try { return fs.statSync(f).size > 0; } catch { return false; } };

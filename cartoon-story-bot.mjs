@@ -77,6 +77,9 @@ export function normalizeStory(raw) {
         narracion: String(e?.narracion || '').trim(),
         dialogo: String(e?.dialogo || '').trim(),
         camara: String(e?.camara || '').trim(),
+        plano: String(e?.plano || '').trim(),
+        iluminacion: String(e?.iluminacion || '').trim(),
+        sonido: String(e?.sonido || '').trim(),
         duracion: clampDuration(e?.duracion)
       };
     }),
@@ -100,10 +103,13 @@ export function scenePrompt(story, k, { hasPrevFrame = false, refNames = [] } = 
     refNames.length ? `Las imágenes de referencia muestran a: ${refNames.join(', ')}. Mantené exactamente ese diseño.` : '',
     hasPrevFrame ? 'La última imagen es el cuadro final de la escena anterior: arrancá desde ahí, mismo lugar y misma luz, sin cortes bruscos.' : '',
     `Escena ${k + 1} de ${story.escenas.length}: ${e.accion}`,
+    e.plano ? `Plano: ${e.plano}.` : '',
     e.camara ? `Cámara: ${e.camara}.` : '',
+    e.iluminacion ? `Iluminación: ${e.iluminacion}.` : '',
     e.narracion ? `Voz en off de narrador cálido, en ${story.idioma}, dice: "${e.narracion}"` : '',
     e.dialogo ? `Diálogo en ${story.idioma}, con labios sincronizados: ${e.dialogo}` : '',
     !e.narracion && !e.dialogo ? 'Sin voces: solo música y efectos de sonido.' : 'Música de fondo suave y efectos de sonido acordes.',
+    e.sonido ? `Sonidos: ${e.sonido}.` : '',
     'Sin textos, subtítulos, logos ni marcas de agua en pantalla.'
   ];
   return lines.filter(Boolean).join('\n');
@@ -283,8 +289,9 @@ export const STORY_HOOKS = [
   'antes y después: muestra el final sorprendente primero y vuelve atrás'
 ];
 
-export function storyWriterPrompt(idea, { escenas = 6, gancho } = {}) {
+export function storyWriterPrompt(idea, { escenas = 6, gancho, duracion = 0 } = {}) {
   const hook = gancho || STORY_HOOKS[Math.floor(Math.random() * STORY_HOOKS.length)];
+  if (duracion) return reelWriterPrompt(idea, { escenas, hook, duracion: clampDuration(duracion) });
   return `Sos guionista de dibujos animados virales para Reels/TikTok/Shorts. Escribí una historia corta y llamativa.
 Idea: ${idea}
 Reglas:
@@ -297,25 +304,54 @@ Respondé SOLO JSON con esta forma:
 {"titulo":"","estilo":"","personajes":[{"nombre":"","descripcion":""}],"escenas":[{"accion":"","narracion":"","dialogo":"","camara":"","duracion":8}],"caption":"","hashtags":[]}`;
 }
 
-export async function writeStory(idea, { apiKey, escenas = 6, fetchImpl = fetch } = {}) {
+/** Reel corto: 2-3 clips de duración fija que, unidos, cuentan una historia completa (para Google Flow). */
+function reelWriterPrompt(idea, { escenas, hook, duracion }) {
+  return `Sos guionista de dibujos animados virales para Reels/TikTok/Shorts. Escribí una micro-historia muy llamativa.
+Idea: ${idea}
+Reglas:
+- Exactamente ${escenas} escenas de ${duracion} segundos cada una (total ${escenas * duracion} s). Cada escena se genera por separado con IA de video y después se unen en un solo reel.
+- Escena 1: gancho visual en los primeros 2 segundos (${hook}). ${escenas > 2 ? 'Escena 2: complicación o giro sorpresa. ' : ''}Última escena: remate emotivo, gracioso o con moraleja que invite a comentar o compartir.
+- Cada escena tiene que entenderse sola y avanzar la historia: una sola acción clara, sin saltos de lugar dentro de la escena.
+- Máximo 2 personajes con diseño MUY concreto y fácil de repetir (especie, colores, ropa, un rasgo único). Nada de marcas ni personajes con copyright.
+- "accion": lo que se VE (lugar, movimiento, expresión). "plano": tipo de plano. "camara": movimiento de cámara. "iluminacion": luz y clima. "sonido": efectos y música.
+- "narracion": máximo ${Math.round(duracion * 2)} palabras (se tiene que poder decir en ${duracion} s). "dialogo": opcional, "Nombre: frase" cortita.
+- Español latino neutro, apto para todo público.
+Respondé SOLO JSON con esta forma:
+{"titulo":"","estilo":"","personajes":[{"nombre":"","descripcion":""}],"escenas":[{"accion":"","plano":"","camara":"","iluminacion":"","sonido":"","narracion":"","dialogo":"","duracion":${duracion}}],"caption":"","hashtags":[]}`;
+}
+
+/** Pide a Gemini (texto) un JSON y lo devuelve ya parseado; prueba los modelos disponibles en orden. */
+export async function askGeminiJson(prompt, { apiKey, temperature = 0.9, fetchImpl = fetch } = {}) {
   let lastErr;
   for (const model of geminiTextModels()) {
     try {
       const json = await apiJson(`${API}/models/${model}:generateContent`, {
         apiKey, method: 'POST', fetchImpl, timeoutMs: 120_000,
-        body: { contents: [{ parts: [{ text: storyWriterPrompt(idea, { escenas }) }] }], generationConfig: { temperature: 0.9, responseMimeType: 'application/json' } }
+        body: { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature, responseMimeType: 'application/json' } }
       });
       const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-      const a = text.indexOf('{');
-      const b = text.lastIndexOf('}');
+      const a = text.search(/[[{]/);
+      const b = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'));
       if (a < 0 || b <= a) throw new Error('El modelo no devolvió JSON.');
-      return normalizeStory(JSON.parse(text.slice(a, b + 1)));
+      return JSON.parse(text.slice(a, b + 1));
     } catch (err) {
       lastErr = err;
       if (err.status && !shouldTryNextModel(err.status, err.message)) throw err;
     }
   }
   throw lastErr || new Error('No hay modelos de texto disponibles.');
+}
+
+/** Ajusta lo que devolvió el guionista: cantidad de escenas y duración fija. */
+export function fitStory(raw, { escenas, duracion }) {
+  const story = normalizeStory(raw);
+  if (duracion) story.escenas = story.escenas.slice(0, escenas).map(e => ({ ...e, duracion: clampDuration(duracion) }));
+  return story;
+}
+
+export async function writeStory(idea, { apiKey, escenas = 6, duracion = 0, fetchImpl = fetch } = {}) {
+  const raw = await askGeminiJson(storyWriterPrompt(idea, { escenas, duracion }), { apiKey, fetchImpl });
+  return fitStory(raw, { escenas, duracion });
 }
 
 export function slugify(s) {
@@ -360,7 +396,7 @@ export async function produceStory(story, { apiKey, outDir, rehacerDesde = Infin
   return final;
 }
 
-const FLAGS = new Set(['confirmar']);
+const FLAGS = new Set(['confirmar', 'saldo', 'simular']);
 
 /** Acepta --clave=valor y --clave valor; --confirmar no lleva valor. */
 export function parseArgs(argv) {
