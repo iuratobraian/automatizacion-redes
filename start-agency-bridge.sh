@@ -2,6 +2,17 @@
 set -e
 cd "$(dirname "$0")"
 
+# Si otro puente ya atiende el puerto (por ejemplo uno lanzado a mano), esperar a que se libere en vez de salir:
+# salir con error hacía que systemd reintentara cada pocos segundos (con un git pull en cada intento).
+if command -v curl >/dev/null 2>&1; then
+  WAITED=0
+  while [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:5680/ 2>/dev/null || true)" != "000" ]; do
+    [ "$WAITED" -eq 0 ] && echo "⏳ Ya hay un puente atendiendo el puerto 5680: espero a que se libere para tomar la posta."
+    WAITED=1
+    sleep 30
+  done
+fi
+
 # Actualizar el repo automáticamente al iniciar (seguro si no hay red o hay cambios locales)
 if [ -d .git ] && command -v git >/dev/null 2>&1; then
   echo "🔄 Actualizando cambios desde GitHub..."

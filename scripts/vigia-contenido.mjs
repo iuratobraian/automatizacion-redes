@@ -20,6 +20,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { coverageFor } from '../queue-organizer.mjs';
 import { postTeamMessage } from '../team-chat-bus.mjs';
+import { avatarDailyReport } from '../avatar-daily-runner.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..');
@@ -86,10 +87,24 @@ for (const c of db.clients || []) {
 for (const [cid, st] of Object.entries(cartoon.clients || {})) {
   if (!st?.enabled) continue;
   const name = (db.clients || []).find(c => c.id === cid)?.businessName || cid;
-  if (st.personaje?.estado === 'eligiendo') add('media', `dibujo-personaje-${cid}`, `${name}: los dibujos animados esperan que elijas el personaje.`);
+  if (st.personaje?.estado === 'eligiendo') {
+    const prop = st.propuesta?.personaje?.nombre ? ` Propuesta lista: ${st.propuesta.personaje.nombre}${st.propuesta.serie?.titulo ? ` en la serie «${st.propuesta.serie.titulo}»` : ''} (confirmala o elegí otro en Dibujos).` : '';
+    add('media', `dibujo-personaje-${cid}`, `${name}: los dibujos animados esperan que elijas el personaje.${prop}`);
+  }
   const err = (st.historias || []).filter(h => h.estado === 'error');
   if (err.length) add('media', `dibujo-error-${cid}-${err.length}`, `${name}: ${err.length} capítulo(s) de dibujos con error.`);
 }
+
+// 4b) Avatar diario (registro propio .agent/avatar-daily-ledger.json)
+try {
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+  const hourAR = Number(new Date(now).toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false }));
+  for (const a of avatarDailyReport(db.clients || [], { today, now, filePath: path.join(DATA, 'avatar-daily-ledger.json') })) {
+    if (a.status === 'falta-sesion') add('alta', `avatar-login-${a.clientId}-${today}`, `${a.name}: el avatar diario no puede entrar a Gemini. Abrí su perfil de Chrome e iniciá sesión en gemini.google.com.`);
+    else if (a.status === 'muchas-fallas') add('media', `avatar-fallas-${a.clientId}-${today}`, `${a.name}: el avatar diario falló ${a.failures} veces hoy (último: ${String(a.lastError || '').slice(0, 100)}).`);
+    else if (hourAR >= 18 && a.done === 0 && a.status !== 'limite-gemini') add('media', `avatar-cero-${a.clientId}-${today}`, `${a.name}: todavía 0 videos de avatar hoy (${a.text}).`);
+  }
+} catch {}
 
 // 5) Bots de navegador (carruseles IA, avatar, Flow): fallos y cuentas desconectadas en la última media hora
 const botErrors = [];

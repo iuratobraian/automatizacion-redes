@@ -143,6 +143,7 @@ import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './vira
 import { downloadYoutubeAudio } from './youtube-audio-downloader.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { createQueueOrganizer } from './queue-organizer.mjs';
+import * as avatarDaily from './avatar-daily-runner.mjs';
 import { buildStockCarouselFolder, wantsLocalCarousel, localCarouselsToday, loadLocalGeneratedImage } from './local-carousel-factory.mjs';
 import { fetchStockReelClip, STOCK_REEL_GROUP } from './stock-reel-source.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
@@ -12042,6 +12043,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       try { fs.unlinkSync(photoPath); } catch {}
       const p = activeProcesses.get(key);
       if (p) p.status = code === 0 || code === 3 ? 'completed' : 'error';
+      // Avatar diario: la tanda cuenta solo si entregó videos (si no, se reintenta con espera)
+      const dailyStartDay = avatarDaily.dailyRuns.get(client.id);
+      if (dailyStartDay) {
+        avatarDaily.dailyRuns.delete(client.id);
+        avatarDaily.recordAvatarEnd(client.id, { got, code, today: dailyStartDay, error: String(p?.logs?.at?.(-1) || '').slice(0, 200) });
+      }
       const d3 = readAgencyDB();
       const c3 = (d3.clients || []).find(c => c.id === client.id);
       if (c3) {
@@ -14300,30 +14307,30 @@ export function mountAgencyRoutes(app, orchestrator) {
     const FACTORY_REELS_PER_DAY = Math.max(1, Math.min(48, Number(process.env.KS_FACTORY_REELS_PER_DAY) || 24));
     const FACTORY_QUEUE_DEPTH = Math.max(1, Math.min(6, Number(process.env.KS_FACTORY_QUEUE_DEPTH) || 2));
 
-    // Auto-Avatar diario (ventanas exclusivas de navegador; hasta AVATAR_TANDAS_PER_DAY tandas por día por cliente)
+    // Auto-Avatar diario (hasta AVATAR_TANDAS_PER_DAY tandas con videos por día por cliente).
+    // Registro propio y reglas en avatar-daily-runner.mjs: cuenta solo tandas que entregaron videos,
+    // reintenta con espera, sobrevive a reinicios y comparte el tope de ventanas con los carruseles.
+    avatarDaily.recoverInterruptedAvatarRuns({ dataDir: DATA_DIR, today: localDay(new Date()), log: m => console.log(m) });
     const runDailyAvatarAutoTick = async () => {
       if (!slotAllowed('daily_avatars')) return;
-      // De a una cosa pesada por vez: si la Fábrica renderiza o hay navegadores abiertos, espera su turno
-      if (contentJobRunning || activeBrowsers.size > 0) return;
+      const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
+      let renderTurn = false;
       try {
-        if (queueOrganizer.whoseTurn(readAgencyDB(), { pendingRender: contentQueue.pending().length }).turn === 'render') return;
+        renderTurn = queueOrganizer.whoseTurn(readAgencyDB(), { pendingRender: contentQueue.pending().length }).turn === 'render';
       } catch {}
+      if (!avatarDaily.canStartAvatarNow({ activeBrowsers: activeBrowsers.size, maxSlots, contentJobRunning: Boolean(contentJobRunning), renderTurn })) return;
       try {
         const todayLocal = localDay(new Date());
         const db = readAgencyDB();
-        const eligible = (db.clients || []).filter(c =>
-          c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
-          && c.autoContentConfig?.autoAvatarDaily === true
-          && (c.autoContentConfig?.lastAvatarDailyDate !== todayLocal || (Number(c.autoContentConfig?.avatarDailyCount) || 1) < AVATAR_TANDAS_PER_DAY)
-          && String(c.igHandle || '').replace(/^@/, '').trim()
-          && (c.avatarConfig?.photoUrl || c.profilePicUrl)
-          && !activeBrowsers.has(c.id)
-        );
-        // Primero la cuenta con menos tandas hoy (reparto justo cuando hay varias por día)
-        const doneToday = x => (x.autoContentConfig?.lastAvatarDailyDate === todayLocal ? (Number(x.autoContentConfig?.avatarDailyCount) || 1) : 0);
-        eligible.sort((a, b) => doneToday(a) - doneToday(b));
-        const c = eligible[0];
+        const picked = avatarDaily.pickAvatarDailyCandidate(db.clients || [], {
+          today: todayLocal,
+          tandasPerDay: AVATAR_TANDAS_PER_DAY,
+          busyIds: new Set(activeBrowsers.keys())
+        });
+        const c = picked.client;
         if (!c) return;
+        avatarDaily.recordAvatarStart(c.id, { today: todayLocal });
+        avatarDaily.dailyRuns.set(c.id, todayLocal);
         let fakeStatus = 200;
         let fakePayload = null;
         const fakeReq = { params: { id: c.id }, body: { kind: 'balanced', maxVideos: 1 } };
@@ -14331,18 +14338,27 @@ export function mountAgencyRoutes(app, orchestrator) {
           status(code) { fakeStatus = code; return this; },
           json(obj) { fakePayload = obj; return obj; }
         };
-        await avatarGenerateHandler(fakeReq, fakeRes);
+        try {
+          await avatarGenerateHandler(fakeReq, fakeRes);
+        } catch (err) {
+          fakeStatus = 500;
+          fakePayload = { success: false, error: err.message };
+        }
         if (fakeStatus < 400 && fakePayload?.success) {
           updateAgencyDB((fresh) => {
             const target = (fresh.clients || []).find(x => x.id === c.id);
             if (target) {
               const prevCfg = target.autoContentConfig || {};
-              const avatarDailyCount = prevCfg.lastAvatarDailyDate === todayLocal ? (Number(prevCfg.avatarDailyCount) || 1) + 1 : 1;
-              target.autoContentConfig = { ...prevCfg, lastAvatarDailyDate: todayLocal, avatarDailyCount, updatedAt: new Date().toISOString() };
+              target.autoContentConfig = { ...prevCfg, lastAvatarDailyDate: todayLocal, updatedAt: new Date().toISOString() };
             }
           });
           recordEvolutionEvent('avatar_daily', { clientId: c.id, clientName: c.businessName || c.igHandle });
-          console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: tanda iniciada.`);
+          console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: tanda iniciada (${picked.state.done}/${AVATAR_TANDAS_PER_DAY} con videos hoy).`);
+        } else {
+          // No llegó a abrir Gemini (foto, frases, perfil ocupado…): cuenta como falla y reintenta con espera
+          avatarDaily.dailyRuns.delete(c.id);
+          avatarDaily.recordAvatarEnd(c.id, { got: 0, code: 1, today: todayLocal, error: fakePayload?.error || `HTTP ${fakeStatus}` });
+          console.warn(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: no arrancó (${fakePayload?.error || fakeStatus}).`);
         }
       } catch (e) {
         console.warn('[AUTO-AVATAR]', e.message);
@@ -14402,7 +14418,12 @@ export function mountAgencyRoutes(app, orchestrator) {
 
         const toLaunch = [];
         const usedClients = new Set();
-        const availableSlots = Math.max(0, maxSlots - activeBrowsers.size);
+        // Una ventana guardada para el avatar diario mientras alguna cuenta tenga avatares pendientes hoy
+        let avatarReserve = 0;
+        try {
+          if (maxSlots > 1 && avatarDaily.dailyRuns.size === 0 && avatarDaily.avatarSlotWanted(db.clients || [], { today: todayLocal, tandasPerDay: AVATAR_TANDAS_PER_DAY })) avatarReserve = 1;
+        } catch {}
+        const availableSlots = Math.max(0, maxSlots - activeBrowsers.size - avatarReserve);
         // Llena hasta maxSlots (máx. 5) navegadores en paralelo alternando ChatGPT y Meta AI sin repetir cliente
         let ci = 0;
         let mi = 0;
