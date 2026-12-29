@@ -75,6 +75,7 @@ import {
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { mountFollowRoutes } from './ig-follow-routes.mjs';
+import { DEFAULT_ADMIN_GOOGLE_EMAILS } from './routes/admin-google-emails.mjs';
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
 import { watchChild } from './child-watchdog.mjs';
 // Tiempo máximo de los bots de Instagram lanzados como proceso aparte (al vencer se cortan y guardan lo hecho).
@@ -3742,7 +3743,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   };
   const LOCAL_ADMIN_GOOGLE_EMAILS = () => {
     const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    return new Set(['iuratobraian@gmail.com', 'karen84074070@gmail.com', 'karen8407407080@gmail.com', 'braiurato@gmail.com', 'karen@karenstudio.com', 'admin@karenstudio.com', ...envList]);
+    return new Set([...DEFAULT_ADMIN_GOOGLE_EMAILS, ...envList]);
   };
 
   async function verifyLocalGoogleIdToken(idToken, db = null) {
