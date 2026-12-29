@@ -1,0 +1,831 @@
+// Automatizaciones en segundo plano: todos los ticks y temporizadores del puente (se arrancan una sola vez)
+// Movido tal cual desde mountAgencyRoutes (agency-routes.mjs); el estado compartido llega por `deps`.
+import fs from 'fs';
+import path from 'path';
+import { startIdleChromeReaper } from '../chrome-profiles.mjs';
+import {
+  readAgencyDB, computeClientBotConfig, addAdminNotification, saveAgencyDB, CLIENT_UPLOADS_DIR,
+  uploadBase64ToCloudinary, saveRawClientUploadFile, updateAgencyDB, generateCopyAndCtaWithAI
+} from '../agency-manager.mjs';
+import { normalizeProductionMode } from '../content-production-modes.mjs';
+import { resolveReelTopic } from '../reel-scripts.mjs';
+import {
+  wantsLocalCarousel, localCarouselsToday, buildStockCarouselFolder, loadLocalGeneratedImage
+} from '../local-carousel-factory.mjs';
+import { fetchStockReelClip, STOCK_REEL_GROUP } from '../stock-reel-source.mjs';
+import {
+  rescheduleMissedPost, canPublishToday, dayKey as regimeDayKey, nextSlots as regimeNextSlots,
+  slotKind as regimeSlotKind
+} from '../publishing-regimes.mjs';
+import { localDay } from '../prospect-messages.mjs';
+import { buildDailyExecutiveSummary, recordEvolutionEvent } from '../evolution-memory.mjs';
+import { planDailyCloudflareBatch, generateClientImagePack } from '../cloudflare-image-studio.mjs';
+import { findPendingCarouselFolders, generateAutoCarouselsForClient } from '../carousel-director.mjs';
+import { storiesNeededForToday, generateDailyStoriesForClient } from '../story-director.mjs';
+import { isControlEnabled } from '../system-controls.mjs';
+
+export function mountAutomationSchedulers(app, deps) {
+  const {
+    canClientPublishOrAutomate, activeBrowsers, isIgBrowserBotsSuspended, shouldPublishViaApi, activeProcesses,
+    spawnTikTokPublisherForPost, controlOn, syncClientDmsViaApi, autoReplyUnreadDmsViaApi, isApiOnlyClient,
+    contentQueue, runContentQueueTick, slotAllowed, startProvision, chromeLoginJobs,
+    collectRobustClientInstagramStats, runMetaRoundTick, runRegimeTick, runAgencyProspectAutoTick, viralHunter,
+    runGrowthTick, normalizeCleanIgHandle, isValidIgHandleFormat, runAutoMetaOnboarding,
+    registerAdminClientUpload, approvalStatus, queueOrganizer, avatarGenerateHandler, getAiProviderBlockInfo,
+    launchChatgptCarouselForClient, contentQueueSettings, isAvatarMaterial, queueKindFor
+  } = deps;
+
+  if (process.env.NODE_ENV !== 'test' && !globalThis.__agencySchedulersStarted) {
+    globalThis.__agencySchedulersStarted = true;
+
+    // 0. Chrome solo mientras hay una tarea: si quedó abierto sin bots trabajando, se cierra solo.
+    startIdleChromeReaper({ log: m => console.log(`[CHROME] ${m}`) });
+
+    // 0b. Charla diaria automática de MI clon DESACTIVADA: Avatar y MI clon se trabajan aparte, sin creación automática.
+    // setInterval(() => { dailyCloneTalkTick().catch(err => console.warn(`[CLON] ${err.message}`)); }, 15 * 60_000).unref?.();
+
+    // 1. Auto-publicador cada 60s para posts programados con autoPublish: true (escalonado por cliente)
+    setInterval(() => {
+      try {
+        const db = readAgencyDB();
+        const nowMs = Date.now();
+        const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
+        let changed = false;
+        let launchSlot = 0;
+        const pendingJobs = [];
+        const graceMin = Number(db.settings?.missedPostGraceMinutes);
+        const missedOpts = Number.isFinite(graceMin) && graceMin >= 0 ? { graceMs: graceMin * 60_000 } : {};
+        for (const client of db.clients || []) {
+          const clientHasApi = Boolean(client.metaInstagram?.accessToken || client.metaInstagramConnected || client.composioConnected);
+          if (!canClientPublishOrAutomate(client, { forPublishing: true }).ready || (!client.igConnected && !clientHasApi) || activeBrowsers.has(client.id) || !computeClientBotConfig(client).autoPublisher) continue;
+          for (const post of client.posts || []) {
+            // No salió a tiempo (PC apagada, bot cortado, reintentos agotados): pasa al próximo horario libre
+            const moved = rescheduleMissedPost(client, post, { now: nowMs, ...missedOpts });
+            if (moved) {
+              changed = true;
+              const label = (post.title || post.id).slice(0, 40);
+              const why = { missed: 'no salió a horario (sistema apagado)', interrupted: 'la publicación se cortó', failed: 'fallaron los reintentos' }[moved.reason];
+              console.log(`[REPROGRAMADO] ${client.businessName}: "${label}" ${why}, pasa a ${moved.to}`);
+              addAdminNotification(db, {
+                clientId: client.id,
+                clientName: client.businessName || client.igHandle,
+                type: 'post_rescheduled',
+                message: `"${label}" ${why}. Se reprogramó solo para ${new Date(moved.to).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })}.`
+              });
+              continue;
+            }
+            const retryDue = post.publishState === 'error' && post.nextPublishRetryAt && new Date(post.nextPublishRetryAt).getTime() <= nowMs && (Number(post.publishAttemptCount) || 0) < 3;
+            if ((post.status === 'pending_publish' || post.status === 'scheduled') && post.autoPublish && post.scheduledAt && (!post.autoLaunchedAt || retryDue)) {
+              const dueMs = new Date(post.scheduledAt).getTime();
+              if (Number.isFinite(dueMs) && dueMs <= nowMs) {
+                if (isIgBrowserBotsSuspended() && !shouldPublishViaApi(client, ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed')) continue;
+                // Tope del régimen: si hoy ya salió lo permitido de feed/reel, pasa al próximo horario libre
+                if (!canPublishToday(client, post, { now: nowMs })) {
+                  const tomorrow = new Date(`${regimeDayKey(nowMs + 86_400_000)}T00:00:00-03:00`).getTime();
+                  const next = regimeNextSlots(client, regimeSlotKind(post), 1, { now: tomorrow, minLeadMs: 0 })[0];
+                  if (next) {
+                    post.scheduledAt = next;
+                    post.capDeferredAt = new Date(nowMs).toISOString();
+                    changed = true;
+                    console.log(`[REGIMEN] ${client.businessName}: tope diario alcanzado, "${(post.title || post.id).slice(0, 40)}" pasa a ${next}`);
+                  }
+                  continue;
+                }
+                post.autoLaunchedAt = new Date().toISOString();
+                changed = true;
+                const delayMs = launchSlot * staggerMin * 60_000;
+                launchSlot++;
+                // Se encola en la cola persistente (no setTimeout): sobrevive a reinicios del puente y,
+                // si ya hay otro publicador activo para la cuenta, la cola reintenta en vez de perder el post.
+                // launchedAt ata el job a este lanzamiento: si después se reprograma, el job viejo no publica.
+                pendingJobs.push([{ clientId: client.id, postId: post.id, launchedAt: post.autoLaunchedAt }, {
+                  idempotencyKey: `publish:${client.id}:${post.id}:${post.autoLaunchedAt}:${Number(post.publishAttemptCount) || 0}`,
+                  maxAttempts: 5,
+                  runAfter: new Date(nowMs + delayMs).toISOString()
+                }]);
+              }
+            }
+          }
+        }
+        // TikTok: reels con "También en TikTok" ya vencidos → 1 por ciclo (el perfil se usa de a uno)
+        for (const client of db.clients || []) {
+          if (activeBrowsers.has(client.id) || !client.socialAccounts?.tiktok?.connected || !computeClientBotConfig(client).tiktokPublisher) continue;
+          const igBusy = ['feed', 'story', 'reel'].some(t => activeProcesses.get(`${client.id}:ig_publish_${t}`)?.status === 'running');
+          if (igBusy || pendingJobs.some(([p]) => p.clientId === client.id)) continue; // Instagram primero
+          const due = (client.posts || []).find(p => {
+            const t = p.tiktok;
+            if (!t?.enabled || !['pending', 'retry'].includes(t.state)) return false;
+            if (t.state === 'retry' && t.nextRetryAt && new Date(t.nextRetryAt).getTime() > nowMs) return false;
+            if (p.status === 'pending_approval') return false;
+            return p.scheduledAt && new Date(p.scheduledAt).getTime() <= nowMs;
+          });
+          if (due && spawnTikTokPublisherForPost(client, due)) { changed = true; break; }
+        }
+        if (changed) saveAgencyDB(db);
+        // Encolar después de guardar, para que el publicador lea la base ya actualizada.
+        for (const [payload, options] of pendingJobs) deps.publisherQueue?.enqueue('publish_post', payload, options);
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en auto-publicador:', error.message);
+      }
+    }, 60_000).unref();
+
+    // 2. Agente autónomo de DMs por API oficial (cada 4 min → velocidad setter <5 min, sin navegador)
+    //    - Sincroniza DMs entrantes (meta_api_dm_sync) y responde solo con entrenamiento setter (meta_api_dm_agent)
+    let dmApiTickBusy = false;
+    const runMetaApiDmSyncTick = async () => {
+      if (dmApiTickBusy || !controlOn('meta_api_dm_sync')) return;
+      dmApiTickBusy = true;
+      try {
+        const db = readAgencyDB();
+        for (const client of db.clients || []) {
+          if (!client?.metaInstagram?.accessToken || client.archived) continue;
+          try {
+            const r = await syncClientDmsViaApi(client.id);
+            if (r.added > 0) console.log(`💬 [DM API] @${client.igHandle}: +${r.added} mensaje(s) nuevo(s).`);
+            if (controlOn('meta_api_dm_agent')) {
+              const a = await autoReplyUnreadDmsViaApi(client.id);
+              if (a.replied > 0) console.log(`🤖 [SETTER API] @${client.igHandle}: ${a.replied} respuesta(s) enviada(s)${a.flagged ? ` (${a.flagged} a revisión)` : ''}.`);
+            }
+          } catch (err) {
+            console.warn(`💬 [DM API] @${client.igHandle}: ${err.message}`);
+          }
+        }
+      } finally {
+        dmApiTickBusy = false;
+      }
+    };
+    setTimeout(() => runMetaApiDmSyncTick().catch(() => {}), 55_000).unref();
+    setInterval(() => { runMetaApiDmSyncTick().catch(() => {}); }, 4 * 60_000).unref();
+    setInterval(() => {
+      if (isIgBrowserBotsSuspended('ig_browser_dms')) return;
+      try {
+        const db = readAgencyDB();
+        const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
+        let slot = 0;
+        for (const client of db.clients || []) {
+          if (!canClientPublishOrAutomate(client).ready || !client.igConnected || isApiOnlyClient(client) || !computeClientBotConfig(client).dmRound || activeBrowsers.has(client.id)) continue;
+          const key = `${client.id}:dm_monitor`;
+          const cur = activeProcesses.get(key);
+          if (cur?.status === 'running') continue;
+          const delayMs = slot * staggerMin * 60_000;
+          slot++;
+          deps.publisherQueue?.enqueue('dm_round', { clientId: client.id }, {
+            idempotencyKey: `dm-round:${client.id}:${new Date().toISOString().slice(0, 13)}`,
+            maxAttempts: 3,
+            runAfter: new Date(Date.now() + delayMs).toISOString()
+          });
+        }
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en ronda DM:', error.message);
+      }
+    }, 15 * 60_000).unref();
+
+    // 3. Agente de sincronización continua de Google Drive (cada 10 minutos revisa carpetas vinculadas)
+    const runAllDriveSyncPass = async () => {
+      try {
+        const db = readAgencyDB();
+        for (const client of db.clients || []) {
+          if (Array.isArray(client.driveSyncFolders) && client.driveSyncFolders.length > 0) {
+            deps.publisherQueue?.enqueue('drive_sync', { clientId: client.id }, {
+              idempotencyKey: `drive-sync:${client.id}:${new Date().toISOString().slice(0, 10)}:${Math.floor(Date.now() / 600_000)}`,
+              maxAttempts: 3
+            });
+          }
+        }
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en sincronización Drive:', error.message);
+      }
+    };
+    setTimeout(runAllDriveSyncPass, 45_000).unref();
+    setInterval(runAllDriveSyncPass, 10 * 60_000).unref();
+
+    // 3b. Sincronización de álbumes de Google Fotos: 1 vez por día (evita pedidos innecesarios cada 10 min)
+    const runDailyGooglePhotosSyncPass = async () => {
+      try {
+        const db = readAgencyDB();
+        const todayKey = regimeDayKey();
+        for (const client of db.clients || []) {
+          const gpDisabled = new Set(Array.isArray(client.googlePhotosSyncDisabledUrls) ? client.googlePhotosSyncDisabledUrls : []);
+          const hasGPhotos = (Array.isArray(client.googlePhotosSyncAlbums) && client.googlePhotosSyncAlbums.length > 0)
+            || (client.uploads || []).some(u => u.googlePhotosAlbumUrl && !gpDisabled.has(u.googlePhotosAlbumUrl));
+          if (hasGPhotos && client.googlePhotosSyncLastDay !== todayKey) {
+            client.googlePhotosSyncLastDay = todayKey;
+            deps.publisherQueue?.enqueue('google_photos_sync', { clientId: client.id }, {
+              idempotencyKey: `gphotos-sync:${client.id}:${todayKey}`,
+              maxAttempts: 2
+            });
+          }
+        }
+        saveAgencyDB(db);
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en sincronización diaria de Google Fotos:', error.message);
+      }
+    };
+    setTimeout(runDailyGooglePhotosSyncPass, 60_000).unref();
+    setInterval(runDailyGooglePhotosSyncPass, 24 * 60 * 60_000).unref();
+
+    // 6. Cola de creación automática: cada 30 s revisa videos nuevos y, si no hay otro bot trabajando, corre la Fábrica oculta
+    const recovered = contentQueue.recoverRunning();
+    if (recovered) console.log(`[COLA] ${recovered} tanda(s) quedaron a medias al reiniciar; vuelven a la cola.`);
+    setTimeout(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 20_000).unref();
+    setInterval(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 30_000).unref();
+
+    // 9. Estadísticas diarias (ventana 06:30–07:30, sin navegador): una vez por día por cliente conectado
+    let statsQueueRunning = false;
+    const runDailyStatsQueue = async () => {
+      if (statsQueueRunning || !slotAllowed('daily_stats')) return;
+      statsQueueRunning = true;
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const suspended = isIgBrowserBotsSuspended('ig_browser_stats');
+        const ids = (readAgencyDB().clients || [])
+          .filter(c => {
+            if (!canClientPublishOrAutomate(c).ready) return false;
+            if (suspended) return Boolean(c.metaInstagram?.accessToken || c.composioConnected);
+            return Boolean(c.botBrowserProfile?.loggedInAt || c.chromeProfile?.loggedInAt || c.igCredential?.data || c.metaInstagram?.accessToken || c.composioConnected);
+          })
+          .filter(c => {
+            if (suspended) return !(c.statsHistory || []).some(s => s.date === today);
+            return !(c.statsHistory || []).some(s => s.date === today && /Scraper/i.test(s.source || '') && c.instagramSnapshot?.scrapedAt?.slice(0, 10) === today);
+          })
+          .map(c => c.id);
+        if (!ids.length) return;
+        console.log(`📊 [Stats diarias] En cola: ${ids.length} cliente(s)${suspended ? ' (solo API)' : ''}.`);
+        for (const id of ids) {
+          try {
+            if (!suspended) {
+              const pre = startProvision(id);
+              if (pre.started) await pre.job.promise;
+              else if (pre.reason === 'en curso') await chromeLoginJobs.get(id)?.promise;
+            }
+            let r = await collectRobustClientInstagramStats(id, { preferComposio: suspended });
+            if (!suspended && r.scrapeError && /sesión no está iniciada|verificación|login/i.test(r.scrapeError)) {
+              const again = startProvision(id, { force: true });
+              if (again.started) { await again.job.promise; r = await collectRobustClientInstagramStats(id, { preferComposio: false }); }
+            }
+            console.log(`📊 [Stats diarias] OK ${id}: ${r.entry?.followers ?? '?'} seguidores${r.scrapeError ? ' (⚠️ ' + r.scrapeError + ')' : ''}`);
+          } catch (e) { console.warn(`📊 [Stats diarias] Falló ${id}: ${e.message}`); }
+        }
+      } finally { statsQueueRunning = false; }
+    };
+    setTimeout(() => runDailyStatsQueue().catch(() => {}), 60_000).unref();
+    setInterval(() => runDailyStatsQueue().catch(() => {}), 15 * 60_000).unref();
+
+    // 8. Ronda de Meta AI (cada 10 min elige al próximo cliente) y régimen de publicación (cada 30 min)
+    setTimeout(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 90_000).unref();
+    setInterval(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 10 * 60_000).unref();
+    setTimeout(() => runRegimeTick().catch(e => console.warn('[REGIMEN]', e.message)), 5 * 60_000).unref();
+    setInterval(() => runRegimeTick().catch(e => console.warn('[REGIMEN]', e.message)), 30 * 60_000).unref();
+
+    // 9. Prospectos de la agencia: una búsqueda automática por día (nicho rotativo del plan de búsqueda)
+    setTimeout(() => { try { runAgencyProspectAutoTick(); } catch (e) { console.warn('[PROSPECTOS]', e.message); } }, 4 * 60_000).unref();
+    setInterval(() => { try { runAgencyProspectAutoTick(); } catch (e) { console.warn('[PROSPECTOS]', e.message); } }, 20 * 60_000).unref();
+
+    // 10. 🔥 Virales: una vez por día (desde las 7) busca lo viral del nicho de cada cliente, sin IA
+    viralHunter.startScheduler();
+
+    // 7. Crecimiento: cada 20 min mide las publicaciones de un cliente o, una vez por semana, Gemini saca conclusiones
+    setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();
+    setInterval(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 20 * 60_000).unref();
+
+    // Resumen diario automático (ventana 07:00–08:00, sin navegador, 1 vez por día)
+    let lastSummaryDate = '';
+    const runDailySummaryTick = async () => {
+      const todayKey = localDay(new Date());
+      if (lastSummaryDate === todayKey || !slotAllowed('daily_summary')) return;
+      await buildDailyExecutiveSummary({ db: readAgencyDB() });
+      lastSummaryDate = todayKey;
+    };
+    setTimeout(() => runDailySummaryTick().catch(() => {}), 2 * 60_000).unref();
+    setInterval(() => runDailySummaryTick().catch(() => {}), 15 * 60_000).unref();
+
+    // Onboarding automático de Meta (invitación → aceptación → OAuth) cada 2 minutos para clientes pendientes
+    const runMetaOnboardingTick = async () => {
+      try {
+        const db = readAgencyDB();
+        for (const c of db.clients || []) {
+          const st = String(c?.status || '').toLowerCase();
+          if (!c || c.archived || ['paused', 'inactive', 'cancelled', 'archived'].includes(st)) continue;
+          if (c.id === db.settings?.agencyAccountClientId) continue;
+          if (c.metaInstagram?.accessToken) continue;
+          const handle = normalizeCleanIgHandle(c.igHandle || '');
+          if (!isValidIgHandleFormat(handle)) continue;
+          await runAutoMetaOnboarding(c.id).catch(e => console.warn('[META-ONBOARD]', handle, e.message));
+        }
+      } catch (e) {
+        console.warn('[META-ONBOARD-TICK]', e.message);
+      }
+    };
+    setTimeout(() => runMetaOnboardingTick().catch(() => {}), 45_000).unref();
+    setInterval(() => runMetaOnboardingTick().catch(() => {}), 2 * 60_000).unref();
+
+    const makeCarouselMediaHooks = (clientId) => ({
+      loadImageFn: async (up) => {
+        const u = String(up?.url || '');
+        if (u.startsWith('/agency-uploads/') || u.startsWith('/uploads/')) {
+          const rel = decodeURIComponent(u.replace(/^\/(agency-)?uploads\//, '').split('?')[0]);
+          const localSrc = path.resolve(CLIENT_UPLOADS_DIR, rel);
+          if (localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) && fs.existsSync(localSrc)) {
+            return fs.readFileSync(localSrc);
+          }
+        }
+        if (/^https?:\/\//i.test(u)) {
+          const resp = await fetch(u, { signal: AbortSignal.timeout(20_000) });
+          if (resp.ok) return Buffer.from(await resp.arrayBuffer());
+        }
+        return null;
+      },
+      uploadImageFn: async (buffer, filename) => {
+        const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const cld = await uploadBase64ToCloudinary(dataUri, filename);
+            if (cld?.url) return cld.url;
+          } catch {}
+        }
+        const saved = saveRawClientUploadFile(clientId, filename, buffer);
+        return saved?.url || '';
+      }
+    });
+
+    // Auto-Carruseles desde carpetas de fotos propias del cliente (ventana 14:00–15:00, solo modo Material → Fábrica)
+    const runDailyAutoCarouselsTick = async () => {
+      if (!slotAllowed('feed_carousels')) return;
+      try {
+        const db = readAgencyDB();
+        const active = (db.clients || []).filter(c => c.autoContentConfig?.autoCarouselsFromFeed === true && canClientPublishOrAutomate(c).ready);
+        for (const c of active) {
+          if (deps.autoCarouselBusy.has(c.id)) continue;
+          const pending = findPendingCarouselFolders(c, { excludeAiFolders: true });
+          if (!pending.length) continue;
+          deps.autoCarouselBusy.add(c.id);
+          try {
+            const created = await generateAutoCarouselsForClient(c, {
+              maxPerRun: 2,
+              approvalStatus: 'scheduled',
+              renderOverlays: true,
+              excludeAiFolders: true,
+              ...makeCarouselMediaHooks(c.id)
+            });
+            const added = deps.insertNewCarouselsAtomic(c.id, created);
+            if (added.length) {
+              recordEvolutionEvent('carousel', { clientId: c.id, count: added.length });
+              console.log(`🧩 [Auto-Carruseles Editorial] ${c.businessName}: ${added.length} carrusel(es) diseñado(s) con texto sobre fotos propias.`);
+            }
+          } finally {
+            deps.autoCarouselBusy.delete(c.id);
+          }
+        }
+      } catch (e) {
+        console.warn('[AUTO-CARRUSELES]', e.message);
+      }
+    };
+    setTimeout(() => runDailyAutoCarouselsTick().catch(() => {}), 4 * 60_000).unref();
+    setInterval(() => runDailyAutoCarouselsTick().catch(() => {}), 20 * 60_000).unref();
+
+    // Auto-Historias diarias editoriales (frases limpias ↔ fotos Pexels/Pixabay 9:16, directo por API oficial)
+    const autoStoryBusy = new Set();
+    const makeStoryUploadHook = (clientId) => async (buffer, filename) => {
+      const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+      let finalUrl = '';
+      for (let attempt = 0; attempt < 2 && !finalUrl; attempt++) {
+        try {
+          const cld = await uploadBase64ToCloudinary(dataUri, filename);
+          if (cld?.url) finalUrl = cld.url;
+        } catch {}
+      }
+      const saved = saveRawClientUploadFile(clientId, filename, buffer);
+      if (!finalUrl) finalUrl = saved?.url || '';
+      if (finalUrl) {
+        const freshUp = readAgencyDB();
+        const fcUp = (freshUp.clients || []).find(x => x.id === clientId);
+        if (fcUp) {
+          registerAdminClientUpload({
+            db: freshUp,
+            client: fcUp,
+            finalUrl,
+            filename: saved?.filename || filename,
+            isVideo: false,
+            notes: 'Historia editorial automática',
+            processingMode: 'ready',
+            targetFormat: 'story',
+            groupId: 'folder_story',
+            groupName: 'Historias',
+            sizeBytes: saved?.sizeBytes || buffer.length,
+            provider: 'story-director',
+            autoCreateReel: false
+          });
+          saveAgencyDB(freshUp);
+        }
+      }
+      return finalUrl;
+    };
+
+    const runAutoStoriesForClient = async (clientId, { count = null, forceApproval = null } = {}) => {
+      if (!clientId || autoStoryBusy.has(clientId)) return { busy: true, createdCount: 0, created: [] };
+      const dbSnap = readAgencyDB();
+      const c = (dbSnap.clients || []).find(x => x.id === clientId);
+      if (!c) return { notFound: true, createdCount: 0, created: [] };
+      const needed = count != null ? count : storiesNeededForToday(c);
+      if (needed <= 0) return { createdCount: 0, created: [], message: 'Ya tenés cubiertos los próximos 3 meses de Historias según el plan del cliente.' };
+      autoStoryBusy.add(clientId);
+      try {
+        const statusToUse = forceApproval || approvalStatus(c, 'scheduled');
+        const { createdPosts, nextMemory } = await generateDailyStoriesForClient(c, {
+          count: needed,
+          approvalStatus: statusToUse,
+          uploadImageFn: makeStoryUploadHook(c.id)
+        });
+        if (createdPosts.length) {
+          updateAgencyDB((fresh) => {
+            const target = (fresh.clients || []).find(x => x.id === clientId);
+            if (!target) return;
+            target.posts = Array.isArray(target.posts) ? target.posts : [];
+            const existingIds = new Set(target.posts.map(p => p.id));
+            target.posts.unshift(...createdPosts.filter(p => p && !existingIds.has(p.id)));
+            target.autoContentConfig = {
+              ...(target.autoContentConfig || {}),
+              storyMemory: nextMemory,
+              lastAutoStoriesDate: localDay(new Date()),
+              updatedAt: new Date().toISOString()
+            };
+          });
+          recordEvolutionEvent('story_daily', { clientId: c.id, count: createdPosts.length });
+          console.log(`◎ [Auto-Historias] ${c.businessName || c.igHandle}: ${createdPosts.length} historia(s) editorial(es) programada(s) por API.`);
+        }
+        return { createdCount: createdPosts.length, created: createdPosts };
+      } finally {
+        autoStoryBusy.delete(clientId);
+      }
+    };
+
+    const runDailyAutoStoriesTick = async () => {
+      if (!slotAllowed('daily_stories')) return;
+      try {
+        const db = readAgencyDB();
+        const active = (db.clients || []).filter(c =>
+          c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
+          && c.autoContentConfig?.autoDailyStories === true
+          && canClientPublishOrAutomate(c).ready
+        );
+        for (const c of active) {
+          if (storiesNeededForToday(c) <= 0) continue;
+          await runAutoStoriesForClient(c.id).catch(err => console.warn('[AUTO-HISTORIAS cliente]', c.businessName, err.message));
+        }
+      } catch (e) {
+        console.warn('[AUTO-HISTORIAS]', e.message);
+      }
+    };
+    setTimeout(() => runDailyAutoStoriesTick().catch(() => {}), 6 * 60_000).unref();
+    setInterval(() => runDailyAutoStoriesTick().catch(() => {}), 20 * 60_000).unref();
+
+    app.post('/api/agency/admin/clients/:id/stories/auto-generate', async (req, res) => {
+      try {
+        const rawCount = req.body?.count;
+        // Pedido manual: siempre genera un bloque completo de 4 historias en horarios pico distintos
+        const count = rawCount != null ? Math.max(1, Math.min(8, Number(rawCount) || 4)) : 4;
+        const out = await runAutoStoriesForClient(req.params.id, { count });
+        if (out.notFound) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+        if (out.busy) return res.json({ success: true, createdCount: 0, message: 'Ya se están generando Historias para este cliente.' });
+        return res.json({ success: true, createdCount: out.createdCount, message: out.message || '', posts: out.created });
+      } catch (e) {
+        return res.status(500).json({ success: false, error: e.message || 'No se pudieron generar las Historias.' });
+      }
+    });
+
+    // Topes diarios de producción (se pueden ajustar sin tocar código con variables de entorno)
+    const AVATAR_TANDAS_PER_DAY = Math.max(1, Math.min(6, Number(process.env.KS_AVATAR_TANDAS_PER_DAY) || 3));
+    // Producción en bucle: tope alto por cuenta (lo que no entra en el día va al calendario de los días siguientes)
+    const FACTORY_REELS_PER_DAY = Math.max(1, Math.min(48, Number(process.env.KS_FACTORY_REELS_PER_DAY) || 24));
+    const FACTORY_QUEUE_DEPTH = Math.max(1, Math.min(6, Number(process.env.KS_FACTORY_QUEUE_DEPTH) || 2));
+
+    // Auto-Avatar diario (ventanas exclusivas de navegador; hasta AVATAR_TANDAS_PER_DAY tandas por día por cliente)
+    const runDailyAvatarAutoTick = async () => {
+      if (!slotAllowed('daily_avatars')) return;
+      // De a una cosa pesada por vez: si la Fábrica renderiza o hay navegadores abiertos, espera su turno
+      if (deps.contentJobRunning || activeBrowsers.size > 0) return;
+      try {
+        if (queueOrganizer.whoseTurn(readAgencyDB(), { pendingRender: contentQueue.pending().length }).turn === 'render') return;
+      } catch {}
+      try {
+        const todayLocal = localDay(new Date());
+        const db = readAgencyDB();
+        const eligible = (db.clients || []).filter(c =>
+          c && !c.archived && c.status !== 'cancelled' && c.status !== 'inactive'
+          && c.autoContentConfig?.autoAvatarDaily === true
+          && (c.autoContentConfig?.lastAvatarDailyDate !== todayLocal || (Number(c.autoContentConfig?.avatarDailyCount) || 1) < AVATAR_TANDAS_PER_DAY)
+          && String(c.igHandle || '').replace(/^@/, '').trim()
+          && (c.avatarConfig?.photoUrl || c.profilePicUrl)
+          && !activeBrowsers.has(c.id)
+        );
+        // Primero la cuenta con menos tandas hoy (reparto justo cuando hay varias por día)
+        const doneToday = x => (x.autoContentConfig?.lastAvatarDailyDate === todayLocal ? (Number(x.autoContentConfig?.avatarDailyCount) || 1) : 0);
+        eligible.sort((a, b) => doneToday(a) - doneToday(b));
+        const c = eligible[0];
+        if (!c) return;
+        let fakeStatus = 200;
+        let fakePayload = null;
+        const fakeReq = { params: { id: c.id }, body: { kind: 'balanced', maxVideos: 1 } };
+        const fakeRes = {
+          status(code) { fakeStatus = code; return this; },
+          json(obj) { fakePayload = obj; return obj; }
+        };
+        await avatarGenerateHandler(fakeReq, fakeRes);
+        if (fakeStatus < 400 && fakePayload?.success) {
+          updateAgencyDB((fresh) => {
+            const target = (fresh.clients || []).find(x => x.id === c.id);
+            if (target) {
+              const prevCfg = target.autoContentConfig || {};
+              const avatarDailyCount = prevCfg.lastAvatarDailyDate === todayLocal ? (Number(prevCfg.avatarDailyCount) || 1) + 1 : 1;
+              target.autoContentConfig = { ...prevCfg, lastAvatarDailyDate: todayLocal, avatarDailyCount, updatedAt: new Date().toISOString() };
+            }
+          });
+          recordEvolutionEvent('avatar_daily', { clientId: c.id, clientName: c.businessName || c.igHandle });
+          console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: tanda iniciada.`);
+        }
+      } catch (e) {
+        console.warn('[AUTO-AVATAR]', e.message);
+      }
+    };
+    setTimeout(() => runDailyAvatarAutoTick().catch(() => {}), 5 * 60_000).unref();
+    setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 10 * 60_000).unref();
+
+    // Auto-Carruseles IA diarios: 5 por ChatGPT + 5 por Meta AI por cada cliente con el interruptor ON.
+    // Apenas arranca el servidor, abre AMBOS proveedores juntos en paralelo (en distintos perfiles Chrome)
+    // y encadena el siguiente turno sin esperar 15 min si un cliente terminó su tanda.
+    // Meta AI corta solo a las 5 imágenes diarias (queda bloqueado hasta el otro día); ChatGPT avisa su límite igual.
+    const DAILY_AI_TARGET_PER_PROVIDER = Math.max(1, Math.min(20, Number(process.env.KS_AI_CAROUSELS_PER_PROVIDER) || 10));
+    const getDailyAiCounts = (cfg = {}, today) => {
+      const prev = cfg.dailyAiCarouselCounts && cfg.dailyAiCarouselCounts.date === today ? cfg.dailyAiCarouselCounts : null;
+      return {
+        date: today,
+        chatgpt: Number(prev?.chatgpt) || 0,
+        meta: Number(prev?.meta) || 0,
+        chatgptBlockedDate: prev?.chatgptBlockedDate || '',
+        metaBlockedDate: prev?.metaBlockedDate || ''
+      };
+    };
+    const runDailyChatgptCarouselTick = async () => {
+      if (!slotAllowed('ai_carousels')) return;
+      try {
+        const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 5));
+        if (activeBrowsers.size >= maxSlots) return;
+        // Cola inteligente: nunca abrir navegadores mientras la Fábrica graba (sale a saltos), y ceder el turno
+        // cuando la organizadora dice que faltan antes reels que feed.
+        if (deps.contentJobRunning) return;
+        const now = new Date();
+        const todayLocal = localDay(now);
+        const db = readAgencyDB();
+        if (activeBrowsers.size === 0 && queueOrganizer.whoseTurn(db, { pendingRender: contentQueue.pending().length }).turn === 'render') return;
+        const chatgptCandidates = [];
+        const metaCandidates = [];
+        const allowChatgptCarousel = isControlEnabled(db, 'carousel_chatgpt');
+        const allowMetaCarousel = isControlEnabled(db, 'carousel_meta');
+        if (!allowChatgptCarousel && !allowMetaCarousel) return;
+        for (const c of db.clients || []) {
+          if (!c || c.archived || c.status === 'cancelled' || c.status === 'inactive') continue;
+          if (c.autoContentConfig?.autoChatgptCarousels !== true) continue;
+          const igAcc = String(c.igHandle || '').replace(/^@/, '').trim();
+          if (!igAcc) continue;
+          if (activeBrowsers.has(c.id)) continue;
+          const cnt = getDailyAiCounts(c.autoContentConfig, todayLocal);
+          const chatgptBlock = getAiProviderBlockInfo(c.autoContentConfig, 'chatgpt', igAcc, todayLocal, now);
+          const metaBlock = getAiProviderBlockInfo(c.autoContentConfig, 'meta', igAcc, todayLocal, now);
+          const needChatgpt = allowChatgptCarousel && cnt.chatgpt < DAILY_AI_TARGET_PER_PROVIDER && !chatgptBlock.blocked;
+          const needMeta = allowMetaCarousel && cnt.meta < DAILY_AI_TARGET_PER_PROVIDER && !metaBlock.blocked;
+          if (needChatgpt) chatgptCandidates.push({ c, count: cnt.chatgpt, provider: 'chatgpt' });
+          if (needMeta) metaCandidates.push({ c, count: cnt.meta, provider: 'meta' });
+        }
+        chatgptCandidates.sort((a, b) => a.count - b.count);
+        metaCandidates.sort((a, b) => a.count - b.count);
+
+        const toLaunch = [];
+        const usedClients = new Set();
+        const availableSlots = Math.max(0, maxSlots - activeBrowsers.size);
+        // Llena hasta maxSlots (máx. 5) navegadores en paralelo alternando ChatGPT y Meta AI sin repetir cliente
+        let ci = 0;
+        let mi = 0;
+        while (toLaunch.length < availableSlots && (ci < chatgptCandidates.length || mi < metaCandidates.length)) {
+          while (ci < chatgptCandidates.length && usedClients.has(chatgptCandidates[ci].c.id)) ci++;
+          if (ci < chatgptCandidates.length && toLaunch.length < availableSlots) {
+            toLaunch.push(chatgptCandidates[ci]);
+            usedClients.add(chatgptCandidates[ci].c.id);
+            ci++;
+          }
+          while (mi < metaCandidates.length && usedClients.has(metaCandidates[mi].c.id)) mi++;
+          if (mi < metaCandidates.length && toLaunch.length < availableSlots) {
+            toLaunch.push(metaCandidates[mi]);
+            usedClients.add(metaCandidates[mi].c.id);
+            mi++;
+          }
+        }
+        if (!toLaunch.length) return;
+
+        await Promise.allSettled(toLaunch.map(async (picked) => {
+          const result = await launchChatgptCarouselForClient(picked.c.id, { sheets: 1, provider: picked.provider });
+          if (result?.ok) {
+            recordEvolutionEvent('chatgpt_carousel_daily', { clientId: picked.c.id, provider: picked.provider, topic: result.topic });
+            console.log(`🎨 [Auto-Carrusel IA 5+5] ${picked.c.businessName || picked.c.igHandle}: "${result.topic}" iniciado (${picked.provider}).`);
+          }
+        }));
+      } catch (e) {
+        console.warn('[AUTO-CHATGPT]', e.message);
+      }
+    };
+    setTimeout(() => runDailyChatgptCarouselTick().catch(() => {}), 15_000).unref();
+    setInterval(() => runDailyChatgptCarouselTick().catch(() => {}), 5 * 60_000).unref();
+
+    // Carruseles 100% locales (fotos de stock + texto editorial, sin navegador): cuando ChatGPT y Meta AI ya
+    // llegaron a su límite del día, la Fábrica sigue produciendo feed sola.
+    const LOCAL_CAROUSELS_PER_DAY = Math.max(1, Math.min(12, Number(process.env.KS_LOCAL_CAROUSELS_PER_DAY) || 4));
+    let localCarouselBusy = false;
+    const runLocalCarouselsTick = async () => {
+      if (!slotAllowed('feed_carousels') || localCarouselBusy || deps.contentJobRunning) return;
+      localCarouselBusy = true;
+      try {
+        const today = localDay(new Date());
+        const db = readAgencyDB();
+        const candidates = (db.clients || [])
+          .filter(c => canClientPublishOrAutomate(c).ready && wantsLocalCarousel(c, { today, perDay: LOCAL_CAROUSELS_PER_DAY, aiTarget: DAILY_AI_TARGET_PER_PROVIDER }))
+          .sort((a, b) => localCarouselsToday(a, today) - localCarouselsToday(b, today));
+        const c = candidates[0];
+        if (!c) return;
+        const { items, groupId, error, source } = await buildStockCarouselFolder(c, { count: 4 });
+        if (items.length < 3) { if (error) console.warn('[CARRUSEL-LOCAL]', c.businessName, error); return; }
+        const hooks = makeCarouselMediaHooks(c.id);
+        const created = await generateAutoCarouselsForClient({ ...c, uploads: [...(c.uploads || []), ...items] }, {
+          groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, ...hooks,
+          loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
+        });
+        const added = deps.insertNewCarouselsAtomic(c.id, created.map(p => ({ ...p, source: 'local_carousel_factory', stockIds: items.map(i => i.stockId) })));
+        const addedIds = new Set((added || []).map(p => p.id));
+        updateAgencyDB((fresh) => {
+          const target = (fresh.clients || []).find(x => x.id === c.id);
+          if (!target) return;
+          for (const p of target.posts || []) {
+            if (addedIds.has(p.id) && !p.scheduledAt) p.scheduledAt = regimeNextSlots(target, 'feed', 1)[0] || null;
+          }
+          const prevCfg = target.autoContentConfig || {};
+          target.autoContentConfig = {
+            ...prevCfg,
+            localCarouselDate: today,
+            localCarouselCount: localCarouselsToday(target, today) + (addedIds.size ? 1 : 0),
+            localCarouselStockIds: [...items.map(i => i.stockId), ...(prevCfg.localCarouselStockIds || [])].slice(0, 400),
+            updatedAt: new Date().toISOString()
+          };
+        });
+        if (addedIds.size) {
+          recordEvolutionEvent('carousel', { clientId: c.id, count: addedIds.size, source: 'local' });
+          console.log(`🧩 [Carrusel Local] ${c.businessName}: carrusel de ${items.length} láminas (${source}) armado sin navegador (IA de navegador agotada hoy).`);
+        }
+      } catch (e) {
+        console.warn('[CARRUSEL-LOCAL]', e.message);
+      } finally {
+        localCarouselBusy = false;
+      }
+    };
+    setTimeout(() => runLocalCarouselsTick().catch(() => {}), 2 * 60_000).unref();
+    setInterval(() => runLocalCarouselsTick().catch(() => {}), 10 * 60_000).unref();
+
+    // Reparto automático en cadena del cupo diario gratuito de Cloudflare (ventanas 06:45–07:45 y 15:00–16:00)
+    let cfFillerRunning = false;
+    const runDailyCloudflareFillerTick = async () => {
+      if (cfFillerRunning || !slotAllowed('cloudflare_images')) return;
+      if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) return;
+      cfFillerRunning = true;
+      try {
+        const db = readAgencyDB();
+        const eligibleClients = (db.clients || []).filter(c => {
+          if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) return false;
+          const mode = normalizeProductionMode(null, c.autoContentConfig);
+          if (mode === 'client_as_is') return false;
+          return c.autoContentConfig?.autoCloudflareImages === true || mode === 'factory_full';
+        });
+        if (!eligibleClients.length) return;
+        const plan = planDailyCloudflareBatch(eligibleClients, { maxPerClientPerRun: 4, reserveImages: 25, bankTargetPerClient: 12 });
+        if (!plan.allocations.length) return;
+        for (const alloc of plan.allocations) {
+          const client = (db.clients || []).find(c => String(c.id) === String(alloc.clientId));
+          if (!client) continue;
+          const pack = await generateClientImagePack({
+            client,
+            count: alloc.imagesToGenerate,
+            format: 'carousel',
+            purpose: alloc.purpose
+          });
+          if (pack.created.length) {
+            console.log(`🖼️ [Cloudflare Banco Diario] ${alloc.name}: +${pack.created.length} imagen(es) gratis (${alloc.purpose}). Restan ~${pack.quota.estimatedFastImagesLeft} hoy.`);
+          }
+        }
+      } catch (e) {
+        console.warn('[CLOUDFLARE-FILLER]', e.message);
+      } finally {
+        cfFillerRunning = false;
+      }
+    };
+    setTimeout(() => runDailyCloudflareFillerTick().catch(() => {}), 2 * 60_000).unref();
+    setInterval(() => runDailyCloudflareFillerTick().catch(() => {}), 30 * 60_000).unref();
+
+    // Reels orgánicos diarios con Avatar + Guion de nuestra fábrica (ventana exclusiva 09:30–12:30, sin tocar uploads del cliente)
+    const runDailyFactoryReelsTick = async () => {
+      if (!slotAllowed('factory_reels')) return;
+      try {
+        // Solo encola (guion con IA, sin CPU): puede correr con navegadores abiertos. Así la organizadora ve
+        // reels pendientes y le da el turno al render cuando los navegadores terminan.
+        if (deps.contentJobRunning) return;
+        const db = readAgencyDB();
+        const cfg = contentQueueSettings(db);
+        if (!cfg.enabled) return;
+        const todayLocal = localDay(new Date());
+        const candidates = (db.clients || []).filter(c => {
+          if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) return false;
+          if (!canClientPublishOrAutomate(c).ready) return false;
+          const mode = normalizeProductionMode(null, c.autoContentConfig);
+          const wantsFactoryReels = c.autoContentConfig?.autoFactoryReels === true || mode === 'factory_full';
+          if (!wantsFactoryReels) return false;
+          return c.autoContentConfig?.lastFactoryReelDate !== todayLocal || (Number(c.autoContentConfig?.factoryReelCount) || 1) < FACTORY_REELS_PER_DAY;
+        });
+        // Primero la cuenta con menos reels de fábrica hoy
+        const reelsToday = x => (x.autoContentConfig?.lastFactoryReelDate === todayLocal ? (Number(x.autoContentConfig?.factoryReelCount) || 1) : 0);
+        candidates.sort((a, b) => reelsToday(a) - reelsToday(b));
+        const busyUploads = new Set(contentQueue.pending().map(it => it.uploadId));
+        for (const c of candidates) {
+          const avatarClips = (c.uploads || [])
+            .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !busyUploads.has(u.id) && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
+            .sort((a, b) => {
+              const countDiff = (Number(a.factoryReelUseCount) || 0) - (Number(b.factoryReelUseCount) || 0);
+              if (countDiff !== 0) return countDiff;
+              return String(a.lastFactoryReelAt || '').localeCompare(String(b.lastFactoryReelAt || ''));
+            });
+          let clip = avatarClips[0];
+          const topic = resolveReelTopic(c);
+          if (!clip) {
+            // Cuenta de marca (o sin clips de avatar): video vertical de stock RELACIONADO con el tema del reel
+            const got = await fetchStockReelClip(c, { topic });
+            if (!got?.buffer) { if (got?.error) console.warn('[FABRICA-ORGANICA]', c.businessName, got.error); continue; }
+            const saved = saveRawClientUploadFile(c.id, got.filename, got.buffer);
+            const upload = {
+              id: `up_stk_${Date.now().toString(36)}`, filename: saved.filename, url: saved.url, type: 'video', status: 'pending',
+              groupId: STOCK_REEL_GROUP.id, groupName: STOCK_REEL_GROUP.name, targetFormat: 'reel', processingMode: 'edit',
+              autoCreateReel: false, stockId: got.stockId, provider: `stock-${got.source}`, sizeBytes: saved.sizeBytes,
+              durationSec: got.durationSec, notes: `Stock relacionado con: ${topic}`, createdAt: new Date().toISOString()
+            };
+            updateAgencyDB((fresh) => {
+              const t = (fresh.clients || []).find(x => x.id === c.id);
+              if (!t) return;
+              t.uploads = [...(t.uploads || []), upload];
+              t.autoContentConfig = { ...(t.autoContentConfig || {}), stockReelIds: [got.stockId, ...(t.autoContentConfig?.stockReelIds || [])].slice(0, 500) };
+            });
+            clip = upload;
+          }
+          let idea = null;
+          try {
+            const copy = await generateCopyAndCtaWithAI({
+              client: c,
+              topic,
+              format: 'reel',
+              brief: clip.avatarPhrase || clip.notes || `Reel orgánico con avatar para ${c.businessName || c.igHandle}`
+            });
+            if (copy && (copy.hook || copy.title || copy.caption)) {
+              idea = {
+                hook: copy.hook || copy.title || '',
+                reveal: copy.cta || '',
+                caption: copy.caption || '',
+                hashtags: Array.isArray(copy.hashtags) ? copy.hashtags.join(' ') : String(copy.hashtags || ''),
+                cta: copy.cta || '',
+                description: copy.hook || copy.title || `Reel orgánico ${c.businessName || ''}`
+              };
+            }
+          } catch {}
+          const queued = contentQueue.enqueue({
+            clientId: c.id,
+            uploadId: clip.id,
+            kind: queueKindFor({ targetFormat: 'reel' }, cfg, c),
+            force: true,
+            idea,
+            isFactoryAvatarReel: true
+          });
+          if (queued) {
+            updateAgencyDB((fresh) => {
+              const target = (fresh.clients || []).find(x => x.id === c.id);
+              if (target) {
+                const prevCfg = target.autoContentConfig || {};
+                const factoryReelCount = prevCfg.lastFactoryReelDate === todayLocal ? (Number(prevCfg.factoryReelCount) || 1) + 1 : 1;
+                target.autoContentConfig = { ...prevCfg, lastFactoryReelDate: todayLocal, factoryReelCount, updatedAt: new Date().toISOString() };
+              }
+            });
+            const fromStock = clip.groupId === STOCK_REEL_GROUP.id;
+            console.log(`🎬 [Fábrica Orgánica] ${c.businessName || c.igHandle}: reel ${fromStock ? 'con video de stock' : 'con avatar'} "${clip.filename || clip.id}" encolado.`);
+            setImmediate(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)));
+            // Bucle continuo: mantiene la cola con FACTORY_QUEUE_DEPTH reels esperando (el render va de a uno)
+            if (contentQueue.pending().length >= FACTORY_QUEUE_DEPTH) break;
+          }
+        }
+      } catch (e) {
+        console.warn('[FABRICA-ORGANICA]', e.message);
+      }
+    };
+    setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 60_000).unref();
+    setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
+  }
+}
