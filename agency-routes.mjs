@@ -43,6 +43,7 @@ import {
   readAgencyDB,
   saveAgencyDB,
   saveAgencyDbChanges,
+  updateAgencyDB,
   sanitizeClientForPublic,
   createClientFromQuote,
   authenticateClient,
@@ -89,6 +90,7 @@ import { mountViralHunterRoutes } from './viral-hunter-routes.mjs';
 import { mountCartoonRoutes, createCartoonStore, clientEntry as cartoonClientEntry } from './cartoon-routes.mjs';
 import { CONTENT_PRODUCTION_MODES, normalizeProductionMode, applyProductionMode } from './content-production-modes.mjs';
 import { AGENCY_TIMEZONE, isInScheduleWindow, getAutomationScheduleView } from './daily-automation-schedule.mjs';
+const slotAllowed = (slotId, now = new Date()) => process.env.KS_QUEUE_CONTINUOUS === '1' || isInScheduleWindow(slotId, now);
 import { geminiJson } from './viral-script-extractor.mjs';
 import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { applyPostTombstones, recordPostTombstone } from './karen-agency-vercel/api/_shared/post-tombstones.mjs';
@@ -523,7 +525,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   // Permitir que la web en Vercel (HTTPS) se conecte directo al puente local (http://localhost:5680)
   app.use((req, res, next) => {
     const requestOrigin = String(req.headers.origin || '');
-    const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
+    const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://autredes.vercel.app,https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
       .split(',').map(origin => origin.trim()).filter(Boolean);
     if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
@@ -858,6 +860,11 @@ export function mountAgencyRoutes(app, orchestrator) {
           ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
           socialAccountsUpdatedAt: socUpdatedAt
         } : {}),
+        ...((localC?.autoContentConfig || c.autoContentConfig) ? {
+          autoContentConfig: (Date.parse(localC?.autoContentConfig?.updatedAt || 0) || 0) >= (Date.parse(c.autoContentConfig?.updatedAt || 0) || 0)
+            ? { ...(c.autoContentConfig || {}), ...(localC?.autoContentConfig || {}) }
+            : { ...(localC?.autoContentConfig || {}), ...(c.autoContentConfig || {}) }
+        } : {}),
         billing: mergeBilling(localC?.billing, c.billing),
         ...(localC?.ads || c.ads ? { ads: mergeAds(localC?.ads, c.ads) } : {}),
         token: c.token || localC?.token,
@@ -936,7 +943,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const hfPreviewDir = path.join(hfDir, 'preview');
     const hfRendersDir = path.join(hfDir, 'renders');
     const activeRenderJobs = new Set();
-    const MAX_CONCURRENT_RENDERS = Math.max(1, Math.min(4, Number(process.env.MAX_CONCURRENT_RENDERS) || 2));
+    const MAX_CONCURRENT_RENDERS = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_RENDERS) || 2));
     let renderQueue;
     app.use('/hyperframes-projects', express.static(hfDir));
 
@@ -4503,7 +4510,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, groupId: gid, groupName: nextName, count, client: sanitizeClientForPublic(client) });
   });
 
-  app.post('/api/agency/admin/clients/:id/uploads/bulk', (req, res) => {
+  app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
@@ -4519,7 +4526,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!count) return res.status(404).json({ success: false, error: 'Material no encontrado' });
       recordUploadTombstones(client, removed, { recordSourceKeys: true });
       saveAgencyDB(db);
-      return res.json({ success: true, count, client: sanitizeClientForPublic(client) });
+      const urls = removed.flatMap(u => [u?.url, u?.thumbnailUrl]).filter(Boolean);
+      const cld = await deleteUnreferencedCloudinaryAssets(db, urls).catch(() => ({ deletedCount: 0, configured: false }));
+      return res.json({ success: true, count, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured, client: sanitizeClientForPublic(client) });
     }
 
     const hasStatus = req.body?.status !== undefined && req.body?.status !== null && String(req.body.status).trim() !== '';
@@ -5843,7 +5852,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           kind = 'feed';
           imageUrl = mediaUrls[0];
         }
-        const cloudUrl = String(process.env.AGENCY_CLOUD_URL || 'https://karen-agency-vercel.vercel.app').replace(/\/+$/, '');
+        const cloudUrl = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
         const remoteSecrets = [...new Set([
           process.env.AGENCY_REMOTE_QUEUE_SECRET,
           process.env.ADMIN_SESSION_SECRET,
@@ -9279,7 +9288,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const auto = agencyProspectAutoSettings(db);
     const now = new Date();
     const today = localDay(now); // día local: con UTC, después de las 21 h (AR) ya disparaba la búsqueda de mañana
-    if (!auto.enabled || auto.lastRunDate === today || !isInScheduleWindow('prospect_hunter', now)) return;
+    if (!auto.enabled || auto.lastRunDate === today || !slotAllowed('prospect_hunter', now)) return;
     const r = startAgencyProspectHunt({ max: auto.max, origin: 'auto' });
     const fresh = readAgencyDB();
     fresh.settings = { ...(fresh.settings || {}), agencyProspectAuto: { ...(fresh.settings?.agencyProspectAuto || {}), ...(r.ok ? { lastRunDate: today, lastSkip: '' } : { lastSkip: `${now.toISOString()} · ${r.error}` }) } };
@@ -13987,7 +13996,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     // 9. Estadísticas diarias (ventana 06:30–07:30, sin navegador): una vez por día por cliente conectado
     let statsQueueRunning = false;
     const runDailyStatsQueue = async () => {
-      if (statsQueueRunning || !isInScheduleWindow('daily_stats')) return;
+      if (statsQueueRunning || !slotAllowed('daily_stats')) return;
       statsQueueRunning = true;
       try {
         const today = new Date().toISOString().slice(0, 10);
@@ -14046,7 +14055,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     let lastSummaryDate = '';
     const runDailySummaryTick = async () => {
       const todayKey = localDay(new Date());
-      if (lastSummaryDate === todayKey || !isInScheduleWindow('daily_summary')) return;
+      if (lastSummaryDate === todayKey || !slotAllowed('daily_summary')) return;
       await buildDailyExecutiveSummary({ db: readAgencyDB() });
       lastSummaryDate = todayKey;
     };
@@ -14104,7 +14113,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     // Auto-Carruseles desde carpetas de fotos propias del cliente (ventana 14:00–15:00, solo modo Material → Fábrica)
     const runDailyAutoCarouselsTick = async () => {
-      if (!isInScheduleWindow('feed_carousels')) return;
+      if (!slotAllowed('feed_carousels')) return;
       try {
         const db = readAgencyDB();
         const active = (db.clients || []).filter(c => c.autoContentConfig?.autoCarouselsFromFeed === true && canClientPublishOrAutomate(c).ready);
@@ -14191,18 +14200,19 @@ export function mountAgencyRoutes(app, orchestrator) {
           uploadImageFn: makeStoryUploadHook(c.id)
         });
         if (createdPosts.length) {
-          const fresh = readAgencyDB();
-          const target = (fresh.clients || []).find(x => x.id === clientId);
-          if (target) {
+          updateAgencyDB((fresh) => {
+            const target = (fresh.clients || []).find(x => x.id === clientId);
+            if (!target) return;
             target.posts = Array.isArray(target.posts) ? target.posts : [];
-            target.posts.unshift(...createdPosts);
+            const existingIds = new Set(target.posts.map(p => p.id));
+            target.posts.unshift(...createdPosts.filter(p => p && !existingIds.has(p.id)));
             target.autoContentConfig = {
               ...(target.autoContentConfig || {}),
               storyMemory: nextMemory,
-              lastAutoStoriesDate: localDay(new Date())
+              lastAutoStoriesDate: localDay(new Date()),
+              updatedAt: new Date().toISOString()
             };
-            saveAgencyDB(fresh);
-          }
+          });
           recordEvolutionEvent('story_daily', { clientId: c.id, count: createdPosts.length });
           console.log(`◎ [Auto-Historias] ${c.businessName || c.igHandle}: ${createdPosts.length} historia(s) editorial(es) programada(s) por API.`);
         }
@@ -14213,7 +14223,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
 
     const runDailyAutoStoriesTick = async () => {
-      if (!isInScheduleWindow('daily_stories')) return;
+      if (!slotAllowed('daily_stories')) return;
       try {
         const db = readAgencyDB();
         const active = (db.clients || []).filter(c =>
@@ -14248,7 +14258,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     // Auto-Avatar diario (ventana exclusiva 08:00–09:30, 1 video equilibrado por día por cliente)
     const runDailyAvatarAutoTick = async () => {
-      if (!isInScheduleWindow('daily_avatars')) return;
+      if (!slotAllowed('daily_avatars')) return;
       try {
         const todayLocal = localDay(new Date());
         const db = readAgencyDB();
@@ -14271,12 +14281,12 @@ export function mountAgencyRoutes(app, orchestrator) {
         };
         await avatarGenerateHandler(fakeReq, fakeRes);
         if (fakeStatus < 400 && fakePayload?.success) {
-          const fresh = readAgencyDB();
-          const target = (fresh.clients || []).find(x => x.id === c.id);
-          if (target) {
-            target.autoContentConfig = { ...(target.autoContentConfig || {}), lastAvatarDailyDate: todayLocal };
-            saveAgencyDB(fresh);
-          }
+          updateAgencyDB((fresh) => {
+            const target = (fresh.clients || []).find(x => x.id === c.id);
+            if (target) {
+              target.autoContentConfig = { ...(target.autoContentConfig || {}), lastAvatarDailyDate: todayLocal, updatedAt: new Date().toISOString() };
+            }
+          });
           recordEvolutionEvent('avatar_daily', { clientId: c.id, clientName: c.businessName || c.igHandle });
           console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: tanda iniciada.`);
         }
@@ -14302,9 +14312,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       };
     };
     const runDailyChatgptCarouselTick = async () => {
-      if (!isInScheduleWindow('ai_carousels')) return;
+      if (!slotAllowed('ai_carousels')) return;
       try {
-        const maxSlots = Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2);
+        const maxSlots = Math.max(1, Math.min(5, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2));
         if (activeBrowsers.size >= maxSlots) return;
         const now = new Date();
         const todayLocal = localDay(now);
@@ -14334,20 +14344,22 @@ export function mountAgencyRoutes(app, orchestrator) {
         const toLaunch = [];
         const usedClients = new Set();
         const availableSlots = Math.max(0, maxSlots - activeBrowsers.size);
-        // Prioridad: abrir 1 navegador en ChatGPT y 1 navegador en Meta AI juntos en paralelo
-        const firstCg = chatgptCandidates[0];
-        if (firstCg && toLaunch.length < availableSlots) {
-          toLaunch.push(firstCg);
-          usedClients.add(firstCg.c.id);
-        }
-        const firstMeta = metaCandidates.find(x => !usedClients.has(x.c.id));
-        if (firstMeta && toLaunch.length < availableSlots) {
-          toLaunch.push(firstMeta);
-          usedClients.add(firstMeta.c.id);
-        }
-        // Si todavía sobran slots y un mismo cliente necesita ambos, arrancar el que le falte menos
-        if (toLaunch.length === 0 && metaCandidates[0] && availableSlots > 0) {
-          toLaunch.push(metaCandidates[0]);
+        // Llena hasta maxSlots (máx. 5) navegadores en paralelo alternando ChatGPT y Meta AI sin repetir cliente
+        let ci = 0;
+        let mi = 0;
+        while (toLaunch.length < availableSlots && (ci < chatgptCandidates.length || mi < metaCandidates.length)) {
+          while (ci < chatgptCandidates.length && usedClients.has(chatgptCandidates[ci].c.id)) ci++;
+          if (ci < chatgptCandidates.length && toLaunch.length < availableSlots) {
+            toLaunch.push(chatgptCandidates[ci]);
+            usedClients.add(chatgptCandidates[ci].c.id);
+            ci++;
+          }
+          while (mi < metaCandidates.length && usedClients.has(metaCandidates[mi].c.id)) mi++;
+          if (mi < metaCandidates.length && toLaunch.length < availableSlots) {
+            toLaunch.push(metaCandidates[mi]);
+            usedClients.add(metaCandidates[mi].c.id);
+            mi++;
+          }
         }
         if (!toLaunch.length) return;
 
@@ -14368,7 +14380,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     // Reparto automático en cadena del cupo diario gratuito de Cloudflare (ventanas 06:45–07:45 y 15:00–16:00)
     let cfFillerRunning = false;
     const runDailyCloudflareFillerTick = async () => {
-      if (cfFillerRunning || !isInScheduleWindow('cloudflare_images')) return;
+      if (cfFillerRunning || !slotAllowed('cloudflare_images')) return;
       if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) return;
       cfFillerRunning = true;
       try {
@@ -14406,7 +14418,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     // Reels orgánicos diarios con Avatar + Guion de nuestra fábrica (ventana exclusiva 09:30–12:30, sin tocar uploads del cliente)
     const runDailyFactoryReelsTick = async () => {
-      if (!isInScheduleWindow('factory_reels')) return;
+      if (!slotAllowed('factory_reels')) return;
       try {
         if (contentJobRunning || activeBrowsers.size > 0) return;
         const db = readAgencyDB();
@@ -14460,12 +14472,12 @@ export function mountAgencyRoutes(app, orchestrator) {
             isFactoryAvatarReel: true
           });
           if (queued) {
-            const fresh = readAgencyDB();
-            const target = (fresh.clients || []).find(x => x.id === c.id);
-            if (target) {
-              target.autoContentConfig = { ...(target.autoContentConfig || {}), lastFactoryReelDate: todayLocal };
-              saveAgencyDB(fresh);
-            }
+            updateAgencyDB((fresh) => {
+              const target = (fresh.clients || []).find(x => x.id === c.id);
+              if (target) {
+                target.autoContentConfig = { ...(target.autoContentConfig || {}), lastFactoryReelDate: todayLocal, updatedAt: new Date().toISOString() };
+              }
+            });
             console.log(`🎬 [Fábrica Orgánica] ${c.businessName || c.igHandle}: reel con avatar "${clip.filename || clip.id}" encolado.`);
             setImmediate(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)));
             break; // de a uno por tanda para no competir con otros procesos
@@ -14854,33 +14866,35 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // Interruptores por cliente: 3 modos de producción + Reels/Carruseles/Historias/Avatar/IA/Cloudflare/Flow
   app.put('/api/agency/admin/clients/:id/auto-content-config', (req, res) => {
-    const db = readAgencyDB();
-    const client = (db.clients || []).find(c => c.id === req.params.id);
-    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const prev = client.autoContentConfig && typeof client.autoContentConfig === 'object' ? client.autoContentConfig : {};
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const base = body.productionMode && CONTENT_PRODUCTION_MODES[String(body.productionMode).trim()]
-      ? applyProductionMode(prev, String(body.productionMode).trim())
-      : { ...prev };
-    const next = {
-      ...base,
-      useClientReelsFolder: body.useClientReelsFolder !== undefined ? Boolean(body.useClientReelsFolder) : (base.useClientReelsFolder !== false),
-      autoCarouselsFromFeed: body.autoCarouselsFromFeed !== undefined ? Boolean(body.autoCarouselsFromFeed) : Boolean(base.autoCarouselsFromFeed),
-      autoDailyStories: body.autoDailyStories !== undefined ? Boolean(body.autoDailyStories) : Boolean(base.autoDailyStories),
-      autoAvatarDaily: body.autoAvatarDaily !== undefined ? Boolean(body.autoAvatarDaily) : Boolean(base.autoAvatarDaily),
-      autoChatgptCarousels: body.autoChatgptCarousels !== undefined ? Boolean(body.autoChatgptCarousels) : Boolean(base.autoChatgptCarousels),
-      autoFactoryReels: body.autoFactoryReels !== undefined ? Boolean(body.autoFactoryReels) : Boolean(base.autoFactoryReels),
-      autoCloudflareImages: body.autoCloudflareImages !== undefined ? Boolean(body.autoCloudflareImages) : Boolean(base.autoCloudflareImages),
-      autoCartoonFlow: body.autoCartoonFlow !== undefined ? Boolean(body.autoCartoonFlow) : Boolean(base.autoCartoonFlow),
-      updatedAt: new Date().toISOString()
-    };
-    next.productionMode = normalizeProductionMode(body.productionMode, next);
-    client.autoContentConfig = next;
-    saveAgencyDB(db);
+    const out = updateAgencyDB((db) => {
+      const client = (db.clients || []).find(c => c.id === req.params.id);
+      if (!client) return null;
+      const prev = client.autoContentConfig && typeof client.autoContentConfig === 'object' ? client.autoContentConfig : {};
+      const base = body.productionMode && CONTENT_PRODUCTION_MODES[String(body.productionMode).trim()]
+        ? applyProductionMode(prev, String(body.productionMode).trim())
+        : { ...prev };
+      const next = {
+        ...base,
+        useClientReelsFolder: body.useClientReelsFolder !== undefined ? Boolean(body.useClientReelsFolder) : (base.useClientReelsFolder !== false),
+        autoCarouselsFromFeed: body.autoCarouselsFromFeed !== undefined ? Boolean(body.autoCarouselsFromFeed) : Boolean(base.autoCarouselsFromFeed),
+        autoDailyStories: body.autoDailyStories !== undefined ? Boolean(body.autoDailyStories) : Boolean(base.autoDailyStories),
+        autoAvatarDaily: body.autoAvatarDaily !== undefined ? Boolean(body.autoAvatarDaily) : Boolean(base.autoAvatarDaily),
+        autoChatgptCarousels: body.autoChatgptCarousels !== undefined ? Boolean(body.autoChatgptCarousels) : Boolean(base.autoChatgptCarousels),
+        autoFactoryReels: body.autoFactoryReels !== undefined ? Boolean(body.autoFactoryReels) : Boolean(base.autoFactoryReels),
+        autoCloudflareImages: body.autoCloudflareImages !== undefined ? Boolean(body.autoCloudflareImages) : Boolean(base.autoCloudflareImages),
+        autoCartoonFlow: body.autoCartoonFlow !== undefined ? Boolean(body.autoCartoonFlow) : Boolean(base.autoCartoonFlow),
+        updatedAt: new Date().toISOString()
+      };
+      next.productionMode = normalizeProductionMode(body.productionMode, next);
+      client.autoContentConfig = next;
+      return { clientId: client.id, next };
+    });
+    if (!out) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     if (body.productionMode !== undefined || body.autoCartoonFlow !== undefined) {
-      syncCartoonConfigForClient(client.id, Boolean(next.autoCartoonFlow));
+      syncCartoonConfigForClient(out.clientId, Boolean(out.next.autoCartoonFlow));
     }
-    return res.json({ success: true, productionMode: next.productionMode, autoContentConfig: client.autoContentConfig });
+    return res.json({ success: true, productionMode: out.next.productionMode, autoContentConfig: out.next });
   });
 
   function getAiProviderBlockInfo(cfg = {}, provider = 'chatgpt', igAccount = '', today = localDay(new Date()), now = new Date()) {
@@ -15359,9 +15373,9 @@ export function mountAgencyRoutes(app, orchestrator) {
               appendLog(key, `⚠️ No se pudo guardar placa ${img.slide}: ${copyErr.message}`);
             }
           }
-          const dDone = readAgencyDB();
-          const cDone = (dDone.clients || []).find(x => x.id === clientId);
-          if (cDone) {
+          updateAgencyDB((dDone) => {
+            const cDone = (dDone.clients || []).find(x => x.id === clientId);
+            if (!cDone) return;
             const today = localDay(new Date());
             const prev = cDone.autoContentConfig?.dailyAiCarouselCounts?.date === today
               ? cDone.autoContentConfig.dailyAiCarouselCounts
@@ -15395,10 +15409,10 @@ export function mountAgencyRoutes(app, orchestrator) {
               dailyAiCarouselCounts: nextCounts,
               recentAiArchetypes: nextArch,
               recentMetaCarouselModels: nextModels,
-              carouselPromptMemory: nextPromptMemory
+              carouselPromptMemory: nextPromptMemory,
+              updatedAt: new Date().toISOString()
             };
-            saveAgencyDB(dDone);
-          }
+          });
           if (hitLimit) {
             const blk = markAiProviderBlocked(clientId, activeProvider, { igAccount, code: 3, limitEvent });
             setStatus({ state: 'limit', topic: plan.topic, message: `Se guardaron ${ordered.length} placas con ${providerLabel} antes del límite. En pausa hasta ${blk.resetText || 'mañana'}.` });
@@ -15443,17 +15457,16 @@ export function mountAgencyRoutes(app, orchestrator) {
                   message: `Carrusel "${plan.topic}" listo con ${providerLabel} (${ordered.length} placas ordenadas 1080×1350)${schedLabel}.`
                 });
               }
-              const d = readAgencyDB();
-              const c3 = (d.clients || []).find(x => x.id === clientId);
-              if (c3) {
+              updateAgencyDB((d) => {
+                const c3 = (d.clients || []).find(x => x.id === clientId);
+                if (!c3) return;
                 addAdminNotification(d, {
                   clientId: c3.id,
                   clientName: c3.businessName || igAccount,
                   type: 'chatgpt_carousel',
                   message: `🎨 ${c3.businessName || igAccount}: carrusel "${plan.topic}" generado con ${providerLabel} (${ordered.length} placas 2×2 recortadas).`
                 });
-                saveAgencyDB(d);
-              }
+              });
             }
           } catch (carErr) {
             setStatus({ state: 'error', topic: plan.topic, message: `Placas guardadas, pero falló el armado: ${carErr.message}` });
@@ -15462,17 +15475,16 @@ export function mountAgencyRoutes(app, orchestrator) {
           const blk = markAiProviderBlocked(clientId, activeProvider, { igAccount, code: 3, limitEvent });
           const pauseNote = blk.resetText ? ` En pausa hasta ${blk.resetText}: no se enviarán más solicitudes hasta esa hora.` : '';
           setStatus({ state: 'limit', topic: plan.topic, message: `${limitMsg || `Esta cuenta de ${providerLabel} alcanzó el límite diario.`}${pauseNote}` });
-          const dNotif = readAgencyDB();
-          const cNotif = (dNotif.clients || []).find(x => x.id === clientId);
-          if (cNotif) {
+          updateAgencyDB((dNotif) => {
+            const cNotif = (dNotif.clients || []).find(x => x.id === clientId);
+            if (!cNotif) return;
             addAdminNotification(dNotif, {
               clientId: cNotif.id,
               clientName: cNotif.businessName || igAccount,
               type: 'chatgpt_carousel',
               message: `🛑 ${cNotif.businessName || igAccount}: ${providerLabel} alcanzó el límite de imágenes. No se enviarán más pedidos hasta ${blk.resetText || 'mañana'}.`
             });
-            saveAgencyDB(dNotif);
-          }
+          });
         } else {
           setStatus({ state: 'error', topic: plan.topic, message: `Solo se obtuvieron ${savedImages.length} placa(s) de ${providerLabel}.` });
         }

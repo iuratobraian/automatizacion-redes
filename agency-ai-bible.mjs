@@ -212,7 +212,11 @@ export const BANNED_PATTERNS_BLOCK = [
   '- NUNCA uses frases motivacionales vacías ni humo ("cree en vos mismo", "el éxito depende de vos", "fórmula mágica", "resultados garantizados", "esto te va a cambiar la vida").',
   '- NUNCA pongas títulos genéricos que no dicen nada ("Tips importantes", "Consejos útiles", "Aprendé más", "Todo sobre el tema").',
   '- NUNCA uses emojis de cajita ni glifos rotos (como 1⃣, 2⃣, 3⃣) ni guiones raros que salen como recuadros vacíos. Para numerar usá "1.", "2.", "3." o texto limpio.',
-  '- NUNCA muestres etiquetas internas al público ("Gancho", "Hook", "Giro", "CTA", "Cierre", "Desarrollo").',
+  '- NUNCA muestres etiquetas internas al público ("Gancho", "Hook", "Giro", "CTA", "Cierre", "Desarrollo", "ARRIBA-IZQUIERDA", "ARRIBA-DERECHA", "ABAJO-IZQUIERDA", "ABAJO-DERECHA", "PANEL 1", "RUBRO:", "NICHO:", "MARCA:" ni el rubro suelto como "personal").',
+  '- NUNCA mezcles idiomas (cero inglés/portugués como "six" o "qual"), revisá ortografía letra por letra (cero "TRAPA", "dah", "Planetes"), nunca cortes palabras ("resultad", "FINA") ni uses modismos de otra región ("tuit", "canícula").',
+  '- NUNCA uses usuarios viejos o abreviados (ej: jamás "@tsshare" cuando el usuario real es "@tradeshare.tucomunidad") ni repitas "Deslizá →" dos veces ni arranques portadas con "SEÑAL 1".',
+  '- NUNCA reutilices una misma frase o historia fuera de su nicho (ej: frases de dinero/ahorro NO van en estilo de vida ni se reciclan idénticas entre cuentas distintas).',
+  '- NUNCA pegues una pregunta larga cruda como titular de portada: destilala a 4–8 palabras potentes que entren enteras con margen.',
   '- NUNCA diseñes imágenes decorativas vacías ni con estética genérica de IA: PROHIBIDO luces neón, brillos cyan/magenta/violeta, estilos cyberpunk, íconos 3D flotando, marcos brillantes, abanicos de billetes ni exceso de colores saturados.',
   '- SIEMPRE estilo editorial minimalista humano: máximo 2 a 3 colores sobrios, fondo simple con mucho aire y márgenes amplios (12%) para que ninguna letra toque el borde.',
   '- NUNCA inventes cifras, montos en dólares, porcentajes, estudios ni testimonios falsos que no haya aportado el cliente o el dossier real.'

@@ -2569,7 +2569,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261229a"></script>
   <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -2959,6 +2959,11 @@
         botConfig: (Date.parse(localC.botConfigUpdatedAt || 0) || 0) >= (Date.parse(cloudC.botConfigUpdatedAt || 0) || 0)
           ? (localC.botConfig || cloudC.botConfig) : (cloudC.botConfig || localC.botConfig),
         botConfigUpdatedAt: [localC.botConfigUpdatedAt, cloudC.botConfigUpdatedAt].filter(Boolean).sort().pop(),
+        ...((localC.autoContentConfig || cloudC.autoContentConfig) ? {
+          autoContentConfig: (Date.parse(localC.autoContentConfig?.updatedAt || 0) || 0) >= (Date.parse(cloudC.autoContentConfig?.updatedAt || 0) || 0)
+            ? { ...(cloudC.autoContentConfig || {}), ...(localC.autoContentConfig || {}) }
+            : { ...(localC.autoContentConfig || {}), ...(cloudC.autoContentConfig || {}) }
+        } : {}),
         // Usuario / redes sociales: gana el último cambio guardado (no se pisa con un snapshot viejo)
         ...(() => {
           const socUpdatedAt = [localC.socialAccountsUpdatedAt, cloudC.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
@@ -3133,16 +3138,29 @@
       const bridgeBase = onBridgePage ? '' : bridge();
       syncInFlight = (async () => {
         try {
-          const cloudAuthHeader = { Authorization: `Bearer ${getAdminToken(false)}` };
-          const bridgeAuthHeader = { Authorization: `Bearer ${getAdminToken(true)}` };
+          const cloudToken = getAdminToken(false);
+          const bridgeToken = getAdminToken(true);
+          if (onBridgePage && !cloudToken) return false;
+          const cloudAuthHeader = { Authorization: `Bearer ${cloudToken}` };
+          const bridgeAuthHeader = { Authorization: `Bearer ${bridgeToken}` };
           const [cloudRes, localRes] = await Promise.all([
             fetch(`${cloudBase}/api/agency/sync/export`, { headers: cloudAuthHeader }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) })).catch(() => null),
-            fetch(`${bridgeBase}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(r => r.json()).catch(() => null)
+            fetch(`${bridgeBase}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) })).catch(() => null)
           ]);
           if (onBridgePage && !cloudRes?.success) {
-            warnCloudSyncFailure(cloudRes?.status === 401
-              ? `⚠️ Los cambios de la PC no llegan a la nube: la nube no aceptó tu sesión. Entrá una vez en ${KS_CLOUD_ORIGIN}/admin (o poné en .env.local el mismo ADMIN_SESSION_SECRET que Vercel).`
-              : '⚠️ No se pudo conectar con la nube para sincronizar. Lo borrado en la PC todavía puede verse en la nube.', force);
+            if (cloudRes?.status === 401) {
+              if (localRes?.status === 401) {
+                if (window.KarenAuth) window.KarenAuth.clearSession('admin');
+                else localStorage.removeItem('karen_admin_token');
+                localStorage.removeItem('karen_admin_bridge_token');
+                showAuthGate();
+                warnCloudSyncFailure('Tu sesión venció. Volvé a iniciar sesión para seguir sincronizando con la nube.', force);
+              } else {
+                warnCloudSyncFailure('⚠️ La nube no aceptó tu sesión actual. Cerrá sesión y volvé a entrar acá mismo para que tus cambios lleguen a la nube.', force);
+              }
+            } else {
+              warnCloudSyncFailure('⚠️ No se pudo conectar con la nube para sincronizar. Lo borrado en la PC todavía puede verse en la nube.', force);
+            }
           }
           if (!cloudRes?.success || !localRes?.success) return false;
           const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
@@ -3158,7 +3176,7 @@
             const st = clRes?.status || 0;
             warnCloudSyncFailure(
               st === 401
-                ? `⚠️ La nube rechazó guardar tus cambios (sesión distinta). Entrá una vez en ${KS_CLOUD_ORIGIN}/admin.`
+                ? '⚠️ La nube rechazó guardar tus cambios (sesión vencida o distinta). Cerrá sesión y volvé a entrar acá mismo.'
                 : st === 413
                   ? '⚠️ La nube rechazó guardar tus cambios porque la base superó el tamaño máximo.'
                   : '⚠️ No se pudieron guardar los cambios en la nube. Lo borrado en la PC todavía puede seguir allá.',
@@ -3192,7 +3210,7 @@
     // Después de borrar o mover a Papelera desde la PC, mandar el cambio a la nube enseguida (agrupa varios seguidos)
     let cloudSyncAfterDeleteTimer = 0;
     function scheduleCloudSyncAfterDelete() {
-      if (!isBridgePage()) return;
+      if (!isBridgePage() && !bridgeOnline) return;
       clearTimeout(cloudSyncAfterDeleteTimer);
       cloudSyncAfterDeleteTimer = setTimeout(() => { syncCloudAndBridge({ force: true }).catch(() => {}); }, 2500);
     }
@@ -3300,9 +3318,13 @@
       const isUploadTrashOrRestore = (method === 'PUT' || method === 'POST')
         && /\/uploads(\/|$|\?)/.test(path)
         && /"status"\s*:\s*"(trashed|pending|used)"/.test(bodyStr);
+      const isUploadBulkDelete = method === 'POST'
+        && /\/uploads\/bulk(\/|$|\?)/.test(path)
+        && /"action"\s*:\s*"delete"/.test(bodyStr);
       if (resp.ok && (
         method === 'DELETE'
         || isUploadTrashOrRestore
+        || isUploadBulkDelete
         || (method === 'POST' && /\/(remove-duplicates|trash|delete|clear|cleanup)(\/|$|\?)/.test(path))
       )) {
         scheduleCloudSyncAfterDelete();
@@ -5086,8 +5108,10 @@
       selectMode: false,
       hasClientUploads: false,
       busy: false,
-      scopedToInitialFolder: false
+      scopedToInitialFolder: false,
+      flat: false
     };
+    const ADMIN_GALLERY_SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
     let adminGalleryBound = false;
     let adminGalleryFeedbackTimer = null;
 
@@ -5117,7 +5141,7 @@
     function getEffectiveAdminGalleryState(item, groupStates) {
       if (!item) return 'available';
       if (item.isTrashed) return 'trashed';
-      if (item.groupId && item.groupId !== 'folder_avatar' && item.groupId !== 'folder_mi_clon') {
+      if (item.groupId && !ADMIN_GALLERY_SPECIAL_FOLDERS.has(item.groupId)) {
         return groupStates.get(item.groupId) || item.workState || 'available';
       }
       return item.workState || 'available';
@@ -5127,7 +5151,7 @@
       const pool = adminGalleryState.allItems.filter(it => !it.isTrashed);
       const groupStates = new Map();
       for (const it of pool) {
-        if (!it.groupId || it.groupId === 'folder_avatar' || it.groupId === 'folder_mi_clon') continue;
+        if (!it.groupId || ADMIN_GALLERY_SPECIAL_FOLDERS.has(it.groupId)) continue;
         const st = it.workState || 'available';
         const prev = groupStates.get(it.groupId);
         if (!prev || st === 'published' || (st === 'scheduled' && prev === 'available')) {
@@ -5149,6 +5173,13 @@
 
       const folders = new Map();
       const loose = [];
+      if (adminGalleryState.flat) {
+        for (const it of filtered) loose.push(it);
+        adminGalleryState.folders = folders;
+        adminGalleryState.loose = loose;
+        adminGalleryState.items = loose;
+        return;
+      }
       for (const it of filtered) {
         if (it.groupId) {
           if (!folders.has(it.groupId)) folders.set(it.groupId, []);
@@ -5230,7 +5261,8 @@
         }
         caption = parts.join(' · ');
       }
-      const thumb = safeAdminMediaUrl(u.thumbnailUrl) || (isVideo ? '' : url);
+      const rawThumb = safeAdminMediaUrl(u.thumbnailUrl) || (isVideo ? '' : url);
+      const thumb = rawThumb && window.karenLightThumbUrl ? window.karenLightThumbUrl(rawThumb, isVideo && !u.thumbnailUrl) : rawThumb;
       const hasRealId = Boolean(u.id && c && (c.uploads || []).some(x => String(x.id) === String(u.id)));
       const isTrashed = u.status === 'trashed';
       const workState = getAdminUploadWorkState(c, u);
@@ -5293,6 +5325,7 @@
       adminGalleryState.selectMode = false;
       adminGalleryState.hasClientUploads = false;
       adminGalleryState.scopedToInitialFolder = false;
+      adminGalleryState.flat = false;
       window._adminClassicGalleryItems = [];
     }
 
@@ -5324,7 +5357,7 @@
       strip.hidden = false;
       strip.innerHTML = items.map((item, i) => {
         const inner = item.thumbnailUrl
-          ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`
+          ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`
           : `<video src="${escapeHtml(item.url)}#t=0.5" preload="none" muted playsinline onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🎬', '')"></video>`;
         return `<button type="button" class="ag-thumb" data-ag-idx="${i}" aria-label="Ver ${escapeHtml(item.title)} (${i + 1} de ${items.length})" aria-current="${i === adminGalleryState.idx ? 'true' : 'false'}">${inner}<span class="ag-thumb-sel" hidden></span>${item.isVideo ? '<span class="ag-thumb-vid">▶</span>' : ''}</button>`;
       }).join('');
@@ -5388,9 +5421,12 @@
       const folderId = adminGalleryState.folderId;
       const inFolder = Boolean(folderId);
       const tileHtml = (item, i) => {
+        const errTileJs = (!item.isVideo && item.url && item.thumbnailUrl !== item.url)
+          ? `if(!this.dataset.ksOrigFb){this.dataset.ksOrigFb='1';this.src='${escapeHtml(item.url)}';}else{this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🖼️</span><span>Sin vista previa</span></div>';}`
+          : `this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🖼️</span><span>Sin vista previa</span></div>'`;
         const inner = item.thumbnailUrl
-          ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🖼️</span><span>Sin vista previa</span></div>'" />`
-          : `<video src="${escapeHtml(item.url)}#t=0.5" preload="metadata" muted playsinline onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🎬</span><span>Video</span></div>'"></video>`;
+          ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer" onerror="${errTileJs}" />`
+          : `<video src="${escapeHtml(item.url)}#t=0.5" preload="none" muted playsinline onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🎬</span><span>Video</span></div>'"></video>`;
         const selectable = isAdminGalleryItemSelectable(item);
         const eff = item.effectiveState || item.workState || 'available';
         const statusBadge = item.isReady
@@ -6053,6 +6089,7 @@
       adminGalleryState.listTitle = opts.title || 'Galería de material';
       adminGalleryState.folderId = opts.folderId || '';
       adminGalleryState.scopedToInitialFolder = Boolean(opts.folderId);
+      adminGalleryState.flat = Boolean(opts.flat);
       const reqGrid = opts.initialView === 'grid';
       if (opts.initialFilter) {
         adminGalleryState.filter = opts.initialFilter;

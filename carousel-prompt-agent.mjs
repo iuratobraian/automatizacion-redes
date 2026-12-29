@@ -412,7 +412,10 @@ export function validateAndAnchorImagePrompt(rawPrompt = '', {
 
   const brandLine = businessName || handle || niche || 'Marca';
   if (brandLine && !normalizeForComparison(prompt).includes(normalizeForComparison(brandLine))) {
-    missingRules.push(`MARCA: ${brandLine}${handle && businessName !== handle ? ` (${handle})` : ''} · RUBRO: ${niche || 'general'}.`);
+    missingRules.push(`Identidad de la cuenta (NO imprimir las palabras "MARCA" ni "RUBRO"): ${brandLine}${handle && businessName !== handle ? ` (${handle})` : ''}.`);
+  }
+  if (!/ARRIBA-IZQUIERDA.*PROHIBIDO|NUNCA imprimas etiquetas/i.test(prompt)) {
+    missingRules.push('ANTI-FALLOS: PROHIBIDO imprimir "ARRIBA-IZQUIERDA", "ARRIBA-DERECHA", "ABAJO-IZQUIERDA", "ABAJO-DERECHA", "RUBRO:", "NICHO:", "MARCA:", ni repetir "Deslizá →" dos veces, ni usar usuarios viejos (ej: "@tsshare"), ni cortar palabras, ni mezclar inglés/portugués.');
   }
 
   const blocks = [];
@@ -557,8 +560,9 @@ function buildStaticPromptFallback({
     visualStyle?.typography ? `TIPOGRAFÍA: ${visualStyle.typography}` : '',
     visualStyle?.layout ? `COMPOSICIÓN: ${visualStyle.layout}` : '',
     `ESTRICTAMENTE PROHIBIDO: luces neón, resplandores cyan/magenta/violeta/fucsia, estética cyberpunk, íconos 3D flotando, signos de pregunta brillantes, bordes luminosos, abanicos de billetes, sobrecarga visual.`,
+    `REGLAS ANTI-FALLOS: PROHIBIDO imprimir instrucciones o etiquetas internas ("ARRIBA-IZQUIERDA", "ARRIBA-DERECHA", "PANEL", "RUBRO:", "NICHO:", "MARCA:", ni el rubro suelto como "personal"). Usá EXACTAMENTE "${brandLine}"${handle ? ` y "${handle}"` : ''} (nunca usuarios viejos/abreviados como "@tsshare"). 100% español perfecto (cero inglés/portugués como "six" o "qual", cero faltas como "TRAPA", cero palabras cortadas como "resultad"). "Deslizá →" UNA SOLA VEZ solo en la portada. La portada nunca empieza con "SEÑAL 1".`,
     `MARGEN DE SEGURIDAD: Dejá al menos 12% de margen vacío limpio en los 4 lados de CADA una de las 4 placas para que ningún titular ni pie quede cortado.`,
-    `MARCA: ${brandLine}${handleSuffix} · NICHO: ${niche}.`,
+    `Identidad visual (solo referencia interna, no imprimir "MARCA" ni "NICHO"): ${brandLine}${handleSuffix} — tema: ${niche}.`,
     sheetIndex > 1
       ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE el mismo estilo visual, paleta y tipografías que la hoja anterior.`
       : `JERARQUÍA: Tipografía limpia en español perfecto, sin errores ortográficos, mucho espacio negativo (aire) y una sola idea protagonista por placa.`,

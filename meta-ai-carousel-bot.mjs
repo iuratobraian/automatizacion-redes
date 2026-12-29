@@ -266,8 +266,15 @@ export function buildMetaGridSheetPrompt({
     `COMPOSICIÓN Y AIRE: ${chosenModel.composition}`,
     `ACABADO: ${chosenModel.surface}`,
     `ESTRICTAMENTE PROHIBIDO: luces neón, resplandores cyan/magenta/violeta/fucsia, estética cyberpunk, íconos 3D flotando, signos de pregunta brillantes, bordes luminosos, abanicos de billetes, sobrecarga visual o aspecto genérico de IA.`,
-    `MARGEN DE SEGURIDAD: Dejá al menos 12% de margen vacío limpio en los 4 lados de CADA una de las 4 placas para que ningún titular ni pie quede cortado.`,
-    `MARCA: ${brandLine}${handleSuffix} · RUBRO: ${niche || 'general'}.`,
+    `REGLAS ANTI-FALLOS DE TEXTO (CRÍTICO):`,
+    `- NUNCA imprimas etiquetas internas ni instrucciones de maquetado como texto visible (PROHIBIDO escribir "ARRIBA-IZQUIERDA", "ARRIBA-DERECHA", "ABAJO-IZQUIERDA", "ABAJO-DERECHA", "PANEL 1", "RUBRO:", "NICHO:", "MARCA:", "ESTILO:" ni la palabra suelta del rubro como "personal").`,
+    `- Si mostrás firma de marca o usuario, usá EXACTAMENTE "${brandLine}"${handle ? ` y "${handle}"` : ''} — PROHIBIDO abreviar, inventar o usar usuarios viejos (ej: nunca "@tsshare").`,
+    `- 100% español natural correcto: PROHIBIDO mezclar inglés o portugués (nunca "six", "qual", etc.) y revisá letra por letra cada palabra (nunca "TRAPA" por "TRAMPA", nunca cortes palabras como "resultad" o "FINA").`,
+    `- Cada titular va COMPLETO y entra cómodo con margen: máximo 7–8 palabras cortas (no pegues preguntas crudas largas como titular).`,
+    `- "Deslizá →" aparece UNA SOLA VEZ en la esquina inferior derecha de la portada (01/${String(totalSheets * 4).padStart(2, '0')}). Nunca lo dupliques.`,
+    `- La portada (01) SIEMPRE es una portada de gancho con título principal: nunca empieces con "SEÑAL 1" ni "PUNTO 1".`,
+    `MARGEN DE SEGURIDAD: Dejá al menos 12% de margen vacío limpio en los 4 lados de CADA una de las 4 placas para que ningún titular, usuario ni pie quede cortado.`,
+    `Identidad visual de esta cuenta (solo referencia interna, no imprimir las palabras "MARCA" ni "RUBRO"): ${brandLine}${handleSuffix} — tema general: ${niche || 'general'}.`,
     sheetIndex > 1
       ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE el mismo modelo visual ("${chosenModel.name}"), paleta, tipografías y composición que la hoja anterior.`
       : `CALIDAD DE TEXTO: Tipografía nítida en español perfecto, sin faltas de ortografía ni letras deformadas, una sola idea protagonista por placa.`,

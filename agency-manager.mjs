@@ -1227,6 +1227,21 @@ export function saveAgencyDB(db) {
   withAgencyDbLock(() => writeAgencyDbFile(serialized));
 }
 
+/**
+ * Actualiza la base de forma atómica (lee la versión fresca, aplica la función y escribe)
+ * todo dentro del mismo candado: evita que dos bots o pedidos simultáneos se pisen entre sí.
+ */
+export function updateAgencyDB(mutator) {
+  return withAgencyDbLock(() => {
+    const fresh = readAgencyDB();
+    if (fresh?.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
+    const out = mutator(fresh);
+    compactAgencyDb(fresh);
+    writeAgencyDbFile(JSON.stringify(fresh, null, 2));
+    return out;
+  });
+}
+
 export function sanitizeClientForPublic(client) {
   if (!client) return null;
   const { passwordHash, igCredential, metaInstagram, ...safe } = client;
