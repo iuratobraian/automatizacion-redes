@@ -144,6 +144,7 @@ import { downloadYoutubeAudio } from './youtube-audio-downloader.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { createQueueOrganizer } from './queue-organizer.mjs';
 import * as avatarDaily from './avatar-daily-runner.mjs';
+import * as avatarPhrases from './avatar-phrase-memory.mjs';
 import { buildStockCarouselFolder, wantsLocalCarousel, localCarouselsToday, loadLocalGeneratedImage } from './local-carousel-factory.mjs';
 import { fetchStockReelClip, STOCK_REEL_GROUP } from './stock-reel-source.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
@@ -11786,6 +11787,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       : (hasCustomHooksArg ? 'hooks' : 'balanced');
     // Un video por pedido salvo que se pida más: cada video (~10 s) trae 3 frases con pausas para cortarlas.
     const maxVideos = silentMode ? 1 : Math.max(1, Math.min(5, Number(b.maxVideos) || 1));
+    // Frases ya grabadas: unión de la base, la memoria propia y la carpeta Avatar (la lista de la base se pisaba)
+    avatarPhrases.applyDurableUsedHooks(client);
     const usedHooks = Array.isArray(client.avatarConfig?.usedHooks) ? client.avatarConfig.usedHooks : [];
     const batch = silentMode
       ? null
@@ -12018,6 +12021,7 @@ export function mountAgencyRoutes(app, orchestrator) {
               if (c3) {
                 c3.avatarConfig = c3.avatarConfig || {};
                 c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], phrases.length ? phrases : [info.hook]);
+                avatarPhrases.recordUsedAvatarPhrases(client.id, phrases.length ? phrases : [info.hook]);
                 saveAgencyDB(db3);
               }
             } catch {}
@@ -12437,6 +12441,7 @@ export function mountAgencyRoutes(app, orchestrator) {
                 if (createdPhrases.length) {
                   c3.avatarConfig = c3.avatarConfig || {};
                   c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], createdPhrases);
+                  avatarPhrases.recordUsedAvatarPhrases(c3.id, createdPhrases);
                 }
               } else if (!(unit === 'palabra' && unsplitFull)) {
                 // Una toma de palabras sin cortar no sirve para unir: esas palabras quedan para regrabar.
@@ -14329,6 +14334,15 @@ export function mountAgencyRoutes(app, orchestrator) {
         });
         const c = picked.client;
         if (!c) return;
+        // Si a la cuenta le quedan pocas frases propias, el equipo IA (guionista con su voz) escribe aperturas nuevas
+        try {
+          const { callFreeLlmApi } = await import('./llm-router.mjs');
+          await avatarPhrases.ensureFreshAvatarPhrases(c, {
+            callLlm: ({ systemPrompt, userPrompt, models }) => callFreeLlmApi({ systemPrompt, userPrompt, models, json: true, temperature: 0.85, maxTokens: 900, timeoutMs: 40_000 }),
+            updateDb: updateAgencyDB,
+            log: m => console.log(m)
+          });
+        } catch (err) { console.warn('[AUTO-AVATAR frases]', err.message); }
         avatarDaily.recordAvatarStart(c.id, { today: todayLocal });
         avatarDaily.dailyRuns.set(c.id, todayLocal);
         let fakeStatus = 200;
