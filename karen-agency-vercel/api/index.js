@@ -150,7 +150,7 @@ app.use(express.json({
   limit: '25mb',
   // Copia cruda del cuerpo: Meta firma el webhook de WhatsApp y hay que verificar la firma sobre el texto original
   verify: (req, _res, buf) => {
-    if (buf?.length && req.originalUrl?.includes('/whatsapp/webhook')) req.rawBody = Buffer.from(buf);
+    if (buf?.length && String(req.originalUrl || req.url || '').includes('/whatsapp/webhook')) req.rawBody = Buffer.from(buf);
   }
 }));
 

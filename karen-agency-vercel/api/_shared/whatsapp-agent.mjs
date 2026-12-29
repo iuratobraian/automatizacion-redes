@@ -238,8 +238,9 @@ export async function connectWhatsappFromSignup({
       enabled: true,
       autoReply: true,
       accessToken,
-      wabaId: waba,
-      phoneNumberId: phone,
+      // Vacío = Meta no lo informó: se deja el valor que ya estaba guardado en vez de borrarlo
+      ...(waba ? { wabaId: waba } : {}),
+      ...(phone ? { phoneNumberId: phone } : {}),
       ...(displayPhone ? { displayPhone } : {}),
       ...(verifiedName ? { verifiedName } : {}),
       source: 'qr',
