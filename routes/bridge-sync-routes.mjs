@@ -1,0 +1,424 @@
+// Puente local: Cloudinary, reportes, actividad de bots, sync con la nube y archivos estáticos
+// Movido tal cual desde mountAgencyRoutes (agency-routes.mjs); el estado compartido llega por `deps`.
+import express from 'express';
+import fs from 'fs';
+import crypto from 'crypto';
+import path from 'path';
+import { spawn } from 'child_process';
+import { generateVoiceWithFallback } from '../free-tts.mjs';
+import {
+  getClientByToken, readAgencyDB, saveAgencyDB, addAdminNotification, DATA_DIR, sanitizeClientForPublic,
+  CLIENT_UPLOADS_DIR, getClientProfileSlug, PROFILE_MEDIA_ROOT
+} from '../agency-manager.mjs';
+import { summarizeBotActivity, getBotActivity } from '../bot-activity-log.mjs';
+import { getBotMemorySummary, clearAccountCooldown } from '../chrome-bot-memory.mjs';
+import { mergeBilling, mergeQuotes } from '../karen-agency-vercel/api/_shared/agency-finance.mjs';
+import { mergeAds } from '../karen-agency-vercel/api/_shared/agency-ads.mjs';
+import { mergeNotificationLists } from '../karen-agency-vercel/api/_shared/agency-alerts.mjs';
+import { applyPostTombstones } from '../karen-agency-vercel/api/_shared/post-tombstones.mjs';
+import { applyUploadTombstones } from '../karen-agency-vercel/api/_shared/upload-tombstones.mjs';
+import { buildTodayInbox, recordLeadContact, buildMonthlyReport, applyClientFeedback } from '../karen-agency-vercel/api/_shared/agency-insights.mjs';
+import { mergeFactoryLibraries } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
+import {
+  getPublicCloudinaryConfig, getCloudinaryAccounts, getOrderedCloudinaryAccounts, buildSignedUploadParams
+} from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
+
+export function mountBridgeSyncRoutes(app, deps) {
+  const {
+    getClientTokenFromReq, isAdminToken, verifyTokenWithCloud, agencyPublicDir, activeBrowsers,
+    activeProcesses, findAvailableVoxstudioPort, collectRobustClientInstagramStats, resetPostForRepublish,
+    spawnPublisherBotForPost, isIgBrowserBotsSuspended, isApiOnlyClient, launchDmMonitorForClient, __dirname,
+    appendLog, avatarGenerateHandler, cloneGenerateHandler, spawnTikTokPublisherForPost, agencyAssetsDir
+  } = deps;
+  // Datos públicos para que el navegador suba archivos grandes directo a Cloudinary (igual que Vercel)
+  app.get('/api/agency/cloudinary-config', (req, res) => {
+    const excludeRaw = String(req.query.exclude || '').trim();
+    const excludeClouds = excludeRaw ? excludeRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+    res.json(getPublicCloudinaryConfig(process.env, { excludeClouds }));
+  });
+  app.post('/api/agency/cloudinary-sign', async (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const isAdmin = isAdminToken(token) || Boolean(token && await verifyTokenWithCloud(token, req));
+    const isClient = !isAdmin && Boolean(token && getClientByToken(token));
+    if (!isAdmin && !isClient) {
+      return res.status(401).json({ success: false, error: 'Se requiere iniciar sesión para subir archivos.' });
+    }
+    const wantCloud = String(req.body?.cloudName || '').trim();
+    const wantId = String(req.body?.accountId || '').trim();
+    const folder = String(req.body?.folder || '').trim();
+    const all = getCloudinaryAccounts(process.env);
+    const ordered = getOrderedCloudinaryAccounts(process.env);
+    const account = (wantCloud ? all.find(a => a.cloudName === wantCloud) : null)
+      || (wantId ? all.find(a => a.id === wantId) : null)
+      || ordered.find(a => a.apiKey && a.apiSecret);
+    if (!account) {
+      return res.status(404).json({ success: false, error: 'No hay cuenta de Cloudinary disponible para firma.' });
+    }
+    const signed = buildSignedUploadParams(account, { folder });
+    if (!signed) {
+      return res.status(400).json({ success: false, error: 'Esa cuenta no tiene clave configurada para subida firmada.' });
+    }
+    res.json({ success: true, ...signed });
+  });
+  // Bandeja "Hoy", seguimiento de interesados, aprobación del cliente y reporte mensual (lógica compartida con Vercel)
+  app.get('/api/agency/admin/today', (req, res) => {
+    const db = readAgencyDB();
+    res.json({ success: true, ...buildTodayInbox(db, { botSummary: summarizeBotActivity({ days: 1 }) }) });
+  });
+  app.post('/api/agency/admin/leads/:id/contacted', (req, res) => {
+    const db = readAgencyDB();
+    const lead = recordLeadContact(db, req.params.id, { note: req.body?.note, close: Boolean(req.body?.close), converted: Boolean(req.body?.converted) });
+    if (!lead) return res.status(404).json({ success: false, error: 'Interesado no encontrado.' });
+    saveAgencyDB(db);
+    res.json({ success: true, lead });
+  });
+  app.get('/api/agency/admin/clients/:id/report', (req, res) => {
+    const client = (readAgencyDB().clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    res.json({ success: true, report: buildMonthlyReport(client, { month: String(req.query.month || '') }) });
+  });
+  app.get('/api/agency/client/report', (req, res) => {
+    const client = getClientByToken(getClientTokenFromReq(req));
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    res.json({ success: true, report: buildMonthlyReport(client, { month: String(req.query.month || '') }) });
+  });
+  app.post('/api/agency/client/posts/:postId/feedback', (req, res) => {
+    const db = readAgencyDB();
+    const token = getClientTokenFromReq(req);
+    const client = (db.clients || []).find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    try {
+      const post = applyClientFeedback(client, req.params.postId, { action: req.body?.action, comment: req.body?.comment });
+      if (req.body?.action === 'changes') addAdminNotification(db, { clientId: client.id, clientName: client.businessName || client.igHandle, type: 'client_changes', message: `Pidió cambios: ${String(post.clientComment || '').slice(0, 200)}` });
+      saveAgencyDB(db);
+      res.json({ success: true, post });
+    } catch (err) {
+      res.status(err.status || 500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/agency/admin/bot-activity', (req, res) => {
+    const clientId = String(req.query.clientId || '');
+    const days = Number(req.query.days) || 7;
+    const limit = Number(req.query.limit) || 200;
+    res.json({
+      success: true,
+      runs: getBotActivity({ clientId, days, limit }),
+      today: summarizeBotActivity({ days: 1 }),
+      period: summarizeBotActivity({ days })
+    });
+  });
+
+  app.get('/api/agency/admin/chrome-bot-memory', (req, res) => {
+    const limit = Number(req.query.limit) || 60;
+    res.json({ success: true, ...getBotMemorySummary({ limitEvents: limit }) });
+  });
+
+  app.post('/api/agency/admin/chrome-bot-memory/reset', (req, res) => {
+    const account = String(req.body?.account || '');
+    clearAccountCooldown(account);
+    res.json({ success: true, ...getBotMemorySummary({ limitEvents: 60 }) });
+  });
+  app.use('/api/agency/sync', async (req, res, next) => {
+    const t = getClientTokenFromReq(req);
+    if (!isAdminToken(t) && !(await verifyTokenWithCloud(t, req))) {
+      return res.status(401).json({ success: false, error: 'Admin authentication required' });
+    }
+    next();
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const p = path.join(agencyPublicDir, 'robots.txt');
+    if (fs.existsSync(p)) return res.type('text/plain').sendFile(p);
+    res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /client\nDisallow: /api/\n');
+  });
+
+  // App instalable (PWA): manifiestos, service worker e íconos KS
+  app.get(['/manifest-admin.webmanifest', '/manifest-client.webmanifest'], (req, res) => {
+    const p = path.join(agencyPublicDir, path.basename(req.path));
+    if (fs.existsSync(p)) return res.type('application/manifest+json').sendFile(p);
+    res.status(404).end();
+  });
+  app.get('/sw.js', (req, res) => {
+    const p = path.join(agencyPublicDir, 'sw.js');
+    if (!fs.existsSync(p)) return res.status(404).end();
+    res.set('Cache-Control', 'no-cache').set('Service-Worker-Allowed', '/').type('application/javascript').sendFile(p);
+  });
+  app.use('/icons', express.static(path.join(agencyPublicDir, 'icons')));
+
+  app.get('/sitemap.xml', (req, res) => {
+    const p = path.join(agencyPublicDir, 'sitemap.xml');
+    if (fs.existsSync(p)) return res.type('application/xml').sendFile(p);
+    res.status(404).end();
+  });
+
+  app.get('/api/agency/bridge/status', (req, res) => {
+    res.json({
+      success: true,
+      connected: true,
+      mode: 'local-pc',
+      port: 5680,
+      botsAvailable: true,
+      activeBrowsers: activeBrowsers.size,
+      activeBots: Array.from(activeProcesses.entries()).filter(([, v]) => v.status === 'running').length,
+      remoteQueueWorkerAuth: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : (process.env.ADMIN_PASSWORD ? 'ADMIN_PASSWORD (fallback)' : 'missing')),
+      publisherJobs: deps.publisherQueue?.snapshot?.() || [],
+      automationJobs: deps.publisherQueue?.snapshot?.() || []
+    });
+  });
+
+  app.post('/api/agency/bridge/configure-remote-queue', (req, res) => {
+    if (!isAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Sesión local no autorizada.' });
+    const cloudToken = String(req.body?.cloudToken || '').trim();
+    if (!cloudToken || cloudToken.length > 600) return res.status(400).json({ success: false, error: 'Falta el token cloud.' });
+    try {
+      fs.writeFileSync(path.join(DATA_DIR, 'remote-queue-auth.json'), JSON.stringify({ cloudToken, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+      res.json({ success: true, message: 'Puente emparejado con la cola cloud.' });
+    } catch (error) {
+      res.status(500).json({ success: false, error: `No se pudo guardar el emparejamiento: ${error.message}` });
+    }
+  });
+
+  // Ejecutor reservado al worker del puente local. La nube sólo conserva la
+  // cola; las sesiones de Instagram y Playwright permanecen en esta PC.
+  app.post('/api/agency/bridge/automation/execute', async (req, res) => {
+    const secret = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
+    // Comparación en tiempo constante (con !== se podía adivinar el secreto midiendo cuánto tarda cada respuesta).
+    const sha = value => crypto.createHash('sha256').update(String(value)).digest();
+    const provided = String(req.headers['x-agency-queue-secret'] || '');
+    if (!secret || !provided || !crypto.timingSafeEqual(sha(provided), sha(secret))) {
+      return res.status(401).json({ success: false, error: 'Worker no autorizado.' });
+    }
+    const job = req.body?.job;
+    if (!job?.id || !job.clientId) return res.status(400).json({ success: false, error: 'Trabajo inválido.' });
+    try {
+      if (job.kind === 'voiceover_generate') {
+        const port = await findAvailableVoxstudioPort();
+        const out = await generateVoiceWithFallback(job.body || {}, port, { forceFree: job.body?.provider === 'free' });
+        if (out.status >= 400) return res.status(out.status).json({ success: false, error: out.data?.error || 'No se pudo generar la voz.', result: out.data });
+        return res.json({ success: true, result: out.data });
+      }
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(item => item.id === job.clientId);
+      if (!client) throw new Error('Cliente no encontrado');
+      let result = { clientId: client.id };
+      if (job.kind === 'stats_collect' || job.kind === 'instagram_scrape') {
+        result = await collectRobustClientInstagramStats(client.id, { preferComposio: false });
+      } else if (job.kind === 'publish_post') {
+        const post = (client.posts || []).find(item => item.id === job.body?.postId);
+        if (!post) throw new Error('Publicación no encontrada');
+        if (post.status === 'published') {
+          resetPostForRepublish(client, post);
+        }
+        const spawned = spawnPublisherBotForPost(client, post);
+        if (!spawned) {
+          saveAgencyDB(db);
+          throw new Error(post.lastPublishError || 'El publicador ya está ocupado o no está disponible.');
+        }
+        saveAgencyDB(db);
+        result = { botType: spawned.botType, pid: spawned.pid || null, via: spawned.via || 'browser', client: sanitizeClientForPublic(client) };
+      } else if (job.kind === 'dm_round') {
+        if (isIgBrowserBotsSuspended()) {
+          result = { skipped: true, reason: 'ig_browser_suspended', client: sanitizeClientForPublic(client) };
+        } else if (isApiOnlyClient(client)) {
+          result = { skipped: true, reason: 'api_only', client: sanitizeClientForPublic(client) };
+        } else if (activeProcesses.get(`${client.id}:dm_monitor`)?.status === 'running') {
+          result = { skipped: true, reason: 'already_running', client: sanitizeClientForPublic(client) };
+        } else {
+          const spawned = launchDmMonitorForClient(client, 'solicitud remota en cola');
+          if (!spawned) throw new Error('No se pudo iniciar la ronda DM (falta dm-monitor.mjs).');
+          result = { ...spawned, client: sanitizeClientForPublic(readAgencyDB().clients.find(item => item.id === client.id)) };
+        }
+      } else if (job.kind === 'send_dm') {
+        if (isIgBrowserBotsSuspended()) {
+          throw new Error('Bots de Instagram en el navegador suspendidos: envío de DMs por navegador desactivado.');
+        }
+        if (isApiOnlyClient(client)) {
+          throw new Error('Modo Solo API (Meta) activo: envío de DMs por navegador desactivado para evitar alertas de bot.');
+        }
+        const username = String(job.body?.username || '').replace(/^@/, '').trim();
+        const message = String(job.body?.message || '').trim();
+        if (!username || !message) throw new Error('Faltan destinatario o mensaje.');
+        const cfg = resolveClientBrowserConfig(client);
+        if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+        const key = `${client.id}:ig_dm`;
+        const child = spawn('node', [path.join(__dirname, 'ig-dm.mjs'), `--user=${username}`, `--message=${message}`, `--account=${client.igHandle}`, `--client-id=${client.id}`, `--profile-dir=${cfg.profileDir}`, `--session-file=${cfg.sessionFile}`, ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []), ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : [])], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+        activeProcesses.set(key, { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`📨 DM remoto en cola para @${username} desde @${client.igHandle}...`] });
+        child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+        child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+        child.on('close', code => { const proc = activeProcesses.get(key); if (proc) proc.status = code === 0 ? 'completed' : 'error'; });
+        result = { pid: child.pid, client: sanitizeClientForPublic(readAgencyDB().clients.find(item => item.id === client.id)) };
+      } else if (job.kind === 'avatar_generate') {
+        let status = 200;
+        let data = null;
+        const fakeRes = { status(code) { status = code; return this; }, json(payload) { data = payload; return this; } };
+        await avatarGenerateHandler({ params: { id: client.id }, body: job.body || {} }, fakeRes);
+        if (status >= 400 || !data?.success) throw new Error(data?.error || 'No se pudo iniciar el bot de Gemini Avatar.');
+        result = { ...data, clientId: client.id };
+      } else if (job.kind === 'clone_generate') {
+        let status = 200;
+        let data = null;
+        const fakeRes = { status(code) { status = code; return this; }, json(payload) { data = payload; return this; } };
+        await cloneGenerateHandler({ params: { id: client.id }, body: job.body || {} }, fakeRes);
+        if (status >= 400 || !data?.success) throw new Error(data?.error || 'No se pudo iniciar el bot de MI clon.');
+        result = { ...data, clientId: client.id };
+      } else if (job.kind === 'tiktok_publish') {
+        const post = (client.posts || []).find(item => item.id === job.body?.postId) || (client.posts || []).find(item => item.type === 'reel' && item.mediaUrl);
+        if (!post) throw new Error('Reel no encontrado');
+        const spawned = spawnTikTokPublisherForPost(client, post);
+        if (!spawned) throw new Error('TikTok ya está ocupado o no está disponible.');
+        result = { ...spawned, client: sanitizeClientForPublic(client) };
+      } else {
+        throw new Error(`Tipo de automatización no soportado: ${job.kind}`);
+      }
+      res.json({ success: true, result });
+    } catch (error) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.get('/api/agency/sync/export', (req, res) => {
+    const db = readAgencyDB();
+    const { agencyProspects, agencyProspectRuns, factoryLibrary, ...syncDb } = db || {};
+    res.json({ success: true, db: syncDb });
+  });
+
+  app.post('/api/agency/sync/import', (req, res) => {
+    if (!req.body?.db || !Array.isArray(req.body.db.clients)) {
+      return res.status(400).json({ success: false, error: 'Invalid sync payload' });
+    }
+    const existing = readAgencyDB();
+    const incoming = req.body.db;
+    const localMap = new Map((existing.clients || []).map(c => [c.id, c]));
+    // El estado de TikTok lo escribe el bot en esta PC: una copia vieja de la nube no debe
+    // devolver un reel ya publicado a "pendiente" (se publicaría dos veces).
+    const TT_RANK = { pending: 0, retry: 1, running: 2, needs_login: 2, error: 3, published: 4 };
+    const mergeTikTokState = (localC, c) => {
+      const localPosts = new Map((localC?.posts || []).map(p => [p.id, p]));
+      for (const p of c.posts || []) {
+        const lt = localPosts.get(p.id)?.tiktok;
+        if (!lt) continue;
+        const keepLocal = !p.tiktok
+          || (Number(lt.attempts) || 0) > (Number(p.tiktok.attempts) || 0)
+          || (TT_RANK[lt.state] ?? 0) > (TT_RANK[p.tiktok.state] ?? 0);
+        if (keepLocal) p.tiktok = { ...lt, enabled: p.tiktok ? p.tiktok.enabled !== false : lt.enabled };
+      }
+      const lAcc = localC?.socialAccounts?.tiktok;
+      const cAcc = c.socialAccounts?.tiktok;
+      if (lAcc?.checkedAt && (!cAcc?.checkedAt || lAcc.checkedAt > cAcc.checkedAt)) {
+        c.socialAccounts = { ...(c.socialAccounts || {}), tiktok: { ...(cAcc || {}), connected: lAcc.connected, checkedAt: lAcc.checkedAt } };
+      }
+    };
+    // Clientes eliminados: nunca vuelven por sincronización
+    const deletedIds = new Set([...(existing.deletedClientIds || []), ...(incoming.deletedClientIds || [])]);
+    incoming.deletedClientIds = [...deletedIds];
+    incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
+      const localC = localMap.get(c.id);
+      if (localC) mergeTikTokState(localC, c);
+      const localTs = localC?.nicheDossier?.updatedAt || '';
+      const incTs = c.nicheDossier?.updatedAt || '';
+      const keptDossier = (!incTs && localC?.nicheDossier) || (localTs > incTs) ? localC.nicheDossier : (c.nicheDossier || localC?.nicheDossier || null);
+      const metaTs = (m) => {
+        const raw = m?.connectedAt || m?.refreshedAt || m?.updatedAt;
+        return raw ? (Date.parse(raw) || 0) : 0;
+      };
+      const discAt = [localC?.metaInstagramDisconnectedAt, c.metaInstagramDisconnectedAt].filter(Boolean).sort().pop() || '';
+      const discTs = discAt ? (Date.parse(discAt) || 0) : 0;
+      const metaCandidates = [localC?.metaInstagram, c.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
+      const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (c.metaInstagram || localC?.metaInstagram || null);
+      const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
+      const socTs = (x) => Date.parse(x?.socialAccountsUpdatedAt || 0) || 0;
+      const keepLocalSoc = Boolean(localC) && socTs(localC) > socTs(c);
+      const socWinner = keepLocalSoc ? localC : c;
+      const socUpdatedAt = [localC?.socialAccountsUpdatedAt, c.socialAccountsUpdatedAt].filter(Boolean).sort().pop();
+      const merged = {
+        ...localC,
+        ...c,
+        ...(keptDossier ? { nicheDossier: keptDossier } : {}),
+        ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
+        ...(socUpdatedAt ? {
+          igHandle: socWinner.igHandle,
+          ...(socWinner.socialAccounts ? { socialAccounts: { ...socWinner.socialAccounts } } : {}),
+          ...(socWinner.storyAutoOverlays !== undefined ? { storyAutoOverlays: socWinner.storyAutoOverlays } : {}),
+          ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
+          socialAccountsUpdatedAt: socUpdatedAt
+        } : {}),
+        ...((localC?.autoContentConfig || c.autoContentConfig) ? {
+          autoContentConfig: (Date.parse(localC?.autoContentConfig?.updatedAt || 0) || 0) >= (Date.parse(c.autoContentConfig?.updatedAt || 0) || 0)
+            ? { ...(c.autoContentConfig || {}), ...(localC?.autoContentConfig || {}) }
+            : { ...(localC?.autoContentConfig || {}), ...(c.autoContentConfig || {}) }
+        } : {}),
+        billing: mergeBilling(localC?.billing, c.billing),
+        ...(localC?.ads || c.ads ? { ads: mergeAds(localC?.ads, c.ads) } : {}),
+        token: c.token || localC?.token,
+        passwordHash: c.passwordHash || localC?.passwordHash,
+        browserProfileDir: localC?.browserProfileDir || c.browserProfileDir || `.agent/browser-profiles/${c.id}`,
+        sessionFile: (socUpdatedAt && socWinner.igHandle)
+          ? `instagram_auth_${socWinner.igHandle}.json`
+          : (localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`)
+      };
+      if (localC && socUpdatedAt && merged.socialAccounts) {
+        const lTt = localC.socialAccounts?.tiktok;
+        const cTt = c.socialAccounts?.tiktok;
+        const bestTt = String(lTt?.checkedAt || '') >= String(cTt?.checkedAt || '') ? lTt : cTt;
+        if (bestTt?.checkedAt) {
+          merged.socialAccounts.tiktok = { ...(merged.socialAccounts.tiktok || {}), connected: bestTt.connected, checkedAt: bestTt.checkedAt };
+        }
+      }
+      if (metaExplicitlyDisconnected) {
+        delete merged.metaInstagram;
+        merged.metaInstagramConnected = false;
+      } else {
+        if (keptMeta) merged.metaInstagram = keptMeta;
+        if (keptMeta?.accessToken || localC?.metaInstagramConnected || c.metaInstagramConnected) {
+          merged.metaInstagramConnected = true;
+        }
+      }
+      // Publicaciones y material borrados en cualquiera de las dos copias: no vuelven con una copia vieja
+      applyPostTombstones(merged, localC);
+      applyUploadTombstones(merged, localC);
+      return merged;
+    });
+    // Clientes que solo están en la PC no se pierden: borrar es solo con deletedClientIds
+    const incomingIds = new Set(incoming.clients.map(c => c.id));
+    for (const c of existing.clients || []) if (c?.id && !incomingIds.has(c.id) && !deletedIds.has(c.id)) incoming.clients.push(c);
+    incoming.notifications = mergeNotificationLists(existing.notifications, incoming.notifications, 100);
+    incoming.quotes = mergeQuotes(existing.quotes, incoming.quotes);
+    // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, biblioteca, etc.)
+    // y solo se fusiona factoryLibrary si viene en el payload.
+    if (incoming.agencyProspects === undefined || (Array.isArray(incoming.agencyProspects) && incoming.agencyProspects.length === 0)) {
+      delete incoming.agencyProspects;
+    }
+    if (incoming.agencyProspectRuns === undefined || (Array.isArray(incoming.agencyProspectRuns) && incoming.agencyProspectRuns.length === 0)) {
+      delete incoming.agencyProspectRuns;
+    }
+    const mergedFactoryLib = incoming.factoryLibrary
+      ? mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary)
+      : existing.factoryLibrary;
+    const { factoryLibrary: _ignoredLib, ...incomingRest } = incoming;
+    saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
+    res.json({ success: true, clientsCount: incoming.clients.length });
+  });
+
+  // Servir archivos estáticos del portal, subidas de clientes, producciones por perfil y Fábrica de Reels
+  app.use('/agency-assets', express.static(agencyAssetsDir));
+  app.use('/agency-uploads', (req, res, next) => {
+    const token = getClientTokenFromReq(req);
+    const clientId = path.basename(String(req.path || '').split('/')[1] || '');
+    const client = readAgencyDB().clients.find(item => item.id === clientId);
+    if (!client || (client.token !== token && !isAdminToken(token))) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    next();
+  }, express.static(CLIENT_UPLOADS_DIR));
+  app.use('/media/profiles', (req, res, next) => {
+    const token = getClientTokenFromReq(req);
+    const slug = path.basename(String(req.path || '').split('/')[1] || '');
+    const client = readAgencyDB().clients.find(item => getClientProfileSlug(item) === slug);
+    if (!client || (client.token !== token && !isAdminToken(token))) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    next();
+  }, express.static(PROFILE_MEDIA_ROOT));
+}
