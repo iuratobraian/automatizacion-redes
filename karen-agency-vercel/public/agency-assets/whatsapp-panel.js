@@ -18,18 +18,20 @@
     return d;
   }
 
+  // Valores por defecto: el servidor los puede pisar con los suyos (campo `setup` del GET)
   const WA_APP_ID = '774728925442791';
   const WA_EMBEDDED_CONFIG_ID = '1019039360858666';
 
-  function loadFbSdk() {
+  function loadFbSdk(appId) {
+    const id = String(appId || WA_APP_ID);
     return new Promise((resolve, reject) => {
       if (window.FB) {
-        try { window.FB.init({ appId: WA_APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v21.0' }); } catch {}
+        try { window.FB.init({ appId: id, autoLogAppEvents: true, xfbml: false, version: 'v21.0' }); } catch {}
         return resolve(window.FB);
       }
       window.fbAsyncInit = function () {
         try {
-          window.FB.init({ appId: WA_APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v21.0' });
+          window.FB.init({ appId: id, autoLogAppEvents: true, xfbml: false, version: 'v21.0' });
           resolve(window.FB);
         } catch (err) { reject(err); }
       };
@@ -51,11 +53,14 @@
       el.innerHTML = '<div style="padding:12px;color:#64748b;font-size:13px">Cargando configuración de WhatsApp…</div>';
       let cfg = { enabled: false, autoReply: true, displayPhone: '', phoneNumberId: '', wabaId: '', hasAccessToken: false, verifyToken: 'ks_whatsapp_verify', welcomeMessage: '', handoffKeyword: 'ASESOR', connected: false };
       let recentLog = [];
+      let setup = { appId: WA_APP_ID, configId: WA_EMBEDDED_CONFIG_ID, canUseQr: true, webhookUrl: `${location.origin}/api/agency/whatsapp/webhook`, verifyToken: 'ks_whatsapp_verify' };
+      let loadError = '';
       try {
         const res = await apiReq(`/api/agency/admin/clients/${encodeURIComponent(client.id)}/whatsapp`);
         cfg = res.whatsapp || cfg;
         recentLog = res.recentLog || [];
-      } catch {}
+        if (res.setup) setup = { ...setup, ...res.setup };
+      } catch (err) { loadError = err.message; }
 
       const history = [];
       const guideHistory = [];
@@ -73,11 +78,16 @@
             </div>
             <span style="padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;background:${cfg.connected ? '#dcfce7' : '#fef3c7'};color:${cfg.connected ? '#166534' : '#92400e'}">${cfg.connected ? '● Conectado' : 'Listo para conectar'}</span>
           </div>
-          ${notice ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:600">${esc(notice)}</div>` : ''}
-          ${cfg.connected ? '' : `<div style="margin-bottom:14px;padding:13px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          ${notice ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:600;white-space:pre-wrap">${esc(notice)}</div>` : ''}
+          ${loadError ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#fee2e2;color:#991b1b;font-size:12.5px;font-weight:600">No se pudo leer la configuración guardada: ${esc(loadError)}</div>` : ''}
+          ${cfg.connected ? `<div style="margin-bottom:14px;padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+            <div style="font-size:12.5px;color:#166534">Número conectado: <strong>${esc(cfg.displayPhone || cfg.phoneNumberId)}</strong>${cfg.verifiedName ? ` · ${esc(cfg.verifiedName)}` : ''}${cfg.source === 'qr' ? ' · vinculado por QR' : ''}</div>
+            <button type="button" id="ksWspDisconnectBtn" style="padding:7px 13px;border-radius:999px;border:1px solid #fca5a5;background:#fff;color:#b91c1c;font-weight:700;font-size:12px;cursor:pointer">Desconectar</button>
+          </div>` : `<div style="margin-bottom:14px;padding:13px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
             <div>
               <strong style="font-size:13.5px;color:#14532d;display:block">Conexión rápida con QR (sin borrar tu WhatsApp Business)</strong>
-              <span style="font-size:12px;color:#166534">Iniciá sesión con Meta y vinculá tu número escaneando el QR desde la app del celular.</span>
+              <span style="font-size:12px;color:#166534">Iniciá sesión con Meta y vinculá tu número escaneando el QR desde la app del celular. El panel deja listo el token, el registro del número y el webhook.</span>
+              ${setup.canUseQr ? '' : '<div style="margin-top:6px;font-size:11.5px;color:#92400e;background:#fef3c7;padding:5px 8px;border-radius:7px">Falta cargar META_APP_ID y META_APP_SECRET en el servidor: hasta entonces el QR no puede completar la conexión.</div>'}
             </div>
             <button type="button" id="ksWspQrConnectBtn" style="padding:9px 15px;border-radius:999px;border:none;background:#16a34a;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap">📲 Conectar WhatsApp con QR</button>
           </div>`}
@@ -94,6 +104,7 @@
               <input name="handoffKeyword" value="${esc(cfg.handoffKeyword)}" placeholder="Palabra clave para pasar a humano (ej: ASESOR)" style="padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px" />
               <textarea name="welcomeMessage" rows="2" placeholder="Mensaje de bienvenida" style="padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px">${esc(cfg.welcomeMessage)}</textarea>
               <button type="submit" style="padding:9px 14px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-weight:700;font-size:13px;cursor:pointer">Guardar configuración</button>
+              <div style="font-size:11px;color:#475569;line-height:1.5;word-break:break-all">Para cargarlo a mano en Meta → Webhooks:<br><strong>URL:</strong> ${esc(setup.webhookUrl)}<br><strong>Token de verificación:</strong> ${esc(cfg.verifyToken || setup.verifyToken)}</div>
             </form>
             <div style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0">
               <strong style="font-size:13.5px;color:#0f172a">Probá cómo contesta Julieta (IA humana)</strong>
@@ -148,34 +159,40 @@
             };
             window.addEventListener('message', onMsg);
             try {
-              const FB = await loadFbSdk();
+              const FB = await loadFbSdk(setup.appId);
               FB.login(async resp => {
                 window.removeEventListener('message', onMsg);
-                qrBtn.disabled = false;
-                qrBtn.textContent = '📲 Conectar WhatsApp con QR';
-                if (!resp?.authResponse?.code && !capturedPhoneId) {
-                  render('No se completó la vinculación en Meta.');
+                const code = resp?.authResponse?.code || '';
+                if (!code) {
+                  qrBtn.disabled = false;
+                  qrBtn.textContent = '📲 Conectar WhatsApp con QR';
+                  render('No se completó la vinculación en Meta (no llegó el código de autorización). Probá de nuevo y terminá todos los pasos de la ventana de Meta.');
                   return;
                 }
-                if (capturedPhoneId || capturedWabaId) {
-                  try {
-                    const out = await apiReq(`/api/agency/admin/clients/${encodeURIComponent(client.id)}/whatsapp`, {
-                      method: 'PUT',
-                      body: JSON.stringify({
-                        enabled: true,
-                        autoReply: true,
-                        wabaId: capturedWabaId || cfg.wabaId,
-                        phoneNumberId: capturedPhoneId || cfg.phoneNumberId
-                      })
-                    });
-                    cfg = out.whatsapp;
-                    render('WhatsApp vinculado desde Meta. Verificá que quede el token oficial activo para responder en vivo.');
-                  } catch (err) { render(`Error guardando datos de Meta: ${err.message}`); }
-                } else {
-                  render('Autorización recibida en Meta. Revisá que la verificación del negocio esté completa.');
+                qrBtn.textContent = 'Conectando el número…';
+                try {
+                  // El código se canjea en el servidor: ahí se obtiene el token, se registra el número y se suscribe el webhook
+                  const out = await apiReq(`/api/agency/admin/clients/${encodeURIComponent(client.id)}/whatsapp/connect-code`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      code,
+                      wabaId: capturedWabaId || cfg.wabaId || '',
+                      phoneNumberId: capturedPhoneId || cfg.phoneNumberId || ''
+                    })
+                  });
+                  cfg = out.whatsapp || cfg;
+                  qrBtn.disabled = false;
+                  qrBtn.textContent = '📲 Conectar WhatsApp con QR';
+                  render(out.warning
+                    ? `WhatsApp vinculado. ${out.warning}`
+                    : '¡Listo! WhatsApp quedó conectado: número registrado y webhook activo. Mandá un mensaje al número para probarlo.');
+                } catch (err) {
+                  qrBtn.disabled = false;
+                  qrBtn.textContent = '📲 Conectar WhatsApp con QR';
+                  render(`No se pudo completar la conexión: ${err.message}`);
                 }
               }, {
-                config_id: WA_EMBEDDED_CONFIG_ID,
+                config_id: setup.configId || WA_EMBEDDED_CONFIG_ID,
                 response_type: 'code',
                 override_default_response_type: true,
                 extras: {
@@ -189,6 +206,22 @@
               qrBtn.disabled = false;
               qrBtn.textContent = '📲 Conectar WhatsApp con QR';
               render(`No se pudo abrir Meta: ${err.message}`);
+            }
+          };
+        }
+
+        const offBtn = el.querySelector('#ksWspDisconnectBtn');
+        if (offBtn) {
+          offBtn.onclick = async () => {
+            if (!confirm('¿Desconectar este WhatsApp? Se borra el token guardado y deja de responder automáticamente.')) return;
+            offBtn.disabled = true;
+            try {
+              const out = await apiReq(`/api/agency/admin/clients/${encodeURIComponent(client.id)}/whatsapp/disconnect`, { method: 'POST' });
+              cfg = out.whatsapp || cfg;
+              render('WhatsApp desconectado de este cliente.');
+            } catch (err) {
+              offBtn.disabled = false;
+              render(`No se pudo desconectar: ${err.message}`);
             }
           };
         }

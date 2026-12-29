@@ -3118,6 +3118,7 @@
         <span class="ksx-label" style="margin-right:6px">Atajos</span>
         ${p.tiles.map(([t, v, title, desc]) => `<a href="#" data-a="${t}" data-id="${v}" title="${esc(desc)}" class="ksx-act ghost" style="gap:4px">${ic(icons[v] || 'arrow_forward', 'c-sec')}${esc(title.replace(/^\S+\s/, ''))}</a>`).join('')}
       </section>
+      <div id="ksSystemControlsMount"></div>
       <div id="ksCatalogMount"></div></main>`;
     }
     if (k === 'contenido') {
@@ -3297,7 +3298,7 @@
     if (S.clientId && S.tab === 'whatsapp') window.KSWhatsapp?.mount($id('ksWhatsappMount'), c);
     window.KSAdminOpenTab = tabId => { S.tab = tabId; renderScreen(); applyViews(); };
     if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
-    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); mountAgencyDriveCard($id('ksAgencyDriveMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
+    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); mountAgencyDriveCard($id('ksAgencyDriveMount')); window.KSControlCenter?.mount($id('ksSystemControlsMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
 

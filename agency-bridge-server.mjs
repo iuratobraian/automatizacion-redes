@@ -80,6 +80,12 @@ function mountRoutes() {
         signal: AbortSignal.timeout(30_000)
       });
       const text = await upstream.text();
+      if (upstream.status === 401) {
+        return res.status(401).json({
+          success: false,
+          error: `Para conectar o gestionar Google Drive necesitás iniciar sesión en la nube (${REMOTE_QUEUE_CLOUD_URL}/admin) y volver a intentar desde ahí.`
+        });
+      }
       res.status(upstream.status).type(upstream.headers.get('content-type') || 'application/json').send(text);
     } catch (err) {
       res.status(502).json({ success: false, error: err?.message || 'No se pudo conectar con la nube de la agencia para Google Drive.' });

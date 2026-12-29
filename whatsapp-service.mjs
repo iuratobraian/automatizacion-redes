@@ -5,6 +5,16 @@
  * recibir mensajes por webhook y contestar de forma humana y útil usando el mismo agente
  * entrenado de DMs (`dm_assistant` / Julieta Morales).
  */
+// Alta por QR (Embedded Signup), firma del webhook y utilidades de Graph: fuente única compartida
+// con la API de producción para que el panel se comporte igual en el puente local y en Vercel.
+export {
+  connectWhatsappFromSignup,
+  listWabaPhoneNumbers,
+  verifyMetaSignature,
+  whatsappMissingSteps,
+  defaultVerifyToken
+} from './karen-agency-vercel/api/_shared/whatsapp-agent.mjs';
+
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
 import { classifyPrivateMessage } from './gemini-decisions.mjs';
@@ -25,6 +35,9 @@ export function normalizeWhatsappConfig(raw = {}, prev = {}) {
     verifyToken: String(src.verifyToken ?? old.verifyToken ?? 'ks_whatsapp_verify').trim().slice(0, 120),
     welcomeMessage: String(src.welcomeMessage ?? old.welcomeMessage ?? '¡Hola! Soy parte del equipo, contame en qué te puedo ayudar hoy.').trim().slice(0, 400),
     handoffKeyword: String(src.handoffKeyword ?? old.handoffKeyword ?? 'ASESOR').trim().slice(0, 40),
+    verifiedName: String(src.verifiedName ?? old.verifiedName ?? '').trim().slice(0, 120),
+    source: String(src.source ?? old.source ?? 'manual').trim().slice(0, 20),
+    connectedAt: String(src.connectedAt ?? old.connectedAt ?? '').trim().slice(0, 40),
     updatedAt: new Date().toISOString()
   };
 }
@@ -41,6 +54,9 @@ export function publicWhatsappConfig(cfg = {}) {
     verifyToken: c.verifyToken,
     welcomeMessage: c.welcomeMessage,
     handoffKeyword: c.handoffKeyword,
+    verifiedName: c.verifiedName,
+    source: c.source,
+    connectedAt: c.connectedAt,
     connected: Boolean(c.enabled && c.phoneNumberId && c.accessToken),
     updatedAt: c.updatedAt
   };

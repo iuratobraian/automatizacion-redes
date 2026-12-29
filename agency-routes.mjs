@@ -183,7 +183,11 @@ import {
   normalizeWhatsappConfig,
   publicWhatsappConfig,
   generateWhatsappReply,
-  sendWhatsappCloudText
+  sendWhatsappCloudText,
+  connectWhatsappFromSignup,
+  listWabaPhoneNumbers,
+  whatsappMissingSteps,
+  defaultVerifyToken
 } from './whatsapp-service.mjs';
 import { buildMetaCarouselSheets, pickMetaCarouselModel } from './meta-ai-carousel-bot.mjs';
 import {
@@ -217,8 +221,11 @@ import {
   ensureMetaCompatibleVideoUrl,
   getInstagramAnalytics,
   getInstagramPublishingLimit,
+  getInstagramConversations,
+  sendInstagramReply,
   applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
+import { isControlEnabled } from './system-controls.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -5703,10 +5710,13 @@ export function mountAgencyRoutes(app, orchestrator) {
   /* ── Publicar por la API oficial (Meta directa o Composio) en vez del navegador robot ──
    * client.igPublishMode: 'auto' (por defecto: API si la cuenta está conectada), 'api' o 'browser'.
    * client.igApiProvider: 'auto' (Meta Propia primero, fallback Composio), 'meta' o 'composio'. */
-  /** Suspensión global de bots de Instagram en el navegador (salvo el buscador de prospectos).
-   *  Por defecto quedan suspendidos; para reactivarlos usar KS_ALLOW_IG_BROWSER_BOTS=1. */
-  function isIgBrowserBotsSuspended() {
-    return process.env.KS_ALLOW_IG_BROWSER_BOTS !== '1';
+  /** Control por interruptor del Panel de Control del Sistema (persistido en DB). */
+  function controlOn(key) {
+    return isControlEnabled(readAgencyDB(), key);
+  }
+  /** Mantiene compatibilidad interna: devuelve true cuando el respaldo por navegador de IG pedido está deshabilitado. */
+  function isIgBrowserBotsSuspended(controlKey = 'ig_browser_publish') {
+    return !controlOn(controlKey);
   }
 
   function isApiOnlyClient(client) {
@@ -6086,7 +6096,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   }
 
   function launchDmMonitorForClient(client, message = '') {
-    if (isIgBrowserBotsSuspended() || isApiOnlyClient(client)) return null;
+    if (isIgBrowserBotsSuspended('ig_browser_dms') || isApiOnlyClient(client)) return null;
     const dmScript = path.join(__dirname, 'dm-monitor.mjs');
     if (!fs.existsSync(dmScript)) return null;
     const key = `${client.id}:dm_monitor`;
@@ -6650,7 +6660,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, post, client: sanitizeClientForPublic(client) });
   });
 
-  app.post('/api/agency/admin/clients/:id/dms/send', (req, res) => {
+  app.post('/api/agency/admin/clients/:id/dms/send', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
@@ -6659,23 +6669,47 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!username || !message) {
       return res.status(400).json({ success: false, error: 'username y message son requeridos.' });
     }
-    if (triggerLocalBot && !isApiOnlyClient(client) && isIgBrowserBotsSuspended()) {
-      return res.status(403).json({ success: false, error: 'Los envíos de mensajes de Instagram desde el navegador están suspendidos.' });
+    const cleanUser = String(username).replace(/^@/, '').trim();
+    const prevIncoming = (client.dms || []).find(d => d.direction === 'received' && String(d.username || '').replace(/^@/, '').toLowerCase() === cleanUser.toLowerCase() && d.igSenderId);
+    const canReplyViaApi = Boolean(client.metaInstagram?.accessToken && prevIncoming?.igSenderId && controlOn('meta_api_dm_sync'));
+
+    if (triggerLocalBot && !canReplyViaApi && !isApiOnlyClient(client) && isIgBrowserBotsSuspended('ig_browser_dms')) {
+      return res.status(403).json({ success: false, error: 'Los envíos de DMs desde el navegador están deshabilitados en Control del Sistema.' });
+    }
+
+    let sentVia = 'manual';
+    if (canReplyViaApi) {
+      try {
+        const metaCfg = resolveMetaConfig(db.settings);
+        await sendInstagramReply({
+          accessToken: client.metaInstagram.accessToken,
+          igUserId: client.metaInstagram.igUserId || 'me',
+          recipientId: prevIncoming.igSenderId,
+          message: String(message),
+          apiVersion: metaCfg.apiVersion
+        });
+        sentVia = 'meta_api';
+      } catch (apiErr) {
+        return res.status(502).json({ success: false, error: `Meta API no pudo enviar el DM: ${apiErr.message}` });
+      }
     }
 
     const dm = {
       id: `dm_${Date.now().toString(36)}`,
       direction: 'sent',
-      username: String(username).replace(/^@/, ''),
+      username: cleanUser,
       message: String(message),
       timestamp: new Date().toISOString(),
-      status: 'sent'
+      status: 'sent',
+      via: sentVia
     };
+    client.dms = Array.isArray(client.dms) ? client.dms : [];
     client.dms.unshift(dm);
+    client.metrics = client.metrics || {};
     client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
     saveAgencyDB(db);
 
-    if (triggerLocalBot && !isApiOnlyClient(client) && !isIgBrowserBotsSuspended()) {
+    if (!canReplyViaApi && triggerLocalBot && !isApiOnlyClient(client) && !isIgBrowserBotsSuspended('ig_browser_dms')) {
       const cfg = resolveClientBrowserConfig(client);
       if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       const key = `${client.id}:ig_dm`;
@@ -6716,8 +6750,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!bots.dmRound) {
       return res.status(403).json({ success: false, error: 'La Ronda de DM está deshabilitada para esta cuenta.' });
     }
-    if (isIgBrowserBotsSuspended() && !isApiOnlyClient(client)) {
-      return res.status(403).json({ success: false, error: 'La Ronda de DM por navegador está suspendida.' });
+    if (isIgBrowserBotsSuspended('ig_browser_dms') && !isApiOnlyClient(client)) {
+      return res.status(403).json({ success: false, error: 'La Ronda de DM por navegador está suspendida en Control del Sistema.' });
     }
     // Una ronda por cuenta: dos clics (o un clic durante la ronda automática) lanzaban dos bots sobre la misma
     // respuesta en cola y el DM salía dos veces.
@@ -6808,7 +6842,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
-    if (fs.existsSync(dmScript) && !isApiOnlyClient(client) && !isIgBrowserBotsSuspended()) {
+    if (fs.existsSync(dmScript) && !isApiOnlyClient(client) && !isIgBrowserBotsSuspended('ig_browser_dms')) {
       const child = spawn(process.execPath, [
         dmScript,
         `--account=${client.igHandle}`,
@@ -6965,7 +6999,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     let snapshot = null;
     let scrapeError = null;
     if (!metaAnalytics && client.igHandle) {
-      if (isIgBrowserBotsSuspended()) {
+      if (isIgBrowserBotsSuspended('ig_browser_stats')) {
         scrapeError = metaError
           ? `Falló la API oficial de Meta (${metaError}). No se abrió el navegador porque los bots de IG en navegador están suspendidos.`
           : 'Bots de Instagram en el navegador suspendidos (sin API oficial de Meta conectada).';
@@ -8069,8 +8103,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!bots.commentsRound) {
       return res.status(403).json({ success: false, error: 'La Ronda de Comentarios está deshabilitada para esta cuenta.' });
     }
-    if (isIgBrowserBotsSuspended() && !isApiOnlyClient(client)) {
-      return res.status(403).json({ success: false, error: 'La Ronda de Comentarios por navegador está suspendida.' });
+    if (isIgBrowserBotsSuspended('ig_browser_comments') && !isApiOnlyClient(client)) {
+      return res.status(403).json({ success: false, error: 'La Ronda de Comentarios por navegador está suspendida en Control del Sistema.' });
     }
     // Una ronda por cuenta: dos a la vez publicaban dos veces la misma respuesta en cola.
     if (commentRoundsPreparing.has(client.id) || activeProcesses.get(`${client.id}:ig_comments`)?.status === 'running') {
@@ -8116,7 +8150,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
-    if (fs.existsSync(commentsScript) && client.igHandle && !isApiOnlyClient(client) && !isIgBrowserBotsSuspended()) {
+    if (fs.existsSync(commentsScript) && client.igHandle && !isApiOnlyClient(client) && !isIgBrowserBotsSuspended('ig_browser_comments')) {
       const child = spawn(process.execPath, [
         commentsScript,
         `--account=${client.igHandle}`,
@@ -9002,9 +9036,75 @@ export function mountAgencyRoutes(app, orchestrator) {
     return { ok: true, message: `Buscando prospectos con @${acc.igHandle} en #${tags.split(',').join(' #')}... aparecen como carpetas a medida que se encuentran.` };
   }
 
+  /** Lee DMs recibidos por la API oficial de Meta (sin navegador) y los guarda en la bandeja del cliente. */
+  async function syncClientDmsViaApi(clientId) {
+    if (!controlOn('meta_api_dm_sync')) return { ok: false, skipped: true, error: 'Lectura de DMs por API deshabilitada en Control del Sistema.' };
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return { ok: false, error: 'Cliente no encontrado' };
+    if (!client.metaInstagram?.accessToken) return { ok: false, error: 'Esta cuenta no tiene la API oficial de Meta conectada.' };
+    const metaCfg = resolveMetaConfig(db.settings);
+    const selfId = String(client.metaInstagram.igUserId || '');
+    const selfHandle = String(client.igHandle || '').replace(/^@/, '').toLowerCase();
+    const threads = await getInstagramConversations({
+      accessToken: client.metaInstagram.accessToken,
+      igUserId: client.metaInstagram.igUserId || 'me',
+      limit: 25,
+      messagesPerThread: 15,
+      apiVersion: metaCfg.apiVersion
+    });
+    const fresh = readAgencyDB();
+    const fc = (fresh.clients || []).find(c => c.id === clientId);
+    if (!fc) return { ok: false, error: 'Cliente no encontrado' };
+    fc.dms = Array.isArray(fc.dms) ? fc.dms : [];
+    const seen = new Set(fc.dms.map(d => d.igMessageId).filter(Boolean));
+    let added = 0;
+    for (const thread of threads) {
+      const participants = Array.isArray(thread?.participants?.data) ? thread.participants.data : [];
+      const other = participants.find(p => String(p.id || '') !== selfId && String(p.username || '').toLowerCase() !== selfHandle) || participants[0] || {};
+      const msgs = Array.isArray(thread?.messages?.data) ? thread.messages.data : [];
+      for (const m of msgs) {
+        if (!m?.id || seen.has(m.id) || !m.message) continue;
+        const fromId = String(m.from?.id || '');
+        const fromUser = String(m.from?.username || other.username || 'usuario').replace(/^@/, '');
+        const isOutgoing = (selfId && fromId === selfId) || (selfHandle && fromUser.toLowerCase() === selfHandle);
+        fc.dms.unshift({
+          id: `dm_api_${m.id.slice(-14)}`,
+          igMessageId: m.id,
+          igThreadId: thread.id || '',
+          igSenderId: isOutgoing ? String(other.id || '') : fromId,
+          direction: isOutgoing ? 'sent' : 'received',
+          username: isOutgoing ? String(other.username || fromUser).replace(/^@/, '') : fromUser,
+          message: String(m.message).slice(0, 1200),
+          timestamp: m.created_time || thread.updated_time || new Date().toISOString(),
+          status: isOutgoing ? 'sent' : 'unread',
+          via: 'meta_api'
+        });
+        seen.add(m.id);
+        added++;
+      }
+    }
+    fc.dms.sort((a, b) => (Date.parse(b.timestamp || 0) || 0) - (Date.parse(a.timestamp || 0) || 0));
+    fc.dms = fc.dms.slice(0, 400);
+    fc.lastDmApiSyncAt = new Date().toISOString();
+    saveAgencyDB(fresh);
+    return { ok: true, threads: threads.length, added, total: fc.dms.length };
+  }
+
+  app.post('/api/agency/admin/clients/:id/dms/sync-api', async (req, res) => {
+    try {
+      const r = await syncClientDmsViaApi(req.params.id);
+      if (!r.ok) return res.status(r.skipped ? 403 : 400).json({ success: false, error: r.error });
+      res.json({ success: true, ...r });
+    } catch (err) {
+      res.status(502).json({ success: false, error: `Meta API no devolvió DMs: ${err.message}` });
+    }
+  });
+
   /** Una vez por día (desde la hora elegida) busca prospectos nuevos sola. La llama el planificador. */
   function runAgencyProspectAutoTick() {
     const db = readAgencyDB();
+    if (!isControlEnabled(db, 'agency_prospect_hunter')) return;
     const auto = agencyProspectAutoSettings(db);
     const now = new Date();
     const today = localDay(now); // día local: con UTC, después de las 21 h (AR) ya disparaba la búsqueda de mañana
@@ -9090,7 +9190,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   // De a uno, con pausas largas y tope diario (primer mensaje + seguimientos suman al mismo tope).
   app.post('/api/agency/admin/agency-prospects/dm-round', (req, res) => {
     if (req.body?.stop) { agencyDmState.stopRequested = true; return res.json({ success: true, message: 'Se detendrá después del mensaje actual.' }); }
-    if (isIgBrowserBotsSuspended()) return res.status(403).json({ success: false, error: 'Los envíos de mensajes de Instagram desde el navegador están suspendidos.' });
+    if (!controlOn('agency_prospect_dms')) return res.status(403).json({ success: false, error: 'El envío de DMs a prospectos está deshabilitado en Control del Sistema.' });
     const db = readAgencyDB();
     const acc = agencyAccountClient(db);
     if (!acc) return res.status(400).json({ success: false, error: 'Primero elegí la cuenta de la agencia.' });
@@ -9211,8 +9311,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
     const { botType } = req.body || {};
-    if (isIgBrowserBotsSuspended() && ['ig_publish_feed', 'ig_publish_reel', 'ig_publish_story', 'ig_comments', 'dm_monitor', 'ig_follow'].includes(botType)) {
-      return res.status(403).json({ success: false, error: 'Los bots de Instagram desde el navegador están suspendidos (solo siguen activos el buscador de prospectos y la API oficial).' });
+    const BOT_CONTROL_MAP = {
+      ig_publish_feed: 'ig_browser_publish',
+      ig_publish_reel: 'ig_browser_publish',
+      ig_publish_story: 'ig_browser_publish',
+      ig_comments: 'ig_browser_comments',
+      dm_monitor: 'ig_browser_dms',
+      ig_follow: 'ig_follow_bot'
+    };
+    const reqControl = BOT_CONTROL_MAP[botType];
+    if (reqControl && !controlOn(reqControl)) {
+      return res.status(403).json({ success: false, error: 'Este bot está deshabilitado en el Panel de Control del Sistema.' });
     }
     const key = `${client.id}:${botType}`;
     const cfg = resolveClientBrowserConfig(client);
@@ -13447,8 +13556,25 @@ export function mountAgencyRoutes(app, orchestrator) {
     }, 60_000).unref();
 
     // 2. Ronda automática de DMs cada 15 minutos escalonada entre clientes para no saturar la PC
+    //    - Con API oficial: lee DMs recibidos sin navegador (meta_api_dm_sync)
+    //    - Por navegador: solo si ig_browser_dms está habilitado en Control del Sistema
+    const runMetaApiDmSyncTick = async () => {
+      if (!controlOn('meta_api_dm_sync')) return;
+      const db = readAgencyDB();
+      for (const client of db.clients || []) {
+        if (!client?.metaInstagram?.accessToken || client.archived) continue;
+        try {
+          const r = await syncClientDmsViaApi(client.id);
+          if (r.added > 0) console.log(`💬 [DM API] @${client.igHandle}: +${r.added} mensaje(s) nuevo(s).`);
+        } catch (err) {
+          console.warn(`💬 [DM API] @${client.igHandle}: ${err.message}`);
+        }
+      }
+    };
+    setTimeout(() => runMetaApiDmSyncTick().catch(() => {}), 75_000).unref();
     setInterval(() => {
-      if (isIgBrowserBotsSuspended()) return;
+      runMetaApiDmSyncTick().catch(() => {});
+      if (isIgBrowserBotsSuspended('ig_browser_dms')) return;
       try {
         const db = readAgencyDB();
         const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
@@ -13528,7 +13654,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       statsQueueRunning = true;
       try {
         const today = new Date().toISOString().slice(0, 10);
-        const suspended = isIgBrowserBotsSuspended();
+        const suspended = isIgBrowserBotsSuspended('ig_browser_stats');
         const ids = (readAgencyDB().clients || [])
           .filter(c => {
             if (!canClientPublishOrAutomate(c).ready) return false;
@@ -13837,6 +13963,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         const db = readAgencyDB();
         const chatgptCandidates = [];
         const metaCandidates = [];
+        const allowChatgptCarousel = isControlEnabled(db, 'carousel_chatgpt');
+        const allowMetaCarousel = isControlEnabled(db, 'carousel_meta');
+        if (!allowChatgptCarousel && !allowMetaCarousel) return;
         for (const c of db.clients || []) {
           if (!c || c.archived || c.status === 'cancelled' || c.status === 'inactive') continue;
           if (c.autoContentConfig?.autoChatgptCarousels !== true) continue;
@@ -13846,8 +13975,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           const cnt = getDailyAiCounts(c.autoContentConfig, todayLocal);
           const chatgptBlock = getAiProviderBlockInfo(c.autoContentConfig, 'chatgpt', igAcc, todayLocal, now);
           const metaBlock = getAiProviderBlockInfo(c.autoContentConfig, 'meta', igAcc, todayLocal, now);
-          const needChatgpt = cnt.chatgpt < DAILY_AI_TARGET_PER_PROVIDER && !chatgptBlock.blocked;
-          const needMeta = cnt.meta < DAILY_AI_TARGET_PER_PROVIDER && !metaBlock.blocked;
+          const needChatgpt = allowChatgptCarousel && cnt.chatgpt < DAILY_AI_TARGET_PER_PROVIDER && !chatgptBlock.blocked;
+          const needMeta = allowMetaCarousel && cnt.meta < DAILY_AI_TARGET_PER_PROVIDER && !metaBlock.blocked;
           if (needChatgpt) chatgptCandidates.push({ c, count: cnt.chatgpt, provider: 'chatgpt' });
           if (needMeta) metaCandidates.push({ c, count: cnt.meta, provider: 'meta' });
         }
@@ -15415,6 +15544,19 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ═══════════════════════════════════════════════════════════════
   // 💬 WhatsApp Business Cloud API (Meta) + Agente Julieta Morales
   // ═══════════════════════════════════════════════════════════════
+  const whatsappSetupInfo = (req, db) => {
+    const meta = resolveMetaConfig(db?.settings);
+    const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    return {
+      appId: meta.appId || process.env.WHATSAPP_APP_ID || '774728925442791',
+      configId: String(process.env.WHATSAPP_EMBEDDED_CONFIG_ID || '1019039360858666'),
+      canUseQr: Boolean(meta.appId && meta.appSecret),
+      // Meta exige una URL pública: en local hay que publicar el puente (túnel) o usar el dominio de producción
+      webhookUrl: String(process.env.WHATSAPP_WEBHOOK_URL || `${proto}://${req.get('host')}/api/agency/whatsapp/webhook`),
+      verifyToken: defaultVerifyToken()
+    };
+  };
+
   app.get('/api/agency/admin/clients/:id/whatsapp', (req, res) => {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === req.params.id);
@@ -15422,8 +15564,79 @@ export function mountAgencyRoutes(app, orchestrator) {
     return res.json({
       success: true,
       whatsapp: publicWhatsappConfig(client.whatsappConfig),
-      recentLog: Array.isArray(client.whatsappLog) ? client.whatsappLog.slice(0, 20) : []
+      recentLog: Array.isArray(client.whatsappLog) ? client.whatsappLog.slice(0, 20) : [],
+      setup: whatsappSetupInfo(req, db)
     });
+  });
+
+  // Alta por QR (Embedded Signup de Meta): canje del código, registro del número y suscripción del webhook
+  app.post('/api/agency/admin/clients/:id/whatsapp/connect-code', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+      const meta = resolveMetaConfig(db?.settings);
+      if (!meta.appId || !meta.appSecret) {
+        return res.status(400).json({ success: false, error: 'Falta configurar META_APP_ID y META_APP_SECRET para conectar por QR.' });
+      }
+      const code = String(req.body?.code || '').trim();
+      if (!code) return res.status(400).json({ success: false, error: 'Meta no devolvió el código de autorización.' });
+      const out = await connectWhatsappFromSignup({
+        code,
+        wabaId: req.body?.wabaId || '',
+        phoneNumberId: req.body?.phoneNumberId || '',
+        appId: meta.appId,
+        appSecret: meta.appSecret,
+        pin: req.body?.pin || ''
+      });
+      client.whatsappConfig = normalizeWhatsappConfig(out.patch, client.whatsappConfig);
+      saveAgencyDB(db);
+      const failed = out.steps.filter(s => !s.ok);
+      return res.json({
+        success: true,
+        whatsapp: publicWhatsappConfig(client.whatsappConfig),
+        steps: out.steps,
+        warning: failed.length
+          ? `Quedó guardado, pero revisá: ${failed.map(s => `${s.step}${s.detail ? ` (${s.detail})` : ''}`).join(', ')}.`
+          : ''
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/agency/admin/clients/:id/whatsapp/numbers', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+      const cfg = normalizeWhatsappConfig(client.whatsappConfig);
+      if (!cfg.wabaId || !cfg.accessToken) {
+        return res.status(400).json({ success: false, error: 'Primero conectá la cuenta (falta WABA ID o token).' });
+      }
+      const numbers = await listWabaPhoneNumbers({ wabaId: cfg.wabaId, accessToken: cfg.accessToken });
+      return res.json({ success: true, numbers });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/whatsapp/disconnect', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    client.whatsappConfig = {
+      ...normalizeWhatsappConfig({}, client.whatsappConfig),
+      enabled: false,
+      accessToken: '',
+      phoneNumberId: '',
+      wabaId: '',
+      displayPhone: '',
+      verifiedName: '',
+      connectedAt: ''
+    };
+    saveAgencyDB(db);
+    return res.json({ success: true, whatsapp: publicWhatsappConfig(client.whatsappConfig) });
   });
 
   app.put('/api/agency/admin/clients/:id/whatsapp', (req, res) => {
@@ -15457,11 +15670,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
       const question = String(req.body?.question || 'Guiame paso a paso para conectar WhatsApp real.').trim();
       const pub = publicWhatsappConfig(client.whatsappConfig);
-      const missing = [];
-      if (!pub.enabled) missing.push('activar la casilla "Habilitar sector WhatsApp"');
-      if (!pub.phoneNumberId) missing.push('Phone Number ID');
-      if (!pub.wabaId) missing.push('WABA ID');
-      if (!pub.hasAccessToken) missing.push('Token de acceso oficial de Meta');
+      const setup = whatsappSetupInfo(req, db);
+      const missing = whatsappMissingSteps(pub);
       const systemPrompt = buildTrainedSystemPrompt('system_auditor', {
         extraRules: 'Sos Lucas Cabrera acompañando al dueño paso a paso para conectar un número REAL de WhatsApp Business (API Oficial de Meta) en este panel. Hablá en español rioplatense claro, cálido, práctico, SIN jerga complicada. Respondé en 3 a 5 líneas cortas concretas indicando exactamente el próximo clic o dato que falta.'
       });
@@ -15469,7 +15679,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         `Cliente: ${client.businessName || client.name}.`,
         `Estado actual: ${pub.connected ? 'CONECTADO' : 'Faltan datos'}.`,
         missing.length ? `Pendiente: ${missing.join(', ')}.` : 'Todo cargado, falta solo verificar el webhook en Meta Developers y mandar un mensaje de prueba.',
-        `Webhook URL: https://autredes.vercel.app/api/agency/whatsapp/webhook (o la dirección pública de tu puente). Verify token: ${pub.verifyToken}.`,
+        `El botón "Conectar WhatsApp con QR" hace todo solo (token, registro del número y webhook).${setup.canUseQr ? '' : ' OJO: falta META_APP_ID/META_APP_SECRET, así que el QR no va a poder completar la conexión.'}`,
+        `Si lo hace a mano: Webhook URL ${setup.webhookUrl}. Verify token: ${pub.verifyToken}.`,
         `Pregunta del dueño: "${question}"`
       ].join('\n');
       const ai = await callFreeLlmApi({ systemPrompt, userPrompt, profile: 'fast', temperature: 0.45, maxTokens: 320, timeoutMs: 20_000 });

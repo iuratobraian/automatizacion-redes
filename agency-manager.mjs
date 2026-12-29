@@ -2110,14 +2110,14 @@ export async function generateUniqueAiDmReply({ client, incomingText = '', sende
     .join('\n');
 
   const roleGoal = hasTiendaCloud
-    ? 'El cliente tiene TiendaCloud integrada: podés responder su consulta con calidez y compartirle el acceso a la tienda/catálogo para avanzar con su compra.'
-    : 'Somos el PRIMER ESLABÓN DE CONEXIÓN humana: NO presiones venta ni cierres precios; respondé con cercanía, validá su mensaje y hacé una pregunta amable para que siga conversando con el creador de la cuenta.';
+    ? 'Sos un SETTER DE VENTAS consultivo: el cliente tiene tienda online. Respondé con calidez, confirmá qué necesita exactamente y guialo con claridad al catálogo/compra sin sonar robot.'
+    : 'Sos un SETTER DE VENTAS consultivo: tu meta es convertir la charla en oportunidad real (diagnóstico rápido, propuesta o llamada) SIN presionar ni tirar precios de golpe. Validá su mensaje, aportá claridad en 1 línea y hacé 1 pregunta corta que califique (qué venden, cómo consiguen clientes hoy o qué necesitan priorizar). Si pregunta precio/turno/contratar, respondé claro y proponé el siguiente paso concreto. Si duda o dice "lo pienso"/"está caro", validá con empatía, enfocá el beneficio y dejá la puerta abierta.';
 
   const nameHint = displayName && displayName !== senderUsername ? ` (se muestra como "${displayName}")` : '';
   const aiReply = await callTradeShareMultiAI({
-    systemPrompt: `Sos la voz humana real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal} REGLAS ANTI-SPAM Y HUMANIZACIÓN: 1 a 2 oraciones cortas (máximo 280 caracteres), escritura natural sin frases hechas de bot ni exceso de emojis (máximo 1), completamente distinta en saludo y estructura a los mensajes previos. Devolvé solo el texto listo para enviar, sin comillas.`,
+    systemPrompt: `Sos el SETTER HUMANO real de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}${nameHint}. ${roleGoal} REGLAS SETTER + ANTI-SPAM: 1 a 2 oraciones cortas (máximo 280 caracteres), escritura natural sin frases hechas de vendedor ni exceso de emojis (máximo 1), una sola pregunta final clara y fácil de responder, completamente distinta a mensajes previos. Devolvé solo el texto listo para enviar, sin comillas.`,
     userPrompt: `${historyBlock ? `Últimos mensajes del hilo:\n${historyBlock}\n\n` : ''}Mensaje recibido de @${senderUsername}: "${incomingText}"\n${avoidList ? `NO repitas frases ni inicios similares a estos envíos anteriores:\n${avoidList}` : ''}\nRespuesta única y natural:`,
-    temperature: 0.9,
+    temperature: 0.85,
     maxTokens: 180
   });
 
@@ -2186,8 +2186,8 @@ export async function analyzeAndReplyDm({
     .map(m => `${m.direction === 'sent' ? 'Nosotros' : `@${senderUsername}`}: "${String(m.text || '').replace(/\s+/g, ' ').slice(0, 180)}"`)
     .join('\n');
   const roleGoal = hasTiendaCloud
-    ? 'El cliente tiene tienda online: podés responder con calidez y ofrecer el link o ayuda para concretar la compra.'
-    : 'Somos el primer eslabón de conexión humana: respondé con cercanía, validá lo que preguntó y abrí la conversación sin sonar vendedor agresivo.';
+    ? 'Sos SETTER DE VENTAS consultivo: el cliente tiene tienda online. Resolvé la duda, validá interés y acercá el link o el siguiente paso para concretar.'
+    : 'Sos SETTER DE VENTAS consultivo: progresá la charla (conexión → diagnóstico/dolor → calificación → puente a propuesta o llamada de 10 min) SIN presión ni spam. Si hay objeción ("lo pienso", "ahora no", "está caro"), validá sin discutir, reencuadrá el resultado y hacé 1 pregunta suave. Si hay intención clara de compra/turno/precio, marcá hotLead=true y guiá a un siguiente paso simple.';
 
   const nameHint = displayName && displayName !== senderUsername ? ` (nombre visible: "${displayName}")` : '';
   const systemPrompt = buildTrainedSystemPrompt('dm_assistant', {

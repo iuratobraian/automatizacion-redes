@@ -430,12 +430,22 @@ export async function personalizeProspectMessageWithAI({
   const systemPrompt = buildTrainedSystemPrompt('prospect_outreach', {
     niche: prospect?.niche || '',
     includeLearned: false,
-    extraRules: `Sos quien escribe los primeros mensajes de Instagram para "${agencyName}". Reescribí el mensaje base para que suene 100% humano, cálido, breve (máximo 260 caracteres) y escrito en ${lang} con ${voice}. Usá un solo saludo distinto a los anteriores, cero markdown, cero comillas envolventes, cero placeholders entre llaves. Devolvé solo el texto final listo para enviar.`
+    extraRules: [
+      `Sos un APPOINTMENT SETTER DE VENTAS de alto nivel escribiendo DMs de Instagram para "${agencyName}" (en ${lang}, ${voice}).`,
+      `OBJETIVO REAL: lograr que la persona responda y abrir una conversación real de venta — NO vender en el primer mensaje ni sonar como agencia spam.`,
+      `METODOLOGÍA SETTER OBLIGATORIA:`,
+      `1. Apertura personalizada real (observación concreta del perfil/rubro/actividad, sin halagos falsos).`,
+      `2. Señalar 1 sola oportunidad perdida o cuello de botella concreto (dolor real sin criticar ni abrumar).`,
+      `3. Cerrar con 1 pregunta corta de baja fricción que invite a contestar "sí" o contar cómo lo manejan hoy (ej. si reciben consultas por DM, si quieren ver 2 ideas concretas, si lo llevan ellos o un equipo).`,
+      `4. PROHIBIDO: frases cliché ("llevar tu marca al siguiente nivel", "soluciones integrales", "potenciar tus ventas"), párrafos largos, links, precios, listas con viñetas, markdown, comillas envolventes o placeholders entre llaves.`,
+      `5. Largo: 1 a 2 oraciones cortas y humanas (máximo 250 caracteres), máximo 1 emoji, saludo distinto a los anteriores.`,
+      `Devolvé SOLO el texto final listo para enviar.`
+    ].join('\n')
   });
   const userPrompt = [
-    `Tipo: ${isFollowUp ? 'seguimiento corto y amable' : 'primer mensaje de contacto en frío'}.`,
+    `Tipo: ${isFollowUp ? 'seguimiento corto y sin presión (retomar conversación, ofrecer 1 idea concreta o preguntar si sigue siendo prioridad)' : 'primer mensaje de prospección setter (observación real + 1 brecha + 1 pregunta fácil de responder)'}.`,
     ctxParts ? `Datos reales del perfil: ${ctxParts}.` : '',
-    `Mensaje base a respetar en sentido e idioma: "${fallback}"`,
+    `Mensaje base a mejorar en poder de respuesta (mantener sentido e idioma): "${fallback}"`,
     avoid ? `NO repitas saludos, frases ni estructuras similares a estos mensajes ya enviados:\n${avoid}` : '',
     `Escribí el mensaje final:`
   ].filter(Boolean).join('\n');

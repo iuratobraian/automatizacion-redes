@@ -23,6 +23,17 @@ import {
   getInstagramPublishingLimit,
   applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
+import {
+  normalizeWhatsappConfig,
+  publicWhatsappConfig,
+  whatsappMissingSteps,
+  defaultVerifyToken,
+  verifyMetaSignature,
+  connectWhatsappFromSignup,
+  listWabaPhoneNumbers,
+  generateWhatsappReply,
+  sendWhatsappCloudText
+} from './_shared/whatsapp-agent.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
 import {
   buildSignedUploadParams,
@@ -135,7 +146,13 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
   next();
 });
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({
+  limit: '25mb',
+  // Copia cruda del cuerpo: Meta firma el webhook de WhatsApp y hay que verificar la firma sobre el texto original
+  verify: (req, _res, buf) => {
+    if (buf?.length && req.originalUrl?.includes('/whatsapp/webhook')) req.rawBody = Buffer.from(buf);
+  }
+}));
 
 const DB_FILE = process.env.KAREN_AGENCY_DB_FILE || '/tmp/karen-agency-db.json';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
@@ -1718,7 +1735,7 @@ app.get('/api/agency/whatsapp/webhook', async (req, res) => {
   const mode = String(req.query['hub.mode'] || '');
   const token = String(req.query['hub.verify_token'] || '');
   const challenge = String(req.query['hub.challenge'] || '');
-  let matches = token === (process.env.WHATSAPP_VERIFY_TOKEN || 'ks_whatsapp_verify');
+  let matches = Boolean(token) && token === defaultVerifyToken();
   if (!matches && token) {
     try {
       const db = await readDB();
@@ -1733,7 +1750,11 @@ app.get('/api/agency/whatsapp/webhook', async (req, res) => {
 
 // Recepción de eventos de WhatsApp Business (ACK inmediato 200 requerido por Meta)
 app.post('/api/agency/whatsapp/webhook', async (req, res) => {
-  res.sendStatus(200);
+  // Firma de Meta: sin esto cualquiera que conozca la URL podría inyectar mensajes falsos
+  const appSecret = String(process.env.META_APP_SECRET || process.env.INSTAGRAM_APP_SECRET || '').trim();
+  const signature = verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), appSecret);
+  if (!signature.ok) return res.sendStatus(403);
+  res.sendStatus(200); // Meta exige el ACK inmediato; el resto sigue en segundo plano
   try {
     const entry = req.body?.entry?.[0]?.changes?.[0]?.value;
     const phoneNumberId = String(entry?.metadata?.phone_number_id || '');
@@ -1745,8 +1766,41 @@ app.post('/api/agency/whatsapp/webhook', async (req, res) => {
     const from = String(msg.from || '');
     const incomingText = String(msg.text?.body || '').trim();
     if (!from || !incomingText) return;
+
+    const history = (Array.isArray(client.whatsappLog) ? client.whatsappLog : [])
+      .filter(l => l.from === from)
+      .slice(0, 3)
+      .reverse()
+      .flatMap(l => [
+        { role: 'user', text: l.incoming || '' },
+        ...(l.reply ? [{ role: 'assistant', text: l.reply }] : [])
+      ]);
+
+    let reply = '';
+    let handoff = false;
+    let sendError = '';
+    if (client.whatsappConfig?.autoReply !== false) {
+      const out = await generateWhatsappReply({ client, incomingText, history, aiFn: callGeminiAI });
+      reply = out.reply || '';
+      handoff = Boolean(out.handoff);
+      if (reply && client.whatsappConfig?.accessToken) {
+        try {
+          await sendWhatsappCloudText({
+            phoneNumberId,
+            accessToken: client.whatsappConfig.accessToken,
+            to: from,
+            text: reply
+          });
+        } catch (err) {
+          sendError = err.message;
+        }
+      } else if (reply) {
+        sendError = 'Sin token de acceso guardado: no se pudo enviar la respuesta.';
+      }
+    }
+
     client.whatsappLog = [
-      { at: new Date().toISOString(), from, incoming: incomingText, reply: '', handoff: false },
+      { at: new Date().toISOString(), from, incoming: incomingText, reply, handoff, ...(sendError ? { error: sendError } : {}) },
       ...(Array.isArray(client.whatsappLog) ? client.whatsappLog : [])
     ].slice(0, 60);
     await saveDB(db);
@@ -1809,6 +1863,193 @@ app.use('/api/agency/admin', (req, res, next) => {
   if (req.path === '/login') return next();
   if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
   next();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 💬 WhatsApp Business Cloud API (Meta) — configuración por cliente
+// ═══════════════════════════════════════════════════════════════
+const WA_DEFAULT_APP_ID = '774728925442791';
+const WA_DEFAULT_CONFIG_ID = '1019039360858666';
+
+function whatsappPublicSetup(req, db) {
+  const meta = resolveMetaConfig(db?.settings);
+  const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  return {
+    appId: meta.appId || process.env.WHATSAPP_APP_ID || WA_DEFAULT_APP_ID,
+    configId: String(process.env.WHATSAPP_EMBEDDED_CONFIG_ID || WA_DEFAULT_CONFIG_ID),
+    // Sin app secret no se puede canjear el código del QR ni validar la firma del webhook
+    canUseQr: Boolean(meta.appId && meta.appSecret),
+    webhookUrl: `${proto}://${req.get('host')}/api/agency/whatsapp/webhook`,
+    verifyToken: defaultVerifyToken()
+  };
+}
+
+function findWhatsappClient(db, id, res) {
+  const client = (db?.clients || []).find(c => c.id === id);
+  if (!client) {
+    res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    return null;
+  }
+  return client;
+}
+
+app.get('/api/agency/admin/clients/:id/whatsapp', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    res.json({
+      success: true,
+      whatsapp: publicWhatsappConfig(client.whatsappConfig),
+      recentLog: Array.isArray(client.whatsappLog) ? client.whatsappLog.slice(0, 20) : [],
+      setup: whatsappPublicSetup(req, db)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/agency/admin/clients/:id/whatsapp', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    client.whatsappConfig = normalizeWhatsappConfig(req.body || {}, client.whatsappConfig);
+    await saveDB(db);
+    res.json({ success: true, whatsapp: publicWhatsappConfig(client.whatsappConfig) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Alta por QR (Embedded Signup de Meta): el navegador trae el código y acá se completa la conexión real
+app.post('/api/agency/admin/clients/:id/whatsapp/connect-code', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    const meta = resolveMetaConfig(db?.settings);
+    if (!meta.appId || !meta.appSecret) {
+      return res.status(400).json({ success: false, error: 'Falta configurar META_APP_ID y META_APP_SECRET en el servidor para poder conectar por QR.' });
+    }
+    const code = String(req.body?.code || '').trim();
+    if (!code) return res.status(400).json({ success: false, error: 'Meta no devolvió el código de autorización.' });
+
+    const out = await connectWhatsappFromSignup({
+      code,
+      wabaId: req.body?.wabaId || '',
+      phoneNumberId: req.body?.phoneNumberId || '',
+      appId: meta.appId,
+      appSecret: meta.appSecret,
+      pin: req.body?.pin || ''
+    });
+
+    client.whatsappConfig = normalizeWhatsappConfig(out.patch, client.whatsappConfig);
+    await saveDB(db);
+
+    const failed = out.steps.filter(s => !s.ok);
+    res.json({
+      success: true,
+      whatsapp: publicWhatsappConfig(client.whatsappConfig),
+      steps: out.steps,
+      warning: failed.length
+        ? `Quedó guardado, pero revisá: ${failed.map(s => `${s.step}${s.detail ? ` (${s.detail})` : ''}`).join(', ')}.`
+        : ''
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Números del WABA, para elegir cuál usar cuando la cuenta tiene más de uno
+app.get('/api/agency/admin/clients/:id/whatsapp/numbers', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    const cfg = normalizeWhatsappConfig(client.whatsappConfig);
+    if (!cfg.wabaId || !cfg.accessToken) {
+      return res.status(400).json({ success: false, error: 'Primero conectá la cuenta (falta WABA ID o token).' });
+    }
+    const numbers = await listWabaPhoneNumbers({ wabaId: cfg.wabaId, accessToken: cfg.accessToken });
+    res.json({ success: true, numbers });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/whatsapp/disconnect', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    client.whatsappConfig = {
+      ...normalizeWhatsappConfig({}, client.whatsappConfig),
+      enabled: false,
+      accessToken: '',
+      phoneNumberId: '',
+      wabaId: '',
+      displayPhone: '',
+      verifiedName: '',
+      connectedAt: ''
+    };
+    await saveDB(db);
+    res.json({ success: true, whatsapp: publicWhatsappConfig(client.whatsappConfig) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/whatsapp/test-reply', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    const message = String(req.body?.message || '').trim();
+    if (!message) return res.status(400).json({ success: false, error: 'Escribí un mensaje de prueba.' });
+    const out = await generateWhatsappReply({
+      client,
+      incomingText: message,
+      history: Array.isArray(req.body?.history) ? req.body.history : [],
+      aiFn: callGeminiAI
+    });
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Guía paso a paso (Lucas Cabrera) mientras se conecta el número real
+app.post('/api/agency/admin/clients/:id/whatsapp/guide', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = findWhatsappClient(db, req.params.id, res);
+    if (!client) return;
+    const pub = publicWhatsappConfig(client.whatsappConfig);
+    const setup = whatsappPublicSetup(req, db);
+    const missing = whatsappMissingSteps(pub);
+    const question = String(req.body?.question || 'Guiame paso a paso para conectar WhatsApp real.').trim().slice(0, 500);
+    const promptText = [
+      'Sos Lucas Cabrera y acompañás al dueño de la agencia a conectar un número REAL de WhatsApp Business (API oficial de Meta) desde este panel.',
+      'Hablá en español rioplatense claro, cálido y práctico, SIN jerga técnica. Respondé en 3 a 5 líneas cortas diciendo exactamente el próximo clic o dato que falta.',
+      `Cliente: ${client.businessName || client.name || 'sin nombre'}.`,
+      `Estado: ${pub.connected ? 'CONECTADO' : 'faltan datos'}.`,
+      missing.length ? `Pendiente: ${missing.join(', ')}.` : 'Está todo cargado: solo falta mandar un mensaje de prueba al número.',
+      `El botón "Conectar WhatsApp con QR" hace todo solo (token, registro del número y webhook).${setup.canUseQr ? '' : ' OJO: hoy el servidor no tiene META_APP_ID/META_APP_SECRET, así que el QR no va a funcionar hasta cargarlos.'}`,
+      `Si lo hace a mano: Webhook URL ${setup.webhookUrl} y token de verificación ${setup.verifyToken}.`,
+      `Pregunta del dueño: "${question}"`
+    ].filter(Boolean).join('\n');
+    let reply = '';
+    try { reply = String(await callGeminiAI({ promptText }) || '').trim(); } catch {}
+    if (!reply) {
+      reply = missing.length
+        ? `Vamos paso a paso 😊 Te falta: ${missing.join(', ')}. Lo más rápido es tocar "Conectar WhatsApp con QR" e iniciar sesión con Meta; si preferís a mano, los datos están en developers.facebook.com → tu App → WhatsApp → Configuración de la API.`
+        : '¡Ya está todo cargado! Mandate un mensaje al número desde otro celular y fijate que Julieta conteste.';
+    }
+    res.json({ success: true, reply, missing, connected: pub.connected, setup });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 app.get('/api/agency/admin/clients/:id/meta/status', async (req, res) => {

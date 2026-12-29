@@ -714,6 +714,32 @@ export async function sendInstagramReply({
   });
 }
 
+/**
+ * Lee conversaciones y mensajes recientes de Instagram Direct vía API oficial.
+ * Requiere el permiso `instagram_business_manage_messages`.
+ */
+export async function getInstagramConversations({
+  accessToken,
+  igUserId = 'me',
+  limit = 20,
+  messagesPerThread = 15,
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  if (!accessToken) throw new Error('Falta accessToken.');
+  const safeLimit = Math.max(1, Math.min(50, Number(limit) || 20));
+  const safeMsgs = Math.max(1, Math.min(25, Number(messagesPerThread) || 15));
+  const fields = `id,updated_time,participants,messages.limit(${safeMsgs}){id,message,from,to,created_time}`;
+  const data = await graphRequest(`${apiVersion}/${igUserId}/conversations`, {
+    accessToken,
+    query: {
+      platform: 'instagram',
+      fields,
+      limit: safeLimit
+    }
+  });
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
 function normalizeIgUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }

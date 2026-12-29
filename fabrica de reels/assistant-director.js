@@ -736,25 +736,38 @@
     }
   }
 
-  /** Recorta el silencio inicial y final del audio generado por TTS para que la voz arranque al instante. */
+  /** Recorta el silencio inicial y final del audio generado por TTS usando energía RMS (inmune a clics) para que la voz arranque al instante. */
   function trimAudioSilence(buffer, wordTimings = []) {
     if (!buffer || typeof buffer.getChannelData !== 'function') return { buffer, wordTimings, dur: Number(buffer?.duration) || 0, leadTrim: 0 };
     const sr = buffer.sampleRate || 24000;
     const src = buffer.getChannelData(0);
     if (!src || src.length < sr * 0.2) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
-    const win = Math.max(1, Math.floor(sr * 0.015));
-    let peak = 0;
-    for (let k = 0; k < src.length; k++) { const a = Math.abs(src[k]); if (a > peak) peak = a; }
-    if (peak < 0.01) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
-    const thr = Math.max(0.01, peak * 0.06);
-    let first = 0;
-    while (first < src.length - win && Math.abs(src[first]) < thr) first++;
-    let last = src.length - 1;
-    while (last > first + win && Math.abs(src[last]) < thr) last--;
-    const leadPad = Math.floor(sr * 0.015);
+    const win = Math.max(1, Math.floor(sr * 0.02));
+    const rmsList = [];
+    let peakRms = 0;
+    for (let off = 0; off < src.length; off += win) {
+      const end = Math.min(src.length, off + win);
+      let sum = 0;
+      for (let k = off; k < end; k++) sum += src[k] * src[k];
+      const rms = Math.sqrt(sum / Math.max(1, end - off));
+      rmsList.push(rms);
+      if (rms > peakRms) peakRms = rms;
+    }
+    if (peakRms < 0.008) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
+    const thr = Math.max(0.012, peakRms * 0.08);
+    let firstWin = -1;
+    for (let k = 0; k < rmsList.length - 1; k++) {
+      if (rmsList[k] >= thr && rmsList[k + 1] >= thr * 0.75) { firstWin = k; break; }
+    }
+    let lastWin = -1;
+    for (let k = rmsList.length - 1; k >= 1; k--) {
+      if (rmsList[k] >= thr && rmsList[k - 1] >= thr * 0.75) { lastWin = k; break; }
+    }
+    if (firstWin < 0 || lastWin < firstWin) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
+    const leadPad = Math.floor(sr * 0.02);
     const tailPad = Math.floor(sr * 0.04);
-    const startIdx = Math.max(0, first - leadPad);
-    const endIdx = Math.min(src.length, last + tailPad);
+    const startIdx = Math.max(0, firstWin * win - leadPad);
+    const endIdx = Math.min(src.length, (lastWin + 1) * win + tailPad);
     if (endIdx - startIdx < Math.floor(sr * 0.15)) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
     const sliced = src.slice(startIdx, endIdx);
     const leadTrim = startIdx / sr;
