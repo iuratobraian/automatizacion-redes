@@ -60,6 +60,7 @@ import { mountAiToolsRoutes } from './routes/ai-tools-routes.mjs';
 import { mountCarouselConfigRoutes } from './routes/carousel-config-routes.mjs';
 import { mountChatgptCarouselRoutes } from './routes/chatgpt-carousel-routes.mjs';
 import { mountSalaTrabajoRoutes } from './routes/sala-trabajo-routes.mjs';
+import { mountTeamChatRoutes } from './routes/team-chat-routes.mjs';
 // Tiempo máximo de los bots de Instagram lanzados como proceso aparte (al vencer se cortan y guardan lo hecho).
 const DM_ROUND_TIMEOUT_MS = 20 * 60_000;
 const BOT_PROCESS_TIMEOUT_MS = 45 * 60_000;
@@ -90,7 +91,7 @@ import { AVATAR_PHRASE_FUNCTIONS } from './avatar-phrase-kit.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
-import { postTeamMessage, readTeamChat, runGrowthRoundtable, runPostProductionDebrief, runBrainSupervision, replyToOwnerMessage, shouldRunDailyRoundtable, shouldRunContinuousRoundtable } from './team-chat-bus.mjs';
+import { postTeamMessage, runGrowthRoundtable, runBrainSupervision, shouldRunDailyRoundtable, shouldRunContinuousRoundtable } from './team-chat-bus.mjs';
 import {
   listIdeas as listVideoIdeas,
   addIdea as addVideoIdea,
@@ -690,86 +691,11 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ═══════════════════════════════════════════════════════════════
   const teamChatPath = path.join(DATA_DIR, 'team-chat-history.json');
   let roundtableBusy = false;
-
-  app.get('/api/agency/admin/team-chat', (req, res) => {
-    try {
-      const limit = Number(req.query?.limit) || 60;
-      const room = String(req.query?.room || 'all').trim().toLowerCase();
-      return res.json({ success: true, ...readTeamChat({ room, limit, filePath: teamChatPath }) });
-    } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
-  });
-
-  app.get('/api/agency/admin/team-chat/brain', (req, res) => {
-    try {
-      const snap = readTeamChat({ room: 'cerebro', limit: 40, filePath: teamChatPath });
-      return res.json({ success: true, brainRules: snap.brainRules || [], messages: snap.messages || [], lastSupervisionAt: snap.lastSupervisionAt });
-    } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
-  });
-
-  app.post('/api/agency/admin/team-chat/message', (req, res) => {
-    try {
-      const { from, text, tag, room, engine } = req.body || {};
-      const entry = postTeamMessage({ from, text, tag, room, engine, filePath: teamChatPath });
-      if (!entry) return res.status(400).json({ success: false, error: 'Mensaje vacío.' });
-      return res.json({ success: true, message: entry });
-    } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
-  });
-
-  app.post('/api/agency/admin/team-chat/post-production', async (req, res) => {
-    if (roundtableBusy) return res.json({ success: true, queued: false, busy: true });
-    roundtableBusy = true;
-    try {
-      const body = req.body || {};
-      const out = await runPostProductionDebrief({
-        niche: String(body.niche || '').trim().slice(0, 80) || 'general',
-        okCount: Math.max(0, Math.trunc(Number(body.okCount) || 0)),
-        failCount: Math.max(0, Math.trunc(Number(body.failCount) || 0)),
-        avgScore: body.avgScore != null && Number.isFinite(Number(body.avgScore)) ? Number(body.avgScore) : null,
-        issues: Array.isArray(body.issues) ? body.issues.slice(0, 5) : [],
-        filePath: teamChatPath
-      });
-      return res.json({ success: true, ...out });
-    } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    } finally {
-      roundtableBusy = false;
-    }
-  });
-
-  app.post('/api/agency/admin/team-chat/roundtable', async (req, res) => {
-    if (roundtableBusy) return res.status(429).json({ success: false, error: 'Ya hay una ronda de aprendizaje en curso.' });
-    roundtableBusy = true;
-    try {
-      const db = readAgencyDB();
-      const queueItems = contentQueue.list();
-      const niche = String(req.body?.niche || '').trim().slice(0, 80);
-      const topic = String(req.body?.topic || '').trim().slice(0, 160);
-      const out = await runGrowthRoundtable({ niche, topic, db, queueItems, filePath: teamChatPath });
-      return res.json({ success: true, ...out });
-    } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    } finally {
-      roundtableBusy = false;
-    }
-  });
-
-  app.post('/api/agency/admin/team-chat/send', async (req, res) => {
-    try {
-      const text = String(req.body?.text || '').trim();
-      if (!text) return res.status(400).json({ success: false, error: 'Escribí un mensaje para el equipo.' });
-      const db = readAgencyDB();
-      const queueItems = contentQueue.list();
-      const out = await replyToOwnerMessage({ text, db, queueItems, filePath: teamChatPath });
-      return res.json({ success: true, ...out });
-    } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
+  // Chat del equipo de IAs: mensajes, cerebro, post-producción y mesa redonda → routes/team-chat-routes.mjs
+  mountTeamChatRoutes(app, {
+    teamChatPath,
+    get roundtableBusy() { return roundtableBusy; }, set roundtableBusy(v) { roundtableBusy = v; },
+    contentQueue
   });
 
   // ═══════════════════════════════════════════════════════════════
