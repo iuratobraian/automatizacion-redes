@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import zlib from 'zlib';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createSplitStore } from './_shared/split-db-store.mjs';
+import { applyRetention } from './_shared/db-retention.mjs';
 import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
@@ -827,6 +828,8 @@ function cloudinaryVideoThumb(url) {
 
 function compactAgencyDb(db) {
   if (!db || typeof db !== 'object') return db;
+  // Mismas reglas por fecha que la PC: lo viejo sale y una copia vieja no lo trae de vuelta (la PC lo archiva)
+  try { applyRetention(db); } catch (e) { console.warn('[RETENCION]', e.message); }
   if (Array.isArray(db.notifications) && db.notifications.length > 80) {
     db.notifications = db.notifications.slice(0, 80);
   }

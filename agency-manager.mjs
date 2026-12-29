@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { normalizeNicheDossier } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { uploadBase64ToCloudinaryShared } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
+import { applyRetention } from './karen-agency-vercel/api/_shared/db-retention.mjs';
 import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 import { prepayQuote } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 import { callFreeLlmApi, extractJsonFromText, checkPromptInjectionWithGuard } from './llm-router.mjs';
@@ -1070,6 +1071,42 @@ function cloudinaryVideoThumb(url) {
   return out;
 }
 
+// Archivo local de lo que sale de la base viva por antigüedad: una línea JSON por publicación, por cliente.
+// Se guarda una sola vez por id aunque una copia vieja de la nube la vuelva a traer.
+export const AGENCY_ARCHIVE_DIR = path.join(DATA_DIR, 'archivo');
+const archivedIdsByFile = new Map();
+function archivedIdsFor(file) {
+  if (archivedIdsByFile.has(file)) return archivedIdsByFile.get(file);
+  const ids = new Set();
+  try {
+    for (const m of fs.readFileSync(file, 'utf-8').matchAll(/"id":"(post_[^"]+)"/g)) ids.add(m[1]);
+  } catch {}
+  archivedIdsByFile.set(file, ids);
+  return ids;
+}
+export function archiveRetiredPosts(retired = []) {
+  const byClient = new Map();
+  for (const { clientId, post } of retired) {
+    if (!post?.id) continue;
+    const safe = String(clientId || 'sin-cliente').replace(/[^a-z0-9_-]/gi, '');
+    if (!byClient.has(safe)) byClient.set(safe, []);
+    byClient.get(safe).push(post);
+  }
+  if (!byClient.size) return;
+  fs.mkdirSync(AGENCY_ARCHIVE_DIR, { recursive: true });
+  for (const [safe, posts] of byClient) {
+    const file = path.join(AGENCY_ARCHIVE_DIR, `publicaciones-${safe}.jsonl`);
+    const ids = archivedIdsFor(file);
+    const lines = [];
+    for (const p of posts) {
+      if (ids.has(p.id)) continue;
+      ids.add(p.id);
+      lines.push(JSON.stringify({ ...p, archivedLocallyAt: new Date().toISOString() }));
+    }
+    if (lines.length) fs.appendFileSync(file, lines.join('\n') + '\n', 'utf-8');
+  }
+}
+
 /**
  * Compacta la base de la agencia para evitar saturar disco, red o base en la nube:
  * - Elimina miniaturas base64 (`data:image/...`) de posts (reemplaza por URL liviana de Cloudinary o limpia)
@@ -1077,6 +1114,13 @@ function cloudinaryVideoThumb(url) {
  */
 export function compactAgencyDb(db) {
   if (!db || typeof db !== 'object') return db;
+  // Lo viejo (descartadas >3 días, archivadas >30, publicadas >60) sale de la base viva y va al archivo local.
+  // El freno de pérdidas masivas sabe que estas salidas son a propósito (__retiredPostIds).
+  try {
+    const { retired, retiredPostIds } = applyRetention(db);
+    if (retired.length) archiveRetiredPosts(retired);
+    Object.defineProperty(db, '__retiredPostIds', { value: retiredPostIds, enumerable: false, configurable: true, writable: true });
+  } catch (e) { console.warn('[RETENCION]', e.message); }
   if (Array.isArray(db.notifications) && db.notifications.length > 80) {
     db.notifications = db.notifications.slice(0, 80);
   }
@@ -1239,6 +1283,8 @@ export function findMassPostLoss(currentText, nextDb, limit = MASS_LOSS_LIMIT) {
     for (const p of c?.posts || []) if (p?.id) keep.add(p.id);
     for (const id of c?.deletedPostIds || []) keep.add(String(id || '').trim());
   }
+  // Retiradas por antigüedad (db-retention): salen a propósito y quedan en el archivo local
+  for (const id of nextDb?.__retiredPostIds || []) keep.add(id);
   const lost = [...currentIds].filter(id => !keep.has(id));
   return lost.length > limit ? { lost: lost.length, before: currentIds.size, sample: lost.slice(0, 5) } : null;
 }

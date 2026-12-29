@@ -2,6 +2,7 @@
 // Movido tal cual desde mountAgencyRoutes (agency-routes.mjs); el estado compartido llega por `deps`.
 import fs from 'fs';
 import path from 'path';
+import { gzipSync } from 'zlib';
 import { startIdleChromeReaper } from '../chrome-profiles.mjs';
 import {
   readAgencyDB, computeClientBotConfig, addAdminNotification, saveAgencyDB, CLIENT_UPLOADS_DIR,
@@ -862,6 +863,28 @@ export function mountAutomationSchedulers(app, deps) {
     };
     setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 60_000).unref();
     setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
+
+    // Alarma de tamaño: la nube (Vercel) no acepta pedidos de más de 4,5 MB. Lo que viaja es la base comprimida;
+    // si pasa los 3 MB se avisa una vez por día para actuar antes de que se corte la sincronización (29-dic).
+    const SYNC_ALERT_BYTES = Math.max(500_000, Number(process.env.KS_SYNC_ALERT_BYTES) || 3_000_000);
+    let lastSizeAlertDay = '';
+    const runDbSizeAlarmTick = () => {
+      try {
+        const db = readAgencyDB();
+        const { agencyProspects, agencyProspectRuns, factoryLibrary, ...light } = db;
+        const bytes = gzipSync(Buffer.from(JSON.stringify({ db: light }))).length;
+        const day = localDay(new Date());
+        if (bytes < SYNC_ALERT_BYTES || lastSizeAlertDay === day) return;
+        lastSizeAlertDay = day;
+        const mb = (bytes / 1e6).toFixed(2);
+        console.warn(`[BASE] ⚠️ La base comprimida pesa ${mb} MB (la nube corta en 4,5 MB).`);
+        updateAgencyDB(fresh => {
+          addAdminNotification(fresh, { type: 'db_size_alert', message: `⚠️ La base de datos comprimida ya pesa ${mb} MB y la nube acepta hasta 4,5 MB. Hay que achicarla antes de que deje de sincronizar.` });
+        });
+      } catch (e) { console.warn('[BASE]', e.message); }
+    };
+    setTimeout(runDbSizeAlarmTick, 5 * 60_000).unref();
+    setInterval(runDbSizeAlarmTick, 60 * 60_000).unref();
 
     // Agente Estratega de Calendario (Sofía Mendoza): cada 2 h audita choques, sobrecargas o piezas sin fecha y ordena solo si hace falta
     let calOptBusy = false;
