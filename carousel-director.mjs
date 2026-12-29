@@ -9,6 +9,7 @@ import { callFreeLlmApi } from './llm-router.mjs';
 import { evaluateContentQuality } from './gemini-decisions.mjs';
 import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { renderEditorialCarouselSlide } from './carousel-slide-renderer.mjs';
+import { recordContentOutcome } from './content-learning-loop.mjs';
 
 const SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
 
@@ -178,6 +179,18 @@ export async function buildCarouselPlanWithAI({
         apiKey
       }
     ).catch(() => null);
+    if (quality && client?.id) {
+      // Circuito de aprendizaje: la nota de Gemini de este carrusel alimenta el próximo de la misma cuenta
+      recordContentOutcome({
+        clientId: client.id,
+        kind: 'quality',
+        format: 'carrusel',
+        hook: slides[0]?.headline || '',
+        score: quality.score,
+        reasons: (quality.weakestAreas || []).map(a => `Área floja: ${a}`),
+        source: 'carousel-director'
+      });
+    }
     return {
       title: String(res.json.title || folderName).trim().slice(0, 80),
       archetype,

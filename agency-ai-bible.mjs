@@ -19,6 +19,8 @@ import {
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { getEvolutionState, getActiveBrainRules } from './evolution-memory.mjs';
 import { buildAcademyBlock } from './team-academy.mjs';
+import { buildKnowledgeBlock } from './agent-knowledge-base.mjs';
+import { buildClientLearningBlock } from './content-learning-loop.mjs';
 
 export const AGENCY_BIBLE_VERSION = '3.0';
 
@@ -383,10 +385,17 @@ export function buildTrainedSystemPrompt(role = 'carousel_director', {
   extraRules = '',
   includeLearned = true,
   evolutionPath,
-  academyPath
+  academyPath,
+  learningPath,
+  format = ''
 } = {}) {
   const parts = [];
   parts.push(ROLE_INSTRUCTIONS[role] || ROLE_INSTRUCTIONS.carousel_director);
+  // Base de conocimiento del oficio (cómo reparte Instagram, ganchos, estructuras, errores) + voz de la cuenta
+  try {
+    const knowledge = buildKnowledgeBlock(role, { client });
+    if (knowledge) parts.push(knowledge);
+  } catch {}
   // Academia del equipo: oficio senior del rol + su cuaderno de lecciones (enseñadas por compañeros o por fallas reales)
   if (includeLearned) {
     try {
@@ -446,6 +455,13 @@ export function buildTrainedSystemPrompt(role = 'carousel_director', {
     const learned = getRecentLearnedRules({ niche, limit: 4, evolutionPath });
     if (learned.length) {
       parts.push(`APRENDIZAJE VIVO GUARDADO DEL NICHO:\n- ${learned.join('\n- ')}`);
+    }
+    // Circuito de aprendizaje por cuenta: métricas reales, decisiones de Gemini y descartes de esta cuenta
+    if (client && typeof client === 'object') {
+      try {
+        const accountLearning = buildClientLearningBlock(client, { role, format, ...(learningPath ? { filePath: learningPath } : {}) });
+        if (accountLearning) parts.push(accountLearning);
+      } catch {}
     }
   }
 
