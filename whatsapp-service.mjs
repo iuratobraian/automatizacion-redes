@@ -7,6 +7,7 @@
  */
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { classifyPrivateMessage } from './gemini-decisions.mjs';
 
 export function normalizeWhatsappConfig(raw = {}, prev = {}) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -52,7 +53,8 @@ export async function generateWhatsappReply({
   client = {},
   incomingText = '',
   history = [],
-  llmFn = callFreeLlmApi
+  llmFn = callFreeLlmApi,
+  classifyFn = classifyPrivateMessage
 } = {}) {
   const text = String(incomingText || '').trim();
   if (!text) return { reply: '', handoff: false, model: '' };
@@ -64,6 +66,28 @@ export async function generateWhatsappReply({
       reply: '¡Perfecto! Ya le aviso a una persona del equipo para que siga tu consulta ahora mismo.',
       handoff: true,
       model: 'regla-derivacion'
+    };
+  }
+
+  // Clasificación rápida (Gemini Decisions) para detectar derivación humana, reclamo, spam o lead caliente
+  const classification = typeof classifyFn === 'function'
+    ? await classifyFn(text, { channel: 'whatsapp', niche: client.niche || 'general', history }).catch(() => null)
+    : null;
+  if (classification?.needsHuman) {
+    return {
+      reply: '¡Gracias por avisarnos! Ya le paso tu mensaje a una persona del equipo para que te ayude de forma directa.',
+      handoff: true,
+      model: classification.engine || 'decisions',
+      classification
+    };
+  }
+  if (classification?.isSpamOrAbuse && classification.spamScore >= 85) {
+    return {
+      reply: '',
+      handoff: false,
+      blockedSpam: true,
+      model: classification.engine || 'decisions',
+      classification
     };
   }
 
@@ -102,7 +126,12 @@ export async function generateWhatsappReply({
   const reply = String(res?.text || '').replace(/^["'“”]+|["'“”]+$/g, '').trim().slice(0, 500)
     || cfg.welcomeMessage;
 
-  return { reply, handoff: false, model: res?.model || 'respaldo' };
+  return {
+    reply,
+    handoff: false,
+    model: res?.model || 'respaldo',
+    classification: classification || null
+  };
 }
 
 /**

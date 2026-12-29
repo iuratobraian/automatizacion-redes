@@ -3875,6 +3875,25 @@ details > summary { outline-offset: 4px; }
 .menu-item.ks-busy::after { margin-left: auto; }
 @keyframes ks-spin { to { transform: rotate(360deg); } }
 
+/* ── Cartel/loader global de espera ("No cierres ni recargues") ── */
+.ks-wait-overlay { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 9, 18, .72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.ks-wait-overlay.on { opacity: 1; pointer-events: auto; }
+.ks-wait-card { width: min(440px, 94vw); background: linear-gradient(165deg, #131927, #0b0f19); border: 1px solid rgba(245, 185, 66, .35); border-radius: 20px; padding: 26px 24px; text-align: center; box-shadow: 0 26px 80px rgba(0, 0, 0, .65); color: #f8fafc; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+.ks-wait-ring { width: 46px; height: 46px; margin: 0 auto 14px; border-radius: 50%; border: 3.5px solid rgba(245, 185, 66, .2); border-top-color: #f5b942; animation: ks-spin .85s linear infinite; }
+.ks-wait-title { font-size: 16px; font-weight: 800; line-height: 1.3; margin: 0 0 6px; color: #fff; }
+.ks-wait-detail { font-size: 12.8px; color: #cbd5e1; line-height: 1.45; margin: 0 0 14px; }
+.ks-wait-warn { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 12px; border-radius: 12px; background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 185, 66, .38); color: #fde68a; font-size: 12px; font-weight: 700; line-height: 1.35; }
+.ks-wait-elapsed { margin-top: 10px; font-size: 11px; color: #94a3b8; }
+
+/* ── Etiquetas y cartel de duplicadas / ya usadas en galería ── */
+.gallery-dup-pill { position: absolute; left: 6px; bottom: 52px; z-index: 5; max-width: calc(100% - 14px); padding: 2px 7px; border-radius: 6px; background: rgba(185, 28, 28, .92); border: 1px solid rgba(252, 165, 165, .55); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gallery-used-pill { position: absolute; left: 6px; top: 34px; z-index: 5; padding: 2px 6px; border-radius: 6px; background: rgba(6, 95, 70, .92); border: 1px solid rgba(110, 231, 183, .45); color: #d1fae5; font-size: 9.5px; font-weight: 700; line-height: 1.25; }
+.gallery-folder-dup-badge { position: absolute; top: 8px; right: 8px; z-index: 5; padding: 3px 8px; border-radius: 999px; background: rgba(185, 28, 28, .94); border: 1px solid rgba(252, 165, 165, .6); color: #fff; font-size: 10px; font-weight: 800; box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
+.gallery-folder-used-badge { position: absolute; top: 8px; left: 8px; z-index: 5; padding: 3px 7px; border-radius: 999px; background: rgba(6, 95, 70, .92); border: 1px solid rgba(110, 231, 183, .5); color: #d1fae5; font-size: 9.5px; font-weight: 700; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.gallery-album-warn-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 13px; margin-bottom: 12px; border-radius: 12px; background: rgba(185, 28, 28, .12); border: 1px solid rgba(248, 113, 113, .38); color: #fecaca; font-size: 12.2px; line-height: 1.4; }
+.gallery-album-warn-banner.is-used-only { background: rgba(16, 185, 129, .1); border-color: rgba(52, 211, 153, .35); color: #d1fae5; }
+.gallery-card-pro.is-duplicate { outline: 2px solid rgba(248, 113, 113, .85); outline-offset: -2px; }
+
 /* ── Panel de administración con el diseño aprobado (admin-design.js) ── */
 body.ksd { background: var(--ks-ground) !important; color: var(--ks-text); font-family: 'Plus Jakarta Sans', sans-serif; }
 body.ksd:not(.ks-fabrica-open) .topbar.ks-top, body.ksd .scroll-progress { display: none !important; }
@@ -6635,6 +6654,7 @@ dialog.admin-gallery-dialog[data-mode="grid"] .ag-thumbs { display: none; }
 #ksdRoot .kst-ibtn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: 0 0 auto; padding: 0; border-radius: 999px; border: 1px solid rgba(var(--md-on-surface-rgb), .15); background: var(--md-surface-ctr); color: var(--md-on-surface); cursor: pointer; text-decoration: none; box-shadow: none; }
 #ksdRoot .kst-ibtn .ksx-ic { font-size: 18px; }
 #ksdRoot .kst-ibtn.pri { background: var(--md-primary-ctr); border-color: transparent; color: var(--md-on-primary-ctr); }
+#ksdRoot .kst-ibtn.on { background: var(--md-secondary-ctr, var(--md-surface-high)); border-color: var(--md-secondary, rgba(var(--md-on-surface-rgb), .3)); color: var(--md-secondary, var(--md-on-surface)); }
 #ksdRoot .kst-ibtn.ok { background: var(--md-tertiary-ctr); border-color: transparent; color: var(--md-on-tertiary-ctr); }
 #ksdRoot .kst-ibtn.lg { width: 36px; height: 36px; }
 #ksdRoot .kst-ibtn:hover { opacity: .9; }
@@ -6992,3 +7012,11 @@ button.kst-cell:focus-visible .kst-cell-t { opacity: 0; }
   body.ksd .ksd-mat { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)) !important; }
   body.ksd .ksx-g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 }
+
+/* ── Dibujos animados (ficha del cliente) ─────────────────────────────── */
+.kst-bar.is-alert > div { background: linear-gradient(to right, #dc2626, #f97316); }
+.ksdib-field { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(var(--ks-ink-rgb), 0.14); background: var(--ks-card); color: var(--ks-text); font-size: 13px; font-family: inherit; resize: vertical; }
+.ksdib-field:disabled { opacity: 0.65; }
+.ksdib-reel { width: 100%; max-width: 260px; aspect-ratio: 9/16; object-fit: cover; border-radius: 14px; background: #000; }
+.ksdib-clips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ksdib-clips video { width: 120px; aspect-ratio: 9/16; object-fit: cover; border-radius: 10px; background: #000; }

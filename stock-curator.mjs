@@ -6,6 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { callFreeLlmApi } from './llm-router.mjs';
+import { filterStockCandidatesWithDecision } from './gemini-decisions.mjs';
+import { generateCloudflareImage } from './cloudflare-image-studio.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { searchStock, pixabayKey, pexelsKey } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 
@@ -218,6 +220,25 @@ Devolvé SOLO JSON válido: {"query":"2 a 4 palabras en inglés"}`
 }
 
 async function askAiCurator({ candidates, query, phrase, niche, need, fetchImpl, apiKey }) {
+  // 1) Primera pasada ultrarrápida con API de Decisiones (0 tokens de salida, ~150 ms)
+  const decided = await filterStockCandidatesWithDecision({
+    candidates,
+    query,
+    phrase,
+    niche,
+    need,
+    fetchImpl,
+    apiKey
+  }).catch(() => null);
+  if (decided && Array.isArray(decided.picked) && decided.picked.length > 0) {
+    return {
+      picked: decided.picked,
+      rejectedReason: decided.rejectedCount > 0 ? `${decided.rejectedCount} descartados por el clasificador visual` : '',
+      betterQuery: '',
+      model: decided.engine
+    };
+  }
+
   const compact = candidates.slice(0, 24).map(it => ({
     id: String(it.id),
     source: it.source || 'pixabay',
@@ -315,6 +336,7 @@ export async function curateStockMedia({
   let curatedByAi = false;
   let aiModel = '';
   let pickedItems = [];
+  let generatedFallbackItem = null;
 
   if (candidates.length > 0) {
     const ai = await askAiCurator({ candidates, query: queryUsed, phrase, niche, need: targetNeed, fetchImpl, apiKey });
@@ -373,6 +395,41 @@ export async function curateStockMedia({
           }
         }
       }
+    }
+  }
+
+  // Si no hubo coincidencia real en el stock, generar escena editorial a medida gratis con Cloudflare
+  if (
+    pickedItems.length === 0 &&
+    fetchImpl === fetch &&
+    process.env.CLOUDFLARE_ACCOUNT_ID &&
+    process.env.CLOUDFLARE_API_TOKEN &&
+    String(process.env.DISABLE_CLOUDFLARE_STOCK_FALLBACK || '') !== '1' &&
+    (String(phrase || '').trim().length >= 8 || queryUsed.length >= 4)
+  ) {
+    const cfOut = await generateCloudflareImage({
+      prompt: String(phrase || queryUsed).trim(),
+      niche: niche || 'general',
+      format: 'story',
+      model: 'auto',
+      clientId: clientId || 'reels',
+      purpose: 'reel-escena'
+    }).catch(() => null);
+    if (cfOut?.ok && cfOut.item?.url) {
+      generatedFallbackItem = {
+        id: `cf-${cfOut.item.id}`,
+        source: `cloudflare-${cfOut.item.model}`,
+        kind: 'photo',
+        url: cfOut.item.url,
+        thumb: cfOut.item.url,
+        width: cfOut.item.width,
+        height: cfOut.item.height,
+        tags: `${niche} ${queryUsed} editorial`,
+        generatedByCloudflare: true
+      };
+      pickedItems.push(generatedFallbackItem);
+      curatedByAi = true;
+      aiModel = `cloudflare/${cfOut.item.model}`;
     }
   }
 

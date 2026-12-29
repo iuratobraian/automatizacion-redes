@@ -1338,12 +1338,19 @@
       .map(id => ({ id, label: NICHES[id].label, chips: NICHES[id].chips.slice() }));
   }
 
+  const FINANCE_CONCEPT_NICHES = new Set(['trading', 'dinero', 'finanzas']);
+
   function conceptFromText(text, nicheId) {
     const s = norm(text);
     if (!s) return '';
     for (const [re, q] of PHRASE_CONCEPTS) {
       if (!re.test(s)) continue;
-      // Evitar conceptos de lujo extremo en nichos clínicos/mascotas si aparece una palabra accidental
+      // Evitar conceptos de trading/finanzas en nichos no financieros (ej. "error" o "perdidos" en bienestar/marketing)
+      if (!FINANCE_CONCEPT_NICHES.has(nicheId) && /red stock chart|stock market chart|wall street exchange|bitcoin crypto/.test(q)) {
+        if (q === 'red stock chart') return 'person stressed desk';
+        continue;
+      }
+      // Evitar conceptos de lujo extremo en nichos clínicos/mascotas/bienestar si aparece una palabra accidental
       if (!LUXURY_OK_NICHES.has(nicheId) && /luxury sports car|yacht|jet ski|private jet|mansion/.test(q)) continue;
       return q;
     }

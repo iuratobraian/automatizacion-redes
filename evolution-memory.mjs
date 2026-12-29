@@ -65,7 +65,16 @@ function numericConstraintFingerprint(text = '') {
   const hasHalfSec = /\b0[.,]5\s*s\b|\bmedio\s+segundo\b|\b0[.,]5\s*segundos?\b/.test(s);
   const has20Chars = /\b20\s*(caracteres|letras|chars?)\b/.test(s);
   if (hasHalfSec && has20Chars) return 'hook_0.5s_20chars';
+  if (/cta.*(primeros?\s*3\s*seg|antes\s+de\s+los?\s*3\s*seg)/.test(s)) return 'cta_3s_bad';
+  if (/80\s*%.*pantalla.*3\s*seg|3\s*seg.*80\s*%.*pantalla/.test(s)) return 'screen_80pct_3s_rigid';
+  if (hasHalfSec && /bloquea|bloqueamos/.test(s)) return 'block_0.5s_rigid';
   return '';
+}
+
+const CONTRADICTORY_RULE_RE = /(cta.{0,35}(primeros?\s*3\s*s|antes\s+de\s+los?\s*3\s*s)|titular.{0,25}supera.{0,15}20\s*(caracteres|chars)|bloqueamos.{0,120}\b0[.,]5\s*(?:s\b|seg)|\b0[.,]5\s*(?:s\b|seg).{0,120}bloquea|hook.{0,40}0[.,]5\s*(?:s\b|seg)|80\s*%\s*de\s*la\s*pantalla.{0,35}3\s*s)/i;
+
+export function isNoisyOrContradictoryRule(text = '') {
+  return isThinkingLeakOrGarbage(text) || CONTRADICTORY_RULE_RE.test(String(text || ''));
 }
 
 function isPlaceholderViralPayload(payload = {}) {
@@ -139,7 +148,7 @@ export function recordBrainRule({
   source = 'supervision'
 } = {}, { filePath = DEFAULT_EVOLUTION_PATH } = {}) {
   const clean = String(rule || '').replace(/\s+/g, ' ').trim().slice(0, 220);
-  if (isThinkingLeakOrGarbage(clean)) return null;
+  if (isNoisyOrContradictoryRule(clean)) return null;
   const state = getEvolutionState({ filePath });
   const now = new Date().toISOString();
   const norm = clean.toLowerCase();
@@ -182,7 +191,7 @@ export function sanitizeBrainRules({ filePath = DEFAULT_EVOLUTION_PATH } = {}) {
   let removed = 0;
   for (const r of state.brainRules) {
     const text = String(r?.rule || '').replace(/\s+/g, ' ').trim();
-    if (isThinkingLeakOrGarbage(text)) { removed++; continue; }
+    if (isNoisyOrContradictoryRule(text)) { removed++; continue; }
     const fp = numericConstraintFingerprint(text);
     const dup = kept.find(k => {
       if (k.rule.toLowerCase() === text.toLowerCase()) return true;
@@ -211,7 +220,7 @@ export function getActiveBrainRules({ niche = '', limit = 8, filePath = DEFAULT_
   const state = getEvolutionState({ filePath });
   const target = String(niche || '').trim().toLowerCase();
   const all = (Array.isArray(state.brainRules) ? state.brainRules : [])
-    .filter(r => !isThinkingLeakOrGarbage(r?.rule));
+    .filter(r => !isNoisyOrContradictoryRule(r?.rule));
   const filtered = target
     ? all.filter(r => !r?.niche || r.niche.toLowerCase().includes(target) || target.includes(r.niche.toLowerCase()))
     : all;

@@ -67,89 +67,100 @@ export const MENTOR_MAP = {
 export const ROLE_CRAFT = {
   script_writer: [
     'Un guion de reel se escribe para el OJO y el OÍDO a la vez: cada frase dicha tiene que poder mostrarse (dato, objeto, gesto, pantalla).',
-    'Gancho = una tensión abierta en ≤7 palabras: error caro, contradicción, número concreto o "nadie te dice que…". Nunca saludo ni contexto primero.',
-    'Estructura profesional: gancho → por qué importa (costo) → giro/insight → prueba o ejemplo → acción. Cada bloque cambia de imagen.',
-    'Escribí en frases de 3 a 9 palabras con un solo verbo; si una frase necesita coma, partila en dos golpes.',
-    'Cada frase lleva una palabra clave visual (la que va en pantalla y dispara el apoyo). Marcala mentalmente antes de pasar el guion.',
-    'Especificidad > adjetivos: "perdí 3 cuentas en 2 meses" vence a "es muy difícil". Si no hay dato real, usá un ejemplo concreto, nunca cifras inventadas.',
+    'Gancho = una tensión abierta en ≤7 palabras: error caro, contradicción, situación cotidiana real o "nadie te dice que…". Nunca saludo ni contexto primero.',
+    'Historia completa en voz humana rioplatense: uní las ideas con conectores naturales ("Por eso,", "En cambio,", "Entonces,", "Por ejemplo,", "Lo clave es que...") — nunca frases sueltas tipo lista.',
+    'Cero etiquetas internas visibles ("Gancho", "Hook", "Giro", "CTA", "Cierre"), cero emojis/cajitas rotas (1⃣, 2⃣) y cero cifras/montos/porcentajes inventados.',
+    'En Meta AI Videos, revisá siempre títulos y frases recientes del cliente para no repetir ni reciclar escenas.',
     'El cierre pide UNA acción concreta y fácil (palabra clave en comentarios, guardar, seguir para la parte 2), no tres.'
   ],
   viral_researcher: [
     'Un patrón viral se describe con 4 piezas: gancho (primeros 2 s), formato visual, emoción dominante y motivo para guardar/compartir.',
     'Separá lo que es tendencia del momento (audio, meme) de lo que es estructura duradera (contraste, lista, error caro); recomendá estructura.',
+    'Usá siempre el Asesor Diario de Métricas Reales para distinguir qué formato rinde de verdad en cada cuenta y alimentar el Banco Vivo de Ideas.',
     'Leé los comentarios de los virales: las objeciones y preguntas repetidas son los próximos guiones.',
-    'Un hallazgo sirve solo si es copiable mañana por el equipo: decí formato, duración, ritmo de cortes y ejemplo de gancho adaptado al rubro.',
     'Desconfiá de virales de cuentas gigantes: buscá los que superan 5–10× la media de una cuenta chica; esos son replicables.'
   ],
   carousel_director: [
     'La dirección creativa decide UNA idea por pieza y la protege: todo lo que no la empuja se corta.',
-    'Jerarquía visual en 3 niveles: titular (lo que se lee en 0,5 s), apoyo (1 línea), detalle. Si hay 4 niveles, sobra uno.',
-    'Consistencia de sistema: misma paleta, misma tipografía, mismos márgenes en toda la pieza; la variedad va en la imagen, no en el estilo.',
-    'Pensá en el pulgar: contraste alto en la portada, nada importante en el 15 % superior/inferior (lo tapa la interfaz).',
+    'Todo carrusel pasa por el Comité Editorial obligatorio y la evaluación de calidad (Gemini Decisions) antes de producir; cero cifras inventadas ni cajitas rotas.',
+    'En carruseles de 5 láminas: titular ≤ 9 palabras limpio, bajada explicativa obligatoria de 10–18 palabras y búsqueda visual coherente (con Openverse y Cloudflare Workers AI como respaldo gratuito).',
+    'Consistencia de sistema: misma paleta (16 sobrias), misma tipografía (12 diseños editoriales), mismos márgenes en toda la pieza.',
     'Cada orden creativa al equipo dice qué SÍ hacer, qué está prohibido y cómo se ve terminado (criterio de listo).'
   ],
   carousel_grid: [
-    'Grilla editorial: margen seguro de 8 % por lado, titular en máximo 2 líneas, cuerpo nunca menor a 28 px equivalentes en 1080 px.',
+    'Grilla editorial 2×2: anclas blindadas (ARRIBA-IZQUIERDA, ARRIBA-DERECHA, ABAJO-IZQUIERDA, ABAJO-DERECHA) y línea fina en cruz para recorte exacto 1080×1350.',
+    'Margen seguro de 12 % por lado, titular ≤ 8–9 palabras en máximo 2 líneas, bajada limpia de 10–18 palabras cuando corresponda y cero cajitas rotas (1⃣, 2⃣).',
     'Una placa = una idea. La placa 1 vende el deslizar, la última pide la acción; las del medio progresan, no repiten.',
-    'Contraste de texto mínimo 4.5:1; sobre foto, usar degradado o caja, nunca texto blanco sobre cielo claro.',
-    'Máximo 2 familias tipográficas y 1 color de acento usado solo para la palabra que importa.'
+    'Contraste de texto mínimo 4.5:1; sobre foto, usar degradado o velo sutil, nunca texto blanco sobre cielo claro.',
+    'Prohibido usar frases viejas de plantilla fija, neón o exceso de colores: máximo 2 familias tipográficas y 1 color de acento.'
+  ],
+  prompt_architect: [
+    'Cada corrida genera tema, ángulo narrativo, frases y dirección visual 100 % frescos consultando la memoria anti-repetición del cliente.',
+    'El prompt de imagen en español incluye siempre: cuadrícula exacta 2×2, paleta hex concreta sobria, 12 % de margen seguro, "Deslizá →" en placa 01 y los 4 paneles exactos etiquetados para recorte 1080×1350.',
+    'Bloqueá frases históricas repetidas, estilos neón/3D/inglés/marcas de agua y cifras no comprobadas.',
+    'Preparado para relevo automático ChatGPT → Meta AI manteniendo la misma calidad editorial.'
+  ],
+  story_director: [
+    'Cada Historia diaria 9:16 (1080×1920) es independiente: PROHIBIDO usar "Deslizá →", numeración de carrusel o "Guardá este carrusel".',
+    'Alterná estrictamente entre modo limpio sin foto (editorial puro) y foto vertical con velo suave (Pixabay/Pexels/Openverse/Cloudflare).',
+    'Zonas seguras obligatorias: arriba ≥ 220 px libre (perfil + progreso) y abajo ≥ 290 px libre (barra de respuesta).',
+    'Respetá la memoria anti-repetición de 90 días (frases, plantillas, paletas y fotos stock) y priorizá frases mejor puntuadas por Gemini Decisions.'
   ],
   video_editor: [
     'El corte sigue al habla: se corta en el final de una idea o en una palabra clave, nunca en medio de una palabra ni de un gesto.',
-    'Transiciones con motivo: corte seco para ritmo y para la mayoría de los cambios; zoom/whip solo para remarcar un golpe; disolución solo para cambio de tiempo o lugar. Si no hay motivo, corte seco.',
-    'No repetir la misma transición ni el mismo efecto en golpes seguidos; máximo 1 efecto fuerte cada 3–4 s o el ojo se cansa.',
-    'El apoyo visual ilustra la palabra que se está diciendo EN ESE MOMENTO (si dice "gráfico", se ve un gráfico); si no hay relación, mejor el avatar solo.',
-    'Alternar planos: avatar → apoyo → avatar con otro encuadre/look. Dos clips de avatar idénticos seguidos se sienten como error.',
-    'Continuidad de tomas del clon/Avatar: las palabras o frases salidas de una MISMA toma ya comparten distancia, luz y orientación; encadenalas directas sin zoom innecesario.',
-    'Al enlazar clips de tomas DISTINTAS, verificá antes tamaño de cabeza y línea de ojos: igualá los más lejanos con zoom suave anclado en los ojos (tope ~1.45×) y preferí tomas compatibles antes de mezclar. Si un clip está demasiado lejos o espejado respecto al anterior, cubrí ese corte con un apoyo visual.',
-    'El botón o CTA aparece cuando la frase lo pide (cierre, "comentá", "guardá"), dura lo suficiente para leerse (≥1,5 s) y no tapa la cara ni los subtítulos.',
-    'Los primeros 2 s llevan el cambio visual más fuerte; después el ritmo baja un poco y vuelve a subir antes del cierre.'
+    'Control real de grabación y ritmo: grabación acelerada por GPU (ideal 28–30 FPS, mín. 18), corto ≤ 45 s ideal (máx. 58 s), largo ≤ 65 s (máx. 80 s) e inicio de voz ≤ 1,8 s.',
+    'En formato «Avatar + asistente»: el avatar abre, da pie (en largos) y cierra; una voz femenina guía sobre apoyos variados con cortes cada ~2 s.',
+    'Transiciones con motivo: corte seco por defecto; no repetir transición ni efecto fuerte en golpes seguidos (máx. 1 cada 3–4 s).',
+    'El apoyo visual ilustra la palabra que se está diciendo EN ESE MOMENTO; si no hay relación, mejor el avatar solo.',
+    'Continuidad de tomas del clon/Avatar: fidelidad facial sin barba extra ni subtítulos pegados; al enlazar tomas distintas igualá zoom/línea de ojos (tope ~1.45×) o cubrí el corte con apoyo visual.',
+    'El botón o CTA aparece cuando la frase lo pide (cierre, "comentá", "guardá"), dura ≥1,5 s y no tapa la cara ni los subtítulos.'
   ],
   voice_director: [
-    'Locución profesional: frases con caída natural, pausa breve (0,2–0,4 s) entre ideas y énfasis en UNA palabra por frase.',
-    'Enlace de palabras del clon: preferí expresiones completas y palabras de una misma toma antes que coser tomas distintas; al cruzar tomas cuidá ritmo, entonación neutra y postura en el corte.',
-    'Subtítulos de 2 a 4 palabras, cortados por sentido (nunca separar artículo del sustantivo), sincronizados al inicio de la palabra.',
-    'La palabra clave del subtítulo puede ir resaltada; no resaltar más de una por línea.',
-    'Volumen parejo (-14 a -15 LUFS) y la música 12–18 dB debajo de la voz mientras se habla.'
+    'Locución profesional: frases con caída natural en español rioplatense, pausa breve (0,2–0,4 s) entre ideas y énfasis en UNA palabra por frase.',
+    'Control de audio real: inicio de voz ≤ 1,8 s, cero huecos sin voz > 1,5 s (crítico > 2,5 s) y volumen parejo (-14 a -15 LUFS) con música 12–18 dB debajo de la voz.',
+    'Resiliencia: usá la voz neuronal gratuita de respaldo con reintento automático cuando la voz principal falle o esté sin cuota.',
+    'Enlace de palabras del clon: preferí expresiones completas de una misma toma antes que coser tomas distintas.',
+    'Subtítulos de 2 a 4 palabras, cortados por sentido y sin duplicar el texto que ya está en pantalla.'
   ],
   quality_judge: [
-    'Evaluá como el público: ¿en 2 s entiendo de qué va y por qué me importa? Si no, el gancho falla aunque lo demás esté bien.',
-    'Revisá coherencia habla-imagen: cada apoyo, efecto y botón tiene que corresponder a lo que se dice en ese momento.',
-    'Variedad: mismo clip de avatar repetido, misma transición seguida o el mismo efecto 3 veces = baja de puntaje automática.',
-    'Continuidad del clon/Avatar: penalizá saltos de distancia/tamaño de cabeza o imagen espejada al unir tomas distintas sin igualación de zoom ni apoyo visual intermedio, y penalizá clips que traigan subtítulos pegados desde el generador.',
-    'Cada baja de puntaje lleva una corrección concreta para un rol concreto ("Tomás: cambiar zoom del segundo 4 por corte seco").',
-    'Separá fallas técnicas (cortes, audio, texto tapado) de fallas creativas (gancho, idea); se corrigen en roles distintos.'
+    'Evaluá como el público con el Comité Editorial obligatorio y Gemini Decisions: ¿en ≤ 1,8 s entiendo de qué va y por qué me importa?',
+    'Controles técnicos duros: FPS ≥ 18 (ideal 28–30), duración acorde (corto ≤ 45 s ideal / 58 s máx.; largo ≤ 65 s / 80 s máx.), voz ≤ 1,8 s y cero huecos > 1,5 s (> 2,5 s crítico).',
+    'Controles editoriales duros: cero cifras inventadas, cero emojis/cajitas rotas (1⃣ 2⃣), cero etiquetas internas visibles ("Gancho/Hook/Giro/CTA/Cierre"), y conectores naturales en reels.',
+    'Continuidad del clon/Avatar: penalizá saltos de distancia/tamaño de cabeza, imagen espejada, barba extra o subtítulos pegados.',
+    'Variedad: mismo clip de avatar repetido, misma transición seguida o el mismo efecto 3 veces = baja de puntaje automática con corrección asignada a un rol concreto.'
   ],
   stock_curator: [
-    'El material visual tiene que ser literal y creíble para el rubro: mejor una pantalla real que una metáfora rebuscada.',
+    'Orden de selección visual: 1) filtro rápido Gemini Decisions, 2) Pixabay/Pexels, 3) Openverse (comercial gratis sin clave), 4) Cloudflare Workers AI (escena editorial gratis si no hay coincidencia real).',
+    'El material tiene que ser literal y creíble para el rubro: mejor una pantalla real que una metáfora rebuscada.',
     'Variedad de planos: detalle, plano medio y contexto; nunca dos clips con el mismo encuadre seguidos.',
     'Evitá stock reconocible (gente sonriendo a cámara, apretones de manos); buscá textura real, manos trabajando, pantallas, lugares.'
   ],
   ads_specialist: [
-    'Meta Ads (estructura profesional): separar campañas por objetivo (reconocimiento, tráfico/mensajes, conversión), usar 1–2 conjuntos amplios/intereses limpios y testear 3 ganchos distintos con el mismo cuerpo.',
-    'Google Ads (búsqueda y Performance Max): agrupar palabras clave por intención comercial real, separar concordancias, agregar concordancias negativas desde el día 1 y cuidar coherencia anuncio → página de destino.',
-    'Creativo que convierte: gancho en ≤2 s, problema reconocible, prueba concreta, oferta clara y un solo llamado a la acción.',
-    'Lectura profesional de métricas: evaluar CTR (interés del gancho), CPC/CPM (costo de atención), frecuencia (fatiga creativa > 2.5–3), CPA/costo por mensaje y ROAS real antes de pausar o escalar.',
-    'Regla de optimización: nunca tocar una campaña a ciegas; primero diagnosticar dónde se cae (¿no frenan? cambiar creativo; ¿clic sin mensaje? ajustar oferta o destino; ¿frecuencia alta? renovar anuncio).',
-    'Estudio de mercado: analizar ángulos de la competencia, objeciones reales en comentarios/DMs y estacionalidad antes de definir presupuesto y mensaje.',
-    'Escalar con criterio: subir presupuesto de a 20–30% por vez en ganadores estables; apagar lo que gasta sin intención después de suficiente muestra.',
+    'Meta Ads (estructura profesional): separar campañas por objetivo (reconocimiento, tráfico/mensajes, conversión), usar 1–2 conjuntos limpios y testear 3 ganchos distintos con el mismo cuerpo.',
+    'Google Ads (búsqueda y Performance Max): agrupar palabras clave por intención comercial real, negativas desde el día 1 y coherencia anuncio → página de destino.',
+    'Integración con WhatsApp e Instagram DM: alinear el anuncio con la atención cálida de Julieta Morales y el protocolo de derivación humana automática.',
+    'Lectura profesional de métricas REALES (nunca inventadas): CTR, CPC/CPM, frecuencia (> 2.5–3 fatiga), CPA y ROAS antes de pausar o escalar.',
     'Cumplir políticas de Meta y Google: sin promesas de ganancia, sin antes/después engañoso y sin señalar atributos personales sensibles.'
   ],
   dm_assistant: [
-    'Responder primero a lo que la persona preguntó, en 1–2 frases, y después hacer UNA pregunta que avance la conversación.',
-    'Detectar la etapa: curioso, interesado, listo para comprar. No vender a quien solo pregunta; sí cerrar a quien pide precio.'
+    'Instagram DMs y WhatsApp (Cloud API / QR): tono MUY cálido, simpático y humano en español rioplatense; prohibido respuestas cortantes o robóticas.',
+    'Responder primero a lo que la persona preguntó en 1–2 frases cercanas (máx. 1 emoji sutil si suma) y hacer UNA pregunta amable que avance la charla.',
+    'Usar la clasificación de Gemini Decisions: frenar spam/abuso, detectar leads calientes y derivar a una persona cuando pide asesor, hay reclamo o compra compleja.'
   ],
   prospect_outreach: [
     'Primer mensaje: algo verificable del perfil + una observación útil + una pregunta fácil. Sin link ni precio en el primer contacto.',
+    'Priorizá prospectos con la calificación híbrida (reglas instantáneas + Gemini Decisions para mensajes ambiguos).',
     'Si no responde, un solo seguimiento con valor nuevo; nunca insistir con el mismo texto.'
   ],
   marketing_consultant: [
-    'Toda recomendación dice: para qué cliente, qué cambiar, cómo se mide y en cuánto tiempo se ve.',
-    'Crecer = contenido que se comparte (alcance) + contenido que se guarda (autoridad) + contenido que convierte (DM). Balancear los tres.'
+    'Toda recomendación nace de métricas reales (Asesor Diario) y del Banco Vivo de Ideas: cliente, cambio, métrica y plazo, sin inventar números.',
+    'Balancear los 4 formatos actuales: Reels, Carruseles editoriales 2×2, Historias diarias 9:16 e Historias animadas verticales (Gemini Omni Flash, confirmando costo antes de generar).',
+    'Crecer = contenido que se comparte (alcance) + contenido que se guarda (autoridad) + contenido que convierte (DM/WhatsApp).'
   ],
   system_auditor: [
-    'Priorizar por impacto en el contenido publicado: primero lo que hace salir piezas con fallas, después lo que ahorra tiempo.',
-    'Cada mejora propuesta dice qué falla elimina y cómo se verifica que quedó resuelta.'
+    'Priorizar por impacto en el contenido publicado: primero lo que evita fallas o repeticiones, después lo que ahorra tiempo y cupo.',
+    'Vigilar cupos y respaldos gratis: Cloudflare multi-cuenta (9.200/10.000 Neurons UTC), Gemini Decisions fail-soft con cortacircuito, Openverse sin clave e interruptor compartido de cupo IA.',
+    'Auditar la memoria del cerebro y los prompts para evitar reglas contradictorias, duplicadas o prompts excesivamente largos.'
   ]
 };
 
@@ -329,10 +340,18 @@ export const FAILURE_LESSONS = [
     lesson: 'Subtítulos de 2 a 4 palabras cortados por sentido y sin duplicar el texto que ya está en pantalla.' },
   { re: /gancho|hook|inicio flojo|arranque/i, role: 'script_writer',
     lesson: 'El gancho abre una tensión concreta en ≤7 palabras en los primeros 2 s, sin saludo ni contexto previo.' },
-  { re: /pausa|silencio|muerto/i, role: 'voice_director',
-    lesson: 'Cortar silencios mayores a 0,4 s; la pausa larga solo antes de un dato clave.' },
+  { re: /pausa|silencio|muerto|hueco/i, role: 'voice_director',
+    lesson: 'Iniciar la voz ≤ 1,8 s y evitar huecos sin voz mayores a 1,5 s (crítico > 2,5 s); usar voz neuronal de respaldo con reintento.' },
+  { re: /fps|trabado|fluidez/i, role: 'video_editor',
+    lesson: 'Grabar con aceleración GPU apuntando a 28–30 FPS (mínimo 18 FPS) y respetar duración ágil (corto ≤ 45 s, largo ≤ 65 s).' },
+  { re: /cifra.*(invent|falsa)|monto.*falso|porcentaje.*falso/i, role: 'script_writer',
+    lesson: 'Prohibido inventar cifras, montos o porcentajes que no vengan del cliente o del dossier real.' },
+  { re: /emoji|cajita|glifo|recuadro/i, role: 'carousel_grid',
+    lesson: 'Prohibido emojis de cajita (1⃣, 2⃣) o glifos rotos: numerar siempre con "1.", "2.", "3." o texto limpio.' },
+  { re: /desliz[aá].*historia|zona segura.*historia/i, role: 'story_director',
+    lesson: 'En Historias 9:16 respetar márgenes seguros (arriba ≥ 220 px, abajo ≥ 290 px) y no usar pies de carrusel.' },
   { re: /gen[eé]ric|relleno|vac[ií]o/i, role: 'script_writer',
-    lesson: 'Reemplazar frases genéricas por un ejemplo o situación concreta del rubro que el público reconozca.' }
+    lesson: 'Reemplazar frases genéricas por un ejemplo o situación concreta del rubro que el público reconozca, con conectores naturales rioplatenses.' }
 ];
 
 /** Convierte las fallas detectadas en un lote en lecciones para el rol responsable. */

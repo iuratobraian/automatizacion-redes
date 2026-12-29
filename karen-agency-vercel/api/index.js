@@ -34,7 +34,7 @@ import {
   uploadBase64ToCloudinaryShared
 } from './_shared/cloudinary.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
-import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
+import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum, mediaDedupeKey, collectUsedMediaRefs, findSafeDuplicateUploadIds } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas, polishReelScripts } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
 import {
@@ -844,6 +844,20 @@ function compactAgencyDb(db) {
         if (httpsAlt) p.mediaUrl = httpsAlt;
       }
     }
+    // Limpiar ítems basura de Google Fotos (avatares/íconos sin /pw/) que no estén usados en posts, y miniaturas base64 pesadas con URL https
+    if (Array.isArray(c.uploads)) {
+      c.uploads = c.uploads.filter(u => !(
+        u && u.provider === 'google-photos' &&
+        (!Array.isArray(u.usedInPostIds) || u.usedInPostIds.length === 0) &&
+        /^https:\/\/lh[3-6]\.googleusercontent\.com\//i.test(String(u.url || '')) &&
+        !/\/pw\//i.test(String(u.url || ''))
+      ));
+      for (const u of c.uploads) {
+        if (u && typeof u.thumbnailUrl === 'string' && /^data:/i.test(u.thumbnailUrl) && u.thumbnailUrl.length > 20000 && /^https:\/\//i.test(String(u.url || ''))) {
+          u.thumbnailUrl = '';
+        }
+      }
+    }
     // Lo más nuevo va adelante (unshift): antes slice(-150) guardaba los 150 más viejos y borraba cada DM nuevo.
     if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.filter((d, i) => i < 150 || d?.status === 'queued_reply');
     if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.filter((d, i) => i < 150 || d?.status === 'queued_reply');
@@ -1026,6 +1040,7 @@ function sanitizeClient(c) {
   safe.igApiProvider = c.igApiProvider || 'auto';
   safe.metaTesterStatus = c.metaTester?.status || null;
   safe.metaTesterInvitedAt = c.metaTester?.invitedAt || null;
+  safe.metaTesterHandle = c.metaTester?.handle ? String(c.metaTester.handle).replace(/^@+/, '').trim() : null;
   safe.enabledPanels = computeClientEnabledPanels(c);
   safe.botConfig = computeClientBotConfig(c);
   safe.driveConnected = Boolean(driveRefreshToken);
@@ -1511,12 +1526,28 @@ app.put('/api/agency/client/account', async (req, res) => {
 
   const { igHandle, niche, category, accountType, brandTone, targetAudience, aiContentBrief, accessNotes, storyAutoOverlays } = req.body || {};
   if (igHandle) {
+    const prevHandle = String(client.igHandle || '').replace(/^@+/, '').trim();
     const cleanHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
     if (cleanHandle) {
       client.igHandle = cleanHandle;
       client.sessionFile = `instagram_auth_${cleanHandle}.json`;
       if (client.socialAccounts?.instagram) {
         client.socialAccounts.instagram = { ...client.socialAccounts.instagram, handle: cleanHandle };
+      }
+      if (prevHandle.toLowerCase() !== cleanHandle.toLowerCase()) {
+        const testerHandle = String(client.metaTester?.handle || '').replace(/^@+/, '').trim().toLowerCase();
+        if (client.metaTester && (!testerHandle || testerHandle !== cleanHandle.toLowerCase())) {
+          delete client.metaTester;
+        }
+        const metaUser = String(client.metaInstagram?.username || client.metaInstagramUsername || '').replace(/^@+/, '').trim().toLowerCase();
+        if ((client.metaInstagram || client.metaInstagramConnected) && metaUser && metaUser !== cleanHandle.toLowerCase()) {
+          delete client.metaInstagram;
+          delete client.metaInstagramUsername;
+          delete client.metaInstagramId;
+          delete client.metaInstagramExpiresAt;
+          client.metaInstagramConnected = false;
+          client.metaInstagramDisconnectedAt = new Date().toISOString();
+        }
       }
       client.socialAccountsUpdatedAt = new Date().toISOString();
     }
@@ -2029,6 +2060,121 @@ app.get('/api/agency/client/instagram/credential-key', async (req, res) => {
   });
 });
 
+const igHandleVerifyCache = new Map();
+const IG_HANDLE_CACHE_TTL_MS = 10 * 60_000;
+
+function normalizeCleanIgHandle(raw) {
+  return String(raw || '').trim().replace(/^@+/, '').trim();
+}
+
+function isValidIgHandleFormat(raw) {
+  const s = String(raw || '').trim();
+  if (!s || /@/.test(s)) return false;
+  if (/^\d+$/.test(s)) return false;
+  if (!/^[a-zA-Z0-9._]{1,30}$/.test(s)) return false;
+  if (s.startsWith('.') || s.endsWith('.') || s.includes('..')) return false;
+  return true;
+}
+
+async function verifyInstagramHandle(rawHandle) {
+  const clean = normalizeCleanIgHandle(rawHandle);
+  if (!isValidIgHandleFormat(clean)) {
+    return {
+      validFormat: false,
+      exists: false,
+      username: clean,
+      error: 'El usuario de Instagram solo puede tener letras, números, puntos y guiones bajos (sin espacios, emails ni teléfono).'
+    };
+  }
+  const cacheKey = clean.toLowerCase();
+  const cached = igHandleVerifyCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { ...cached.result, cached: true };
+  }
+  let result = null;
+  try {
+    const resp = await fetch(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(clean)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'x-ig-app-id': '936619743392459',
+        Accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(6000)
+    });
+    if (resp.status === 404) {
+      result = { validFormat: true, exists: false, username: clean, verifiedVia: 'ig_web' };
+    } else if (resp.ok) {
+      const ct = String(resp.headers.get('content-type') || '');
+      if (ct.includes('json')) {
+        const data = await resp.json().catch(() => null);
+        const u = data?.data?.user;
+        if (u && u.username) {
+          result = {
+            validFormat: true,
+            exists: true,
+            username: u.username,
+            fullName: u.full_name || '',
+            profilePicUrl: u.profile_pic_url || '',
+            isPrivate: Boolean(u.is_private),
+            verifiedVia: 'ig_web'
+          };
+        } else if (data?.data && data.data.user === null) {
+          result = { validFormat: true, exists: false, username: clean, verifiedVia: 'ig_web' };
+        }
+      }
+    }
+  } catch {}
+
+  if (!result) {
+    try {
+      const resp = await fetch(`https://www.instagram.com/${encodeURIComponent(clean)}/`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html'
+        },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (resp.status === 404) {
+        result = { validFormat: true, exists: false, username: clean, verifiedVia: 'ig_html' };
+      } else if (resp.ok) {
+        const html = await resp.text().catch(() => '');
+        const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
+        const title = titleMatch ? titleMatch[1] : '';
+        if (title && new RegExp(`\\(@${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`, 'i').test(title)) {
+          result = { validFormat: true, exists: true, username: clean, fullName: title.split('(@')[0].trim(), verifiedVia: 'ig_html' };
+        }
+      }
+    } catch {}
+  }
+
+  if (!result) {
+    result = {
+      validFormat: true,
+      exists: null,
+      username: clean,
+      warning: 'No pudimos verificarlo automáticamente en este momento; revisá letra por letra que sea exacto.'
+    };
+  }
+  igHandleVerifyCache.set(cacheKey, { expiresAt: Date.now() + IG_HANDLE_CACHE_TTL_MS, result });
+  return result;
+}
+
+app.get('/api/agency/instagram/verify-handle', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const isAdmin = isValidAdminToken(token);
+    if (!isAdmin) {
+      const db = await readDB();
+      const client = (db.clients || []).find(c => c.token === token);
+      if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const result = await verifyInstagramHandle(req.query?.handle || '');
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/agency/client/instagram/credential', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
@@ -2037,9 +2183,39 @@ app.post('/api/agency/client/instagram/credential', async (req, res) => {
   const keyId = String(req.body?.enc?.keyId || '');
   if (!/^[A-Za-z0-9+/=]{200,1200}$/.test(data)) return res.status(400).json({ success: false, error: 'Dato cifrado inválido.' });
   if (keyId !== db.settings?.igCredKey?.keyId) return res.status(409).json({ success: false, error: 'La llave de seguridad cambió. Recargá la página y volvé a intentar.' });
+  const rawUser = normalizeCleanIgHandle(req.body?.username || '');
+  if (rawUser && isValidIgHandleFormat(rawUser)) {
+    const prevHandle = normalizeCleanIgHandle(client.igHandle || '');
+    if (prevHandle.toLowerCase() !== rawUser.toLowerCase()) {
+      client.igHandle = rawUser;
+      client.sessionFile = `instagram_auth_${rawUser}.json`;
+      client.socialAccounts = {
+        ...(client.socialAccounts || {}),
+        instagram: { ...(client.socialAccounts?.instagram || {}), handle: rawUser }
+      };
+      const testerHandle = normalizeCleanIgHandle(client.metaTester?.handle || '').toLowerCase();
+      if (client.metaTester && (!testerHandle || testerHandle !== rawUser.toLowerCase())) {
+        delete client.metaTester;
+      }
+      const metaUser = normalizeCleanIgHandle(client.metaInstagram?.username || client.metaInstagramUsername || '').toLowerCase();
+      if ((client.metaInstagram || client.metaInstagramConnected) && metaUser && metaUser !== rawUser.toLowerCase()) {
+        delete client.metaInstagram;
+        delete client.metaInstagramUsername;
+        delete client.metaInstagramId;
+        delete client.metaInstagramExpiresAt;
+        client.metaInstagramConnected = false;
+        client.metaInstagramDisconnectedAt = new Date().toISOString();
+      }
+      client.socialAccountsUpdatedAt = new Date().toISOString();
+    }
+    if (req.body?.verified === true) {
+      client.igHandleVerified = true;
+      client.igHandleVerifiedAt = new Date().toISOString();
+    }
+  }
   client.igCredential = { data, keyId, savedAt: new Date().toISOString() };
   await saveDB(db);
-  res.json({ success: true, savedAt: client.igCredential.savedAt });
+  res.json({ success: true, savedAt: client.igCredential.savedAt, igHandle: client.igHandle || '' });
 });
 
 app.post('/api/agency/client/instagram/preferences', async (req, res) => {
@@ -5801,20 +5977,34 @@ app.put('/api/agency/admin/clients/:id/social-accounts', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-  const prevHandle = String(client.igHandle || '').replace(/^@/, '').trim();
-  if (req.body?.igHandle !== undefined) client.igHandle = String(req.body.igHandle).replace(/^@/, '').trim();
+  const prevHandle = String(client.igHandle || '').replace(/^@+/, '').trim();
+  if (req.body?.igHandle !== undefined) client.igHandle = String(req.body.igHandle).replace(/^@+/, '').trim();
   if (typeof req.body?.storyAutoOverlays === 'boolean') client.storyAutoOverlays = req.body.storyAutoOverlays;
   if (req.body?.socialAccounts && typeof req.body.socialAccounts === 'object') {
     client.socialAccounts = { ...(client.socialAccounts || {}), ...req.body.socialAccounts };
     if (req.body.igHandle === undefined && req.body.socialAccounts.instagram?.handle !== undefined) {
-      client.igHandle = String(req.body.socialAccounts.instagram.handle).replace(/^@/, '').trim();
+      client.igHandle = String(req.body.socialAccounts.instagram.handle).replace(/^@+/, '').trim();
     }
     if (client.socialAccounts.instagram && typeof client.socialAccounts.instagram === 'object') {
       client.socialAccounts.instagram = { ...client.socialAccounts.instagram, handle: client.igHandle || '' };
     }
   }
-  if (client.igHandle && client.igHandle !== prevHandle) {
-    client.sessionFile = `instagram_auth_${client.igHandle}.json`;
+  const nextHandle = String(client.igHandle || '').replace(/^@+/, '').trim();
+  if (nextHandle && nextHandle.toLowerCase() !== prevHandle.toLowerCase()) {
+    client.sessionFile = `instagram_auth_${nextHandle}.json`;
+    const testerHandle = String(client.metaTester?.handle || '').replace(/^@+/, '').trim().toLowerCase();
+    if (client.metaTester && (!testerHandle || testerHandle !== nextHandle.toLowerCase())) {
+      delete client.metaTester;
+    }
+    const metaUser = String(client.metaInstagram?.username || client.metaInstagramUsername || '').replace(/^@+/, '').trim().toLowerCase();
+    if ((client.metaInstagram || client.metaInstagramConnected) && metaUser && metaUser !== nextHandle.toLowerCase()) {
+      delete client.metaInstagram;
+      delete client.metaInstagramUsername;
+      delete client.metaInstagramId;
+      delete client.metaInstagramExpiresAt;
+      client.metaInstagramConnected = false;
+      client.metaInstagramDisconnectedAt = new Date().toISOString();
+    }
   }
   client.socialAccountsUpdatedAt = new Date().toISOString();
   await saveDB(db);
@@ -6092,6 +6282,7 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
 
   const resp = await fetch(cleanUrl, {
     redirect: 'follow',
+    signal: AbortSignal.timeout(20_000),
     headers: {
       'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
       'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8'
@@ -6101,16 +6292,16 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     throw new Error(`No se pudo abrir el álbum de Google Photos (HTTP ${resp.status}). Verificá que sea público.`);
   }
   const html = await resp.text();
-  // Google cambia el formato del HTML y puede usar lh3/lh4/lh5/lh6, con o sin /pw/.
-  // Extraemos las URLs de todas las variantes y quitamos el tamaño (=w1600, =s0, etc.)
-  // para no depender de la primera tanda de miniaturas que entrega el álbum.
-  const googlePhotoMatches = html
-    .replaceAll('\\/', '/')
-    .match(/https:\/\/lh[3-6]\.googleusercontent\.com\/(?:pw\/)?[A-Za-z0-9_\/-]+/g) || [];
-  // Cada elemento con su tipo (foto o video); si Google cambia el formato, se sigue con la búsqueda de siempre
+  // Cada elemento con su tipo (foto o video); si Google cambia el formato, fallback estricto solo /pw/ (evita íconos de perfil).
   const albumItems = parseGooglePhotosAlbum(html);
   const typeByBase = new Map(albumItems.map(it => [it.base, it.type]));
-  const baseUrls = [...new Set([...albumItems.map(it => it.base), ...googlePhotoMatches.map(url => url.replace(/=.*$/, ''))])];
+  let baseUrls = [...new Set(albumItems.map(it => it.base))];
+  if (baseUrls.length === 0) {
+    const googlePhotoMatches = html
+      .replaceAll('\\/', '/')
+      .match(/https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]+/g) || [];
+    baseUrls = [...new Set(googlePhotoMatches.map(url => url.replace(/=.*$/, '')))];
+  }
   if (baseUrls.length === 0) {
     throw new Error('No se encontraron fotos en ese enlace. Asegurate de que el álbum compartido sea público y tenga fotos.');
   }
@@ -6137,11 +6328,15 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     'Álbum Google Photos'
   ).slice(0, 80);
 
-  const existingBaseUrls = new Set(
-    client.uploads
-      .map(u => String(u.url || '').split('=')[0])
-      .filter(Boolean)
-  );
+  const existingByKey = new Map();
+  for (const u of client.uploads) {
+    if (!u || u.status === 'trashed') continue;
+    const k = mediaDedupeKey(u);
+    if (!k) continue;
+    if (!existingByKey.has(k)) existingByKey.set(k, []);
+    existingByKey.get(k).push(u);
+  }
+  const { usedIds, usedKeys } = collectUsedMediaRefs(client);
 
   if (validFormat === 'photo_bank') {
     const hasRealName = Boolean(resolvedAlbumName && resolvedAlbumName !== 'Álbum Google Photos');
@@ -6155,9 +6350,34 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   }
 
   const imported = [];
+  let duplicatesCount = 0;
+  let alreadyUsedCount = 0;
+  const duplicateAlbumNamesSet = new Set();
+  const seenInThisRun = new Set();
   for (const baseUrl of baseUrls) {
-    if (existingBaseUrls.has(baseUrl)) continue;
-    existingBaseUrls.add(baseUrl);
+    const dedupeKey = mediaDedupeKey(baseUrl);
+    if (!dedupeKey || seenInThisRun.has(dedupeKey)) {
+      if (dedupeKey) duplicatesCount++;
+      continue;
+    }
+    seenInThisRun.add(dedupeKey);
+    const existingMatches = existingByKey.get(dedupeKey) || [];
+    if (existingMatches.length > 0) {
+      const otherAlbumMatch = existingMatches.find(u => u.googlePhotosAlbumUrl !== cleanUrl);
+      if (otherAlbumMatch || existingMatches.length > 1) {
+        duplicatesCount++;
+        for (const m of existingMatches) {
+          if (m.googlePhotosAlbumUrl !== cleanUrl) {
+            duplicateAlbumNamesSet.add(m.bankFolderName || (m.googlePhotosAlbumUrl ? 'Otro álbum' : 'Galería'));
+          }
+        }
+      }
+      if (usedKeys.has(dedupeKey) || existingMatches.some(m => usedIds.has(String(m.id || '')))) {
+        alreadyUsedCount++;
+      }
+      continue;
+    }
+    if (usedKeys.has(dedupeKey)) alreadyUsedCount++;
     const photoId = baseUrl.split('/').pop() || generateId('gp');
     const mediaType = typeByBase.get(baseUrl) === 'video' ? 'video' : 'image';
     const item = {
@@ -6180,8 +6400,10 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
       uploadedAt: nowIso
     };
     client.uploads.unshift(item);
+    existingByKey.set(dedupeKey, [item]);
     imported.push(item);
   }
+  const duplicateAlbumNames = [...duplicateAlbumNamesSet].slice(0, 8);
   // Lo ya importado como foto chica (o como captura de un video) pasa a su versión buena
   if (albumItems.length) repairGooglePhotosItems(client, albumItems);
 
@@ -6230,7 +6452,7 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   }
   await saveDB(db);
 
-  return { imported, totalFound: baseUrls.length, albumName: resolvedAlbumName, folderId: resolvedFolderId };
+  return { imported, totalFound: baseUrls.length, albumName: resolvedAlbumName, folderId: resolvedFolderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames };
 }
 
 async function runGooglePhotosSyncForClient(db, client) {
@@ -6279,13 +6501,13 @@ app.post('/api/agency/client/import-drive', async (req, res) => {
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
     const rawUrl = String(req.body?.driveUrl || '').trim();
     if (/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(rawUrl)) {
-      const { imported, totalFound, albumName, folderId } = await importGooglePhotosAlbum(db, client, rawUrl, {
+      const { imported, totalFound, albumName, folderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames } = await importGooglePhotosAlbum(db, client, rawUrl, {
         targetFormat: req.body?.targetFormat,
         notes: req.body?.notes,
         processingMode: req.body?.processingMode,
         albumName: req.body?.albumName
       });
-      return res.json({ success: true, imported, count: imported.length, totalFound, albumName, folderId, provider: 'google-photos', driveSyncFolders: client.driveSyncFolders || [] });
+      return res.json({ success: true, count: imported.length, totalFound, albumName, folderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames, provider: 'google-photos', driveSyncFolders: client.driveSyncFolders || [] });
     }
     const imported = await handleVercelDriveFolderLink(db, client, rawUrl, req.body?.notes, req.body?.processingMode);
     res.json({ success: true, imported, count: imported.length, driveSyncFolders: client.driveSyncFolders || [] });
@@ -6300,13 +6522,13 @@ app.post('/api/agency/client/import-google-photos', async (req, res) => {
     const db = await readDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-    const { imported, totalFound, albumName, folderId } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
+    const { imported, totalFound, albumName, folderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
       targetFormat: req.body?.targetFormat,
       notes: req.body?.notes,
       processingMode: req.body?.processingMode,
       albumName: req.body?.albumName
     });
-    res.json({ success: true, imported, count: imported.length, totalFound, albumName, folderId, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, count: imported.length, totalFound, albumName, folderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -6412,13 +6634,57 @@ app.post('/api/agency/admin/clients/:id/import-google-photos', async (req, res) 
     const db = await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const { imported, totalFound, albumName, folderId } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
+    const { imported, totalFound, albumName, folderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
       targetFormat: req.body?.targetFormat,
       notes: req.body?.notes,
       processingMode: req.body?.processingMode,
       albumName: req.body?.albumName
     });
-    res.json({ success: true, imported, count: imported.length, totalFound, albumName, folderId, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, count: imported.length, totalFound, albumName, folderId, duplicatesCount, alreadyUsedCount, duplicateAlbumNames });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Elimina de forma segura las fotos duplicadas de un álbum (conserva siempre al menos 1 copia y lo ya usado).
+app.post('/api/agency/admin/clients/:id/uploads/remove-duplicates', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const idsToDelete = findSafeDuplicateUploadIds(client, {
+      albumUrl: String(req.body?.albumUrl || '').trim(),
+      folderId: String(req.body?.folderId || '').trim()
+    });
+    if (!idsToDelete.length) {
+      return res.json({ success: true, removedCount: 0, message: 'No hay copias duplicadas sin usar para eliminar en este álbum.' });
+    }
+    const delSet = new Set(idsToDelete);
+    client.uploads = (client.uploads || []).filter(u => !delSet.has(String(u?.id || '')));
+    await saveDB(db);
+    res.json({ success: true, removedCount: idsToDelete.length });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/client/uploads/remove-duplicates', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const idsToDelete = findSafeDuplicateUploadIds(client, {
+      albumUrl: String(req.body?.albumUrl || '').trim(),
+      folderId: String(req.body?.folderId || '').trim()
+    });
+    if (!idsToDelete.length) {
+      return res.json({ success: true, removedCount: 0, message: 'No hay copias duplicadas sin usar para eliminar en este álbum.' });
+    }
+    const delSet = new Set(idsToDelete);
+    client.uploads = (client.uploads || []).filter(u => !delSet.has(String(u?.id || '')));
+    await saveDB(db);
+    res.json({ success: true, removedCount: idsToDelete.length });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -6507,7 +6773,8 @@ app.put('/api/agency/admin/clients/:id/uploads/group/:groupId', async (req, res)
 // Sync endpoint for Local PC <-> Vercel Cloud
 app.get('/api/agency/sync/export', async (req, res) => {
   const db = await readDB();
-  res.json({ success: true, db });
+  const { agencyProspects, agencyProspectRuns, factoryLibrary, ...syncDb } = db || {};
+  res.json({ success: true, db: syncDb });
 });
 
 // Pixabay + Pexels (APIs oficiales): fotos, ilustraciones, vectores y videos libres
@@ -6669,10 +6936,19 @@ app.post('/api/agency/sync/import', async (req, res) => {
   for (const c of existing.clients || []) if (c?.id && !incomingIds.has(c.id) && !deletedIds.has(c.id)) incoming.clients.push(c);
   incoming.notifications = mergeNotificationLists(existing.notifications, incoming.notifications, 80);
   incoming.quotes = mergeQuotes(existing.quotes, incoming.quotes);
-  // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
-  // y se fusiona factoryLibrary sin perder guiones/plantillas de ningún lado.
-  const mergedFactoryLib = mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary);
-  await saveDB({ ...existing, ...incoming, factoryLibrary: mergedFactoryLib });
+  // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, biblioteca, etc.)
+  // y solo se fusiona factoryLibrary si viene en el payload.
+  if (incoming.agencyProspects === undefined || (Array.isArray(incoming.agencyProspects) && incoming.agencyProspects.length === 0)) {
+    delete incoming.agencyProspects;
+  }
+  if (incoming.agencyProspectRuns === undefined || (Array.isArray(incoming.agencyProspectRuns) && incoming.agencyProspectRuns.length === 0)) {
+    delete incoming.agencyProspectRuns;
+  }
+  const mergedFactoryLib = incoming.factoryLibrary
+    ? mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary)
+    : existing.factoryLibrary;
+  const { factoryLibrary: _ignoredLib, ...incomingRest } = incoming;
+  await saveDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
   res.json({ success: true, clientsCount: incoming.clients.length });
 });
 

@@ -369,3 +369,181 @@ export async function reviewIdeasWithAI({
 
   return { reviewed: updated.length, approved, flagged, items: updated, model: res?.model || '' };
 }
+
+const FAKE_CLAIM_RE = /(\$\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:usd|d[oó]lares|pesos|euros)\b|\+\s?\d+\s?%|\b(?:duplic[oó]|triplic[oó]|gan[oó]|perdi[oó]|factur[oó])\b[^.]{0,30}\d)/i;
+
+// Limpia emojis de cajita (1⃣, 2⃣, 3⃣), glifos rotos y guiones especiales que las fuentes editoriales dibujan como recuadros vacíos
+export function stripBrokenGlyphs(str = '') {
+  return String(str || '')
+    .replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.')
+    .replace(/[\u20E3\uFE0F\uFE0E\u200D\u200B\u200C\uFFFD]/g, '')
+    .replace(/[\u2010\u2011\u2012]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Auditoría y mejora obligatoria del guion/carrusel antes de producir.
+ * Representa la revisión conjunta de Valentina Ríos (Guion), Martín Pereyra (Retención),
+ * Sofía Mendoza (Dirección) y Bruno Acosta (Juez de Calidad).
+ */
+export async function auditAndUpgradeBlueprintWithAgents({
+  blueprint,
+  format = 'reel',
+  client = {},
+  prompt = '',
+  llmFn = callFreeLlmApi
+} = {}) {
+  if (!blueprint || typeof blueprint !== 'object') {
+    return { blueprint, audit: { score: 0, notes: 'Blueprint vacío', fixedIssues: [], reviewer: 'Bruno Acosta + Valentina Ríos' } };
+  }
+  const isCar = format === 'carrusel' || blueprint.format === 'carrusel';
+  const niche = cleanStr(client.niche || blueprint.niche || 'general', 120);
+  const promptHasNumbers = /\d/.test(String(prompt || ''));
+
+  const systemPrompt = buildTrainedSystemPrompt('quality_judge', {
+    niche,
+    client,
+    extraRules: [
+      'Sos el comité editorial de la agencia: Valentina Ríos (Guion), Martín Pereyra (Retención), Sofía Mendoza (Dirección) y Bruno Acosta (Calidad).',
+      'Revisá y MEJORÁ el borrador recibido antes de enviarlo a la Fábrica de Reels. Devolvé el guion listo para producir con nivel agencia premium.',
+      'Reglas OBLIGATORIAS:',
+      promptHasNumbers
+        ? '- Respetá solo los datos reales que pidió el usuario; prohibido inventar resultados extra.'
+        : '- PROHIBIDO inventar cifras, montos en dólares, porcentajes o casos de éxito falsos (ej: "$50", "$1,500", "$200", "duplicó ventas", "+150%"). Si el borrador trae alguno, reemplazalo por una situación cotidiana real y creíble del rubro.',
+      '- Gancho (hook): máximo 8 palabras, directo al problema o curiosidad real, cero saludos.',
+      '- PROHIBIDO usar emojis, símbolos raros o números en cajita (como 1⃣, 2⃣, 3⃣). Para enumerar usá solo "1.", "2.", "3." o texto limpio. Prohibido guiones especiales raros.',
+      '- Español rioplatense claro, cálido y 100% humano (como una persona real hablándole a un amigo, CERO tono robótico ni frases sueltas tipo lista). Sin palabras técnicas internas ("Gancho", "Hook", "Giro", "CTA", "Cierre" como etiquetas visibles).',
+      isCar
+        ? '- CARRUSEL (exactamente 5 láminas): cada lámina DEBE tener "headline" potente y limpio (máx. 9 palabras, SIN emojis ni símbolos en cajita), "sub" explicativa OBLIGATORIA (1 oración natural de 10 a 18 palabras que desarrolle la idea, NUNCA vacía) e "imageQuery" limpia en inglés acorde al tema (ej: "calm morning coffee notebook", "marketing team strategy desk"). PROHIBIDO objetos inconexos.'
+        : '- REEL (3 a 4 bloques hablados, 12 a 18 palabras por bloque para un reel ágil de 22 a 29 segundos): debe sentirse como una persona real contando una historia COMPLETA con información útil y concreta (problema claro → por qué pasa → ejemplo o paso concreto → conclusión redonda antes del CTA). OBLIGATORIO unir las frases con conectores naturales de habla real ("Por eso,", "Y acá está el problema:", "En cambio,", "Entonces,", "Por ejemplo,", "Lo clave es que..."). NUNCA escribas párrafos largos ni frases sueltas tipo lista.',
+      isCar
+        ? 'Devolvé SOLO JSON válido: {"score":0-100,"fixedIssues":["..."],"notes":"...","title":"...","hook":"...","cta":"...","caption":"...","slides":[{"slide":1,"role":"Portada|Punto 1|Punto 2|Punto 3|Resumen","headline":"...","sub":"...","imageQuery":"..."}]}'
+        : 'Devolvé SOLO JSON válido: {"score":0-100,"fixedIssues":["..."],"notes":"...","title":"...","hook":"...","cta":"...","beats":[{"role":"gancho|problema|desarrollo|conclusion|cierre","text":"...","visual":"..."}]}'
+    ].join('\n')
+  });
+
+  const userPrompt = JSON.stringify({
+    cliente: client.name || client.businessName || 'Marca',
+    nicho: niche,
+    pedidoOriginal: cleanStr(prompt, 300),
+    formato: isCar ? 'carrusel' : 'reel',
+    borrador: isCar
+      ? { title: blueprint.title, hook: blueprint.hook, cta: blueprint.cta, caption: blueprint.caption, slides: blueprint.slides || [] }
+      : { title: blueprint.title, hook: blueprint.hook, cta: blueprint.cta, beats: blueprint.beats || [] }
+  });
+
+  const res = await llmFn({
+    systemPrompt,
+    userPrompt,
+    profile: 'quality',
+    json: true,
+    temperature: 0.35,
+    maxTokens: 1500,
+    timeoutMs: 28_000
+  }).catch(() => null);
+
+  const j = res?.json || null;
+  const fixedIssues = Array.isArray(j?.fixedIssues) ? j.fixedIssues.map(x => cleanStr(x, 120)).filter(Boolean).slice(0, 5) : [];
+  let next = { ...blueprint };
+
+  const minCarSlides = Math.min(5, Math.max(4, (blueprint.slides || []).length));
+  if (j && isCar && Array.isArray(j.slides) && j.slides.length >= minCarSlides) {
+    const forbiddenRole = /\b(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre)\b/i;
+    const upgradedSlides = j.slides.slice(0, 6).map((s, idx) => {
+      const orig = (blueprint.slides || [])[idx] || {};
+      const rawRole = cleanStr(s.role || orig.role || '', 30);
+      const safeRole = rawRole && !forbiddenRole.test(rawRole)
+        ? rawRole
+        : (idx === 0 ? 'Portada' : idx === j.slides.length - 1 ? 'Resumen' : `Punto ${idx}`);
+      const headline = cleanStr(s.headline || orig.headline || '', 90).replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel');
+      const sub = cleanStr(s.sub || orig.sub || '', 180).replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel');
+      const imageQuery = cleanStr(s.imageQuery || orig.imageQuery || '', 60);
+      return { slide: idx + 1, role: safeRole, headline, sub, imageQuery };
+    }).filter(s => s.headline);
+
+    if (upgradedSlides.length >= 2) {
+      const hook = cleanStr(j.hook || upgradedSlides[0].headline || blueprint.hook, 120);
+      next = {
+        ...blueprint,
+        title: cleanStr(j.title || hook || blueprint.title, 90),
+        hook,
+        cta: cleanStr(j.cta || blueprint.cta || 'Guardá este carrusel para tenerlo a mano.', 180).replace(/\breel\b/gi, 'carrusel'),
+        caption: cleanStr(j.caption || blueprint.caption || '', 600).replace(/\breel\b/gi, 'carrusel'),
+        slides: upgradedSlides,
+        script: upgradedSlides.map(s => `${s.headline}${s.sub ? ` — ${s.sub}` : ''}`).join('\n'),
+        beats: upgradedSlides.map(s => ({ role: s.role, text: s.headline, sub: s.sub, visual: s.imageQuery }))
+      };
+    }
+  } else if (j && !isCar && Array.isArray(j.beats) && j.beats.length >= 2) {
+    const upgradedBeats = j.beats.slice(0, 6).map((b, idx) => ({
+      role: cleanStr(b.role || (idx === 0 ? 'gancho' : idx === j.beats.length - 1 ? 'cierre' : 'desarrollo'), 40),
+      text: cleanStr(b.text || '', 220),
+      visual: cleanStr(b.visual || '', 160),
+      sfx: cleanStr(b.sfx || '', 60)
+    })).filter(b => b.text);
+    if (upgradedBeats.length >= 2) {
+      next = {
+        ...blueprint,
+        title: cleanStr(j.title || blueprint.title, 90),
+        hook: cleanStr(j.hook || blueprint.hook, 120),
+        cta: cleanStr(j.cta || blueprint.cta, 180),
+        beats: upgradedBeats,
+        script: upgradedBeats.map(b => b.text).join('\n')
+      };
+    }
+  }
+
+  // Red de seguridad local si el LLM no devolvió mejoras o dejó cifras inventadas cuando no se pidieron
+  const scrubFakeMoney = (txt, fallback = 'recursos reales') => {
+    const s = String(txt || '');
+    if (!FAKE_CLAIM_RE.test(s)) return s;
+    return s
+      .replace(/\$\s?\d[\d.,]*(\s?(usd|d[oó]lares|pesos|euros))?/gi, fallback)
+      .replace(/\b\d[\d.,]*\s?(?:usd|d[oó]lares|pesos|euros)\b/gi, fallback)
+      .replace(/\+\s?\d+\s?%/g, 'mejoras concretas')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+  if (isCar && Array.isArray(next.slides)) {
+    next.slides = next.slides.map(s => ({
+      ...s,
+      role: stripBrokenGlyphs(s.role || ''),
+      headline: stripBrokenGlyphs(promptHasNumbers ? s.headline : scrubFakeMoney(s.headline, 'gastos innecesarios')),
+      sub: stripBrokenGlyphs(promptHasNumbers ? s.sub : scrubFakeMoney(s.sub, 'gastos hormiga'))
+    }));
+    next.title = stripBrokenGlyphs(next.title || '');
+    next.hook = stripBrokenGlyphs(next.hook || '');
+    next.cta = stripBrokenGlyphs(next.cta || '');
+    next.caption = stripBrokenGlyphs(next.caption || '');
+    next.script = next.slides.map(s => `${s.headline}${s.sub ? ` — ${s.sub}` : ''}`).join('\n');
+  } else if (!isCar) {
+    next.title = stripBrokenGlyphs(promptHasNumbers ? next.title : scrubFakeMoney(next.title, 'tiempo valioso'));
+    next.hook = stripBrokenGlyphs(promptHasNumbers ? next.hook : scrubFakeMoney(next.hook, 'tiempo valioso'));
+    next.cta = stripBrokenGlyphs(next.cta || '');
+    if (Array.isArray(next.beats)) {
+      next.beats = next.beats.map(b => ({
+        ...b,
+        text: stripBrokenGlyphs(promptHasNumbers ? b.text : scrubFakeMoney(b.text, 'tiempo y energía real'))
+      }));
+      next.script = next.beats.map(b => b.text).join('\n');
+    }
+  }
+
+  const rawScore = Number(j?.score);
+  const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 78;
+  const notes = cleanStr(j?.notes || (fixedIssues.length ? fixedIssues.join(' · ') : 'Revisado y pulido por el equipo antes de producir.'), 320);
+
+  return {
+    blueprint: next,
+    audit: {
+      score,
+      notes,
+      fixedIssues,
+      reviewer: 'Bruno Acosta + Valentina Ríos',
+      model: res?.model || ''
+    }
+  };
+}

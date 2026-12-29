@@ -122,3 +122,22 @@ test('extrae el nombre real del álbum y genera un ID de carpeta estable', () =>
   assert.equal(idA1, idA2);
   assert.notEqual(idA1, idB);
 });
+
+test('detecta duplicadas entre álbumes y nunca borra la última copia ni fotos usadas', async () => {
+  const { mediaDedupeKey, findSafeDuplicateUploadIds } = await import('../karen-agency-vercel/api/_shared/google-photos-media.mjs');
+  const id1 = 'AP1GczDuplicadaUno1234567890';
+  const id2 = 'AP1GczDuplicadaDos1234567890';
+  assert.equal(mediaDedupeKey(`https://lh3.googleusercontent.com/pw/${id1}=w1600`), mediaDedupeKey(`https://lh4.googleusercontent.com/pw/${id1}=s2560-no`));
+  const client = {
+    uploads: [
+      { id: 'u1', googlePhotosId: id1, url: `https://lh3.googleusercontent.com/pw/${id1}=s2560-no`, googlePhotosAlbumUrl: 'https://photos.app.goo.gl/A', usageCount: 0, usedInPostIds: [], uploadedAt: '2026-12-01T00:00:00Z' },
+      { id: 'u2', googlePhotosId: id1, url: `https://lh4.googleusercontent.com/pw/${id1}=w1600`, googlePhotosAlbumUrl: 'https://photos.app.goo.gl/B', usageCount: 0, usedInPostIds: [], uploadedAt: '2026-12-02T00:00:00Z' },
+      { id: 'u3', googlePhotosId: id2, url: `https://lh3.googleusercontent.com/pw/${id2}=s2560-no`, googlePhotosAlbumUrl: 'https://photos.app.goo.gl/B', usageCount: 1, usedInPostIds: ['p1'], uploadedAt: '2026-12-02T00:00:00Z' },
+      { id: 'u4', googlePhotosId: id2, url: `https://lh3.googleusercontent.com/pw/${id2}=s2560-no`, googlePhotosAlbumUrl: 'https://photos.app.goo.gl/B', usageCount: 0, usedInPostIds: [], uploadedAt: '2026-12-03T00:00:00Z' },
+      { id: 'u5', googlePhotosId: 'AP1GczUnica1234567890123456', url: 'https://lh3.googleusercontent.com/pw/AP1GczUnica1234567890123456=s2560-no', googlePhotosAlbumUrl: 'https://photos.app.goo.gl/B', usageCount: 0, usedInPostIds: [], uploadedAt: '2026-12-03T00:00:00Z' }
+    ],
+    posts: []
+  };
+  const delB = findSafeDuplicateUploadIds(client, { albumUrl: 'https://photos.app.goo.gl/B' });
+  assert.deepEqual(delB.sort(), ['u2', 'u4']);
+});

@@ -54,11 +54,11 @@
     ia: ['minimal-tech', 'dark-pulse-finance', 'house-energia', 'corporativo-limpio', 'synthwave-retro'],
     finanzas: ['dark-pulse-finance', 'corporativo-limpio', 'cinema-tension-doc', 'minimal-tech', 'suspenso-oscuro'],
     dinero: ['dark-pulse-finance', 'suspenso-oscuro', 'trap-motivacional', 'corporativo-limpio', 'cinema-tension-doc'],
-    psicologia: ['lofi-chill', 'acustico-calido', 'epico-trailer', 'piano-emotivo', 'ambient-calma'],
+    psicologia: ['acustico-calido', 'lofi-chill', 'sunset-chill', 'piano-emotivo', 'epico-trailer', 'ambient-calma'],
     creadores: ['upbeat-pop', 'house-energia', 'minimal-tech', 'synthwave-retro', 'indie-pop'],
-    productividad: ['lofi-chill', 'minimal-tech', 'corporativo-limpio', 'ambient-calma', 'jazz-cafe'],
+    productividad: ['lofi-chill', 'minimal-tech', 'corporativo-limpio', 'jazz-cafe', 'indie-pop', 'ambient-calma'],
     emprendimiento: ['upbeat-pop', 'epico-trailer', 'house-energia', 'indie-pop', 'afrobeat-sol'],
-    marketing: ['upbeat-pop', 'house-energia', 'corporativo-limpio', 'funk-groove', 'reggaeton-urbano']
+    marketing: ['upbeat-pop', 'house-energia', 'indie-pop', 'corporativo-limpio', 'funk-groove', 'reggaeton-urbano']
   };
 
   const ARCHETYPE_TRACKS = {

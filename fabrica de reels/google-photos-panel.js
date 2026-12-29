@@ -752,9 +752,15 @@
     $('gpLoad').disabled = true;
     $('gpStatus').textContent = '🔎 Leyendo el álbum…';
     try {
-      const res = await apiFetch(`/api/agency/admin/google-photos/album?url=${encodeURIComponent(url)}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
+      const runLoad = async () => {
+        const res = await apiFetch(`/api/agency/admin/google-photos/album?url=${encodeURIComponent(url)}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
+        return data;
+      };
+      const data = window.KSLoading?.withOverlay
+        ? await window.KSLoading.withOverlay({ title: 'Abriendo álbum de Google Fotos…', detail: 'Leyendo todas las fotos y videos del enlace compartido.' }, runLoad)
+        : await runLoad();
       if (url !== st.url) st.used.clear();
       st.items = data.items || [];
       st.selected.clear();
@@ -807,20 +813,27 @@
     syncSel();
     const files = [];
     const failed = [];
+    const totalToDownload = st.selected.size;
+    window.KSLoading?.show({ title: `Bajando ${totalToDownload} archivo(s) del álbum…`, detail: 'Preparando fotos y videos para la Fábrica.' });
     let i = 0;
-    for (const it of st.selected.values()) {
-      i++;
-      $('gpStatus').textContent = `⬇️ Bajando ${i}/${st.selected.size}…`;
-      try {
-        const blob = await download(it.url, it.type === 'video');
-        const isVideo = it.type === 'video' || String(blob.type).startsWith('video/');
-        const ext = isVideo ? 'mp4' : (String(blob.type).includes('png') ? 'png' : String(blob.type).includes('webp') ? 'webp' : 'jpg');
-        files.push(new File([blob], `gfotos-${i}-${it.id.slice(-8)}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
-        st.used.add(it.id);
-        st.selected.delete(it.id);
-      } catch (err) {
-        failed.push(`${it.type === 'video' ? 'video' : 'foto'} ${i}: ${err.message}`);
+    try {
+      for (const it of st.selected.values()) {
+        i++;
+        $('gpStatus').textContent = `⬇️ Bajando ${i}/${totalToDownload}…`;
+        window.KSLoading?.update({ title: `Bajando ${i} de ${totalToDownload} del álbum…`, detail: it.type === 'video' ? 'Descargando y adaptando video…' : 'Descargando foto en buena calidad…' });
+        try {
+          const blob = await download(it.url, it.type === 'video');
+          const isVideo = it.type === 'video' || String(blob.type).startsWith('video/');
+          const ext = isVideo ? 'mp4' : (String(blob.type).includes('png') ? 'png' : String(blob.type).includes('webp') ? 'webp' : 'jpg');
+          files.push(new File([blob], `gfotos-${i}-${it.id.slice(-8)}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
+          st.used.add(it.id);
+          st.selected.delete(it.id);
+        } catch (err) {
+          failed.push(`${it.type === 'video' ? 'video' : 'foto'} ${i}: ${err.message}`);
+        }
       }
+    } finally {
+      window.KSLoading?.hide();
     }
     st.busy = false;
     if (!files.length) {

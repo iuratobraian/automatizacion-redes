@@ -58,17 +58,16 @@ function renderHeadlineTspans(lines, { x, startY, lineHeight, fontSize, fontFami
     if (!hw) {
       return `<text x="${x}" y="${y}" font-family="${fontFamily}" font-size="${fontSize}" font-weight="${fontWeight}" fill="#F8F6F2">${escXml(line)}</text>`;
     }
-    const tokens = line.split(' ');
+    const tokens = line.split(' ').filter(Boolean);
     const spans = tokens.map((tok, ti) => {
       const clean = tok.toLowerCase().replace(/[.,;:!?¿¡"']/g, '');
       const isMatch = clean && clean === hw;
-      const space = ti === tokens.length - 1 ? '' : ' ';
-      if (isMatch) {
-        return `<tspan fill="${accentColor}" font-style="italic">${escXml(tok)}${space}</tspan>`;
-      }
-      return `<tspan fill="#F8F6F2">${escXml(tok)}${space}</tspan>`;
+      const wordSpan = isMatch
+        ? `<tspan fill="${accentColor}" font-style="italic">${escXml(tok)}</tspan>`
+        : `<tspan fill="#F8F6F2">${escXml(tok)}</tspan>`;
+      return ti < tokens.length - 1 ? `${wordSpan}<tspan fill="#F8F6F2">&#160;</tspan>` : wordSpan;
     }).join('');
-    return `<text x="${x}" y="${y}" font-family="${fontFamily}" font-size="${fontSize}" font-weight="${fontWeight}">${spans}</text>`;
+    return `<text x="${x}" y="${y}" xml:space="preserve" font-family="${fontFamily}" font-size="${fontSize}" font-weight="${fontWeight}">${spans}</text>`;
   }).join('\n');
 }
 

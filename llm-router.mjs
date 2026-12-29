@@ -34,7 +34,9 @@ export const LLM_PROFILES = {
   // Valentina Ríos · Guiones de reels (Gemma 4 7.450/día primero → cuida Gemini Flash)
   script: ['gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'auto'],
   // Camila Duarte · Textos editoriales de carruseles
-  design_copy: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'auto'],
+  design_copy: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'gemma-4-31b-it', 'gpt-oss-120b', 'auto'],
+  // Agente Arquitecto de Prompts (carruseles ChatGPT y Meta: frases + prompt armado único por corrida)
+  prompt_architect: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'auto'],
   // Martín Pereyra · Tendencias, virales y dolores del público
   viral: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-lightning', 'auto'],
   // Nicolás Vega · Primer contacto e investigación de prospectos

@@ -21,10 +21,12 @@
  */
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { callFreeLlmApi } from './llm-router.mjs';
-import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
+import { pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { splitCarouselGridSheet } from './carousel-grid-splitter.mjs';
+import { generateCarouselPackageWithAgent, pickChatgptVisualStyle } from './carousel-prompt-agent.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const CHATGPT_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
@@ -32,6 +34,14 @@ const CHATGPT_URL = process.env.CHATGPT_APP_URL || 'https://chatgpt.com/';
 const IMAGE_TIMEOUT_MS = Number(process.env.CHATGPT_IMAGE_TIMEOUT_MS) || 3 * 60_000;
 const LOGIN_WAIT_MS = Number(process.env.CHATGPT_LOGIN_WAIT_MS) || 3 * 60_000;
 const MAX_COOLDOWN_MS = 7 * 24 * 60 * 60_000;
+export const CHATGPT_DAILY_MAX_GENERATIONS = 5;
+
+function localDayKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
@@ -264,6 +274,33 @@ export function getChatgptCooldown(account, now = new Date()) {
   };
 }
 
+export function getChatgptDailyUsage(account, now = new Date()) {
+  const key = accountKey(account);
+  const today = localDayKey(now);
+  if (!key) return { date: today, count: 0, max: CHATGPT_DAILY_MAX_GENERATIONS };
+  const entry = readLimitState()[key];
+  const count = entry?.dailyUsage?.date === today ? (Number(entry.dailyUsage.count) || 0) : 0;
+  return { date: today, count, max: CHATGPT_DAILY_MAX_GENERATIONS };
+}
+
+export function incrementChatgptDailyUsage(account, by = 1, now = new Date()) {
+  const key = accountKey(account);
+  const today = localDayKey(now);
+  if (!key) return { date: today, count: 0, max: CHATGPT_DAILY_MAX_GENERATIONS, persisted: false };
+  const delta = Math.max(0, Number(by) || 0);
+  try {
+    const state = readLimitState();
+    const prev = state[key] && typeof state[key] === 'object' ? state[key] : {};
+    const prevCount = prev.dailyUsage?.date === today ? (Number(prev.dailyUsage.count) || 0) : 0;
+    const nextCount = prevCount + delta;
+    state[key] = { ...prev, dailyUsage: { date: today, count: nextCount } };
+    writeLimitState(state);
+    return { date: today, count: nextCount, max: CHATGPT_DAILY_MAX_GENERATIONS, persisted: true };
+  } catch {
+    return { date: today, count: CHATGPT_DAILY_MAX_GENERATIONS, max: CHATGPT_DAILY_MAX_GENERATIONS, persisted: false };
+  }
+}
+
 export function recordChatgptCooldown(account, info = {}, now = new Date()) {
   const key = accountKey(account);
   if (!key) return null;
@@ -278,11 +315,14 @@ export function recordChatgptCooldown(account, info = {}, now = new Date()) {
   };
   try {
     const state = readLimitState();
+    const today = localDayKey(now);
+    const prevUsage = state[key]?.dailyUsage?.date === today ? state[key].dailyUsage : null;
     for (const [k, v] of Object.entries(state)) {
       const ms = Date.parse(v?.resetAt || '');
-      if (!Number.isFinite(ms) || ms <= now.getTime()) delete state[k];
+      const hasTodayUsage = v?.dailyUsage?.date === today;
+      if ((!Number.isFinite(ms) || ms <= now.getTime()) && !hasTodayUsage) delete state[k];
     }
-    state[key] = entry;
+    state[key] = prevUsage ? { ...entry, dailyUsage: prevUsage } : entry;
     writeLimitState(state);
   } catch {}
   return entry;
@@ -294,7 +334,13 @@ export function clearChatgptCooldown(account) {
   try {
     const state = readLimitState();
     if (key in state) {
-      delete state[key];
+      const today = localDayKey(new Date());
+      const prevUsage = state[key]?.dailyUsage?.date === today ? state[key].dailyUsage : null;
+      if (prevUsage) {
+        state[key] = { dailyUsage: prevUsage };
+      } else {
+        delete state[key];
+      }
       writeLimitState(state);
     }
   } catch {}
@@ -370,9 +416,14 @@ export function buildGridSheetPrompt({
   businessName = '',
   handle = '',
   niche = '',
-  archetype = null
+  archetype = null,
+  visualStyle = null,
+  excludeStyles = []
 } = {}) {
   const arch = archetype || pickEditorialArchetype(niche);
+  const style = visualStyle && typeof visualStyle === 'object' && visualStyle.opening
+    ? visualStyle
+    : pickChatgptVisualStyle(excludeStyles);
   const startNum = (sheetIndex - 1) * 4 + 1;
   const labels = ['ARRIBA-IZQUIERDA', 'ARRIBA-DERECHA', 'ABAJO-IZQUIERDA', 'ABAJO-DERECHA'];
   const pad2 = n => String(n).padStart(2, '0');
@@ -393,15 +444,19 @@ export function buildGridSheetPrompt({
     ].filter(Boolean).join('\n');
   }).join('\n\n');
 
+  const brandLine = businessName || handle || niche;
+  const handleSuffix = handle && businessName && businessName !== handle ? ` (${handle})` : '';
   return [
-    `Generá UNA sola imagen en alta resolución diseñada como una CUADRÍCULA EXACTA DE 2×2 (2 columnas × 2 filas = 4 placas verticales independientes 4:5 para carrusel de Instagram, todas del mismo tamaño exacto).`,
-    `ESTILO VISUAL (SIMPLE, LIMPIO Y NO GENÉRICO DE IA): ${arch.name} — ${arch.visualDirection}`,
-    `PALETA OBLIGATORIA: Sobria y minimalista, como diseñada a mano en Figma por un diseñador editorial. Usá MÁXIMO 2 a 3 colores apagados (por ejemplo: carbón mate #141416 o papel crema #F5F2EC + texto negro/blanco limpio + UN solo color de acento sutil).`,
+    `${style.opening} (2 columnas × 2 filas = 4 placas verticales independientes 4:5 para carrusel de Instagram, todas del mismo tamaño exacto).`,
+    `ESTILO VISUAL (${style.name} · ${arch.name}): ${arch.visualDirection}`,
+    `PALETA: ${style.palette}`,
+    `TIPOGRAFÍA: ${style.typography}`,
+    `COMPOSICIÓN: ${style.layout}`,
     `ESTRICTAMENTE PROHIBIDO: luces neón, resplandores cyan/magenta/violeta/fucsia, estética cyberpunk, íconos 3D flotando, símbolos de signos de pregunta brillantes, bordes luminosos, abanicos de billetes, exceso de colores saturados o sobrecarga visual.`,
     `MARGEN DE SEGURIDAD: Dejá al menos 12% de margen vacío limpio en los 4 lados (arriba, abajo, izquierda y derecha) de CADA una de las 4 placas para que ningún titular ni pie quede cortado.`,
-    `MARCA: ${businessName || handle || niche} ${handle ? `(${handle})` : ''} · NICHO: ${niche}.`,
+    `MARCA: ${brandLine}${handleSuffix} · NICHO: ${niche}.`,
     sheetIndex > 1
-      ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE la misma paleta sobria, tipografías y estilo minimalista que la hoja anterior.`
+      ? `CONTINUIDAD: Esta es la hoja ${sheetIndex}/${totalSheets}. Mantené EXACTAMENTE la misma paleta sobria ("${style.name}"), tipografías y estilo minimalista que la hoja anterior.`
       : `JERARQUÍA: Tipografía limpia en español perfecta, sin errores ortográficos, mucho espacio negativo (aire) y una sola idea protagonista por placa.`,
     `SEPARACIÓN LIMPIA: Las 4 placas están separadas únicamente por una línea divisoria recta muy fina y uniforme en cruz (+ en el centro). No agregues marcos gruesos ni sombras externas.`,
     `NO agregues marcas de agua, NO pongas texto en inglés, NO inventes párrafos largos adicionales.`,
@@ -412,177 +467,52 @@ export function buildGridSheetPrompt({
 
 /**
  * Diseña el plan completo de carrusel (1 hoja = 4 placas, o 2 hojas = 8 placas)
- * usando la Biblia de Entrenamiento Unificada (agency-ai-bible.mjs).
+ * usando el Agente IA Armador de Prompts (`carousel-prompt-agent.mjs`), para que
+ * cada generación tenga frases y prompt de imagen únicos.
  */
 export async function buildChatgptCarouselPlan({
   client = {},
   problems = [],
-  llmFn = callFreeLlmApi,
+  llmFn = null,
   sheets = 1,
   slideCount,
   archetype = '',
+  provider = 'chatgpt',
+  modelId = '',
+  modelName = '',
+  modelVisual = null,
+  excludeModels = [],
   avoidTopics = [],
-  avoidArchetypes = []
+  avoidPhrases = [],
+  avoidStyles = [],
+  avoidAngles = [],
+  avoidOpenings = [],
+  avoidArchetypes = [],
+  fetchImpl = fetch,
+  apiKey
 } = {}) {
-  const sheetCount = Math.max(1, Math.min(2, Number(sheets) || (Number(slideCount) >= 7 ? 2 : 1)));
-  const totalSlides = sheetCount * 4;
-  const businessName = str(client.businessName || client.name || client.igHandle || 'Marca', 80);
-  const rawHandle = str(client.igHandle || '', 60).replace(/^@/, '');
-  const handle = rawHandle ? `@${rawHandle}` : '';
-  const niche = str(client.niche || 'emprendimiento', 100);
-  const brandTone = str(client.tone || client.brandTone || 'directo, humano y con criterio', 120);
-  const chosenArch = pickEditorialArchetype(niche, archetype, { exclude: avoidArchetypes });
-
-  const avoidList = (Array.isArray(avoidTopics) ? avoidTopics : []).map(t => str(t, 120).toLowerCase()).filter(Boolean).slice(0, 12);
-  const problemList = (Array.isArray(problems) ? problems : [])
-    .map(p => ({
-      problem: str(p?.problem || p, 180),
-      whyItHurts: str(p?.whyItHurts, 180),
-      debateAngle: str(p?.debateAngle, 160),
-      interactionQuestion: str(p?.interactionQuestion, 160)
-    }))
-    .filter(p => p.problem.length >= 6);
-  const freshProblems = avoidList.length
-    ? problemList.filter(p => !avoidList.some(a => p.problem.toLowerCase().includes(a.slice(0, 22)) || a.includes(p.problem.toLowerCase().slice(0, 22))))
-    : problemList;
-  const candidateProblems = freshProblems.length ? freshProblems : problemList;
-
-  const pickedProblem = candidateProblems[Math.floor(Math.random() * candidateProblems.length)] || {
-    problem: `El error silencioso que frena resultados en ${niche}`,
-    whyItHurts: 'Hace perder tiempo, energía y plata todos los meses sin que lo notes.',
-    debateAngle: 'Lo que hace el 80% mal vs el 20% que sí funciona',
-    interactionQuestion: `¿Cuál de estos puntos te cuesta más hoy en ${niche}? Te leo abajo.`
-  };
-
-  const fallbackSlides = Array.from({ length: totalSlides }, (_, idx) => {
-    const n = idx + 1;
-    if (n === 1) {
-      return {
-        slide: 1,
-        kicker: niche.toUpperCase().slice(0, 26),
-        headline: pickedProblem.problem.slice(0, 62),
-        subline: 'Lo que la mayoría ignora y te cuesta resultados reales.'
-      };
-    }
-    if (n === totalSlides) {
-      return {
-        slide: n,
-        kicker: 'REFLEXIÓN',
-        headline: 'Guardalo antes de repetir el error',
-        subline: pickedProblem.interactionQuestion
-      };
-    }
-    return {
-      slide: n,
-      kicker: `CLAVE ${n - 1}`,
-      headline: n === 2 ? '80% improvisa. 20% ejecuta con plan.' : `Paso ${n - 1}: cambiá esto hoy`,
-      subline: n === 2
-        ? pickedProblem.whyItHurts.slice(0, 95)
-        : `Regla concreta de ${businessName} para resolver ${pickedProblem.debateAngle.slice(0, 50)}.`
-    };
+  const effectiveLlm = typeof llmFn === 'function' && llmFn !== callFreeLlmApi ? llmFn : null;
+  return generateCarouselPackageWithAgent({
+    client,
+    provider,
+    problems,
+    sheets,
+    slideCount,
+    archetype,
+    modelId,
+    modelName,
+    modelVisual,
+    excludeModels,
+    avoidTopics,
+    avoidPhrases,
+    avoidStyles,
+    avoidAngles,
+    avoidOpenings,
+    avoidArchetypes,
+    llmFn: effectiveLlm,
+    fetchImpl,
+    apiKey
   });
-
-  const buildSheetsFromSlides = (allSlides) => {
-    const out = [];
-    for (let s = 0; s < sheetCount; s++) {
-      const slice = allSlides.slice(s * 4, s * 4 + 4);
-      out.push({
-        sheetIndex: s + 1,
-        gridPrompt: buildGridSheetPrompt({
-          sheetIndex: s + 1,
-          totalSheets: sheetCount,
-          totalSlides,
-          slides: slice,
-          businessName,
-          handle,
-          niche,
-          archetype: chosenArch
-        }),
-        slides: slice
-      });
-    }
-    return out;
-  };
-
-  const fallback = {
-    topic: pickedProblem.problem.slice(0, 80),
-    archetype: chosenArch.id,
-    problem: pickedProblem.problem,
-    caption: `${pickedProblem.problem}\n\n${pickedProblem.whyItHurts}\n\n${pickedProblem.interactionQuestion}`.trim(),
-    hashtags: `#${niche.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '') || 'estrategia'} #contenido #errores #consejos`,
-    sheets: buildSheetsFromSlides(fallbackSlides),
-    slides: fallbackSlides
-  };
-
-  try {
-    const systemPrompt = buildTrainedSystemPrompt('carousel_grid', {
-      niche,
-      client,
-      extraRules: [
-        `ARQUETIPO ASIGNADO: "${chosenArch.name}" — ${chosenArch.coverFormula}`,
-        `RITMO RECOMENDADO:\n- ${chosenArch.slideRhythm.join('\n- ')}`,
-        `Devolvé SOLO JSON válido con EXACTAMENTE ${totalSlides} placas en "slides":`,
-        `{"topic":"título corto máx 7 palabras","problem":"problemática elegida","caption":"texto de Instagram corto, atrapante y humano con pregunta final","hashtags":"#tag1 #tag2 #tag3 #tag4","slides":[{"slide":1,"kicker":"ETIQUETA 1-3 PALABRAS","headline":"titular FUERTE máx 8 palabras","subline":"bajada concreta máx 15 palabras"}]}`
-      ].join('\n')
-    });
-
-    const res = await llmFn({
-      systemPrompt,
-      userPrompt: JSON.stringify({
-        businessName,
-        handle,
-        niche,
-        brandTone,
-        chosenProblem: pickedProblem,
-        avoidTopics: avoidList.slice(0, 10),
-        totalSlides,
-        sheetCount
-      }),
-      profile: 'creative',
-      json: true,
-      temperature: 0.65,
-      maxTokens: 1200,
-      timeoutMs: 28_000
-    });
-
-    let parsed = res?.parsed || res?.json || null;
-    if (!parsed && res?.text) {
-      try {
-        const cleaned = String(res.text).replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
-        parsed = JSON.parse(cleaned);
-      } catch { parsed = null; }
-    }
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.slides) || parsed.slides.length < 4) {
-      return fallback;
-    }
-
-    const finalSlides = Array.from({ length: totalSlides }, (_, idx) => {
-      const s = parsed.slides[idx] || {};
-      const fb = fallbackSlides[idx];
-      return {
-        slide: idx + 1,
-        kicker: str(s.kicker, 36).toUpperCase() || fb.kicker,
-        headline: str(s.headline, 92) || fb.headline,
-        subline: str(s.subline, 130) || fb.subline
-      };
-    });
-
-    const llmTopic = str(parsed.topic, 80);
-    const repeatedTopic = llmTopic && avoidList.some(a => llmTopic.toLowerCase().includes(a.slice(0, 22)) || a.includes(llmTopic.toLowerCase().slice(0, 22)));
-    if (repeatedTopic) return fallback;
-
-    return {
-      topic: llmTopic || fallback.topic,
-      archetype: chosenArch.id,
-      problem: str(parsed.problem, 200) || fallback.problem,
-      caption: str(parsed.caption, 1800) || fallback.caption,
-      hashtags: str(parsed.hashtags, 300) || fallback.hashtags,
-      sheets: buildSheetsFromSlides(finalSlides),
-      slides: finalSlides
-    };
-  } catch {
-    return fallback;
-  }
 }
 
 const COMPOSER_SEL = '#prompt-textarea, div[contenteditable="true"][id="prompt-textarea"], div[contenteditable="true"][role="textbox"], textarea[placeholder*="Message" i], textarea[placeholder*="Pregunta" i], textarea[placeholder*="Mensaje" i], textarea';
@@ -615,19 +545,114 @@ async function detectAuthOrChallenge(page) {
   }
 }
 
-async function listLargeImageUrls(page) {
-  return page.evaluate(() => {
-    const imgs = [...document.querySelectorAll('main img, article img, [data-message-author-role="assistant"] img')];
+/**
+ * Verifica que una URL de imagen realmente pertenezca a una generación de ChatGPT/OpenAI
+ * y NO a anuncios, resultados web, banners promocionales o sitios externos (Design.com, TikTok, etc.).
+ */
+export function isLikelyChatgptGeneratedImageUrl(rawSrc) {
+  const src = String(rawSrc || '').trim();
+  if (!src) return false;
+  if (/^data:image\/svg/i.test(src)) return false;
+  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(src)) return true;
+  if (/^blob:/i.test(src)) return true;
+  let parsed;
+  try {
+    parsed = new URL(src);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  const host = parsed.hostname.toLowerCase();
+  const pathname = parsed.pathname.toLowerCase();
+  // Rechazar recursos estáticos, íconos, avatares y banners de interfaz
+  if (/\/(_next|static|assets|favicon|icons?|avatars?|profile|emoji|stickers?|ads?|promo|banner)\b/i.test(pathname)) {
+    return false;
+  }
+  // Hosts legítimos de imágenes generadas por ChatGPT / OpenAI
+  if (host === 'oaiusercontent.com' || host.endsWith('.oaiusercontent.com')) return true;
+  if (host === 'oaistatic.com' || host.endsWith('.oaistatic.com')) {
+    return /\/(images?|files?|estuary|dalle|generated)\b/i.test(pathname);
+  }
+  if (host === 'chatgpt.com' || host === 'chat.openai.com' || host === 'openai.com' || host.endsWith('.openai.com')) {
+    return /\/(backend-api\/estuary|backend-api\/files|backend-api\/public_content|files\/|images\/generated|estuary\/content)/i.test(pathname);
+  }
+  return false;
+}
+
+async function listLargeImageUrls(page, anchorText = '') {
+  return page.evaluate((snippet) => {
+    const isAllowedSrc = (raw) => {
+      const src = String(raw || '').trim();
+      if (!src || /^data:image\/svg/i.test(src)) return false;
+      if (/^data:image\/(png|jpe?g|webp);base64,/i.test(src)) return true;
+      if (/^blob:/i.test(src)) return true;
+      let u;
+      try { u = new URL(src); } catch { return false; }
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+      const host = u.hostname.toLowerCase();
+      const pathname = u.pathname.toLowerCase();
+      if (/\/(_next|static|assets|favicon|icons?|avatars?|profile|emoji|stickers?|ads?|promo|banner)\b/i.test(pathname)) {
+        return false;
+      }
+      if (host === 'oaiusercontent.com' || host.endsWith('.oaiusercontent.com')) return true;
+      if (host === 'oaistatic.com' || host.endsWith('.oaistatic.com')) {
+        return /\/(images?|files?|estuary|dalle|generated)\b/i.test(pathname);
+      }
+      if (host === 'chatgpt.com' || host === 'chat.openai.com' || host === 'openai.com' || host.endsWith('.openai.com')) {
+        return /\/(backend-api\/estuary|backend-api\/files|backend-api\/public_content|files\/|images\/generated|estuary\/content)/i.test(pathname);
+      }
+      return false;
+    };
+
+    const userSel = '[data-message-author-role="user"]';
+    const turnSel = '[data-message-author-role="assistant"], [data-testid^="conversation-turn"]';
+    let imgs = [];
+    for (const turn of document.querySelectorAll(turnSel)) {
+      if (turn.getAttribute('data-message-author-role') === 'user') continue;
+      if (turn.closest('aside, nav, header, footer')) continue;
+      for (const img of turn.querySelectorAll('img')) {
+        if (img.closest(userSel)) continue;
+        imgs.push(img);
+      }
+    }
+    imgs = [...new Set(imgs)];
+
+    // Si conocemos el inicio de nuestro último prompt, solo aceptar imágenes posteriores a ese mensaje
+    if (snippet) {
+      const clean = snippet.replace(/\s+/g, ' ').trim().slice(0, 48);
+      if (clean.length >= 10) {
+        const userTurns = [...document.querySelectorAll(userSel)];
+        const matching = userTurns.filter(el => (el.innerText || '').replace(/\s+/g, ' ').trim().includes(clean));
+        const anchor = matching[matching.length - 1] || userTurns[userTurns.length - 1];
+        if (!anchor) return [];
+        imgs = imgs.filter(img => Boolean(anchor.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING));
+      }
+    }
+
     return imgs
       .filter(img => {
-        const w = img.naturalWidth || img.width || 0;
-        const h = img.naturalHeight || img.height || 0;
+        if (img.complete === false) return false;
+        // Evitar tarjetas de anuncios, enlaces externos, citas o banners promocionales
+        if (img.closest('aside, nav, header, footer, [data-testid*="search" i], [data-testid*="citation" i], [data-testid*="promo" i], [data-testid*="banner" i], [data-testid*="upsell" i]')) {
+          return false;
+        }
+        const link = img.closest('a[href]');
+        if (link) {
+          const href = String(link.getAttribute('href') || '');
+          if (/^https?:\/\//i.test(href) && !/^https?:\/\/([^/]+\.)?(oaiusercontent\.com|openai\.com|chatgpt\.com)\b/i.test(href)) {
+            return false;
+          }
+        }
+        const w = img.naturalWidth || 0;
+        const h = img.naturalHeight || 0;
+        if (w < 512 || h < 512) return false;
+        const ratio = w / h;
+        if (ratio < 0.55 || ratio > 1.85) return false;
         const src = String(img.currentSrc || img.src || '');
-        if (!src || /^data:image\/svg/i.test(src)) return false;
-        return w >= 400 && h >= 400;
+        return isAllowedSrc(src);
       })
       .map(img => String(img.currentSrc || img.src || ''));
-  }).catch(() => []);
+  }, anchorText).catch(() => []);
 }
 
 async function detectLimitText(page, { includeAssistantTurns = true } = {}) {
@@ -692,12 +717,12 @@ async function sendPromptToChatgpt(page, promptText) {
   }
 }
 
-async function waitForNewImage(page, seenUrls) {
+async function waitForNewImage(page, seenUrls, anchorText = '') {
   const start = Date.now();
   while (Date.now() - start < IMAGE_TIMEOUT_MS) {
     const limitMsg = await detectLimitText(page);
     if (limitMsg) return { limit: limitMsg };
-    const urls = await listLargeImageUrls(page);
+    const urls = await listLargeImageUrls(page, anchorText);
     const fresh = urls.find(u => !seenUrls.has(u));
     if (fresh) {
       await sleep(1800);
@@ -769,12 +794,24 @@ export async function runChatgptCarouselBot(opts = {}) {
     return CHATGPT_EXIT.ERROR;
   }
 
-  // Verificar antes de abrir Chrome si la cuenta sigue en pausa por límite de imágenes
+  // Verificar antes de abrir Chrome si la cuenta sigue en pausa o alcanzó el tope diario de 5 imágenes
   const activeCooldown = getChatgptCooldown(account);
   if (activeCooldown) {
     const label = activeCooldown.resetText || formatChatgptResetLabel(activeCooldown.resetAt);
     console.log(`LIMIT:${JSON.stringify(activeCooldown)}`);
     log(`🛑 ChatGPT sigue en pausa por límite de imágenes para KS-${account} hasta ${label}. No se envió ninguna solicitud.`);
+    return CHATGPT_EXIT.LIMIT;
+  }
+  const usageBefore = getChatgptDailyUsage(account);
+  if (usageBefore.count >= CHATGPT_DAILY_MAX_GENERATIONS) {
+    const resetDate = nextLocalMidnight(new Date());
+    const payload = {
+      message: `Se alcanzó el tope máximo diario de ${CHATGPT_DAILY_MAX_GENERATIONS} imágenes en ChatGPT para KS-${account}.`,
+      resetAt: resetDate.toISOString(),
+      resetText: formatChatgptResetLabel(resetDate)
+    };
+    console.log(`LIMIT:${JSON.stringify(payload)}`);
+    log(`🛑 ${payload.message} No se envió ninguna solicitud.`);
     return CHATGPT_EXIT.LIMIT;
   }
 
@@ -787,8 +824,8 @@ export async function runChatgptCarouselBot(opts = {}) {
   let context;
   let page;
   try {
-    await ensurePlaywriterReady({ log, account });
-    const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    await ensurePlaywriterReady({ log, account, skipInstagram: true, serviceLabel: 'ChatGPT' });
+    const cdpUrl = await getPlaywriterCdpUrl({ account, log, skipInstagram: true, serviceLabel: 'ChatGPT' });
     const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     context = browser.contexts()[0];
@@ -802,6 +839,7 @@ export async function runChatgptCarouselBot(opts = {}) {
   } catch (err) {
     if (browser) await browser.close().catch(() => {});
     releaseTurn();
+    await closeChromeAfterTask(log).catch(() => {});
     throw err;
   }
 
@@ -848,12 +886,31 @@ export async function runChatgptCarouselBot(opts = {}) {
     }
 
     const seen = new Set(await listLargeImageUrls(page));
+    const seenHashes = new Set();
     for (let i = 0; i < sheets.length; i++) {
       const sheet = sheets[i];
       const sheetNum = Number(sheet.sheetIndex) || (i + 1);
-      log(`🎨 Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en ChatGPT...`);
+      const curUsage = getChatgptDailyUsage(account);
+      if (curUsage.count >= CHATGPT_DAILY_MAX_GENERATIONS) {
+        const resetDate = nextLocalMidnight(new Date());
+        const payload = {
+          message: `Se alcanzó el tope máximo diario de ${CHATGPT_DAILY_MAX_GENERATIONS} imágenes en ChatGPT para KS-${account}.`,
+          resetAt: resetDate.toISOString(),
+          resetText: formatChatgptResetLabel(resetDate)
+        };
+        console.log(`LIMIT:${JSON.stringify(payload)}`);
+        log(`🛑 ${payload.message} Frenando para no generar de más.`);
+        return CHATGPT_EXIT.LIMIT;
+      }
+      log(`🎨 Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en ChatGPT (${curUsage.count + 1}/${CHATGPT_DAILY_MAX_GENERATIONS} del día)...`);
+      const promptSnippet = String(sheet.gridPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+      const savedUsage = incrementChatgptDailyUsage(account, 1);
+      if (!savedUsage.persisted) {
+        log(`🛑 No se pudo guardar el contador diario para KS-${account}; se frena por seguridad para no superar el tope de ${CHATGPT_DAILY_MAX_GENERATIONS}.`);
+        return CHATGPT_EXIT.LIMIT;
+      }
       await sendPromptToChatgpt(page, sheet.gridPrompt);
-      const got = await waitForNewImage(page, seen);
+      const got = await waitForNewImage(page, seen, promptSnippet);
       if (got?.limit) {
         const saved = recordChatgptCooldown(account, got.limit);
         const payload = saved ? { message: saved.message, resetAt: saved.resetAt, resetText: saved.resetText } : got.limit;
@@ -868,7 +925,17 @@ export async function runChatgptCarouselBot(opts = {}) {
       seen.add(got.url);
       const sheetFile = path.join(job.outDir, `sheet-${sheetNum}.png`);
       try {
-        await saveImageFromPage(page, context, got.url, sheetFile);
+        const savedBytes = await saveImageFromPage(page, context, got.url, sheetFile);
+        if (savedBytes < 40_000) {
+          fs.unlinkSync(sheetFile);
+          throw new Error(`Imagen demasiado chica (${savedBytes} bytes): se descarta por seguridad.`);
+        }
+        const sheetHash = crypto.createHash('sha256').update(fs.readFileSync(sheetFile)).digest('hex');
+        if (seenHashes.has(sheetHash)) {
+          fs.unlinkSync(sheetFile);
+          throw new Error('Imagen duplicada detectada: se descarta para no repetir el mismo archivo.');
+        }
+        seenHashes.add(sheetHash);
         const cutSlides = await splitCarouselGridSheet(sheetFile, job.outDir, {
           startIndex: (sheetNum - 1) * 4 + 1
         });

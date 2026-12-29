@@ -120,7 +120,7 @@
     const label = PIEZA[k] || k;
     if (p.estado === 'publicado') return `<span class="chip ok" title="${esc(when(p.publicadoEn))}">✓ ${label}</span>`;
     if (p.estado === 'error') return `<span class="chip bad" title="${esc(p.error || '')}">⚠️ ${label}</span>`;
-    if (p.estado === 'pendiente') return `<span class="chip wait">⏳ ${label}: subir</span>`;
+    if (p.estado === 'pendiente') return `<span class="chip wait" title="${esc(p.aviso || 'Se sube solo a la hora programada')}">${p.aviso ? '⚠️' : '🕒'} ${label} · ${esc(when(p.programado))}</span>`;
     if (p.estado === 'publicando') return `<span class="chip wait">⏫ ${label}: publicando…</span>`;
     if (p.estado === 'sin-post') return `<span class="chip">${label}: sin programar</span>`;
     return `<span class="chip wait">🕒 ${label} · ${esc(when(p.programado))}</span>`;
@@ -270,7 +270,8 @@
       actions.push(`<button type="button" class="btn hot" data-a="publicar" data-id="${esc(h.id)}" ${dis(`p${h.id}`)}>🚀 Programar en redes</button>`);
     }
     if (h.publicacion && h.estadoPub !== 'publicado') actions.push(`<button type="button" class="btn" data-a="despublicar" data-id="${esc(h.id)}">Cancelar programación</button>`);
-    if (pub.youtube?.estado === 'pendiente' && h.urls?.reel) actions.push(`<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(media(h.urls.reel))}" download>⬇️ Reel para Shorts</a><button type="button" class="btn" data-a="ytHecho" data-id="${esc(h.id)}">✓ Ya está en Shorts</button>`);
+    if (pub.youtube?.estado === 'error' || pub.youtube?.reintentarDesde) actions.push(`<button type="button" class="btn" data-a="ytReintentar" data-id="${esc(h.id)}">↻ Reintentar Shorts</button>`);
+    if (['pendiente', 'error'].includes(pub.youtube?.estado) && h.urls?.reel) actions.push(`<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(media(h.urls.reel))}" download>⬇️ Reel para Shorts</a><button type="button" class="btn" data-a="ytHecho" data-id="${esc(h.id)}">✓ Ya está en Shorts</button>`);
     if (h.estado === 'listo' && !h.publicacion) actions.push(`<button type="button" class="btn" data-a="rehacer" data-id="${esc(h.id)}">🔁 Rehacer</button>`);
     if (!active && !h.publicacion) actions.push(`<button type="button" class="btn" data-a="borrar" data-id="${esc(h.id)}">🗑</button>`);
     return `<article class="ep" data-hid="${esc(h.id)}">
@@ -442,6 +443,7 @@
       return run(`p${el.dataset.id}`, () => call(`${base()}/historia/${encodeURIComponent(el.dataset.id)}/publicar`, 'POST', { cuando: v ? new Date(v).toISOString() : '' }), '🚀 Reel, historia y carrusel programados');
     },
     despublicar: el => { if (!confirm('¿Cancelar lo que todavía no se publicó?')) return; return run('desp', () => call(`${base()}/historia/${encodeURIComponent(el.dataset.id)}/publicar`, 'DELETE', {}), r => (r.quedanPublicados ? `Cancelado lo pendiente (${r.quedanPublicados} pieza/s ya estaban publicadas)` : 'Programación cancelada')); },
+    ytReintentar: el => run('yt', () => call(`${base()}/historia/${encodeURIComponent(el.dataset.id)}/youtube/reintentar`, 'POST', {}), '↻ Se sube a Shorts en unos minutos'),
     ytHecho: el => { const url = prompt('Enlace del Short (opcional):', '') ?? null; if (url === null) return; return run('yt', () => call(`${base()}/historia/${encodeURIComponent(el.dataset.id)}/youtube`, 'POST', { url }), '✓ Marcado en Shorts'); },
     borrar: el => { if (!confirm('¿Borrar este capítulo?')) return; return run('borrar', () => call(`${base()}/historia/${encodeURIComponent(el.dataset.id)}`, 'DELETE', {}), 'Borrado'); },
     filtro: el => { S.filtro = el.dataset.v; paint(); }

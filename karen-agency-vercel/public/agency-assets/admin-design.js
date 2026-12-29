@@ -158,6 +158,7 @@
             <button type="button" data-a="click" data-id="topBridgePill">${online ? '🟢 PC conectada' : '🔴 PC apagada'}</button>
             <button type="button" data-a="theme">${light ? '☾ Tema oscuro' : '☀ Tema claro'}</button>
             <button type="button" data-a="nav" data-k="publicidad">📣 Publicidad</button>
+            ${S.clientId ? `<button type="button" data-a="tab" data-k="ajustes">🛠️ Ajustes del cliente</button>` : ''}
             ${[['click', 'openGlobalConfigBtn', '⚙️ Configuración'], ['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', portalHref(), '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
               ? `<button type="button" data-a="click" data-id="${v}">${l}</button>`
               : `<a href="${v}">${l}</a>`).join('')}
@@ -544,7 +545,7 @@
 
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
-  const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['avatar', '🧑 Mi Avatar'], ['miclon', '🧬 Mi Clon'], ['dibujos', '🎨 Dibujos animados'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['virales', '🔥 Virales'], ['mensajes', 'Mensajes'], ['whatsapp', '<span style="display:inline-flex;align-items:center;gap:5px"><svg width="14" height="14" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.85 9.85 0 0 0 12.04 2zm5.82 14.12c-.24.68-1.42 1.3-1.95 1.38-.5.07-1.13.1-1.83-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.2-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.27-.29.58-.36.77-.36.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.14.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.3-.13.6.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.15.46.12.63-.07.17-.2.73-.85.92-1.14.2-.29.39-.24.66-.15.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>WhatsApp</span>'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
+  const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['avatar', '🧑 Mi Avatar'], ['miclon', '🧬 Mi Clon'], ['dibujos', '🎨 Dibujos animados'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['virales', '🔥 Virales'], ['mensajes', 'Mensajes'], ['whatsapp', '<span style="display:inline-flex;align-items:center;gap:5px"><svg width="14" height="14" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.85 9.85 0 0 0 12.04 2zm5.82 14.12c-.24.68-1.42 1.3-1.95 1.38-.5.07-1.13.1-1.83-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.2-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.27-.29.58-.36.77-.36.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.14.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.3-.13.6.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.15.46.12.63-.07.17-.2.73-.85.92-1.14.2-.29.39-.24.66-.15.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>WhatsApp</span>'], ['estadisticas', 'Estadísticas']];
   const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda'];
   const ymNow = () => new Date().toISOString().slice(0, 7);
   const publishedThisMonth = (c) => (c.posts || []).filter(p => p.status === 'published' && String(p.publishedAt || '').slice(0, 7) === ymNow());
@@ -577,8 +578,9 @@
             <h1 class="ksx-h2" style="font-size:22px">${esc(nameOf(c))}</h1><span class="ksx-body-sm" style="font-size:13px">${esc(handleOf(c))}</span>
             <span class="ksx-pill sec">${esc(c.plan?.name || 'Plan mensual')}</span><span class="ksx-pill ${bTone}">${b.text}</span></div>
         </div>
-        <div style="display:flex;align-items:center;gap:4px">
+        <div style="display:flex;align-items:center;gap:6px">
           <span class="kst-conn" title="${conn ? 'Instagram conectado' : 'Instagram sin conectar'}" aria-label="${conn ? 'Instagram conectado' : 'Instagram sin conectar'}"><span class="kst-dot${conn ? '' : ' off'}" aria-hidden="true"></span></span>
+          <button type="button" data-a="tab" data-k="tienda" class="kst-ibtn${S.tab === 'tienda' ? ' on' : ''}" title="Tienda del cliente" aria-label="Tienda del cliente" aria-pressed="${S.tab === 'tienda'}">${ic('storefront', 'c-sec')}</button>
           <a href="${portalHref(c.id)}" target="_blank" rel="noopener" class="kst-portal" title="Abrir portal del cliente">${ic('person', 'c-sec')}Ver portal</a>
         </div>
       </div>
@@ -1247,8 +1249,9 @@
       const link = info.post?.igPostUrl ? `<a href="${esc(info.post.igPostUrl)}" target="_blank" rel="noopener" style="color:#040712;text-decoration:underline;margin-left:4px" onclick="event.stopPropagation()">Ver ↗</a>` : '';
       statusBadge = `<span style="position:absolute;bottom:7px;left:7px;max-width:calc(100% - 46px);padding:2px 6px;border-radius:6px;background:rgba(16,185,129,0.92);color:#040712;font-size:10px;font-weight:800;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">✓ ${esc(dt)}${link}</span>`;
     } else if (!isTrashed && info?.state === 'scheduled') {
-      const dt = info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado';
-      statusBadge = `<span style="position:absolute;bottom:7px;left:7px;max-width:calc(100% - 46px);padding:2px 6px;border-radius:6px;background:rgba(245,185,66,0.92);color:#040712;font-size:10px;font-weight:800;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⏰ ${esc(dt)}</span>`;
+      const isAppr = info.post?.status === 'pending_approval' && !info.post?.scheduledAt;
+      const dt = isAppr ? 'Para aprobar' : (info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado');
+      statusBadge = `<span style="position:absolute;bottom:7px;left:7px;max-width:calc(100% - 46px);padding:2px 6px;border-radius:6px;background:${isAppr ? 'rgba(225,29,137,0.92);color:#fff' : 'rgba(245,185,66,0.92);color:#040712'};font-size:10px;font-weight:800;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isAppr ? '📝' : '⏰'} ${esc(dt)}</span>`;
     }
     const photoState = u.photoEnhancement;
     const photoBadge = !statusBadge && photoState ? `<span title="Foto procesada" style="position:absolute;left:7px;bottom:7px;z-index:3;padding:3px 5px;border-radius:6px;background:rgba(var(--ks-ground-rgb),.84);font-size:11px">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : '';
@@ -1264,8 +1267,9 @@
     const name = cover.groupName || `Carrusel ${items.length} fotos`;
     const bg = idx % 2 ? '#1e2a52' : '#2a1d3f';
     const media = uploadCoverMedia(cover, 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover', '🧩', 'Sin vista previa', false);
+    const isApprFolder = info?.state === 'scheduled' && info.post?.status === 'pending_approval' && !info.post?.scheduledAt;
     const statusBadge = info?.state === 'scheduled'
-      ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(245,185,66,0.92);color:#040712;font-size:10.5px;font-weight:800;z-index:2">⏰ ${info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado'}</span>`
+      ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:${isApprFolder ? 'rgba(225,29,137,0.92);color:#fff' : 'rgba(245,185,66,0.92);color:#040712'};font-size:10.5px;font-weight:800;z-index:2">${isApprFolder ? '📝 Para aprobar' : `⏰ ${info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado'}`}</span>`
       : info?.state === 'published'
         ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.92);color:#040712;font-size:10.5px;font-weight:800;z-index:2">✓ ${info.post?.publishedAt ? whenLabel(info.post.publishedAt) : 'Publicado'}${info.post?.igPostUrl ? ` <a href="${esc(info.post.igPostUrl)}" target="_blank" rel="noopener" style="color:#040712;text-decoration:underline;margin-left:3px" onclick="event.stopPropagation()">Ver ↗</a>` : ''}</span>`
         : '';
@@ -3324,8 +3328,9 @@
   // ── Navegación ────────────────────────────────────────────────────────────
   let inside = false; // evita que nuestras llamadas a las funciones viejas vuelvan a pasar por los enganches
   function callOrig(fn, ...args) { inside = true; try { return fn(...args); } finally { inside = false; } }
+  const VALID_TABS = new Set([...TABS.map(x => x[0]), 'tienda', 'ajustes']);
   const TAB_MAP = { material: 'contenido', ig: 'contenido', pending: 'calendario', calendar: 'calendario', dms: 'mensajes', comments: 'mensajes', tiendacloud: 'tienda', stats: 'estadisticas', recommendations: 'estadisticas', all: 'todo', estrategia: 'estrategia' };
-  const mapTab = (t) => TAB_MAP[t] || (TABS.some(x => x[0] === t) ? t : 'todo');
+  const mapTab = (t) => TAB_MAP[t] || (VALID_TABS.has(t) ? t : 'todo');
 
   function go(section) {
     S.menuOpen = false;

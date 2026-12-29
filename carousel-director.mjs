@@ -6,6 +6,7 @@
  * el pool local de FreeLLMAPI, y genera los borradores listos para aprobar o programar.
  */
 import { callFreeLlmApi } from './llm-router.mjs';
+import { evaluateContentQuality } from './gemini-decisions.mjs';
 import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { renderEditorialCarouselSlide } from './carousel-slide-renderer.mjs';
 
@@ -70,18 +71,24 @@ export function findPendingCarouselFolders(client = {}, { onlyGroupId = '', excl
     });
 }
 
+function truncateWords(text, max = 60) {
+  const clean = String(text || '').replace(/^(?:ChatGPT|Meta AI)\s*·\s*/i, '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return clean.slice(0, max).replace(/\s+\S*$/, '').trim() || clean.slice(0, max);
+}
+
 function deterministicCarouselPlan(client = {}, folder = {}) {
   const biz = String(client?.businessName || 'nuestra marca').trim();
   const niche = String(client?.niche || 'tu día a día').trim();
-  const name = String(folder?.groupName || 'Carrusel').trim();
+  const name = String(folder?.groupName || 'Carrusel').replace(/^(?:ChatGPT|Meta AI)\s*·\s*/i, '').trim() || 'Carrusel';
   const count = Math.max(2, (folder?.items || []).length);
   const slides = Array.from({ length: count }, (_, idx) => {
-    if (idx === 0) return { index: 1, headline: name.slice(0, 60), subtext: `Claves prácticas de ${biz} sobre ${niche}.` };
+    if (idx === 0) return { index: 1, headline: truncateWords(name, 72), subtext: `Claves prácticas de ${biz} sobre ${niche}.` };
     if (idx === count - 1) return { index: count, headline: '¿Te sirvió esta guía?', subtext: 'Guardala y contanos tu caso en comentarios.' };
     return { index: idx + 1, headline: `Punto ${idx}`, subtext: `Un paso simple que podés aplicar hoy.` };
   });
   return {
-    title: name.slice(0, 80),
+    title: truncateWords(name, 90),
     slides,
     caption: `${name}\n\nCompartimos estas claves prácticas de ${biz} sobre ${niche} para que las tengas a mano.\n\n¿Cuál de estos puntos te cuesta más aplicar hoy? Te leo en comentarios 👇`,
     cta: 'Guardá este carrusel y comentá tu experiencia.',
@@ -160,6 +167,17 @@ export async function buildCarouselPlanWithAI({
     const hashtags = Array.isArray(res.json.hashtags)
       ? res.json.hashtags.map(h => String(h || '').trim()).filter(h => /^#[\p{L}\d_]+$/u.test(h)).slice(0, 6)
       : [];
+    const quality = await evaluateContentQuality(
+      slides.map(s => `[Placa ${s.index}] ${s.headline} — ${s.subtext}`).join('\n'),
+      {
+        contentType: 'carrusel',
+        niche,
+        hook: slides[0]?.headline || '',
+        caption: String(res.json.caption || '').trim().slice(0, 1200),
+        fetchImpl,
+        apiKey
+      }
+    ).catch(() => null);
     return {
       title: String(res.json.title || folderName).trim().slice(0, 80),
       archetype,
@@ -168,7 +186,8 @@ export async function buildCarouselPlanWithAI({
       caption: String(res.json.caption || '').trim().slice(0, 1800),
       cta: String(res.json.cta || '').trim().slice(0, 140),
       hashtags,
-      engine: `freellmapi/${res.model}`
+      engine: `freellmapi/${res.model}`,
+      ...(quality ? { quality } : {})
     };
   }
 

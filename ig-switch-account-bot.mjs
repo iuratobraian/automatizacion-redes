@@ -18,6 +18,7 @@ const arg = (name) => (process.argv.slice(2).find(a => a.startsWith(`--${name}=`
 const handle = normalizeHandle(arg('handle'));
 const browserMode = String(arg('browser') || process.env.KS_IG_BROWSER || 'chrome').trim().toLowerCase();
 const oauthUrl = String(process.env.KS_OAUTH_URL || '').trim();
+const acceptInvitesOnly = process.argv.includes('--accept-invites-only');
 const log = (m) => console.log(`[${new Date().toLocaleTimeString('es-AR', { hour12: false })}] ${m}`);
 const result = (obj) => console.log(`SWITCH_RESULT:${JSON.stringify(obj)}`);
 
@@ -106,14 +107,21 @@ async function runViaFirefox() {
   const ff = await openInFirefoxProfile(handle, { log });
   try {
     let authorized = false;
-    if (oauthUrl) { await acceptTesterInvites(ff.page); authorized = await authorizeInstagramLogin(ff.page); }
+    let acceptedInvites = 0;
+    if (oauthUrl) {
+      acceptedInvites = await acceptTesterInvites(ff.page);
+      authorized = await authorizeInstagramLogin(ff.page);
+    } else if (acceptInvitesOnly) {
+      acceptedInvites = await acceptTesterInvites(ff.page);
+    }
     result({
       ok: true,
       handle,
       browser: 'firefox',
       switched: ff.account?.switched ?? true,
       method: ff.account?.method ?? 'firefox-profile',
-      authorized
+      authorized,
+      acceptedInvites
     });
   } finally {
     await ff.context?.close().catch(() => {});
@@ -139,14 +147,20 @@ async function runViaChrome() {
     }
     const sw = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), log });
     let authorized = false;
-    if (oauthUrl) { await acceptTesterInvites(page); authorized = await authorizeInstagramLogin(page); }
-    result({ ok: true, handle, browser: 'chrome', switched: sw.switched, method: sw.method, authorized });
+    let acceptedInvites = 0;
+    if (oauthUrl) {
+      acceptedInvites = await acceptTesterInvites(page);
+      authorized = await authorizeInstagramLogin(page);
+    } else if (acceptInvitesOnly) {
+      acceptedInvites = await acceptTesterInvites(page);
+    }
+    result({ ok: true, handle, browser: 'chrome', switched: sw.switched, method: sw.method, authorized, acceptedInvites });
   } finally {
     if (page) await page.close().catch(() => {});
     if (tabs) await tabs.closeAll().catch(() => {});
     if (browser) await browser.close().catch(() => {});
     releaseTurn();
-    if (oauthUrl) {
+    if (oauthUrl || acceptInvitesOnly) {
       try {
         await new Promise(r => setTimeout(r, 1500));
         const { closeIdleBotChrome } = await import('./chrome-profiles.mjs');

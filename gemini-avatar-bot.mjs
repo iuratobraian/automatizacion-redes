@@ -315,7 +315,6 @@ export async function runGeminiAvatarBot(opts) {
   }
   const { chromium } = await import('@xmorse/playwright-core');
   const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
-  await ensurePlaywriterReady({ log, account });
   const releaseTurn = await acquireChromeTurn(`gemini-avatar @${account}`, { log });
   let browser = null;
   let tracker = null;
@@ -323,7 +322,8 @@ export async function runGeminiAvatarBot(opts) {
   let context;
   let page;
   try {
-    const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    await ensurePlaywriterReady({ log, account, skipInstagram: true, serviceLabel: 'Gemini' });
+    const cdpUrl = await getPlaywriterCdpUrl({ account, log, skipInstagram: true, serviceLabel: 'Gemini' });
     const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     context = browser.contexts()[0];

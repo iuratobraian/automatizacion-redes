@@ -273,7 +273,7 @@
     videos: [],
     images: [],
     audio: null,
-    audioVolume: 0.6,
+    audioVolume: 0.72,
     audioFade: false,
     musicClips: [],
     mix: { video: 1, voice: 1 },
@@ -3174,8 +3174,10 @@
   }
 
   function autoMusicForTopic(topicId) {
-    if (state.audio || !window.ReelMusic) return;
-    applyLibraryMusic(window.ReelMusic.suggestFor(topicId, state.varietySeed), { silent: true });
+    if (state.audio) return Promise.resolve(state.audio);
+    if (state._musicPending) return state._musicPending;
+    if (!window.ReelMusic) return Promise.resolve(null);
+    return applyLibraryMusic(window.ReelMusic.suggestFor(topicId, state.varietySeed), { silent: true });
   }
 
   async function createAutomatedImageReel(imageIndexes = null) {
@@ -5897,7 +5899,7 @@
         });
       } else {
         // En estilo Editorial Carrusel solo dibujar piezas manuales o Motion 3D editoriales programados en ventanas libres
-        (row.cfg.dynamicFx || []).filter(fx => fx && ((!fx.auto && !fx.autoDirector) || fx.editorialMotion === true)).forEach(fx => {
+        (row.cfg.dynamicFx || []).filter(fx => fx && ((!fx.auto && !fx.autoDirector) || fx.editorialMotion === true || fx.autoFollowPopup === true || fx.keepInEditorial === true)).forEach(fx => {
           try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
         });
         (row.cfg.stickers || []).filter(stk => stk && !stk.auto && !stk.autoDirector).forEach((stk, sIdx) => {
@@ -6754,7 +6756,7 @@
     const pxW = Number(wStr) || 1080;
     const pxH = Number(hStr) || 1920;
     const fps = Number(fpsStr) || 30;
-    const bps = pxW >= 1080 ? (fps >= 60 ? 32_000_000 : 24_000_000) : 12_000_000;
+    const bps = pxW >= 1080 ? (fps >= 60 ? 16_000_000 : 10_000_000) : 6_000_000;
 
     canvas.width = pxW;
     canvas.height = pxH;
@@ -6762,6 +6764,12 @@
     ctx.imageSmoothingQuality = 'high';
 
     await loadVideo(i);
+    if (state._musicPending) {
+      try { await state._musicPending; } catch (_) {}
+    }
+    if (!state.audio && window.ReelMusic && !isCarouselRow(state.rows[i]) && !state.audioMuted && Number(state.audioVolume) !== 0) {
+      await autoMusicForTopic(state.rows[i]?.topicId || state.rows[i]?.topic || state.clientContext?.topic || '').catch(() => {});
+    }
     await window.StudioAudio?.prepare();
     // Sonidos de Sound Lab: generarlos antes de grabar para que suenen justo a tiempo
     try { await window.RBSounds?.preloadFrom([state.base, state.rows?.[i], state.current]); } catch (_) {}
@@ -6808,11 +6816,14 @@
       ? [
           'video/mp4;codecs=avc1.64002a,mp4a.40.2',
           'video/mp4;codecs=avc1.4d402a,mp4a.40.2',
+          'video/mp4;codecs=avc1.42E01E,opus',
+          'video/mp4;codecs=avc1,opus',
+          'video/webm;codecs=h264,opus',
+          'video/webm;codecs=avc1.42E01E,opus',
           'video/mp4;codecs=avc1,mp4a.40.2',
           'video/mp4;codecs=h264,aac',
-          'video/mp4',
-          'video/webm;codecs=h264,opus',
           'video/webm;codecs=vp8,opus',
+          'video/mp4',
           'video/webm;codecs=vp9,opus',
           'video/webm'
         ]
@@ -10037,7 +10048,7 @@
             clientId: state.clientContext?.id || '',
             saveToDb: false,
             targetDuration: AD.lengthOf(row) === 'largo' ? 'largo' : 'medio',
-            brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing}${fixNote}`.slice(0, 900),
+            brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing} Cerrá la idea con una conclusión concreta y accionable en el último bloque antes del CTA. Prohibido inventar cifras, montos en dólares o porcentajes falsos.${fixNote}`.slice(0, 900),
             useAvatar: Boolean(state.directorMode && ['auto', 'editorial', 'clone_editorial', 'avatar', 'asistente'].includes(row.cfg?.directorStyle || 'auto')),
             learnedHints: window.ReelBrain?.promptHints?.() || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
@@ -12186,7 +12197,7 @@
       drawCurrent(state.scrubT);
     },
     // Música de la biblioteca según el rubro (no pisa una canción que ya se haya elegido)
-    autoMusic(topicId) { try { autoMusicForTopic(topicId || state.clientContext?.topic || ''); } catch (_) {} },
+    autoMusic(topicId) { try { return autoMusicForTopic(topicId || state.clientContext?.topic || ''); } catch (_) { return Promise.resolve(null); } },
     setMusicTrack(trackId, arc = null) { return applyLibraryMusic(trackId, { silent: true, arc }); },
     setVoiceAndSubtitles(i, payload) { return window.StudioAudio?.setGeneratedVoiceAndSubtitles?.(i, payload); }
   });

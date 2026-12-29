@@ -485,6 +485,7 @@
             </div>
             <span id="galleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
           </div>
+          <div id="clientAlbumDupBanner" class="gallery-album-warn-banner hidden" role="status" aria-live="polite"></div>
           <div id="mediaCarousel" class="gallery-grid-pro" tabindex="0"></div>
         </section>
 
@@ -789,7 +790,10 @@
               </div>
               <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goUploadStep(1)">← Volver</button>
             </div>
-            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Pegá el link de una carpeta pública de Google Drive o un álbum compartido de Google Photos (<code>photos.app.goo.gl/...</code>).</p>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Pegá el link de una carpeta pública de Google Drive o un álbum compartido de Google Photos (<code>photos.app.goo.gl/...</code>).</p>
+            <div style="padding:9px 12px; margin-bottom:12px; border-radius:11px; background:rgba(245,185,66,.1); border:1px solid rgba(245,185,66,.3); font-size:12px; color:#fde68a; line-height:1.4;">
+              🛡️ <b>Control automático:</b> revisamos si alguna foto ya está en otro álbum o ya fue usada en publicaciones para marcarla. Durante la carga, <b>no cierres ni recargues esta pestaña</b>.
+            </div>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <input id="driveUrlInput" placeholder="https://drive.google.com/... o https://photos.app.goo.gl/..." style="flex:1; min-width:200px;" />
               <button type="button" id="importDriveBtn" class="btn btn-gold btn-sm">Importar →</button>
@@ -2294,7 +2298,53 @@
         $('clientMoveSelectedSelect').classList.toggle('hidden', selectedGroupUploadIds.size < 1);
       }
 
+      function clientMediaDedupeKey(itemOrUrl) {
+        const obj = itemOrUrl && typeof itemOrUrl === 'object' ? itemOrUrl : { url: itemOrUrl };
+        const gpId = String(obj.googlePhotosId || '').trim();
+        if (gpId && gpId.length >= 20) return `gp:${gpId}`;
+        const rawUrl = String(obj.url || '').trim();
+        if (!rawUrl) return '';
+        if (/^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\//i.test(rawUrl)) {
+          const base = rawUrl.replace(/=.*$/, '');
+          const id = base.split('/').pop();
+          return id && id.length >= 20 ? `gp:${id}` : `gp:${base}`;
+        }
+        return `url:${rawUrl.split('#')[0].split('?')[0].toLowerCase()}`;
+      }
+      const allNonTrashedClient = (clientData?.uploads || []).filter(u => u && u.status !== 'trashed');
       const albumTitleByUrl = new Map((clientData?.googlePhotosSyncAlbums || []).map(a => [a.url, a.albumName || '']));
+      const dupLabelOf = u => u.bankFolderName || albumTitleByUrl.get(u.googlePhotosAlbumUrl) || (u.googlePhotosAlbumUrl ? 'Otro álbum' : (u.groupName || 'Galería'));
+      const dupGroupsClient = new Map();
+      const usedKeysClient = new Set();
+      const usedIdsClient = new Set();
+      for (const p of clientData?.posts || []) {
+        if (!p || p.status === 'deleted' || p.status === 'archived') continue;
+        if (p.sourceUploadId) usedIdsClient.add(String(p.sourceUploadId));
+        if (Array.isArray(p.sourceUploadIds)) p.sourceUploadIds.forEach(id => id && usedIdsClient.add(String(id)));
+        if (p.mediaUrl) { const k = clientMediaDedupeKey(p.mediaUrl); if (k) usedKeysClient.add(k); }
+        if (Array.isArray(p.mediaUrls)) for (const mu of p.mediaUrls) { const k = clientMediaDedupeKey(mu); if (k) usedKeysClient.add(k); }
+      }
+      const clientUsedById = new Set();
+      for (const u of allNonTrashedClient) {
+        const k = clientMediaDedupeKey(u);
+        if (k) {
+          if (!dupGroupsClient.has(k)) dupGroupsClient.set(k, []);
+          dupGroupsClient.get(k).push(u);
+        }
+        const directUsed = (Number(u.usageCount) || 0) > 0 || u.status === 'used' || u.status === 'published' || (Array.isArray(u.usedInPostIds) && u.usedInPostIds.length > 0);
+        if (directUsed || usedIdsClient.has(String(u.id)) || (k && usedKeysClient.has(k))) clientUsedById.add(String(u.id));
+      }
+      const clientDupById = new Map();
+      for (const [, list] of dupGroupsClient) {
+        if (list.length < 2) continue;
+        for (const u of list) {
+          const others = list.filter(x => x.id !== u.id);
+          const otherAlbums = [...new Set(others.filter(x => (x.bankFolderId || x.googlePhotosAlbumUrl) !== (u.bankFolderId || u.googlePhotosAlbumUrl)).map(dupLabelOf))];
+          clientDupById.set(String(u.id), { count: others.length, otherAlbums });
+        }
+      }
+      window._clientDupIndex = { dupById: clientDupById, usedById: clientUsedById };
+
       const folderKeyOf = (u) => {
         if (!u) return '';
         if (galleryFormatFilter === 'photo_bank') {
@@ -2318,22 +2368,41 @@
       };
       const isAlbumFolderItem = (u) => Boolean(u && galleryFormatFilter === 'photo_bank' && (u.bankFolderId || u.googlePhotosAlbumUrl));
 
+      const dupBanner = $('clientAlbumDupBanner');
       const breadcrumb = $('galleryFolderBreadcrumb');
       if (activeGalleryFolderId) {
         const folderItems = items.filter(u => folderKeyOf(u) === activeGalleryFolderId);
         if (!folderItems.length) {
           activeGalleryFolderId = null;
           breadcrumb?.classList.add('hidden');
+          dupBanner?.classList.add('hidden');
         } else {
           breadcrumb?.classList.remove('hidden');
-          if ($('galleryFolderTitle')) $('galleryFolderTitle').textContent = `📁 ${folderNameOf(folderItems[0])}`;
+          const fName = folderNameOf(folderItems[0]);
+          if ($('galleryFolderTitle')) $('galleryFolderTitle').textContent = `📁 ${fName}`;
           if ($('galleryFolderCount')) $('galleryFolderCount').textContent = `${folderItems.length} archivo(s)`;
+          if (dupBanner) {
+            const dupItems = folderItems.filter(u => clientDupById.has(String(u.id)));
+            const usedItems = folderItems.filter(u => clientUsedById.has(String(u.id)));
+            if (dupItems.length || usedItems.length) {
+              const albUrl = folderItems[0]?.googlePhotosAlbumUrl || '';
+              const fId = folderItems[0]?.bankFolderId || '';
+              const parts = [];
+              if (dupItems.length) parts.push(`<b>${dupItems.length} foto(s) duplicada(s)</b> (en este álbum o en otros)`);
+              if (usedItems.length) parts.push(`<b>${usedItems.length} ya usada(s)</b> en publicaciones`);
+              dupBanner.className = `gallery-album-warn-banner${dupItems.length ? '' : ' is-used-only'}`;
+              dupBanner.innerHTML = `<span>${dupItems.length ? '⚠️' : 'ℹ️'} Este álbum tiene ${parts.join(' y ')}.</span>${dupItems.length ? `<button type="button" class="btn btn-outline btn-sm" style="border-color:rgba(248,113,113,.55); color:#fff; background:rgba(185,28,28,.35);" data-alb-url="${escapeHtml(albUrl)}" data-fld-id="${escapeHtml(fId)}" data-alb-name="${escapeHtml(fName)}" onclick="removeClientAlbumDuplicates(this.dataset.albUrl, this.dataset.fldId, this.dataset.albName)">🗑️ Eliminar fotos duplicadas de este álbum</button>` : ''}`;
+            } else {
+              dupBanner.classList.add('hidden');
+            }
+          }
           window._visibleGalleryItems = folderItems;
           $('mediaCarousel').innerHTML = folderItems.map(u => renderSingleUploadCard(u)).join('');
           return;
         }
       } else {
         breadcrumb?.classList.add('hidden');
+        dupBanner?.classList.add('hidden');
       }
 
       const folderGroups = new Map();
@@ -2364,10 +2433,16 @@
         const subLabel = isAlbum
           ? `Álbum · ${groupItems.length} ${groupItems.length === 1 ? 'archivo' : 'archivos'} →`
           : `Carpeta Carrusel →`;
+        const dupCount = groupItems.filter(u => clientDupById.has(String(u.id))).length;
+        const usedCount = groupItems.filter(u => clientUsedById.has(String(u.id))).length;
+        const dupBadge = isAlbum && dupCount > 0 ? `<span class="gallery-folder-dup-badge" title="${dupCount} foto(s) duplicada(s) en este álbum o en otros">🔁 ${dupCount} dup.</span>` : '';
+        const usedBadge = isAlbum && usedCount > 0 ? `<span class="gallery-folder-used-badge" title="${usedCount} foto(s) ya usada(s)">✓ ${usedCount} usada${usedCount === 1 ? '' : 's'}</span>` : '';
         return `
           <div class="gallery-folder-pro" data-folder-key="${escapeHtml(gid)}" onclick="openGalleryFolder(this.dataset.folderKey)"${dndAttrs} title="${titleAttr}">
             <div class="gallery-folder-cover">
               ${coverEl}
+              ${dupBadge}
+              ${usedBadge}
               <div class="gallery-card-scrim"></div>
             </div>
             <div class="gallery-folder-foot">
@@ -2396,10 +2471,34 @@
       $('mediaCarousel').innerHTML = combined || `<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Aún no subiste archivos${whereTxt}. Tocá <b>Subir Material</b> y elegí esa carpeta.</div>`;
     }
 
+    window.removeClientAlbumDuplicates = async (albumUrl, folderId, albumName) => {
+      const ok = confirm(`¿Eliminar las fotos/videos duplicados sin usar del álbum «${albumName || 'este álbum'}»?\n\n• Siempre se conserva al menos 1 copia.\n• Nunca se borran fotos ya usadas en publicaciones.`);
+      if (!ok) return;
+      try {
+        const run = () => fetch('/api/agency/client/uploads/remove-duplicates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ albumUrl: albumUrl || '', folderId: folderId || '' })
+        }).then(r => r.json());
+        const res = window.KSLoading?.withOverlay
+          ? await window.KSLoading.withOverlay({ title: 'Eliminando fotos duplicadas…', detail: 'Conservamos una copia y todo lo ya usado en publicaciones.' }, run)
+          : await run();
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron eliminar las duplicadas.');
+        showToast(res.removedCount > 0 ? `🗑️ Se eliminaron ${res.removedCount} copia(s) duplicada(s) de «${albumName || 'este álbum'}».` : (res.message || 'No había copias duplicadas sin usar para eliminar.'));
+        await loadMe();
+      } catch (err) {
+        showToast(err.message || 'No se pudieron eliminar las duplicadas.');
+      }
+    };
+
     function renderSingleUploadCard(u) {
       const checked = selectedGroupUploadIds.has(u.id);
       const isTrashed = u.status === 'trashed';
-      const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
+      const dupInfo = !isTrashed ? window._clientDupIndex?.dupById?.get(String(u.id)) : null;
+      const isUsed = (u.usageCount || 0) > 0 || u.status === 'used' || Boolean(window._clientDupIndex?.usedById?.has(String(u.id)));
+      const dupTip = dupInfo ? (dupInfo.otherAlbums.length ? `También está en: ${dupInfo.otherAlbums.join(', ')}` : 'Foto repetida en este mismo álbum') : '';
+      const dupPill = dupInfo ? `<span class="gallery-dup-pill" title="${escapeHtml(dupTip)}">🔁 Duplicada${dupInfo.otherAlbums.length ? ` · ${escapeHtml(dupInfo.otherAlbums[0])}` : ''}</span>` : '';
+      const usedPill = !isTrashed && isUsed && u.targetFormat === 'photo_bank' ? '<span class="gallery-used-pill" title="Ya fue usada en una publicación">✓ Ya usada</span>' : '';
       const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo', photo_bank: '📸 Banco' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
       const postInfo = !isTrashed ? getClientUploadPostInfo(u) : null;
@@ -2424,10 +2523,12 @@
            <button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar definitivamente" aria-label="Eliminar definitivamente">×</button>`
         : `<button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); archiveClientUpload('${u.id}')" title="Mover a papelera" aria-label="Mover a papelera">×</button>`;
       return `
-        <div class="gallery-card-pro ${checked ? 'is-selected' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._clientDraggingUploadId='${u.id}';" onclick="openUploadLightbox('${u.id}')" title="Click para ver · Arrastrá a una pestaña para mover">
+        <div class="gallery-card-pro ${checked ? 'is-selected' : ''} ${dupInfo ? 'is-duplicate' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._clientDraggingUploadId='${u.id}';" onclick="openUploadLightbox('${u.id}')" title="${escapeHtml(dupTip || 'Click para ver · Arrastrá a una pestaña para mover')}">
           ${mediaEl}
           <div class="gallery-card-scrim"></div>
           ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" />` : ''}
+          ${usedPill}
+          ${dupPill}
           ${actionBtns}
           ${statusLine}
           <div class="gallery-card-meta">
@@ -4620,14 +4721,25 @@
       if (!driveUrl) return showToast('Pegá el link de Google Drive o Google Photos');
       try {
         const mode = document.querySelector('input[name="procMode"]:checked')?.value || 'edit';
-        const res = await fetch('/api/agency/client/import-drive', {
+        const isPhotos = /(photos\.app\.goo\.gl|photos\.google\.com)/i.test(driveUrl);
+        const runImport = () => fetch('/api/agency/client/import-drive', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
           body: JSON.stringify({ driveUrl, notes: $('uploadNotes').value.trim(), processingMode: mode })
         }).then(r => r.json());
+        const res = window.KSLoading?.withOverlay
+          ? await window.KSLoading.withOverlay({
+              title: isPhotos ? 'Importando álbum de Google Fotos…' : 'Importando archivos de Google Drive…',
+              detail: isPhotos ? 'Estamos leyendo las fotos/videos y revisando duplicados en otros álbumes o ya usados.' : 'Estamos trayendo los archivos de tu carpeta.'
+            }, runImport)
+          : await runImport();
         if (!res.success) throw new Error(res.error);
         if (res.provider === 'google-photos') {
           const folderHint = res.albumName ? ` en la carpeta «${res.albumName}»` : '';
-          showToast(res.count > 0 ? `📸 ${res.count} foto(s) importadas en Banco de Fotos${folderHint}` : `ℹ️ Todas las fotos del álbum ya estaban en tu galería${folderHint}`);
+          const extraParts = [];
+          if (res.duplicatesCount > 0) extraParts.push(`${res.duplicatesCount} duplicada(s)`);
+          if (res.alreadyUsedCount > 0) extraParts.push(`${res.alreadyUsedCount} ya usada(s)`);
+          const extraHint = extraParts.length ? ` · Control: ${extraParts.join(' · ')}` : '';
+          showToast(res.count > 0 ? `📸 ${res.count} foto(s) importadas en Banco de Fotos${folderHint}${extraHint}` : `ℹ️ Todas las fotos del álbum ya estaban en tu galería${folderHint}${extraHint}`);
         } else {
           showToast(res.count > 0 ? `✅ ${res.count} archivo(s) importados y carpeta vinculada para auto-sincronización` : '✅ Carpeta vinculada (sin archivos nuevos pendientes)');
         }
@@ -4708,7 +4820,9 @@
         dlg.style.cssText = 'max-width:480px;width:calc(100% - 24px);padding:0;border:1px solid rgba(var(--ks-ink-rgb),0.14);border-radius:18px;background:var(--ks-card);color:var(--ks-text);box-shadow:0 24px 60px rgba(0,0,0,0.55)';
         document.body.appendChild(dlg);
       }
-      const invited = Boolean(statusData?.metaTester?.invitedAt);
+      const curIg = String(clientData?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
+      const testerIg = String(statusData?.metaTester?.handle || '').replace(/^@+/, '').trim().toLowerCase();
+      const invited = Boolean(statusData?.metaTester?.invitedAt) && (!testerIg || !curIg || testerIg === curIg);
       dlg.innerHTML = `
         <div style="padding:22px;display:flex;flex-direction:column;gap:14px;font-family:inherit">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
@@ -4763,14 +4877,24 @@
         } else {
           chip.textContent = '🔗 Conectar Instagram';
           chip.disabled = false;
-          const invited = d.provider === 'meta' && Boolean(d.metaTester?.invitedAt);
-          showBanner(invited
-            ? '<b>📩 Tenés una invitación de Meta lista para aceptar.</b> Instagram no manda notificación: hay que aceptarla desde la web en «Invitaciones de evaluador». Te guiamos en 2 pasos. <button type="button" class="ks-chip" id="igConnectBannerBtn">Ver los 2 pasos</button>'
-            : '<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Te guiamos en 2 pasos simples. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
-          document.getElementById('igConnectBannerBtn').onclick = () => startConnect();
-          // La primera vez que hay invitación pendiente, la guía se abre sola (una vez por sesión)
+          const invited = d.provider === 'meta' && Boolean(d.metaTester?.invitedAt) && (() => {
+            const curIg = String(clientData?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
+            const testerIg = String(d.metaTester?.handle || '').replace(/^@+/, '').trim().toLowerCase();
+            return !testerIg || !curIg || testerIg === curIg;
+          })();
+          const credSaved = Boolean(window.__ksIgCredSaved || clientData?.igCredentialSaved);
+          showBanner(credSaved
+            ? '<b>🔄 Estamos conectando tu Instagram automáticamente.</b> Tus datos llegaron encriptados y el sistema está completando el permiso con la API oficial de Meta.'
+            : invited
+              ? '<b>📩 Tenés una invitación de Meta lista.</b> Cargá tu usuario exacto y contraseña de forma segura para que el sistema conecte tu cuenta automáticamente. <button type="button" class="ks-chip" id="igConnectBannerBtn">Completar datos</button>'
+              : '<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Cargá tu usuario exacto y contraseña de forma segura. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
+          document.getElementById('igConnectBannerBtn').onclick = () => {
+            if (!credSaved && typeof window.__ksOpenIgAccess === 'function') window.__ksOpenIgAccess();
+            else startConnect();
+          };
+          // La guía manual solo se abre sola si el cliente ya cargó su clave y aún no conectó
           const seenKey = `ks-meta-guide-${d.metaTester?.invitedAt || ''}`;
-          if (invited && !sessionStorage.getItem(seenKey) && !document.querySelector('dialog[open]')) {
+          if (invited && credSaved && !sessionStorage.getItem(seenKey) && !document.querySelector('dialog[open]')) {
             sessionStorage.setItem(seenKey, '1');
             openMetaGuide(d);
           }
@@ -4817,34 +4941,97 @@
     let info = null;
     const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
     const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    const normIg = (v) => String(v || '').trim().replace(/^@+/, '').trim();
+    let lastVerify = { handle: '', exists: null, validFormat: false };
+    async function verifyUserField(handleRaw) {
+      const statusEl = document.getElementById('igAccUserStatus');
+      const clean = normIg(handleRaw);
+      if (!statusEl) return { validFormat: Boolean(clean), exists: null, username: clean };
+      if (!clean) {
+        lastVerify = { handle: '', exists: false, validFormat: false };
+        statusEl.style.color = 'var(--ks-text-muted)';
+        statusEl.textContent = '⚠️ Revisá que sea exactamente tu usuario de Instagram. Si tiene un error, no vamos a poder conectar tu cuenta.';
+        return lastVerify;
+      }
+      statusEl.style.color = 'var(--ks-text-muted)';
+      statusEl.textContent = `Verificando @${clean} en Instagram…`;
+      try {
+        const r = await fetch(`/api/agency/instagram/verify-handle?handle=${encodeURIComponent(clean)}`, {
+          headers: { Authorization: `Bearer ${tok()}` }
+        });
+        const d = await r.json();
+        if (!d.validFormat) {
+          lastVerify = { handle: clean, exists: false, validFormat: false };
+          statusEl.style.color = '#fb7185';
+          statusEl.textContent = `❌ ${d.error || 'El formato del usuario no es válido.'}`;
+          return lastVerify;
+        }
+        if (d.exists === false) {
+          lastVerify = { handle: clean, exists: false, validFormat: true };
+          statusEl.style.color = '#fb7185';
+          statusEl.textContent = `❌ La cuenta @${clean} no existe en Instagram. Corregilo letra por letra para poder continuar.`;
+          return lastVerify;
+        }
+        if (d.exists === true) {
+          lastVerify = { handle: d.username || clean, exists: true, validFormat: true };
+          statusEl.style.color = '#34d399';
+          statusEl.textContent = `✅ Cuenta verificada: @${d.username || clean}${d.fullName ? ` (${d.fullName})` : ''}`;
+          return lastVerify;
+        }
+        lastVerify = { handle: clean, exists: null, validFormat: true };
+        statusEl.style.color = '#fbbf24';
+        statusEl.textContent = `⚠️ ${d.warning || 'No pudimos verificarlo automáticamente en este momento; revisá letra por letra que sea exacto.'}`;
+        return lastVerify;
+      } catch {
+        lastVerify = { handle: clean, exists: null, validFormat: true };
+        statusEl.style.color = '#fbbf24';
+        statusEl.textContent = '⚠️ No pudimos verificarlo automáticamente en este momento; revisá letra por letra que sea exacto.';
+        return lastVerify;
+      }
+    }
     async function load() {
       if (!tok() || !chip) return;
       try {
         const r = await fetch('/api/agency/client/instagram/credential-key', { headers: { Authorization: `Bearer ${tok()}` } });
         info = await r.json();
         if (!info.success || !info.available) return;
+        window.__ksIgCredSaved = Boolean(info.saved);
         chip.hidden = false;
         chip.textContent = info.saved ? '🔒 Mi Instagram ✓' : '🔒 Mi Instagram';
         if (!info.saved || !info.crossPost) chip.classList.add('ks-chip-attn');
         else chip.classList.remove('ks-chip-attn');
+        // Si aún no cargó su clave ni tiene la API conectada, abrir el popup automáticamente una vez por sesión
+        if (!info.saved && !sessionStorage.getItem('ks-ig-onboarding-popup')) {
+          try {
+            const sr = await fetch('/api/agency/client/instagram/status', { headers: { Authorization: `Bearer ${tok()}` } });
+            const sd = await sr.json();
+            if (!sd?.connected && !document.querySelector('dialog[open]')) {
+              sessionStorage.setItem('ks-ig-onboarding-popup', '1');
+              open();
+            }
+          } catch {}
+        }
       } catch {}
     }
     function open() {
       let dlg = document.getElementById('igAccessDlg');
       if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'igAccessDlg'; dlg.className = 'ig-access-dlg'; document.body.appendChild(dlg); }
       const cp = info?.crossPost || {};
+      const prefillUser = normIg(clientData?.igHandle || '');
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       dlg.innerHTML = `
         <form method="dialog" class="ig-access-box">
-          <header><b>🔒 Acceso a tu Instagram</b><button value="x" class="ks-chip" aria-label="Cerrar">✕</button></header>
-          <p class="ig-access-help">Para gestionar tu cuenta desde nuestra plataforma necesitamos tu usuario y contraseña de Instagram.</p>
+          <header><b>🔒 Conectá tu Instagram de forma segura</b><button value="x" class="ks-chip" aria-label="Cerrar">✕</button></header>
+          <p class="ig-access-help">Necesitamos que confirmes tu usuario exacto y cargues tu contraseña para que el sistema haga las conexiones necesarias con la API oficial de Meta de forma automática.</p>
           <ul class="ig-access-list">
-            <li>🔐 Tu contraseña <b>se cifra en tu propio dispositivo</b> antes de enviarse.</li>
-            <li>🗄️ Nuestro servidor guarda solo un texto cifrado que <b>no puede leer</b>. Solo la computadora de la agencia puede abrirlo.</li>
-            <li>🎯 Se usa únicamente para iniciar sesión y gestionar tu cuenta. Nunca se muestra ni se comparte.</li>
+            <li>🔐 <b>Nadie en la agencia ve tu contraseña:</b> se encripta directamente en tu dispositivo antes de enviarse.</li>
+            <li>🗄️ Viaja y se guarda cifrada; nuestro sistema automático la usa únicamente para aceptar el permiso y vincular la API oficial de forma segura.</li>
+            <li>✅ <b>Revisá que tu @usuario sea exacto:</b> si tiene algún error no vamos a poder conectar tu cuenta.</li>
             <li>📱 Si Instagram te pide aprobar el inicio de sesión desde tu celular, aceptalo.</li>
           </ul>
-          ${info?.saved ? `<div class="ig-access-ok">✅ Clave guardada el ${new Date(info.savedAt).toLocaleDateString()}. Si cambiás tu contraseña en Instagram, cargala de nuevo acá.</div>` : ''}
-          <label>Usuario de Instagram<input id="igAccUser" autocomplete="username" placeholder="tu_usuario" /></label>
+          ${info?.saved ? `<div class="ig-access-ok">✅ Clave guardada de forma segura el ${new Date(info.savedAt).toLocaleDateString()}. Si cambiás tu contraseña en Instagram, cargala de nuevo acá.</div>` : ''}
+          <label>Usuario de Instagram (exacto, sin espacios)<input id="igAccUser" autocomplete="username" placeholder="tu_usuario" value="${esc(prefillUser)}" /></label>
+          <div id="igAccUserStatus" style="font-size:12px;margin:-4px 0 6px;color:var(--ks-text-muted)">⚠️ Revisá que sea exactamente tu usuario de Instagram. Si tiene un error, no vamos a poder conectar tu cuenta.</div>
           <label>Contraseña<input id="igAccPass" type="password" autocomplete="current-password" maxlength="120" /></label>
           <div class="ig-access-q">
             <b>Cuando publiquemos en tu Instagram, ¿querés que también salga en…?</b>
@@ -4852,33 +5039,46 @@
             <label class="ig-access-check"><input type="checkbox" id="igAccTh" ${cp.threads ? 'checked' : ''}> Threads</label>
           </div>
           <div id="igAccMsg" class="ig-access-msg"></div>
-          <footer><button type="button" id="igAccSave" class="ks-chip ks-chip-gold">Guardar de forma segura</button></footer>
+          <footer><button type="button" id="igAccSave" class="ks-chip ks-chip-gold">Guardar de forma segura y conectar</button></footer>
         </form>`;
+      const userInput = dlg.querySelector('#igAccUser');
+      userInput.onblur = () => verifyUserField(userInput.value);
       dlg.querySelector('#igAccSave').onclick = save;
       dlg.showModal();
+      if (prefillUser) verifyUserField(prefillUser);
     }
+    window.__ksOpenIgAccess = open;
     async function save() {
       const msg = document.getElementById('igAccMsg');
-      const user = document.getElementById('igAccUser').value.trim().replace(/^@/, '');
+      const saveBtn = document.getElementById('igAccSave');
+      const user = normIg(document.getElementById('igAccUser').value);
       const pass = document.getElementById('igAccPass').value;
       const facebook = document.getElementById('igAccFb').checked, threads = document.getElementById('igAccTh').checked;
       try {
-        msg.textContent = 'Guardando…';
+        if (saveBtn) saveBtn.disabled = true;
+        msg.textContent = 'Verificando y guardando…';
         await fetch('/api/agency/client/instagram/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok()}` }, body: JSON.stringify({ facebook, threads }) });
         if (user || pass) {
           if (!user || !pass) throw new Error('Completá usuario y contraseña.');
+          const check = await verifyUserField(user);
+          if (!check.validFormat) throw new Error('Revisá el usuario de Instagram: tiene caracteres no válidos.');
+          if (check.exists === false) throw new Error(`La cuenta @${user} no existe en Instagram. Corregila antes de guardar.`);
           if (!window.crypto?.subtle) throw new Error('Tu navegador no permite cifrar. Abrí la página en Chrome o Safari actualizados.');
+          const verifiedUser = check.username || user;
           const key = await crypto.subtle.importKey('spki', unb64(info.spki), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
-          const data = b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(JSON.stringify({ username: user, password: pass }))));
+          const data = b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(JSON.stringify({ username: verifiedUser, password: pass }))));
           document.getElementById('igAccPass').value = '';
-          const r = await fetch('/api/agency/client/instagram/credential', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok()}` }, body: JSON.stringify({ username: user, enc: { data, keyId: info.keyId } }) });
+          const r = await fetch('/api/agency/client/instagram/credential', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok()}` }, body: JSON.stringify({ username: verifiedUser, verified: check.exists === true, enc: { data, keyId: info.keyId } }) });
           const d = await r.json();
           if (!d.success) throw new Error(d.error || 'No se pudo guardar');
+          if (clientData && d.igHandle) clientData.igHandle = d.igHandle;
+          window.__ksIgCredSaved = true;
         }
-        msg.textContent = '✅ Listo, guardado de forma segura.';
+        msg.textContent = '✅ Datos guardados de forma encriptada. El sistema automático ya está aceptando el permiso y completando tu conexión con Meta.';
         await load();
-        setTimeout(() => document.getElementById('igAccessDlg')?.close(), 1200);
+        setTimeout(() => document.getElementById('igAccessDlg')?.close(), 1800);
       } catch (err) { msg.textContent = '⚠️ ' + err.message; }
+      finally { if (saveBtn) saveBtn.disabled = false; }
     }
     if (chip) chip.onclick = open;
     setTimeout(load, 1500);

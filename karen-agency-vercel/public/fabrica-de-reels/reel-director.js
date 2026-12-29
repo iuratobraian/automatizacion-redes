@@ -1135,19 +1135,27 @@
         used.pixabay.add(String(picked.id));
         let mediaIndex = byUrl.has(picked.url) ? byUrl.get(picked.url) : -1;
         if (mediaIndex < 0) {
-          const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(picked.url)}`;
           const loaded = await new Promise(resolve => {
-            const el = new Image();
-            el.crossOrigin = 'anonymous';
-            el.onload = () => resolve({ el, src: proxyUrl });
-            el.onerror = () => {
-              const direct = new Image();
-              direct.crossOrigin = 'anonymous';
-              direct.onload = () => resolve({ el: direct, src: picked.url });
-              direct.onerror = () => resolve(null);
-              direct.src = picked.url;
-            };
-            el.src = proxyUrl;
+            const loadImg = (src, crossOrigin) => new Promise(res => {
+              const el = new Image();
+              if (crossOrigin) el.crossOrigin = crossOrigin;
+              el.onload = () => res({ el, src });
+              el.onerror = () => res(null);
+              el.src = src;
+            });
+            blobFrom(picked.url, '/api/agency/admin/pixabay/file')
+              .then(async blob => {
+                if (blob && blob.size > 0) {
+                  const objUrl = URL.createObjectURL(blob);
+                  const ok = await loadImg(objUrl, '');
+                  if (ok) return resolve(ok);
+                  try { URL.revokeObjectURL(objUrl); } catch {}
+                }
+                resolve(await loadImg(picked.url, 'anonymous'));
+              })
+              .catch(async () => {
+                resolve(await loadImg(picked.url, 'anonymous'));
+              });
           });
           if (!loaded) {
             row.clips.push({ type: 'image', mediaIndex: -1, duration: SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
@@ -1262,22 +1270,32 @@
         // Generar hasta 3 escenas Motion 3D editoriales limpias en las ventanas de respiro (nunca encimadas al texto ni al avatar)
         const existingAutoFx = (row.cfg?.dynamicFx || []).filter(f => {
           if (!f || !f.auto || !f.modelId) return false;
+          if (f.keepInEditorial || f.autoFollowPopup) return false; // se preservan aparte sin pasar por breatheWindows
           const clean = window.DirectorDesign?.CLEAN_EDITORIAL_FX;
           return clean ? clean.has(f.modelId) : !/(save-this|follow|comment|dm|cta)/i.test(String(f.modelId || f.preset || ''));
         });
+        const keptEditorialFx = (row.cfg?.dynamicFx || []).filter(f => f && (!f.auto && !f.autoDirector || f.keepInEditorial || f.autoFollowPopup));
         let candidateFx = existingAutoFx;
         if (!candidateFx.length) {
           candidateFx = buildEditorialMotionCandidates(row.directorPlan.beats || [], row.directorPlan.keyword);
         }
-        const breatheFx = ECS.scheduleMotionInBreatheWindows(attached.slides || [], candidateFx, {
+        const followBridge = row.directorPlan.followBridge || null;
+        const rawBreatheFx = ECS.scheduleMotionInBreatheWindows(attached.slides || [], candidateFx, {
           maxCount: 3,
           breatheEnabled: row.cfg?.editorialBreathe !== false,
           holdRatio: Number(row.cfg?.editorialHoldRatio) || 0.60
         });
+        const breatheFx = followBridge
+          ? rawBreatheFx.filter(f => {
+              const s0 = Number(f?.start) || 0;
+              const e0 = s0 + (Number(f?.duration ?? f?.dur) || 2.5);
+              return e0 <= Number(followBridge.start) + 0.1 || s0 >= Number(followBridge.end) - 0.1;
+            })
+          : rawBreatheFx;
         row.cfg = {
           ...(row.cfg || {}),
-          // Solo escenas Motion 3D editoriales limpias en ventanas libres + lo agregado manualmente por el usuario
-          dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...breatheFx],
+          // Escenas Motion 3D editoriales limpias + popup intencional de Seguinos en el puente de cierre + capas manuales
+          dynamicFx: [...keptEditorialFx, ...breatheFx],
           stickers: (row.cfg?.stickers || []).filter(s => s && !s.auto && !s.autoDirector),
           ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
           interleaveTemplate: false,
@@ -1439,7 +1457,7 @@
     };
     delete row.cfg.durationMode;
     if (!clips.length) row.cfg.duration = Number(total.toFixed(2)); // sin clips la duración sale de la configuración
-    b.autoMusic?.(row.topicId || row.topic || '');
+    await b.autoMusic?.(row.topicId || row.topic || '');
     try { window.KSLayer?.autoAccents?.(row, total); } catch (_) {} // textos y botones KS automáticos
     b.refresh(i);
     return { ok: true, total: row.directorPlan.total };
@@ -1535,7 +1553,7 @@
     const voiceParts = [];
     if (window.VoxPanel?.generateVoiceFile && row.cfg?.editorialVoice !== false) {
       const voiceName = row.cfg?.assistantVoice || 'Kore';
-      const voiceStyle = row.cfg?.assistantVoiceStyle || 'Tono sereno, seguro y cercano.';
+      const voiceStyle = row.cfg?.assistantVoiceStyle || 'Tono natural, conversacional, cercano y humano, con fluidez y calidez.';
       const provider = row.cfg?.assistantVoiceProvider === 'gemini' ? 'gemini' : 'free';
       const AC = window.AudioContext || window.webkitAudioContext;
       const decodeBuf = async f => {
@@ -1544,7 +1562,10 @@
       };
       let voiceOkAll = true;
       for (let k = 0; k < beats.length; k++) {
-        const speakTxt = [beats[k].text, beats[k].sub].filter(Boolean).join('. ').replace(/[🎁👇💬📌]/gu, '').trim();
+        const headClean = String(beats[k].text || '').replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.').replace(/[\u20E3\uFE0F\uFE0E\u200D\uFFFD]/g, '').replace(/[🎁👇💬📌]/gu, '').trim();
+        const subClean = String(beats[k].sub || '').replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.').replace(/[\u20E3\uFE0F\uFE0E\u200D\uFFFD]/g, '').replace(/[🎁👇💬📌]/gu, '').trim();
+        const headEnd = /[.!?,;:]$/.test(headClean) ? '' : (subClean && !/^[¿¡]/.test(subClean) ? ': ' : '. ');
+        const speakTxt = (headClean && subClean ? `${headClean}${headEnd}${subClean}` : (headClean || subClean)).trim();
         if (!speakTxt || speakTxt.length < 4) { voiceParts.push(null); continue; }
         log?.(`🎙️ Voz editorial placa ${k + 1}/${beats.length}…`);
         let f = null;
@@ -1554,9 +1575,10 @@
         }
         if (!f || !AC) { voiceOkAll = false; break; }
         try {
-          const buf = await decodeBuf(f);
-          voiceParts.push({ buf, dur: buf.duration });
-          beats[k].dur = Number(Math.max(2.4, buf.duration + 0.35).toFixed(2));
+          const rawBuf = await decodeBuf(f);
+          const trimmed = window.AssistantDirector?.trimAudioSilence?.(rawBuf) || { buffer: rawBuf, dur: rawBuf.duration };
+          voiceParts.push({ buf: trimmed.buffer, dur: trimmed.dur });
+          beats[k].dur = Number(Math.max(1.6, trimmed.dur + 0.09).toFixed(2));
         } catch {
           voiceOkAll = false;
           break;
@@ -1571,7 +1593,7 @@
         voiceParts.forEach((vp, k) => {
           if (!vp) return;
           const src = vp.buf.getChannelData(0);
-          const off = Math.round(((Number(beats[k].start) || 0) + 0.15) * rate);
+          const off = Math.round(((Number(beats[k].start) || 0) + 0.03) * rate);
           for (let j = 0; j < src.length && off + j < out.length; j++) out[off + j] += src[j];
         });
         voiceFile = new File([window.AssistantDirector.encodeWav(out, rate)], `editorial-${Date.now().toString(36)}.wav`, { type: 'audio/wav' });
@@ -1674,7 +1696,7 @@
         wordTimings: []
       }).catch(() => {});
     }
-    b.autoMusic?.(row.topicId || row.topic || '');
+    await b.autoMusic?.(row.topicId || row.topic || '');
     b.refresh(i);
     log?.(`📰 Reel editorial armado con «${attached?.theme?.name || 'Editorial'}» (${attached?.slides?.length || beats.length} placas${allowSilent ? ', música' : ', voz + música'})`);
     return { ok: true, total: row.directorPlan.total, style: 'editorial' };

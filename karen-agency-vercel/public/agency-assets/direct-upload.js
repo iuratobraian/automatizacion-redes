@@ -275,17 +275,35 @@
   }
 
   async function upload(file, opts = {}) {
-    const { onProgress, folder = '', base = '' } = opts || {};
+    const { onProgress, folder = '', base = '', silentLoader = false } = opts || {};
     const kind = kindOf(file);
     const limit = LIMITS[kind] || LIMITS.video;
+    const loaderLabel = kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : 'foto';
+    const useLoader = !silentLoader && Boolean(window.KSLoading?.show) && !window.__ksSkipAutoOverlay;
+    if (useLoader) {
+      window.KSLoading.show({
+        title: `Subiendo ${loaderLabel}…`,
+        detail: `${file?.name || 'Archivo'} (${mb(file?.size || 0)}) · Preparando subida…`
+      });
+    }
+    const wrappedProgress = (pct, loaded, total) => {
+      if (useLoader) {
+        window.KSLoading.update({
+          title: `Subiendo ${loaderLabel}… ${pct}%`,
+          detail: `${file?.name || 'Archivo'} · Seguimos cargando, no cierres la pestaña.`
+        });
+      }
+      onProgress?.(pct, loaded, total);
+    };
+    try {
     if (kind === 'image' && file.size > limit) file = await shrinkImage(file);
     if (kind === 'video' && file.size > limit && file.size <= 500 * 1024 * 1024) {
       const driveFn = optsDriveFn(opts);
       if (driveFn) {
-        const dr = await driveFn(file, onProgress);
+        const dr = await driveFn(file, wrappedProgress);
         if (dr?.url || dr?.webViewLink || dr?.id) {
           const url = dr.url || dr.webViewLink || `https://drive.google.com/file/d/${dr.id}/view`;
-          onProgress?.(100);
+          wrappedProgress(100);
           return { url, publicId: dr.id || '', driveFileId: dr.id || '', bytes: file.size, resourceType: 'video', duration: null, kind, file, provider: 'google-drive' };
         }
       }
@@ -305,11 +323,11 @@
         const account = candidates[i];
         tried.add(account.cloudName);
         try {
-          const result = await uploadToSingleAccount(file, resourceType, account, { folder, base, onProgress, opts });
+          const result = await uploadToSingleAccount(file, resourceType, account, { folder, base, onProgress: wrappedProgress, opts });
           if (!result?.secure_url) {
             throw new Error('Cloudinary no devolvió la dirección del archivo.');
           }
-          onProgress?.(100);
+          wrappedProgress(100);
           return {
             url: result.secure_url,
             publicId: result.public_id,
@@ -334,7 +352,7 @@
           if (!canFailover) {
             throw err;
           }
-          onProgress?.(0);
+          wrappedProgress(0);
         }
       }
       // Si ya agotamos lo que teníamos cacheado, pedimos una configuración fresca al servidor una vez
@@ -348,6 +366,9 @@
     }
 
     throw lastErr || new Error('No se pudo subir el archivo a Cloudinary.');
+    } finally {
+      if (useLoader) window.KSLoading?.hide();
+    }
   }
 
   window.KSDirectUpload = Object.freeze({ upload, kindOf, limitText, shrinkImage, LIMITS });

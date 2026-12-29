@@ -342,7 +342,7 @@ const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventan
  * (antes abría pestañas de login una y otra vez en cada reintento del bot).
  * Con `blank` (lo usa el bot) arranca con la pestaña de arranque en vez de instagram.com: Playwriter abre su propia pestaña.
  */
-export function openClientChromeProfile(client, { force = false, manual = false, blank = false, minimized } = {}) {
+export function openClientChromeProfile(client, { force = false, manual = false, blank = false, skipInstagram = false, minimized } = {}) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const doMinimize = !manual && shouldMinimizeBotChrome(minimized);
@@ -377,12 +377,12 @@ export function openClientChromeProfile(client, { force = false, manual = false,
   }
   // Para perfiles KS-* en modo blank no abrir data:text/html ("Preparando el bot…"): Chrome bloquea window.close()
   // en pestañas abiertas por CLI y terminan acumulándose. listBotChromeProcesses() ya reconoce el perfil por --profile-directory=KS-*.
-  let urls = blank && !manual ? (/^KS-/.test(profile) ? [] : [botStartPageUrl()]) : ['https://www.instagram.com/'];
+  let urls = (blank || skipInstagram) && !manual ? (/^KS-/.test(profile) ? [] : [botStartPageUrl()]) : ['https://www.instagram.com/'];
   try {
     const db = readAgencyDB();
     const c = db.clients.find(x => x.id === client.id);
     if (c && !c.chromeProfile?.firstOpenedAt) {
-      urls = [PLAYWRITER_STORE_URL, 'https://www.instagram.com/'];
+      urls = skipInstagram ? [PLAYWRITER_STORE_URL] : [PLAYWRITER_STORE_URL, 'https://www.instagram.com/'];
       c.chromeProfile = { ...(c.chromeProfile || {}), name: profile, firstOpenedAt: new Date().toISOString() };
       saveAgencyDB(db);
     }
@@ -487,16 +487,17 @@ export function resolveBotHelp({ client = null, account = '', bot = '', reason =
 }
 
 /** Avisa en el panel admin que hay que tocar el ícono de Playwriter en el perfil del cliente (una sola notificación sin leer por cliente). */
-export function notifyPlaywriterSetup(client) {
+export function notifyPlaywriterSetup(client, { skipInstagram = false, serviceLabel = '' } = {}) {
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
   const handle = String(client.igHandle || '').replace(/^@/, '');
+  const where = skipInstagram ? (serviceLabel || 'la pestaña del bot') : 'la pestaña de Instagram';
   return notifyBotHelp({
     client,
     account: handle,
     bot: 'Chrome / Playwriter',
     reason: 'playwriter_setup',
     profileName: profile,
-    message: `En el perfil de Chrome "${profile}" falta activar Playwriter (ícono en verde en la pestaña de Instagram). Sin eso el bot no puede trabajar con @${handle}.`
+    message: `En el perfil de Chrome "${profile}" falta activar Playwriter (ícono en verde en ${where}). Sin eso el bot no puede trabajar con @${handle}.`
   });
 }
 
@@ -669,34 +670,53 @@ export async function loginClientInChrome(client, { username, password }, onLog 
  * Deja abierto el perfil de Chrome del cliente (lo abre solo si hace falta) y espera a que su Playwriter se conecte.
  * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
  */
-export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null, minimized } = {}) {
+export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null, skipInstagram = false, serviceLabel = '', minimized } = {}) {
   const { findExtensionForAccount, daemonStatus } = await import('./playwriter-helper.mjs');
+  const { rememberProfileBinding, loadBotMemory } = await import('./chrome-bot-memory.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
+  const handleLower = handle.toLowerCase();
   const profileName = client.chromeProfile?.name || chromeProfileNameFor(client);
   const doMinimize = shouldMinimizeBotChrome(minimized);
-  let id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false }).catch(() => null);
+  let id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false, skipInstagram }).catch(() => null);
   if (id) { resolvePlaywriterSetup(client); return id; }
   const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
   const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
-  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}${doMinimize ? ' (minimizado)' : ''}…`);
-  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut, minimized: doMinimize });
+  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}${serviceLabel ? ` (${serviceLabel})` : ''}${doMinimize ? ' (minimizado)' : ''}…`);
+  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut, skipInstagram, minimized: doMinimize });
   if (!opened?.skipped) onOpenedWindow?.(profileName);
+  const isBoundToOther = (ext) => {
+    if (!ext?.stableKey) return false;
+    try {
+      const accounts = loadBotMemory()?.accounts || {};
+      for (const [accKey, info] of Object.entries(accounts)) {
+        if (accKey === handleLower || info?.profileName === profileName) continue;
+        if (info?.stableKey && info.stableKey === ext.stableKey) return true;
+      }
+    } catch {}
+    return false;
+  };
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await sleep(4000);
-    id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false }).catch(() => null);
+    id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false, skipInstagram }).catch(() => null);
     if (id) { resolvePlaywriterSetup(client); return id; }
-    if (loggedOut) {
+    if (loggedOut || skipInstagram) {
       const st = await daemonStatus().catch(() => ({ extensions: [] }));
-      const added = (st.extensions || []).find(e => !beforeIds.has(e.extensionId));
-      if (added) {
+      const addedList = (st.extensions || []).filter(e => !beforeIds.has(e.extensionId) && (!skipInstagram || !isBoundToOther(e)));
+      if (addedList.length === 1) {
+        const added = addedList[0];
+        if (skipInstagram) {
+          rememberProfileBinding(handle, { stableKey: added.stableKey || '', extensionId: added.extensionId });
+        }
         resolvePlaywriterSetup(client);
         return added.extensionId;
       }
-      id = await findExtensionForAccount(handle, { loggedOut: true, allowOpenTabs: false, requireIgTabForLoggedOut: true }).catch(() => null);
-      if (id) { resolvePlaywriterSetup(client); return id; }
+      if (loggedOut) {
+        id = await findExtensionForAccount(handle, { loggedOut: true, allowOpenTabs: false, requireIgTabForLoggedOut: true }).catch(() => null);
+        if (id) { resolvePlaywriterSetup(client); return id; }
+      }
     }
   }
-  notifyPlaywriterSetup(client);
+  notifyPlaywriterSetup(client, { skipInstagram, serviceLabel });
   return null;
 }

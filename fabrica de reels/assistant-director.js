@@ -16,16 +16,16 @@
   // cues: cuántas veces como máximo aparece el avatar/clon (apertura + pies entre explicaciones + cierre).
   // Antes el corto lo mostraba una sola vez (y sin frase de cierre, ni siquiera cerraba).
   const LENGTHS = {
-    corto: { blocks: 4, mid: true, cues: 4, label: 'Corto (22–32 s)' },
-    largo: { blocks: 6, mid: true, cues: 5, label: 'Largo (40–60 s)' }
+    corto: { blocks: 3, mid: false, cues: 2, label: 'Corto (22–34 s)' },
+    largo: { blocks: 4, mid: true, cues: 3, label: 'Largo (38–52 s)' }
   };
-  const BLOCK_MIN_WORDS = 10;   // una explicación concisa pero completa
-  const BLOCK_MAX_WORDS = 26;   // evitar bloques largos que vuelven lento el video
+  const BLOCK_MIN_WORDS = 11;   // explicación completa, natural y concisa para reels ágiles
+  const BLOCK_MAX_WORDS = 18;   // con conectores naturales sin estirar el reel de más
   const lengthOf = row => (row?.cfg?.reelLength === 'largo' ? 'largo' : 'corto');
   const ASSISTANT_VOICE = 'Kore'; // voz gratis femenina (es-AR Elena) — pedido del usuario 27/12
-  const CUT_EVERY = 2.1;          // cortes ágiles cada ~2 s para sostener retención
-  const VOICE_LEAD = 0.08;        // la voz arranca casi enseguida tras el corte
-  const BLOCK_PAD = 0.18;         // transición ágil sin silencios muertos
+  const CUT_EVERY = 2.0;          // cortes ágiles cada ~2 s para sostener retención
+  const VOICE_LEAD = 0.03;        // la voz arranca apenas termina el avatar o el corte anterior
+  const BLOCK_PAD = 0.08;         // transición fluida sin pausas muertas
   const MAX_PLAYERS = 8;          // hasta 8 videos de apoyo únicos secuenciales (app.js reproduce solo uno a la vez y pausa los inactivos)
 
   const clean = s => String(s || '').replace(/\s+/g, ' ').replace(/[📩👇✅❌💾📤🚀🎁]/gu, '').trim();
@@ -96,6 +96,32 @@
       wordsLeft -= wc(s);
       if (k === pool.length - 1) flush();
     });
+    // Garantizar que el último bloque cierre la idea con la solución/conclusión real del guion
+    const closerIdea = sentences(row.solution || row.delivery || row.application || row.reveal)[0] || '';
+    if (closerIdea && out.length) {
+      const ck = keyOf(closerIdea).slice(0, 40);
+      const alreadyHasCloser = out.some(b => keyOf(b.voice).includes(ck));
+      if (!alreadyHasCloser) {
+        const lastIdx = out.length - 1;
+        const lastWords = wc(out[lastIdx].voice);
+        if (lastWords + wc(closerIdea) <= BLOCK_MAX_WORDS + 8) {
+          out[lastIdx].voice = clean(`${out[lastIdx].voice.replace(/[.!?]+$/, '')}. ${closerIdea}`);
+        } else if (out.length < count) {
+          push('', closerIdea);
+        } else {
+          out[lastIdx] = { title: titleOf(closerIdea), voice: clean(closerIdea) };
+        }
+      }
+    }
+    // Conectores naturales entre explicaciones para que suene a una persona real contando una historia
+    const HAS_CONNECTOR_RE = /^(y |pero |porque |por eso|entonces|ahora|adem[aá]s|en cambio|mientras|as[ií] que|fijate|mir[aá]|ojo|ac[aá]|lo clave|lo importante|por ejemplo|el problema|la clave|primero|segundo|tercero|al final|cuando |si )/i;
+    const midConnectors = ['Por eso, ', 'En cambio, ', 'Y lo clave es esto: '];
+    for (let idx = 1; idx < out.length; idx++) {
+      const txt = String(out[idx].voice || '').trim();
+      if (!txt || HAS_CONNECTOR_RE.test(txt) || /^[¿¡]/.test(txt)) continue;
+      const prefix = idx === out.length - 1 ? 'Por eso, ' : midConnectors[(idx - 1) % midConnectors.length];
+      out[idx].voice = clean(`${prefix}${txt.charAt(0).toLowerCase()}${txt.slice(1)}`);
+    }
     return out;
   }
 
@@ -439,11 +465,12 @@
     const r2 = v => Math.round(v * 100) / 100;
     const addCue = (cue, role) => {
       if (!cue) return;
-      const dur = Math.max(0.6, Number(cue.dur) || 2.5);
-      // Entrada sobria del avatar: corte seco o transición suave
+      const startIn = r2(Math.max(0, Number(cue.trimStart) || 0));
+      const dur = Math.max(0.5, Number(cue.dur) || 2.5);
+      // Entrada sobria del avatar: corte seco o transición suave, recortada al tramo con voz real
       const tr = clips.length && transitions.length ? AVATAR_IN[clips.length % AVATAR_IN.length] : 'none';
-      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: 0, trimEnd: r2(dur), avatar: true, avatarPhrase: 1, transition: tr, sfx: 'none', allowAvatarTransition: tr !== 'none' });
-      beats.push({ kind: 'avatar', role, start: r2(t), dur: r2(dur), src: 0, mediaIndex: cue.mediaIndex, text: '', sub: '' });
+      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: startIn, trimEnd: r2(startIn + dur), avatar: true, avatarPhrase: 1, transition: tr, sfx: 'none', allowAvatarTransition: tr !== 'none' });
+      beats.push({ kind: 'avatar', role, start: r2(t), dur: r2(dur), src: startIn, mediaIndex: cue.mediaIndex, text: '', sub: '' });
       t += dur;
     };
     const isImg = f => f?.type === 'image';
@@ -537,7 +564,8 @@
           silentOv = overlayForSilentLayout(blockMuted.layout, blockMuted.item.mediaIndex, { mutedTalking: !blockMuted.item.isSilent });
         }
         if (isImg(f)) {
-          const d = Math.max(0.5, Math.min(want, Number(f.duration) || want));
+          const minD = span < 0.5 ? Math.max(0.12, span) : 0.5;
+          const d = Math.max(minD, Math.min(want, Number(f.duration) || want));
           clips.push({ type: 'image', mediaIndex: f.mediaIndex, duration: r2(d), transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue, ...silentOv });
           beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: 0, mediaIndex: f.mediaIndex, text: b.title, sub: b.sub || '', voice: b.voice || '' });
           t += d;
@@ -546,7 +574,8 @@
           first = false;
         } else {
           const from = used.get(f.mediaIndex) || 0;
-          const d = Math.max(0.5, Math.min(want, left(f) || want));
+          const minD = span < 0.5 ? Math.max(0.12, span) : 0.5;
+          const d = Math.max(minD, Math.min(want, left(f) || want));
           used.set(f.mediaIndex, from + d);
           clips.push({ type: 'video', mediaIndex: f.mediaIndex, trimStart: r2(from), trimEnd: r2(from + d), muted: true, transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue, ...silentOv });
           beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: r2(from), mediaIndex: f.mediaIndex, text: b.title, sub: b.sub || '', voice: b.voice || '' });
@@ -571,8 +600,34 @@
       if (midAt.has(k)) addCue(midAt.get(k), 'mid');
       addBlock(b, k, n, k === 0 || midAt.has(k));
     });
+    // Puente musical corto (2.6 s) con el popup animado de Instagram "Seguinos" justo antes del cierre hablado del avatar
+    let followBridge = null;
+    if (cues?.closer && fillers.length) {
+      const bf = nextFiller(2.6);
+      if (bf) {
+        const bd = 2.6;
+        const bStart = r2(t);
+        if (isImg(bf)) {
+          clips.push({ type: 'image', mediaIndex: bf.mediaIndex, duration: bd, transition: 'crossfade', sfx: 'none', role: 'follow-bridge' });
+          beats.push({ kind: 'broll', role: 'follow-bridge', start: bStart, dur: bd, src: 0, mediaIndex: bf.mediaIndex, text: '', sub: '' });
+          t += bd;
+          followBridge = { start: bStart, end: r2(t), dur: bd };
+        } else {
+          const from = used.get(bf.mediaIndex) || 0;
+          const durTotal = Number(bf.duration) || 6;
+          const usableFrom = Math.max(0, durTotal - 0.3 - from);
+          const actualFrom = usableFrom >= 2.0 ? from : 0;
+          const clipBd = r2(Math.min(bd, Math.max(1.2, durTotal - 0.25 - actualFrom)));
+          used.set(bf.mediaIndex, actualFrom + clipBd);
+          clips.push({ type: 'video', mediaIndex: bf.mediaIndex, trimStart: r2(actualFrom), trimEnd: r2(actualFrom + clipBd), muted: true, transition: 'crossfade', sfx: 'none', role: 'follow-bridge' });
+          beats.push({ kind: 'broll', role: 'follow-bridge', start: bStart, dur: clipBd, src: r2(actualFrom), mediaIndex: bf.mediaIndex, text: '', sub: '' });
+          t += clipBd;
+          followBridge = { start: bStart, end: r2(t), dur: clipBd };
+        }
+      }
+    }
     addCue(cues?.closer, 'closer');
-    return { clips, beats, voiceAt, total: r2(t) };
+    return { clips, beats, voiceAt, followBridge, total: r2(t) };
   }
 
   /** Corre los tiempos por palabra de cada bloque a su lugar en el reel. */
@@ -631,6 +686,86 @@
     return groups.map((g, k) => ({ start: +(k * d / groups.length).toFixed(2), end: +((k + 1) * d / groups.length).toFixed(2), text: g.join(' ') }));
   };
 
+  /** Detecta inicio y fin real de la voz en un clip de avatar para eliminar silencios muertos. */
+  async function detectSpeechBounds(blob, fallbackDur = 2.5) {
+    const rawDur = Math.max(0.5, Number(fallbackDur) || 2.5);
+    const AC = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+    if (!blob || !AC) return { trimStart: 0, trimEnd: Math.max(0.5, rawDur - 0.04) };
+    let ac = null;
+    try {
+      ac = new AC();
+      const ab = await blob.arrayBuffer();
+      const buf = await ac.decodeAudioData(ab);
+      const data = buf.getChannelData(0);
+      const sr = buf.sampleRate || 44100;
+      const dur = Number(buf.duration) || rawDur;
+      const win = Math.max(1, Math.floor(sr * 0.025)); // ventanas de 25 ms
+      const rmsList = [];
+      let peakRms = 0;
+      for (let off = 0; off < data.length; off += win) {
+        let sum = 0;
+        const end = Math.min(data.length, off + win);
+        for (let k = off; k < end; k++) sum += data[k] * data[k];
+        const rms = Math.sqrt(sum / Math.max(1, end - off));
+        rmsList.push(rms);
+        if (rms > peakRms) peakRms = rms;
+      }
+      if (peakRms < 0.012) return { trimStart: 0, trimEnd: Math.max(0.5, dur - 0.04) };
+      const thr = Math.max(0.024, peakRms * 0.16);
+      // Exigir 2 ventanas seguidas (50 ms) con voz real para que un clic o respiración no deje 2 s de silencio muerto
+      let firstIdx = -1;
+      for (let k = 0; k < rmsList.length - 1; k++) {
+        if (rmsList[k] >= thr && rmsList[k + 1] >= thr * 0.85) { firstIdx = k; break; }
+      }
+      let lastIdx = -1;
+      for (let k = rmsList.length - 1; k >= 1; k--) {
+        if (rmsList[k] >= thr && rmsList[k - 1] >= thr * 0.85) { lastIdx = k; break; }
+      }
+      if (firstIdx < 0 || lastIdx < firstIdx) return { trimStart: 0, trimEnd: Math.max(0.5, dur - 0.04) };
+      const speechStart = (firstIdx * win) / sr;
+      const speechEnd = ((lastIdx + 1) * win) / sr;
+      if (speechEnd - speechStart < 0.45) return { trimStart: 0, trimEnd: Math.max(0.5, dur - 0.04) };
+      const trimStart = Math.max(0, Number((speechStart - 0.03).toFixed(2)));
+      const trimEnd = Math.min(Number(dur.toFixed(2)), Number((speechEnd + 0.04).toFixed(2)));
+      if (trimEnd - trimStart < 0.45) return { trimStart: 0, trimEnd: Math.max(0.5, dur - 0.04) };
+      return { trimStart, trimEnd };
+    } catch {
+      return { trimStart: 0, trimEnd: Math.max(0.5, rawDur - 0.04) };
+    } finally {
+      try { ac?.close?.().catch?.(() => {}); } catch {}
+    }
+  }
+
+  /** Recorta el silencio inicial y final del audio generado por TTS para que la voz arranque al instante. */
+  function trimAudioSilence(buffer, wordTimings = []) {
+    if (!buffer || typeof buffer.getChannelData !== 'function') return { buffer, wordTimings, dur: Number(buffer?.duration) || 0, leadTrim: 0 };
+    const sr = buffer.sampleRate || 24000;
+    const src = buffer.getChannelData(0);
+    if (!src || src.length < sr * 0.2) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
+    const win = Math.max(1, Math.floor(sr * 0.015));
+    let peak = 0;
+    for (let k = 0; k < src.length; k++) { const a = Math.abs(src[k]); if (a > peak) peak = a; }
+    if (peak < 0.01) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
+    const thr = Math.max(0.01, peak * 0.06);
+    let first = 0;
+    while (first < src.length - win && Math.abs(src[first]) < thr) first++;
+    let last = src.length - 1;
+    while (last > first + win && Math.abs(src[last]) < thr) last--;
+    const leadPad = Math.floor(sr * 0.015);
+    const tailPad = Math.floor(sr * 0.04);
+    const startIdx = Math.max(0, first - leadPad);
+    const endIdx = Math.min(src.length, last + tailPad);
+    if (endIdx - startIdx < Math.floor(sr * 0.15)) return { buffer, wordTimings, dur: Number(buffer.duration) || 0, leadTrim: 0 };
+    const sliced = src.slice(startIdx, endIdx);
+    const leadTrim = startIdx / sr;
+    const dur = sliced.length / sr;
+    const shifted = Array.isArray(wordTimings)
+      ? wordTimings.map(w => ({ ...w, start: Math.max(0, Number(((Number(w.start) || 0) - leadTrim).toFixed(3))), end: Math.max(0.02, Number(((Number(w.end) || 0) - leadTrim).toFixed(3))) }))
+      : [];
+    const wrapped = { sampleRate: sr, duration: dur, numberOfChannels: 1, getChannelData: () => sliced };
+    return { buffer: wrapped, wordTimings: shifted, dur, leadTrim };
+  }
+
   /**
    * ctx (lo pasa reel-director.js): { bridge, listMedia(clientId), blobFrom(url, proxy), gatherVideos(i, need, log, opts), ownVideoIndexes(row) }
    */
@@ -679,6 +814,35 @@
     const cueItems = [picked.opener, ...picked.mids, picked.closer].filter(Boolean);
     log?.(`🧑 Pie del avatar/clon: ${cueItems.map(x => `"${x.avatarPhrase || x.clonePhrase || 'gesto de cierre'}"`).join(' → ')}`);
 
+    // Evitar que la asistente repita lo que acaba de decir el avatar y asegurar que el gancho esté cubierto
+    const normTokens = s => new Set(keyOf(s).split(' ').filter(w => w.length > 2));
+    const phraseOverlap = (a, b) => {
+      const A = normTokens(a), B = normTokens(b);
+      if (!A.size || !B.size) return 0;
+      let shared = 0;
+      for (const w of A) if (B.has(w)) shared++;
+      return shared / Math.min(A.size, B.size);
+    };
+    const cuePhrases = cueItems.map(x => String(x.avatarPhrase || x.clonePhrase || '').trim()).filter(Boolean);
+    for (let k = blocks.length - 1; k >= 0; k--) {
+      if (blocks.length <= 2) break;
+      if (cuePhrases.some(cp => phraseOverlap(blocks[k].voice, cp) >= 0.6)) {
+        blocks.splice(k, 1);
+      }
+    }
+    const hookText = clean(row.hook || '');
+    if (hookText && hookText.split(' ').length >= 3) {
+      const openerCoversHook = cuePhrases[0] ? phraseOverlap(hookText, cuePhrases[0]) >= 0.55 : false;
+      const firstCoversHook = blocks[0] ? phraseOverlap(hookText, blocks[0].voice) >= 0.55 : false;
+      if (!openerCoversHook && !firstCoversHook) {
+        blocks[0] = {
+          ...blocks[0],
+          title: titleOf(hookText, 9),
+          voice: clean(`${hookText.replace(/[.!?]+$/, '')}. ${blocks[0].voice}`)
+        };
+      }
+    }
+
     // Voz de la asistente: una por explicación (voz gratis), para saber cuánto dura cada una
     const voice = row.cfg?.assistantVoice || ASSISTANT_VOICE;
     const voiced = [];
@@ -686,7 +850,7 @@
       log?.(`🎙️ Asistente grabando la explicación ${k + 1}/${blocks.length}…`);
       // La voz gratis a veces corta la conexión a mitad de frase: se reintenta antes de dar el reel por perdido
       let file = null, lastErr = null;
-      const voiceStyle = row.cfg?.assistantVoiceStyle || 'Tono enérgico, cercano y ritmo ágil.';
+      const voiceStyle = row.cfg?.assistantVoiceStyle || 'Tono natural, conversacional, cercano y humano, como una persona real hablando a cámara con claridad.';
       for (let a = 0; a < 3 && !file; a++) {
         try { file = await window.VoxPanel.generateVoiceFile(blocks[k].voice, voice, voiceStyle, { provider: row.cfg?.assistantVoiceProvider === 'gemini' ? 'gemini' : 'free' }); }
         catch (err) {
@@ -696,8 +860,9 @@
         }
       }
       if (!file) throw lastErr || new Error('La voz gratis no respondió');
-      const buffer = await decode(file);
-      voiced.push({ buffer, wordTimings: file.wordTimings || [], dur: buffer.duration });
+      const rawBuf = await decode(file);
+      const trimmed = trimAudioSilence(rawBuf, file.wordTimings || []);
+      voiced.push({ buffer: trimmed.buffer, wordTimings: trimmed.wordTimings, dur: trimmed.dur });
     }
 
     // Apoyo: imágenes del reel/biblioteca como primera clase (no consumen MAX_PLAYERS), luego videos propios,
@@ -714,10 +879,9 @@
     // Solo imágenes que el usuario haya puesto explícitamente en ESTE reel (no arrastrar fotos sueltas de otros reels)
     (Array.isArray(row.clips) ? row.clips : []).forEach(c => { if (c?.type === 'image') pushImgFiller(c.mediaIndex); });
 
-    // Apoyo en silencio NATURAL: en lugar de repetir siempre el mismo clip con gestos de manos,
-    // se eligen hasta 1 (corto) o 2 (largo) clips HABLADOS DISTINTOS del mismo look, silenciados
-    // bajo la voz en off. Solo se cae al clip `silent` viejo si no hay ningún otro video en el look.
-    const maxMutedWanted = spec.blocks >= 5 ? 2 : 1;
+    // Sin pantalla dividida muda por defecto (antes mezclaba mitad Pixabay + mitad avatar en silencio).
+    // Solo se activa si el usuario lo pide explícitamente en la configuración del reel.
+    const maxMutedWanted = row.cfg?.allowMutedAvatarSplit === true ? (spec.blocks >= 5 ? 2 : 1) : 0;
     const allClientMedia = typeof ctx.listAllMedia === 'function' ? await ctx.listAllMedia(clientId).catch(() => items) : items;
     const targetLook = picked?.opener ? lookOf(picked.opener) : '';
     const usedCueUrls = new Set(cueItems.map(c => c.url).filter(Boolean));
@@ -763,22 +927,34 @@
     const fillers = [...imageFillers, ...videoFillers];
     if (!fillers.length) return { ok: false, reason: 'Sin video de apoyo para las explicaciones' };
 
-    // Clips del avatar / clon al reel
+    // Clips del avatar / clon al reel (con recorte automático de silencio inicial y final)
     const files = [];
+    const cueBlobs = [];
     for (const x of cueItems) {
       const blob = await ctx.blobFrom(x.url, '/api/agency/admin/media-proxy');
+      cueBlobs.push(blob);
       files.push(new File([blob], `avatar-${String(x.filename || 'cliente.mp4').replace(/^avatar-/i, '')}`, { type: 'video/mp4' }));
     }
     const ixs = await b.addVideos(files);
-    cueItems.forEach((x, k) => {
+    const cueBounds = [];
+    for (let k = 0; k < cueItems.length; k++) {
+      const x = cueItems[k];
       const v = b.videos()[ixs[k]];
       if (v) { v.isAvatar = true; v.singlePhrase = true; v.avatarPhrase = x.avatarPhrase || x.clonePhrase || ''; }
-    });
+      const rawDur = Number(v?.duration) || 2.5;
+      const bounds = await detectSpeechBounds(cueBlobs[k], rawDur);
+      cueBounds.push(bounds);
+      if (rawDur - (bounds.trimEnd - bounds.trimStart) >= 0.45) {
+        log?.(`✂️ Avatar recortado sin silencio: ${bounds.trimStart.toFixed(2)}–${bounds.trimEnd.toFixed(2)} s (de ${rawDur.toFixed(2)} s)`);
+      }
+    }
     const cueOf = x => {
       if (!x) return null;
-      const ix = ixs[cueItems.indexOf(x)];
-      // La frase entera: se recorta apenas el final (antes con −0,1 s a veces se comía la última sílaba)
-      return { mediaIndex: ix, dur: Math.max(0.6, (Number(b.videos()[ix]?.duration) || 2.5) - 0.04), text: x.avatarPhrase || x.clonePhrase || '' };
+      const ci = cueItems.indexOf(x);
+      const ix = ixs[ci];
+      const bd = cueBounds[ci] || { trimStart: 0, trimEnd: Math.max(0.5, (Number(b.videos()[ix]?.duration) || 2.5) - 0.04) };
+      const dur = Math.max(0.5, Number((bd.trimEnd - bd.trimStart).toFixed(2)));
+      return { mediaIndex: ix, trimStart: bd.trimStart, trimEnd: bd.trimEnd, dur, text: x.avatarPhrase || x.clonePhrase || '' };
     };
     const cues = { opener: cueOf(picked.opener), mids: picked.mids.map(cueOf).filter(Boolean), closer: cueOf(picked.closer) };
     log?.(`🧑 El avatar aparece ${cueItems.length} ${cueItems.length === 1 ? 'vez' : 'veces'} entre ${blocks.length} explicaciones`);
@@ -817,7 +993,10 @@
     const before = { clips: row.clips, directorPlan: row.directorPlan, cfg: row.cfg, avatarMode: row.avatarMode };
     row.clips = tl.clips;
     row.avatarMode = true;
-    row.directorPlan = { style: 'asistente', length, editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats: tl.beats, subs, total: tl.total, blocks,
+    const hookBannerText = titleOf(row.hook || '', 9);
+    row.directorPlan = { style: 'asistente', length, editable: true, hookSource: row.hook || '', hookBannerText, keyword: plan.keyword, beats: tl.beats, subs, total: tl.total, blocks,
+      followBridge: tl.followBridge || null,
+      _syncDebug: { openerDur: cues.opener?.dur || 0, voiceAt: tl.voiceAt, voicedDurs: voiced.map(v => Number(v.dur.toFixed(2))), blockCount: blocks.length, total: tl.total },
       voiceSpans: tl.voiceAt.map((at, k) => ({ at, dur: Math.round(voiced[k].dur * 100) / 100 })), renderReady: true };
     // Motion 3D, textos y formas SOLO en tramos de apoyo (broll), nunca sobre la cara del avatar
     const brollArt = window.DirectorDesign?.buildBroll?.(row, tl.beats, i, { keyword: plan.keyword }) || { fx: [], stickers: [], sfx: [] };
@@ -828,6 +1007,30 @@
       return avatarRanges.some(([as, ae]) => s0 < ae - 0.02 && e0 > as + 0.02);
     };
     const safeFx = (brollArt.fx || []).filter(f => f && !overAvatar(f.start, f.duration ?? f.dur ?? 2.5)).slice(0, 2);
+    // Popup animado de Instagram "Seguinos" en el puente musical previo al cierre del avatar
+    const followFx = [];
+    if (tl.followBridge && window.DynamicFX?.createEffect) {
+      const ctxInfo = window.ReelStudio?.state?.clientContext || {};
+      const brandLabel = String(ctxInfo.businessName || ctxInfo.name || row.brand || 'Seguinos para más').trim().slice(0, 28);
+      const rawHandle = String(ctxInfo.instagramHandle || ctxInfo.handle || row.handle || '').trim();
+      const handleLabel = rawHandle ? (rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`) : '@seguinos';
+      const fEff = window.DynamicFX.createEffect('instagram-follow', {
+        start: tl.followBridge.start,
+        duration: tl.followBridge.dur,
+        x: 0.5,
+        y: 0.5,
+        scale: 1.0,
+        theme: 'dark',
+        badge: 'INSTAGRAM',
+        title: 'SEGUIME PARA MÁS',
+        value: handleLabel,
+        subtitle: brandLabel
+      });
+      if (fEff) {
+        Object.assign(fEff, { auto: true, autoDirector: true, autoFollowPopup: true, keepInEditorial: true, editorialMotion: true });
+        followFx.push(fEff);
+      }
+    }
     const safeStickers = [];
     const spacedSfx = [];
     for (const sf of [...(brollArt.sfx || [])].sort((a, b2) => (Number(a?.time) || 0) - (Number(b2?.time) || 0))) {
@@ -835,14 +1038,16 @@
       if (!spacedSfx.length || (Number(sf.time) || 0) - (Number(spacedSfx[spacedSfx.length - 1].time) || 0) >= 3.5) spacedSfx.push(sf);
     }
     // Diseño limpio: sin badges «CLAVE N» ni líneas brillantes encimadas sobre el título y los subtítulos
+    // Apertura limpia: sin cartel sobre la cara del avatar (el hook ya se comunica con la voz y los subtítulos)
+    const hookExtras = [];
     const autoKs = [];
     row.cfg = {
       // beatsOn: false y templateSegments: [] → sin carteles viejos ni pantallas blancas/rosas vacías encima de la voz y subtítulos
       ...(row.cfg || {}), director: true, interleaveTemplate: false, templateSegments: [], speed: 1, beatsOn: false, beats: [],
-      dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...safeFx],
+      dynamicFx: [...(row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector), ...safeFx, ...followFx],
       ksElements: [...(row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector), ...autoKs],
       stickers: [...(row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector), ...safeStickers],
-      extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
+      extraTexts: [...(row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage && !x.autoHookBanner), ...hookExtras],
       customSfx: [...(row.cfg?.customSfx || []).filter(x => !x.auto && !x.autoFx && !x.autoDirector), ...spacedSfx],
       lastDirectorStyle: 'asistente'
     };
@@ -869,7 +1074,7 @@
         body: JSON.stringify({ uploadIds: usedAllAvatarItems.map(x => x.id).filter(Boolean), urls: usedAllAvatarItems.map(x => x.url).filter(Boolean) })
       }).catch(() => {});
     } catch {}
-    b.autoMusic?.(row.topicId || row.topic || '');
+    await b.autoMusic?.(row.topicId || row.topic || '');
     // Botón de acción limpio al cierre en zona inferior segura (arriba de la descripción, sin tapar la cara)
     const closerBeat = tl.beats.filter(x => x.kind === 'avatar' && x.role === 'closer').pop();
     const btnStart = closerBeat ? closerBeat.start : Math.max(1, Number((tl.total - 3.8).toFixed(2)));
@@ -878,7 +1083,7 @@
     return { ok: true, total: tl.total, style: 'asistente', wordTimings };
   }
 
-  const api = { LENGTHS, SILENT_AVATAR_LAYOUTS, lengthOf, narrationBlocks, classifyCue, isAvatarConnector, pickCues, pickMutedAvatarClips, layoutForBlockText, planMutedAvatarBlocks, pickSilentAvatarLayouts, overlayForSilentLayout, pauseCutsFromWords, planTimeline, shiftWordTimings, encodeWav, prepare };
+  const api = { LENGTHS, SILENT_AVATAR_LAYOUTS, lengthOf, narrationBlocks, classifyCue, isAvatarConnector, pickCues, pickMutedAvatarClips, layoutForBlockText, planMutedAvatarBlocks, pickSilentAvatarLayouts, overlayForSilentLayout, pauseCutsFromWords, planTimeline, shiftWordTimings, encodeWav, trimAudioSilence, prepare };
   if (typeof window !== 'undefined') window.AssistantDirector = Object.freeze(api);
   if (typeof globalThis !== 'undefined') globalThis.__AssistantDirectorForTests = api;
 })();

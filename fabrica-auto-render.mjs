@@ -37,6 +37,9 @@ const absUrl = u => (/^https?:\/\//i.test(u) ? u : `${job.baseUrl}${String(u).st
 
 async function launch() {
   fs.mkdirSync(profileDir, { recursive: true });
+  const gpuArgs = fs.existsSync('/dev/dri/renderD128')
+    ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']
+    : [];
   const base = {
     headless: !headed,
     viewport: { width: 1280, height: 900 },
@@ -44,6 +47,7 @@ async function launch() {
       '--autoplay-policy=no-user-gesture-required',
       '--no-sandbox',
       '--disable-dev-shm-usage',
+      ...gpuArgs,
       // Grabar en tiempo real necesita que el navegador no "duerma" la pestaña oculta
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',

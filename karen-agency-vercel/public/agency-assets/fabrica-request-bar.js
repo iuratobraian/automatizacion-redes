@@ -117,36 +117,74 @@
       const loadedByUrl = new Map();
       const clips = [];
       for (let k = 0; k < slideCount; k++) {
+        if (k > 0) await sleep(260);
         const s = slides[k] || {};
         const q = buildStockPhotoQuery(s, topicLabel, k);
         let hits = await searchCleanStockPhotos(q, usedIds, 1 + (k % 2));
         if (!hits.length) hits = await searchCleanStockPhotos(buildStockPhotoQuery({}, topicLabel, k + 1), usedIds, 1);
-        const picked = hits[0];
-        if (!picked?.url) {
+        if (!hits.length) {
+          clips.push({ type: 'image', mediaIndex: -1, duration: STATIC_SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
+          continue;
+        }
+        let candidates = hits.slice(0, 3);
+        let picked = null;
+        let loaded = null;
+        let mediaIndex = -1;
+        const tryCandidates = async (list) => {
+          for (const cand of list) {
+            if (loadedByUrl.has(cand.url)) {
+              return { picked: cand, loaded: { reused: true }, mediaIndex: loadedByUrl.get(cand.url) };
+            }
+            const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(cand.url)}`;
+            const attempt = await new Promise(resolve => {
+              const loadImg = (src, crossOrigin) => new Promise(res => {
+                const el = new Image();
+                if (crossOrigin) el.crossOrigin = crossOrigin;
+                el.onload = () => res({ el, src });
+                el.onerror = () => res(null);
+                el.src = src;
+              });
+              fetch(proxyUrl, { headers: authHeaders() })
+                .then(r => (r.ok ? r.blob() : null))
+                .then(async blob => {
+                  if (blob && blob.size > 0) {
+                    const objUrl = URL.createObjectURL(blob);
+                    const ok = await loadImg(objUrl, '');
+                    if (ok) return resolve(ok);
+                    try { URL.revokeObjectURL(objUrl); } catch {}
+                  }
+                  resolve(await loadImg(cand.url, 'anonymous'));
+                })
+                .catch(async () => {
+                  resolve(await loadImg(cand.url, 'anonymous'));
+                });
+            });
+            if (attempt) return { picked: cand, loaded: attempt, mediaIndex: -1 };
+          }
+          return null;
+        };
+        let found = await tryCandidates(candidates);
+        if (!found) {
+          // Respaldo automático: si Pixabay frenó las descargas (429), pedir fotos a Openverse (sin clave)
+          try {
+            const ovUrl = `/api/agency/admin/pixabay/search?provider=openverse&kind=photo&orientation=vertical&lang=en&q=${encodeURIComponent(q)}&page=1`;
+            const ovRes = await fetch(ovUrl, { headers: authHeaders() });
+            const ovData = ovRes.ok ? await ovRes.json() : null;
+            const ovHits = (ovData?.items || []).filter(it => it?.url && !usedIds.has(String(it.id)) && !BAD_STOCK_PHOTO_RE.test(String(it.tags || '').toLowerCase())).slice(0, 3);
+            if (ovHits.length) found = await tryCandidates(ovHits);
+          } catch {}
+        }
+        if (found) {
+          picked = found.picked;
+          loaded = found.loaded;
+          mediaIndex = found.mediaIndex;
+        }
+        if (!picked || !loaded) {
           clips.push({ type: 'image', mediaIndex: -1, duration: STATIC_SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
           continue;
         }
         usedIds.add(String(picked.id));
-        let mediaIndex = loadedByUrl.has(picked.url) ? loadedByUrl.get(picked.url) : -1;
-        if (mediaIndex < 0) {
-          const proxyUrl = `/api/agency/admin/pixabay/file?url=${encodeURIComponent(picked.url)}`;
-          const loaded = await new Promise(resolve => {
-            const el = new Image();
-            el.crossOrigin = 'anonymous';
-            el.onload = () => resolve({ el, src: proxyUrl });
-            el.onerror = () => {
-              const direct = new Image();
-              direct.crossOrigin = 'anonymous';
-              direct.onload = () => resolve({ el: direct, src: picked.url });
-              direct.onerror = () => resolve(null);
-              direct.src = picked.url;
-            };
-            el.src = proxyUrl;
-          });
-          if (!loaded) {
-            clips.push({ type: 'image', mediaIndex: -1, duration: STATIC_SLIDE_DUR, transition: 'none', sfx: 'none', bgEffect: 'none' });
-            continue;
-          }
+        if (!loaded.reused) {
           mediaIndex = st.images.length;
           st.images.push({ name: `stock-${picked.source || 'foto'}-${k + 1}.jpg`, url: loaded.src, img: loaded.el, width: loaded.el.naturalWidth || loaded.el.width || 1080, height: loaded.el.naturalHeight || loaded.el.height || 1350, stockSource: picked.source || 'pixabay' });
           loadedByUrl.set(picked.url, mediaIndex);
@@ -170,6 +208,14 @@
     } catch {}
     return 0;
   }
+
+  const stripBrokenGlyphs = s => String(s || '')
+    .replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.')
+    .replace(/[\u20E3\uFE0F\uFE0E\u200D\u200B\u200C\uFFFD]/g, '')
+    .replace(/[\u2010\u2011\u2012]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   function applyEditorialStyleToCarouselRow(rowIndex, slides, bp) {
     const ECS = window.EditorialCarouselStyle;
@@ -198,8 +244,8 @@
         kind: isFirst ? 'hook' : (isLast ? 'close' : 'screen'),
         stage: isFirst ? 'hook' : (isLast ? 'cta' : 'body'),
         kicker: isFirst ? '' : (isLast ? 'PARA GUARDAR' : String(s.role || `PUNTO ${idx}`).replace(/.*\b(gancho|hook|giro|prueba|costo|agitaci[oó]n|desarrollo|cta|cierre)\b.*/i, `PUNTO ${idx}`).toUpperCase()),
-        text: String(s.headline || r.hook || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel').trim(),
-        sub: String(s.sub || (isLast ? (bp?.cta || r.cta || '') : '')).replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel').trim(),
+        text: stripBrokenGlyphs(String(s.headline || r.hook || '').replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel')),
+        sub: stripBrokenGlyphs(String(s.sub || (isLast ? (bp?.cta || r.cta || '') : '')).replace(/\b(gancho|hook)\b[:\s-]*/gi, '').replace(/\breel\b/gi, 'carrusel')),
         imageQuery: String(s.imageQuery || s.visual || '').trim(),
         start,
         dur: STATIC_SLIDE_DUR,
@@ -372,13 +418,24 @@
           }
         }
       } else if (hookText) {
+        const problemBeat = beats.find(b => /problema|dolor|costo/i.test(b.role || ''))?.text || restBeats[0] || '';
+        const devBeat = beats.find(b => /desarrollo|giro|valor/i.test(b.role || ''))?.text || restBeats[1] || '';
+        const conclusionBeat = beats.find(b => /conclus|soluci|prueba|entrega/i.test(b.role || ''))?.text || restBeats[restBeats.length - 1] || '';
+        const assistantBlocks = restBeats.length >= 2
+          ? beats.slice(1).filter(b => b?.text && !/cierre|cta/i.test(b.role || '')).map(b => ({ title: b.text.split(/\s+/).slice(0, 7).join(' '), voice: b.text }))
+          : [];
         added = window.ReelsFactory.appendRows([{
           badge: 'EDITORIAL',
           hook: hookText,
-          reveal: revealText,
+          problem: problemBeat,
+          development: devBeat,
+          solution: conclusionBeat,
+          reveal: conclusionBeat || revealText,
+          ...(assistantBlocks.length >= 2 ? { assistantBlocks } : {}),
           description,
           cta: String(bp.cta || ''),
           beats: beats.map(b => b.text).filter(Boolean),
+          __dirTried: true,
           cfg: { director: true, directorStyle: 'editorial', editorialMode: true }
         }]) || 0;
         if (added > 0) {

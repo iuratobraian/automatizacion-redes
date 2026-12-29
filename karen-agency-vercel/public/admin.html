@@ -1261,6 +1261,7 @@
                 <button type="button" id="sendAdminFolderToComposerBtn" class="btn btn-gold btn-sm">🚀 Enviar a Publicar</button>
               </div>
             </div>
+            <div id="adminAlbumDupBanner" class="gallery-album-warn-banner hidden" role="status" aria-live="polite"></div>
             <div id="reusableCarouselBox" class="gallery-grid-pro" style="flex:1; min-height:380px; max-height:580px; overflow-y:auto; align-content:start;"></div>
           </section>
         </div>
@@ -2538,7 +2539,10 @@
         <span class="badge badge-gold">📸 Importar Álbum de Google Photos</span>
         <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goAdminUploadStep(1)">← Volver</button>
       </div>
-      <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Pegá el enlace compartido de un álbum público de Google Photos (<code>https://photos.app.goo.gl/...</code>). Se importarán todas las fotos nuevas a la galería de este cliente.</p>
+      <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Pegá el enlace compartido de un álbum público de Google Photos (<code>https://photos.app.goo.gl/...</code>). Se importarán todas las fotos y videos nuevos a la galería de este cliente.</p>
+      <div style="padding:9px 12px; margin-bottom:12px; border-radius:11px; background:rgba(245,185,66,.1); border:1px solid rgba(245,185,66,.3); font-size:12px; color:#fde68a; line-height:1.4;">
+        🛡️ <b>Control automático:</b> al importar, revisamos si alguna foto ya existe en otros álbumes o ya fue usada en publicaciones para marcarla. Durante la carga, <b>no cierres ni recargues esta pestaña</b>.
+      </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
         <input id="adminGPhotosUrlInput" placeholder="https://photos.app.goo.gl/..." style="width:100%;" />
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -2936,6 +2940,7 @@
         metaInstagramExpiresAt: cloudC.metaInstagramExpiresAt || localC.metaInstagramExpiresAt || null,
         metaTesterStatus: localC.metaTesterStatus || cloudC.metaTesterStatus || null,
         metaTesterInvitedAt: localC.metaTesterInvitedAt || cloudC.metaTesterInvitedAt || null,
+        metaTesterHandle: localC.metaTesterHandle || cloudC.metaTesterHandle || null,
         igApiProvider: (Date.parse(localC.igApiProviderUpdatedAt || 0) || 0) >= (Date.parse(cloudC.igApiProviderUpdatedAt || 0) || 0)
           ? (localC.igApiProvider || cloudC.igApiProvider || 'auto') : (cloudC.igApiProvider || localC.igApiProvider || 'auto'),
         igApiProviderUpdatedAt: [localC.igApiProviderUpdatedAt, cloudC.igApiProviderUpdatedAt].filter(Boolean).sort().pop(),
@@ -3065,12 +3070,15 @@
           ]);
           if (!cloudRes?.success || !localRes?.success) return false;
           const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
-          const payload = JSON.stringify({ db: merged });
-          await Promise.all([
+          const { agencyProspects, agencyProspectRuns, factoryLibrary, ...lightMerged } = merged;
+          const payload = JSON.stringify({ db: lightMerged });
+          const [brRes, clRes] = await Promise.all([
             fetch(`${bridge()}/api/agency/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bridgeAuthHeader }, body: payload }).catch(() => null),
             fetch('/api/agency/sync/import', { method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuthHeader }, body: payload }).catch(() => null)
           ]);
-          return true;
+          if (brRes && !brRes.ok) console.warn('[sync] puente respondió', brRes.status);
+          if (clRes && !clRes.ok) console.warn('[sync] nube respondió', clRes.status);
+          return Boolean(brRes?.ok && clRes?.ok);
         } catch {
           return false;
         } finally {
@@ -4891,8 +4899,10 @@
       );
       const pub = matching.find(p => p.status === 'published');
       if (pub) return { state: 'published', post: pub };
-      const sched = matching.find(p => ['pending_publish', 'scheduled', 'pending_approval'].includes(p.status));
+      const sched = matching.find(p => ['pending_publish', 'scheduled'].includes(p.status));
       if (sched) return { state: 'scheduled', post: sched };
+      const appr = matching.find(p => p.status === 'pending_approval');
+      if (appr) return { state: 'scheduled', post: appr, approval: !appr.scheduledAt };
       return null;
     }
 
@@ -5111,7 +5121,9 @@
       const isTrashed = u.status === 'trashed';
       const workState = getAdminUploadWorkState(c, u);
       const isReady = Boolean(u.readyToPublish) && !isTrashed && workState !== 'published';
+      const approvalPending = Boolean(c && !isTrashed && workState === 'scheduled' && getAdminUploadPostInfo(c, u)?.approval);
       return {
+        approvalPending,
         id: u.id != null ? String(u.id) : url,
         uploadId: hasRealId ? String(u.id) : '',
         url,
@@ -5269,11 +5281,13 @@
         const eff = item.effectiveState || item.workState || 'available';
         const statusBadge = item.isReady
           ? `<span class="ag-tile-status is-ready">✅ Listo</span>`
-          : eff === 'scheduled'
-            ? `<span class="ag-tile-status is-group">⏰ Programado</span>`
-            : eff === 'published'
-              ? `<span class="ag-tile-status is-ready">✓ Publicado</span>`
-              : '';
+          : eff === 'scheduled' && item.approvalPending
+            ? `<span class="ag-tile-status is-group">📝 Para aprobar</span>`
+            : eff === 'scheduled'
+              ? `<span class="ag-tile-status is-group">⏰ Programado</span>`
+              : eff === 'published'
+                ? `<span class="ag-tile-status is-ready">✓ Publicado</span>`
+                : '';
         return `<div class="ag-tile-wrap" data-ag-wrap="${i}">
           <button type="button" class="ag-tile" data-ag-idx="${i}" aria-label="Abrir ${escapeHtml(item.title)} (${i + 1})">
             <div class="ag-tile-media">
@@ -5310,11 +5324,13 @@
         const anyReady = fItems.some(it => it.isReady);
         const statusBadge = anyReady
           ? `<span class="ag-tile-status is-ready">✅ Listo</span>`
-          : eff === 'scheduled'
-            ? `<span class="ag-tile-status is-group">⏰ Programado</span>`
-            : eff === 'published'
-              ? `<span class="ag-tile-status is-ready">✓ Publicado</span>`
-              : '';
+          : eff === 'scheduled' && fItems.every(it => it.approvalPending)
+            ? `<span class="ag-tile-status is-group">📝 Para aprobar</span>`
+            : eff === 'scheduled'
+              ? `<span class="ag-tile-status is-group">⏰ Programado</span>`
+              : eff === 'published'
+                ? `<span class="ag-tile-status is-ready">✓ Publicado</span>`
+                : '';
         return `<div class="ag-folder-wrap">
           <button type="button" class="ag-tile ag-folder" data-ag-folder="${escapeHtml(gid)}" aria-label="Abrir carpeta ${escapeHtml(fName)} (${fItems.length} archivos)">
             <div class="ag-tile-media">
@@ -5999,11 +6015,97 @@
       };
     }
 
-    function renderAdminThumbCard(u) {
+    function mediaDedupeKeyClient(itemOrUrl) {
+      const obj = itemOrUrl && typeof itemOrUrl === 'object' ? itemOrUrl : { url: itemOrUrl };
+      const gpId = String(obj.googlePhotosId || '').trim();
+      if (gpId && gpId.length >= 20) return `gp:${gpId}`;
+      const rawUrl = String(obj.url || '').trim();
+      if (!rawUrl) return '';
+      if (/^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\//i.test(rawUrl)) {
+        const base = rawUrl.replace(/=.*$/, '');
+        const id = base.split('/').pop();
+        return id && id.length >= 20 ? `gp:${id}` : `gp:${base}`;
+      }
+      return `url:${rawUrl.split('#')[0].split('?')[0].toLowerCase()}`;
+    }
+
+    let _adminDupCache = { sig: '', data: null };
+    function getAdminDupIndex(c) {
+      if (!c) return { dupById: new Map(), usedById: new Set(), totalDupKeys: 0 };
+      const uploads = (c.uploads || []).filter(u => u && u.status !== 'trashed');
+      const posts = (c.posts || []).filter(p => p && p.status !== 'deleted' && p.status !== 'archived');
+      const sig = `${c.id}|${uploads.length}|${posts.length}|${uploads[0]?.id || ''}|${uploads[uploads.length - 1]?.id || ''}`;
+      if (_adminDupCache.sig === sig && _adminDupCache.data) return _adminDupCache.data;
+      const usedIds = new Set();
+      const usedKeys = new Set();
+      for (const p of posts) {
+        if (p.sourceUploadId) usedIds.add(String(p.sourceUploadId));
+        if (Array.isArray(p.sourceUploadIds)) p.sourceUploadIds.forEach(id => id && usedIds.add(String(id)));
+        if (p.mediaUrl) { const k = mediaDedupeKeyClient(p.mediaUrl); if (k) usedKeys.add(k); }
+        if (Array.isArray(p.mediaUrls)) for (const mu of p.mediaUrls) { const k = mediaDedupeKeyClient(mu); if (k) usedKeys.add(k); }
+      }
+      const albumTitleByUrl = new Map((c.googlePhotosSyncAlbums || []).map(a => [a.url, a.albumName || '']));
+      const labelOf = u => u.bankFolderName || albumTitleByUrl.get(u.googlePhotosAlbumUrl) || (u.googlePhotosAlbumUrl ? 'Otro álbum' : (u.groupName || 'Galería'));
+      const groups = new Map();
+      const usedById = new Set();
+      for (const u of uploads) {
+        const k = mediaDedupeKeyClient(u);
+        if (k) {
+          if (!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(u);
+        }
+        const directUsed = (Number(u.usageCount) || 0) > 0 || u.status === 'used' || u.status === 'published' || (Array.isArray(u.usedInPostIds) && u.usedInPostIds.length > 0);
+        if (directUsed || usedIds.has(String(u.id)) || (k && usedKeys.has(k))) usedById.add(String(u.id));
+      }
+      const dupById = new Map();
+      let totalDupKeys = 0;
+      for (const [, list] of groups) {
+        if (list.length < 2) continue;
+        totalDupKeys++;
+        for (const u of list) {
+          const others = list.filter(x => x.id !== u.id);
+          const otherAlbums = [...new Set(others.filter(x => (x.bankFolderId || x.googlePhotosAlbumUrl) !== (u.bankFolderId || u.googlePhotosAlbumUrl)).map(labelOf))];
+          const sameAlbumCount = others.length - others.filter(x => (x.bankFolderId || x.googlePhotosAlbumUrl) !== (u.bankFolderId || u.googlePhotosAlbumUrl)).length;
+          dupById.set(String(u.id), { count: others.length, otherAlbums, sameAlbumCount });
+        }
+      }
+      const data = { dupById, usedById, totalDupKeys };
+      _adminDupCache = { sig, data };
+      return data;
+    }
+
+    window.removeAdminAlbumDuplicates = async (albumUrl, folderId, albumName) => {
       const c = currentClient();
+      if (!c) return;
+      const ok = confirm(`¿Eliminar las fotos/videos duplicados sin usar del álbum «${albumName || 'este álbum'}»?\n\n• Siempre se conserva al menos 1 copia.\n• Nunca se borran fotos ya usadas en publicaciones.`);
+      if (!ok) return;
+      try {
+        const run = async () => apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/remove-duplicates`, {
+          method: 'POST',
+          body: JSON.stringify({ albumUrl: albumUrl || '', folderId: folderId || '' })
+        });
+        const res = window.KSLoading?.withOverlay
+          ? await window.KSLoading.withOverlay({ title: 'Eliminando fotos duplicadas…', detail: 'Conservamos una copia y todo lo ya usado en publicaciones.' }, run)
+          : await run();
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron eliminar las duplicadas.');
+        _adminDupCache = { sig: '', data: null };
+        showToast(res.removedCount > 0 ? `🗑️ Se eliminaron ${res.removedCount} copia(s) duplicada(s) de «${albumName || 'este álbum'}».` : (res.message || 'No había copias duplicadas sin usar para eliminar.'));
+        await loadOverview(true);
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
+
+    function renderAdminThumbCard(u, dupIndex = null) {
+      const c = currentClient();
+      const dIdx = dupIndex || getAdminDupIndex(c);
       const isSelected = selectedUploadIds.has(u.id);
       const isTrashed = u.status === 'trashed';
-      const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
+      const isUsed = (u.usageCount || 0) > 0 || u.status === 'used' || dIdx.usedById.has(String(u.id));
+      const dupInfo = !isTrashed ? dIdx.dupById.get(String(u.id)) : null;
+      const dupTip = dupInfo ? (dupInfo.otherAlbums.length ? `También está en: ${dupInfo.otherAlbums.join(', ')}` : 'Foto repetida en este mismo álbum') : '';
+      const dupPill = dupInfo ? `<span class="gallery-dup-pill" title="${escapeHtml(dupTip)}">🔁 Duplicada${dupInfo.otherAlbums.length ? ` · ${escapeHtml(dupInfo.otherAlbums[0])}` : ''}</span>` : '';
+      const usedPill = !isTrashed && isUsed && (u.targetFormat === 'photo_bank') ? '<span class="gallery-used-pill" title="Ya fue usada en una publicación">✓ Ya usada</span>' : '';
       const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo', photo_bank: '📸 Banco' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
       const postInfo = !isTrashed ? getAdminUploadPostInfo(c, u) : null;
@@ -6016,7 +6118,7 @@
         statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.92);color:var(--ks-green-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
       } else if (postInfo?.state === 'scheduled') {
         const dt = fmtAdminShortDate(postInfo.post?.scheduledAt);
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.92);color:var(--ks-gold-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.92);color:var(--ks-gold-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${postInfo.approval ? '📝 Para aprobar' : `⏰ ${dt || 'Programado'}`}</div>`;
       } else if (isUsed && u.usedAt) {
         statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(var(--ks-ground-rgb),.9);color:var(--ks-text-soft);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${fmtAdminShortDate(u.usedAt)}</div>`;
       }
@@ -6037,12 +6139,14 @@
         : '';
       const safeIdAttr = escapeHtml(String(u.id || ''));
       return `
-        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" data-upload-id="${safeIdAttr}" draggable="${!isTrashed}" ondragstart="const uid=this.dataset.uploadId||''; event.dataTransfer.setData('text/plain', uid); window._adminDraggingUploadId=uid;" onclick="openAdminGalleryItem(this.dataset.uploadId)" title="Click para abrir galería · Arrastrá a una pestaña para mover">
+        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''} ${dupInfo ? 'is-duplicate' : ''}" data-upload-id="${safeIdAttr}" draggable="${!isTrashed}" ondragstart="const uid=this.dataset.uploadId||''; event.dataTransfer.setData('text/plain', uid); window._adminDraggingUploadId=uid;" onclick="openAdminGalleryItem(this.dataset.uploadId)" title="${escapeHtml(dupTip || 'Click para abrir galería · Arrastrá a una pestaña para mover')}">
           ${media}
           <div class="gallery-card-scrim"></div>
           ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />` : ''}
           ${actionBtns}
           ${readyOutBtn}
+          ${usedPill}
+          ${dupPill}
           ${!isTrashed && u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:${statusLine ? 56 : 36}px; z-index:4; border:1px solid rgba(var(--ks-ink-rgb),.24); border-radius:8px; padding:4px 7px; background:rgba(var(--ks-ground-rgb),.82); color:var(--ks-text); cursor:pointer;">✏️</button>` : ''}
           ${statusLine}
           <div class="gallery-card-meta">
@@ -6113,20 +6217,39 @@
       };
       const isAlbumFolderItem = (u) => Boolean(u && (activeCarouselFormat === 'photo_bank' && (u.bankFolderId || u.googlePhotosAlbumUrl)));
 
+      const dupIndex = getAdminDupIndex(c);
+      const dupBanner = $('adminAlbumDupBanner');
       const breadcrumb = $('adminGalleryFolderBreadcrumb');
       if (activeAdminGalleryFolderId) {
         const folderItems = uploads.filter(u => folderKeyOf(u) === activeAdminGalleryFolderId);
         if (!folderItems.length) {
           activeAdminGalleryFolderId = null;
           breadcrumb?.classList.add('hidden');
+          dupBanner?.classList.add('hidden');
         } else {
           breadcrumb?.classList.remove('hidden');
           const isAlbumOpen = isAlbumFolderItem(folderItems[0]);
-          if ($('adminGalleryFolderTitle')) $('adminGalleryFolderTitle').textContent = `📁 ${folderNameOf(folderItems[0])}`;
+          const fName = folderNameOf(folderItems[0]);
+          if ($('adminGalleryFolderTitle')) $('adminGalleryFolderTitle').textContent = `📁 ${fName}`;
           if ($('adminGalleryFolderCount')) $('adminGalleryFolderCount').textContent = `${folderItems.length} archivo(s)`;
           if ($('sendAdminFolderToReadyBtn')) $('sendAdminFolderToReadyBtn').classList.toggle('hidden', isAlbumOpen);
           if ($('sendAdminFolderToComposerBtn')) $('sendAdminFolderToComposerBtn').classList.toggle('hidden', isAlbumOpen);
-          $('reusableCarouselBox').innerHTML = folderItems.map(u => renderAdminThumbCard(u)).join('');
+          if (dupBanner) {
+            const dupItems = folderItems.filter(u => dupIndex.dupById.has(String(u.id)));
+            const usedItems = folderItems.filter(u => dupIndex.usedById.has(String(u.id)));
+            if (dupItems.length || usedItems.length) {
+              const albUrl = folderItems[0]?.googlePhotosAlbumUrl || '';
+              const fId = folderItems[0]?.bankFolderId || '';
+              const parts = [];
+              if (dupItems.length) parts.push(`<b>${dupItems.length} foto(s) duplicada(s)</b> (en este álbum o en otros)`);
+              if (usedItems.length) parts.push(`<b>${usedItems.length} ya usada(s)</b> en publicaciones`);
+              dupBanner.className = `gallery-album-warn-banner${dupItems.length ? '' : ' is-used-only'}`;
+              dupBanner.innerHTML = `<span>${dupItems.length ? '⚠️' : 'ℹ️'} Este álbum tiene ${parts.join(' y ')}.</span>${dupItems.length ? `<button type="button" class="btn btn-outline btn-sm" style="border-color:rgba(248,113,113,.55); color:#fff; background:rgba(185,28,28,.35);" data-alb-url="${escapeHtml(albUrl)}" data-fld-id="${escapeHtml(fId)}" data-alb-name="${escapeHtml(fName)}" onclick="removeAdminAlbumDuplicates(this.dataset.albUrl, this.dataset.fldId, this.dataset.albName)">🗑️ Eliminar fotos duplicadas de este álbum</button>` : ''}`;
+            } else {
+              dupBanner.classList.add('hidden');
+            }
+          }
+          $('reusableCarouselBox').innerHTML = folderItems.map(u => renderAdminThumbCard(u, dupIndex)).join('');
           window._adminClassicGalleryItems = folderItems;
           if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = folderItems.length === 0;
           syncUploadSelectionUI();
@@ -6134,6 +6257,7 @@
         }
       } else {
         breadcrumb?.classList.add('hidden');
+        dupBanner?.classList.add('hidden');
       }
 
       const folders = new Map();
@@ -6168,10 +6292,16 @@
         const subLabel = isAlbum
           ? `Álbum · ${items.length} ${items.length === 1 ? 'archivo' : 'archivos'} →`
           : `Carpeta Carrusel →`;
+        const dupCount = items.filter(u => dupIndex.dupById.has(String(u.id))).length;
+        const usedCount = items.filter(u => dupIndex.usedById.has(String(u.id))).length;
+        const dupBadge = isAlbum && dupCount > 0 ? `<span class="gallery-folder-dup-badge" title="${dupCount} foto(s) duplicada(s) en este álbum o en otros">🔁 ${dupCount} dup.</span>` : '';
+        const usedBadge = isAlbum && usedCount > 0 ? `<span class="gallery-folder-used-badge" title="${usedCount} foto(s) ya usada(s)">✓ ${usedCount} usada${usedCount === 1 ? '' : 's'}</span>` : '';
         return `
           <div class="gallery-folder-pro" data-folder-key="${escapeHtml(gid)}" onclick="openAdminGalleryFolder(this.dataset.folderKey)"${dndAttrs} title="${titleAttr}">
             <div class="gallery-folder-cover">
               ${coverEl}
+              ${dupBadge}
+              ${usedBadge}
               <div class="gallery-card-scrim"></div>
             </div>
             <div class="gallery-folder-foot">
@@ -6183,7 +6313,7 @@
           </div>`;
       }).join('');
 
-      const looseHtml = loose.map(u => renderAdminThumbCard(u)).join('');
+      const looseHtml = loose.map(u => renderAdminThumbCard(u, dupIndex)).join('');
       window._adminClassicGalleryItems = loose;
       const allNonBank = (c.uploads || []).filter(u => (u.targetFormat || 'feed') !== 'photo_bank' && u.status !== 'trashed');
       if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = allNonBank.length === 0;
@@ -9257,7 +9387,7 @@
         btn.disabled = true;
         btn.textContent = 'Importando...';
         try {
-          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/import-google-photos`, {
+          const runImport = () => apiAdmin(`/api/agency/admin/clients/${c.id}/import-google-photos`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -9267,11 +9397,18 @@
               notes: ($('adminGPhotosNotes')?.value || '').trim()
             })
           });
+          const res = window.KSLoading?.withOverlay
+            ? await window.KSLoading.withOverlay({ title: 'Importando álbum de Google Fotos…', detail: 'Estamos leyendo las fotos/videos y revisando duplicados en otros álbumes o ya usados.' }, runImport)
+            : await runImport();
           if (!res.success) throw new Error(res.error || 'No se pudo importar el álbum.');
           const folderHint = res.albumName ? ` en la carpeta «${res.albumName}»` : '';
+          const extraParts = [];
+          if (res.duplicatesCount > 0) extraParts.push(`${res.duplicatesCount} duplicada(s)${res.duplicateAlbumNames?.length ? ` (en ${res.duplicateAlbumNames.join(', ')})` : ''}`);
+          if (res.alreadyUsedCount > 0) extraParts.push(`${res.alreadyUsedCount} ya usada(s)`);
+          const extraHint = extraParts.length ? ` · Control: ${extraParts.join(' · ')}.` : '';
           const msg = res.count > 0
-            ? `✅ Se importaron ${res.count} foto(s) nuevas${folderHint} (de ${res.totalFound} encontradas en el álbum).`
-            : `ℹ️ Álbum revisado (${res.totalFound} fotos encontradas): todas ya estaban en la galería${folderHint}.`;
+            ? `✅ Se importaron ${res.count} foto(s)/video(s) nuevos${folderHint} (de ${res.totalFound} encontrados).${extraHint}`
+            : `ℹ️ Álbum revisado (${res.totalFound} encontrados): todos ya estaban en la galería${folderHint}.${extraHint}`;
           if (resBox) {
             resBox.textContent = msg;
             resBox.classList.remove('hidden');
@@ -11140,18 +11277,26 @@
         document.body.appendChild(dlg);
       }
       const pref = c.igApiProvider || 'auto';
+      const normHandle = (v) => String(v || '').replace(/^@+/, '').trim();
+      const getDialogHandle = () => normHandle($('metaApiHandleInput')?.value || c.igHandle || c.socialAccounts?.instagram?.handle || '');
+      const initialHandle = normHandle(c.igHandle || c.socialAccounts?.instagram?.handle || '');
       dlg.innerHTML = `
         <form method="dialog" class="ig-api-box">
           <header><b>⚡ API propia de Meta (Instagram Login)</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
           <p class="ig-api-help">Conexión directa con la App oficial de Meta de la agencia (sin intermediarios). Coexiste con Composio: podés elegir abajo qué conector usar para esta cuenta.</p>
+          <div class="ig-api-row" style="align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+            <label for="metaApiHandleInput" style="font-size:12px;font-weight:700;color:var(--ks-text-soft)">Instagram del cliente:</label>
+            <input type="text" id="metaApiHandleInput" value="${escapeHtml(initialHandle)}" placeholder="usuario.instagram" style="flex:1;min-width:170px;height:34px;padding:0 10px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.18);background:var(--ks-navy);color:var(--ks-text);font-size:13px" />
+            <button type="button" id="metaApiSaveHandle" class="btn btn-gold btn-sm">Guardar @usuario</button>
+          </div>
           <div id="metaApiStatus" class="ig-api-status">Revisando conexión con Meta…</div>
           <div id="metaTesterLine" style="font-size:12px;color:var(--ks-text-muted);margin:-4px 0 8px"></div>
           <div class="ig-api-row" style="flex-wrap:wrap">
-            <button type="button" id="metaApiInviteBot" class="btn btn-outline btn-sm">🤖 Invitar @${escapeHtml(String(c.igHandle || '').replace(/^@/, ''))} en Meta (bot)</button>
+            <button type="button" id="metaApiInviteBot" class="btn btn-outline btn-sm">🤖 Invitar @${escapeHtml(initialHandle)} en Meta (bot)</button>
             <button type="button" id="metaApiMarkInvited" class="btn btn-outline btn-sm">✓ Marcar como invitado</button>
-            <button type="button" id="metaApiConnect" class="btn btn-primary btn-sm">Conectar @${escapeHtml(c.igHandle || '')} con Meta API</button>
+            <button type="button" id="metaApiConnect" class="btn btn-primary btn-sm">Conectar @${escapeHtml(initialHandle)} con Meta API</button>
             <button type="button" id="metaApiConnectBot" class="btn btn-outline btn-sm" title="En tu Chrome: cambia a la cuenta del cliente (Más → Cambiar de cuenta, o inicia sesión con su clave), abre la autorización de Meta y toca Permitir">🤖 Conectar con el bot (tu Chrome)</button>
-            <button type="button" id="chromeSwitchAccount" class="btn btn-outline btn-sm" title="Deja tu Chrome con la cuenta del cliente abierta">🔀 Poner @${escapeHtml(String(c.igHandle || '').replace(/^@/, ''))} en mi Chrome</button>
+            <button type="button" id="chromeSwitchAccount" class="btn btn-outline btn-sm" title="Deja tu Chrome con la cuenta del cliente abierta">🔀 Poner @${escapeHtml(initialHandle)} en mi Chrome</button>
             <button type="button" id="metaApiCheck" class="btn btn-outline btn-sm">Ya autoricé · verificar</button>
             <button type="button" id="metaApiRefreshTok" class="btn btn-outline btn-sm">Renovar token (60d)</button>
             <button type="button" id="metaApiTestStats" class="btn btn-outline btn-sm">Probar métricas y cuota</button>
@@ -11161,12 +11306,24 @@
           <div class="ig-api-modes">${META_API_PROVIDERS.map(([v, l, d]) => `<label class="ig-api-mode"><input type="radio" name="metaApiProv" value="${v}" ${v === pref ? 'checked' : ''}><span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div>
           <footer><button type="button" id="metaApiSaveProv" class="btn btn-gold btn-sm">Guardar preferencia</button></footer>
         </form>`;
+      const updateHandleButtons = (h) => {
+        const clean = normHandle(h);
+        if ($('metaApiInviteBot')) $('metaApiInviteBot').textContent = `🤖 Invitar @${clean} en Meta (bot)`;
+        if ($('metaApiConnect')) $('metaApiConnect').textContent = `Conectar @${clean} con Meta API`;
+        if ($('chromeSwitchAccount')) $('chromeSwitchAccount').textContent = `🔀 Poner @${clean} en mi Chrome`;
+      };
       const setStatus = (html, ok) => { const el = $('metaApiStatus'); el.innerHTML = html; el.classList.toggle('is-ok', ok === true); el.classList.toggle('is-bad', ok === false); };
       const setTesterLine = (tester) => {
         const el = $('metaTesterLine');
         if (!el) return;
+        const cur = normHandle(c.igHandle).toLowerCase();
+        const tHandle = normHandle(tester?.handle || c.metaTesterHandle || '').toLowerCase();
         if (tester?.invitedAt) {
-          el.innerHTML = `✅ Invitación en Meta registrada (${new Date(tester.invitedAt).toLocaleDateString('es-AR')}). El cliente ya ve la guía de 2 pasos en su portal.`;
+          if (tHandle && cur && tHandle !== cur) {
+            el.innerHTML = `⚠️ La invitación registrada en Meta es para <b>@${escapeHtml(tHandle)}</b>, no para <b>@${escapeHtml(cur)}</b>. Invitá a @${escapeHtml(cur)} (y quitá la invitación vieja en Meta Roles).`;
+          } else {
+            el.innerHTML = `✅ Invitación en Meta registrada${tHandle ? ` para @${escapeHtml(tHandle)}` : ''} (${new Date(tester.invitedAt).toLocaleDateString('es-AR')}). El cliente ya ve la guía de 2 pasos en su portal.`;
+          }
         } else {
           el.innerHTML = '○ Todavía no figura invitación de Evaluador en Meta para esta cuenta.';
         }
@@ -11174,7 +11331,7 @@
       let metaAppId = '';
       // Sin servidor local no hay bot: abre Roles de la App en el navegador normal para invitar a mano.
       const openManualInvite = (reason) => {
-        const handle = String(c.igHandle || '').replace(/^@/, '');
+        const handle = getDialogHandle();
         const url = metaAppId
           ? `https://developers.facebook.com/apps/${encodeURIComponent(metaAppId)}/roles/roles/`
           : 'https://developers.facebook.com/apps/';
@@ -11187,6 +11344,69 @@
           false
         );
       };
+      const saveHandleFromDialog = async (silent = false) => {
+        const nextHandle = normHandle($('metaApiHandleInput')?.value || '');
+        if (!nextHandle) {
+          setStatus('⚠️ Escribí un usuario de Instagram válido.', false);
+          return false;
+        }
+        const btn = $('metaApiSaveHandle');
+        if (btn) btn.disabled = true;
+        if (!silent) setStatus(`Guardando @${escapeHtml(nextHandle)}…`);
+        try {
+          const path = `/api/agency/admin/clients/${encodeURIComponent(c.id)}/social-accounts`;
+          const payload = JSON.stringify({
+            igHandle: nextHandle,
+            socialAccounts: {
+              ...(c.socialAccounts || {}),
+              instagram: { ...(c.socialAccounts?.instagram || {}), handle: nextHandle, connected: c.igConnected }
+            }
+          });
+          const res = await apiAdmin(path, { method: 'PUT', body: payload });
+          if (!res?.success) throw new Error(res?.error || 'No se pudo guardar el usuario.');
+          if (res.client) Object.assign(c, res.client);
+          c.igHandle = nextHandle;
+          c.socialAccounts = { ...(c.socialAccounts || {}), instagram: { ...(c.socialAccounts?.instagram || {}), handle: nextHandle } };
+          if ($('socIg')) $('socIg').value = nextHandle;
+          const prevTester = normHandle(c.metaTesterHandle || '').toLowerCase();
+          if (prevTester && prevTester !== nextHandle.toLowerCase()) {
+            c.metaTesterStatus = null;
+            c.metaTesterInvitedAt = null;
+            c.metaTesterHandle = null;
+          }
+          let cloudOk = true;
+          if (bridgeOnline || location.origin === bridge()) {
+            const cloudUrl = location.origin === bridge() ? `${KS_CLOUD_ORIGIN}${path}` : path;
+            try {
+              const cloudRes = await fetch(cloudUrl, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAdminToken(false)}` },
+                body: payload
+              }).then(r => r.json()).catch(() => null);
+              cloudOk = Boolean(cloudRes?.success);
+            } catch { cloudOk = false; }
+          }
+          updateHandleButtons(nextHandle);
+          await refresh();
+          if (!silent) {
+            setStatus(
+              cloudOk
+                ? `✅ Usuario actualizado a <b>@${escapeHtml(nextHandle)}</b>. Ya podés invitarlo o conectarlo.`
+                : `⚠️ Guardado <b>@${escapeHtml(nextHandle)}</b> en la PC, pero no se pudo actualizar en la nube. Iniciá sesión en el panel web y volvé a guardar.`,
+              cloudOk
+            );
+          }
+          loadOverview(true);
+          return true;
+        } catch (err) {
+          setStatus(`⚠️ No se pudo guardar el usuario: ${escapeHtml(err.message)}`, false);
+          return false;
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      };
+      if ($('metaApiSaveHandle')) $('metaApiSaveHandle').onclick = () => saveHandleFromDialog(false);
+      if ($('metaApiHandleInput')) $('metaApiHandleInput').oninput = () => updateHandleButtons($('metaApiHandleInput').value);
       const refresh = async () => {
         try {
           let st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status`);
@@ -11224,8 +11444,13 @@
           if (st.metaTester) {
             c.metaTesterStatus = st.metaTester.status || null;
             c.metaTesterInvitedAt = st.metaTester.invitedAt || null;
+            c.metaTesterHandle = st.metaTester.handle || null;
+          } else {
+            c.metaTesterStatus = null;
+            c.metaTesterInvitedAt = null;
+            c.metaTesterHandle = null;
           }
-          setTesterLine(st.metaTester || (c.metaTesterInvitedAt ? { status: c.metaTesterStatus, invitedAt: c.metaTesterInvitedAt } : null));
+          setTesterLine(st.metaTester || null);
           const expTxt = st.expiresAt ? ` · token vence ${new Date(st.expiresAt).toLocaleDateString('es-AR')}` : '';
           const tokNote = st.connected && st.hasAccessToken === false ? ' · token activo en puente/nube' : '';
           setStatus(
@@ -11243,16 +11468,22 @@
         }
         const btn = $('metaApiInviteBot');
         btn.disabled = true;
-        setStatus('🤖 Abriendo Meta for Developers en tu Chrome para invitar al cliente como Evaluador de Instagram…');
+        const inviteHandle = getDialogHandle();
+        if (inviteHandle && inviteHandle.toLowerCase() !== normHandle(c.igHandle).toLowerCase()) {
+          const saved = await saveHandleFromDialog(true);
+          if (!saved) { btn.disabled = false; return; }
+        }
+        setStatus(`🤖 Abriendo Meta for Developers en tu Chrome para invitar a @${escapeHtml(inviteHandle)} como Evaluador de Instagram…`);
         try {
           const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/invite-tester`, {
             method: 'POST',
-            body: JSON.stringify({ handle: c.igHandle || '' })
+            body: JSON.stringify({ handle: inviteHandle || '' })
           }, true);
-          const mt = r.metaTester || { status: r.result?.status || 'invited', handle: c.igHandle, invitedAt: new Date().toISOString() };
+          const mt = r.metaTester || { status: r.result?.status || 'invited', handle: inviteHandle, invitedAt: new Date().toISOString() };
           const cloudSync = await saveMetaTesterEverywhere(c, mt);
           c.metaTesterStatus = mt.status;
           c.metaTesterInvitedAt = mt.invitedAt;
+          c.metaTesterHandle = mt.handle || inviteHandle || null;
           setTesterLine(mt);
           const cloudWarn = !cloudSync.ok
             ? `<br>⚠️ No se pudo guardar en la nube (${escapeHtml(cloudSync.error || 'sin respuesta')}): el portal online del cliente todavía no lo ve. Usá «✓ Marcar como invitado» cuando vuelva la conexión.`
@@ -11273,10 +11504,16 @@
       $('metaApiMarkInvited').onclick = async () => {
         setStatus('Registrando invitación…');
         try {
-          const mt = { status: 'invited', handle: String(c.igHandle || '').replace(/^@/, ''), invitedAt: new Date().toISOString() };
+          const markHandle = getDialogHandle();
+          if (markHandle && markHandle.toLowerCase() !== normHandle(c.igHandle).toLowerCase()) {
+            const saved = await saveHandleFromDialog(true);
+            if (!saved) return;
+          }
+          const mt = { status: 'invited', handle: markHandle, invitedAt: new Date().toISOString() };
           const cloudSync = await saveMetaTesterEverywhere(c, mt);
           c.metaTesterStatus = mt.status;
           c.metaTesterInvitedAt = mt.invitedAt;
+          c.metaTesterHandle = mt.handle || null;
           setTesterLine(mt);
           setStatus(cloudSync.ok
             ? '✅ Invitación marcada. El cliente ya ve la guía en su portal.'
@@ -11433,12 +11670,22 @@
       try {
         for (const c of (overviewData.clients || [])) {
           if (!c.igCredentialSaved) continue;
-          const mark = `${c.igCredentialSavedAt}|${c.chromeProfile?.loggedInAt || ''}`;
+          const mark = `${c.igCredentialSavedAt}|${c.chromeProfile?.loggedInAt || ''}|${Boolean(c.metaInstagramConnected)}`;
           if (credSynced.get(c.id) === mark) continue;
           try {
             const r = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/ig-credential`, {}, getAdminToken(false));
             if (!r.data?.enc?.data) continue;
-            await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-credential-sync`, { method: 'POST', body: JSON.stringify({ enc: r.data.enc }) }, true);
+            let oauthUrl = '';
+            if (!c.metaInstagramConnected) {
+              try {
+                const metaRes = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/connect`, {
+                  method: 'POST',
+                  body: JSON.stringify({ returnUrl: `${location.origin}/admin` })
+                });
+                if (metaRes?.redirectUrl) oauthUrl = String(metaRes.redirectUrl);
+              } catch {}
+            }
+            await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-credential-sync`, { method: 'POST', body: JSON.stringify({ enc: r.data.enc, ...(oauthUrl ? { oauthUrl } : {}) }) }, true);
             credSynced.set(c.id, mark);
           } catch {}
         }

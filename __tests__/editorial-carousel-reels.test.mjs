@@ -43,13 +43,19 @@ function makeMockCtx() {
   };
 }
 
-test('CAROUSEL_THEMES mantiene las 8 paletas de Meta AI y EDITORIAL_THEMES ofrece 16 paletas, 6 diseños y 5 transiciones', () => {
+test('CAROUSEL_THEMES mantiene las 8 paletas de Meta AI y EDITORIAL_THEMES ofrece 16 paletas, 12 diseños y 5 transiciones', () => {
   const metaIds = META_CAROUSEL_PROMPT_MODELS.map(m => m.id).sort();
   const baseIds = ECS.CAROUSEL_THEMES.map(t => t.id).sort();
   assert.deepEqual(baseIds, metaIds);
   assert.ok(ECS.EDITORIAL_THEMES.length >= 16, `esperaba 16+ paletas, obtuvo ${ECS.EDITORIAL_THEMES.length}`);
-  assert.equal(ECS.EDITORIAL_LAYOUTS.length, 6);
+  assert.equal(ECS.EDITORIAL_LAYOUTS.length, 12);
+  for (const id of ['editorial-quote', 'daily-note-card', 'minimal-luxury', 'split-photo-color', 'rule-principle', 'contrast-duo']) {
+    assert.ok(ECS.EDITORIAL_LAYOUTS.some(l => l.id === id), `falta plantilla ${id}`);
+  }
   assert.equal(ECS.EDITORIAL_TRANSITIONS.length, 5);
+  assert.equal(typeof ECS.isStoryFormat, 'function');
+  assert.equal(ECS.isStoryFormat({ format: 'story' }), true);
+  assert.equal(ECS.isStoryFormat({ format: 'carousel' }), false);
   assert.ok(ECS.THEME_BY_ID.deep_navy_guide);
   assert.equal(ECS.THEME_BY_ID.deep_navy_guide.accent, '#D4A359');
   assert.ok(ECS.THEME_BY_ID.bordeaux_cream);

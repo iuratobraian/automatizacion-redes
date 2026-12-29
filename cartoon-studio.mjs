@@ -10,10 +10,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { suggestCharacters, suggestSeries, suggestStories, writeEpisode, characterImagePrompt, normalizeCharacter } from './cartoon-series-writer.mjs';
 import { planPublications, pieceState, nextSlot, resultsSummary, buildFeedFrames } from './cartoon-publish.mjs';
+import { spawnYouTubeBot } from './youtube-publisher.mjs';
 
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
+const later = (fn, ms) => setTimeout(fn, ms).unref?.();
 const newId = p => `${p}${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
 const WEEK = 7 * 24 * 3600_000;
+const YT_LOGIN_PAUSA = 30 * 60_000; // sin sesión en YouTube: no abrir Chrome de nuevo hasta dentro de 30 min
 export const MODOS = ['manual', 'auto'];
 
 /** Ajustes del cliente con valores por defecto (todo arranca apagado y en manual). */
@@ -28,6 +31,29 @@ export function studioDefaults(c) {
   if (c.personaje && typeof c.personaje !== 'object') c.personaje = null;
   c.proyecto = /^https:\/\/flow\.google\.com\/project\/[\w-]+$/.test(String(c.proyecto || '')) ? c.proyecto : '';
   return c;
+}
+
+/** Título y descripción del Short a partir del capítulo (youtube-publisher le agrega #Shorts). */
+export function shortMetadata(h) {
+  const s = h?.story || {};
+  const title = `${s.titulo || 'Nuevo capítulo'}${h?.capitulo ? ` · Cap. ${h.capitulo}` : ''}`;
+  const tags = (s.hashtags || []).map(t => (String(t).startsWith('#') ? t : `#${t}`)).join(' ');
+  return { title, description: [s.caption, tags].filter(Boolean).join('\n\n') };
+}
+
+/** Capítulos con el Short pendiente cuya hora ya llegó (los clientes apagados no publican). */
+export function dueShorts(data, now = Date.now()) {
+  const out = [];
+  for (const [clientId, c] of Object.entries(data?.clients || {})) {
+    if (c?.enabled !== true) continue;
+    for (const h of c.historias || []) {
+      const yt = h.publicacion?.youtube;
+      if (yt?.estado !== 'pendiente' || !h.archivos?.reel) continue;
+      if (Date.parse(yt.programado) > now || (yt.reintentarDesde && Date.parse(yt.reintentarDesde) > now)) continue;
+      out.push({ clientId, hid: h.id });
+    }
+  }
+  return out;
 }
 
 /** Estado de publicación de cada pieza, leído de los posts del cliente (el publicador los va actualizando). */
@@ -47,6 +73,7 @@ export function withPublication(client, h) {
 
 export function mountCartoonStudio(app, ctx) {
   const { store, clientEntry, requireClient, requireEnabled, findClient, publicHistoria, kick, geminiKey, nicheOf, addClientPost, removeClientPost, log, mediaDir } = ctx;
+  const publishShort = ctx.publishShort || (job => spawnYouTubeBot(job, { log }));
   const entry = (d, id) => studioDefaults(clientEntry(d, id));
   const needKey = res => { const k = geminiKey(); if (!k) res.status(503).json({ success: false, error: 'No hay clave de Gemini para escribir.' }); return k; };
 
@@ -225,8 +252,8 @@ export function mountCartoonStudio(app, ctx) {
       const post = addClientPost(clientId, fields);
       publicacion[k] = { postId: post.id, programado: post.scheduledAt };
     }
-    // YouTube Shorts todavía no tiene publicador automático: queda marcado para subirlo.
-    if (c.redes.youtube) publicacion.youtube = { estado: 'pendiente', programado: t.toISOString(), nota: 'Subir a YouTube Shorts' };
+    // YouTube Shorts: youtubeTick lo sube solo cuando llega la hora (con tu Chrome y YouTube Studio).
+    if (c.redes.youtube) publicacion.youtube = { estado: 'pendiente', programado: t.toISOString() };
     store.update(x => {
       const hh = entry(x, clientId).historias.find(y => y.id === hid);
       if (hh) { hh.publicacion = publicacion; hh.archivos.feed = h.archivos.feed; }
@@ -252,6 +279,7 @@ export function mountCartoonStudio(app, ctx) {
     const pub = {};
     for (const [k, v] of Object.entries(h.publicacion)) {
       if (v?.postId && !removeClientPost(client.id, v.postId)) { pub[k] = v; quedan++; }
+      else if (k === 'youtube' && ['publicado', 'publicando'].includes(v?.estado)) { pub[k] = v; quedan++; }
     }
     store.update(d => { const hh = entry(d, client.id).historias.find(y => y.id === h.id); if (hh) hh.publicacion = quedan ? pub : null; });
     res.json({ success: true, quedanPublicados: quedan });
@@ -271,6 +299,79 @@ export function mountCartoonStudio(app, ctx) {
     if (!ok) return res.status(404).json({ success: false, error: 'Esa historia ya no existe.' });
     res.json({ success: true });
   });
+
+  /** Si quedó en error, vuelve a la cola de Shorts para subirlo ya. */
+  app.post('/api/agency/admin/clients/:id/dibujos/historia/:hid/youtube/reintentar', (req, res) => {
+    const client = requireClient(req, res);
+    if (!client) return;
+    const out = store.update(d => {
+      const h = entry(d, client.id).historias.find(y => y.id === req.params.hid);
+      if (!h?.publicacion?.youtube) return 'no';
+      const yt = h.publicacion.youtube;
+      if (!(yt.estado === 'error' || (yt.estado === 'pendiente' && yt.reintentarDesde))) return 'estado';
+      h.publicacion.youtube = { estado: 'pendiente', programado: new Date().toISOString() }; // sin aviso ni pausa de login
+      return 'ok';
+    });
+    if (out === 'no') return res.status(404).json({ success: false, error: 'Ese capítulo no tiene Short programado.' });
+    if (out === 'estado') return res.status(409).json({ success: false, error: 'Solo se reintenta un Short que falló o quedó en pausa.' });
+    later(youtubeTick, 500);
+    res.json({ success: true });
+  });
+
+  // ── YouTube Shorts automático ────────────────────────────
+  const patchYoutube = (clientId, hid, fn) => store.update(d => {
+    const h = entry(d, clientId).historias.find(y => y.id === hid);
+    if (h?.publicacion?.youtube) fn(h.publicacion.youtube, h);
+    return h?.publicacion?.youtube || null;
+  });
+
+  // Si el puente se cortó mientras subía, no se sabe si salió: queda en error para revisar el canal (no se sube dos veces).
+  store.update(d => {
+    for (const c of Object.values(d.clients || {})) for (const h of c.historias || []) {
+      const yt = h.publicacion?.youtube;
+      if (yt?.estado === 'publicando') h.publicacion.youtube = { ...yt, estado: 'error', error: 'Se cortó mientras subía a YouTube. Revisá el canal: si no está, tocá Reintentar.' };
+    }
+  });
+
+  /** Sube de a uno los Shorts cuya hora ya llegó y guarda el resultado en la historia. */
+  let ytBusy = false;
+  async function youtubeTick(now = Date.now()) {
+    if (ytBusy) return;
+    ytBusy = true;
+    try {
+      for (const { clientId, hid } of dueShorts(store.read(), now)) {
+        // Se marca «publicando» antes de abrir Chrome: si otra vuelta llega, no lo sube dos veces.
+        let h = null;
+        const yt = store.update(d => {
+          const hh = entry(d, clientId).historias.find(y => y.id === hid);
+          if (hh?.publicacion?.youtube?.estado !== 'pendiente') return null;
+          h = hh;
+          hh.publicacion.youtube = { ...hh.publicacion.youtube, estado: 'publicando', inicio: new Date().toISOString() };
+          return hh.publicacion.youtube;
+        });
+        if (!yt || !h) continue;
+        const video = path.join(mediaDir, clientId, hid, path.basename(h.archivos.reel));
+        let r;
+        try { r = await publishShort({ video, ...shortMetadata(h) }); }
+        catch (err) { r = { code: 1, error: err.message }; }
+        if (r?.code === 0) {
+          patchYoutube(clientId, hid, (v, hh) => { hh.publicacion.youtube = { estado: 'publicado', url: String(r.url || ''), publicadoEn: new Date().toISOString(), programado: v.programado }; });
+          log(`▶️ Shorts ${clientId}/${hid}: publicado ${r.url || ''}`);
+        } else if (r?.login) {
+          // Falta la sesión de YouTube: vuelve a pendiente y espera, así no abre tu Chrome a cada rato.
+          patchYoutube(clientId, hid, v => { v.estado = 'pendiente'; v.aviso = String(r.error || 'Falta iniciar sesión en YouTube Studio.').slice(0, 300); v.reintentarDesde = new Date(Date.now() + YT_LOGIN_PAUSA).toISOString(); delete v.inicio; });
+          log(`▶️ Shorts: ${r.error || 'falta iniciar sesión en YouTube Studio'} (reintento en 30 min)`);
+          break; // los demás tampoco van a poder
+        } else {
+          patchYoutube(clientId, hid, (v, hh) => { hh.publicacion.youtube = { estado: 'error', error: String(r?.error || 'No se pudo subir a YouTube.').slice(0, 300), programado: v.programado }; });
+          log(`▶️ Shorts ${clientId}/${hid}: ${r?.error || 'error'}`);
+        }
+      }
+    } finally { ytBusy = false; }
+  }
+  const ytTimer = setInterval(youtubeTick, 5 * 60_000);
+  ytTimer.unref?.();
+  later(youtubeTick, 90_000);
 
   // ── Modo automático ──────────────────────────────────────
   /**
@@ -306,7 +407,7 @@ export function mountCartoonStudio(app, ctx) {
   timer.unref?.();
   setTimeout(autoTick, 60_000).unref?.();
 
-  return { schedule, autoTick, writeNextEpisode, resultsFor: (client, historias) => resultsSummary(historias.map(h => withPublication(client, h))) };
+  return { schedule, autoTick, youtubeTick, writeNextEpisode, resultsFor: (client, historias) => resultsSummary(historias.map(h => withPublication(client, h))) };
 }
 
 /** Texto que Flow recibe para dibujar cada opción de personaje. */

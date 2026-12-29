@@ -82,7 +82,7 @@
     const hits = [];
     for (const { list, items, defDur } of spans) {
       for (const el of items) {
-        if (isHidden(el) || !hasNumericY(el) || Number(el.y) >= 0.58) continue;
+        if (isHidden(el) || !hasNumericY(el) || el.autoHookBanner || Number(el.y) >= 0.58 || Number(el.y) <= 0.15) continue;
         const start = num(el.start);
         const end = el.end != null
           ? num(el.end)
@@ -288,14 +288,94 @@
     } else if (T > 0 && T < 5) add('narrativa', 'warning', 'muy-corto', `Dura ${T.toFixed(1)} s: poco para desarrollar una idea.`);
     for (const iss of evaluateScript(row).issues) issues.push(iss);
 
-    /* ---------- Puntaje ---------- */
+    /* ---------- Rendimiento real de grabación (FPS) ---------- */
+    const renderFps = num(row?.lastRender?.fps);
+    if (renderFps > 0 && renderFps < 18) {
+      add('movimiento', 'critical', 'fps-bajo', `El video se grabó a ${renderFps.toFixed(1)} FPS (mínimo 18 FPS): se ve trabado.`, 'Grabar con aceleración gráfica activa o en pestaña visible.');
+    } else if (renderFps > 0 && renderFps < 24) {
+      add('movimiento', 'warning', 'fps-justo', `El video se grabó a ${renderFps.toFixed(1)} FPS (ideal: 28–30 FPS).`, 'Reducir peso de efectos o usar aceleración gráfica.');
+    }
+
+    /* ---------- Duración y ritmo real ---------- */
+    const isShortTarget = row?.cfg?.reelLength !== 'largo';
+    if (T > 0 && isShortTarget && T > 58) {
+      add('narrativa', 'critical', 'demasiado-largo', `Dura ${T.toFixed(1)} s en modo corto (máximo ideal 35–45 s): pierde dinamismo.`, 'Acortar explicaciones y quitar pausas o clips intermedios.');
+    } else if (T > 0 && isShortTarget && T > 45) {
+      add('narrativa', 'warning', 'largo-excedido', `Dura ${T.toFixed(1)} s (para un reel ágil conviene ≤ 45 s).`, 'Recortar frases largas.');
+    } else if (T > 0 && T > 80) {
+      add('narrativa', 'critical', 'demasiado-largo', `Dura ${T.toFixed(1)} s: demasiado extenso para retención en Reels.`, 'Dividir en 2 reels o acortar.');
+    } else if (T > 0 && T > 65) {
+      add('narrativa', 'warning', 'largo-excedido', `Dura ${T.toFixed(1)} s: conviene compactar a ≤ 60 s.`);
+    }
+
+    /* ---------- Silencios, repetición avatar/voz y split-screen mudo ---------- */
+    const voiceSpans = Array.isArray(plan?.voiceSpans) ? plan.voiceSpans : [];
+    const avatarRanges = avatarBeats.map(b => [num(b.start), num(b.start) + num(b.dur)]);
+    const followRanges = [
+      ...(cfg.dynamicFx || []).filter(f => f && (f.autoFollowPopup || f.keepInEditorial)).map(f => [num(f.start), num(f.start) + num(f.duration ?? f.dur, 2.5)]),
+      ...(plan?.followBridge ? [[num(plan.followBridge.start), num(plan.followBridge.end)]] : [])
+    ].filter(([s, e]) => e > s);
+    const coveredByRanges = (a, b, ranges) => {
+      const merged = ranges
+        .map(([s, e]) => [Math.max(a, s), Math.min(b, e)])
+        .filter(([s, e]) => e > s)
+        .sort((x, y) => x[0] - y[0]);
+      let cov = 0, curS = null, curE = null;
+      for (const [s, e] of merged) {
+        if (curS === null) { curS = s; curE = e; }
+        else if (s <= curE + 0.05) curE = Math.max(curE, e);
+        else { cov += curE - curS; curS = s; curE = e; }
+      }
+      if (curS !== null) cov += curE - curS;
+      return cov;
+    };
+    const inAvatar = (a, b) => avatarRanges.some(([as, ae]) => Math.min(b, ae) - Math.max(a, as) > Math.max(0.2, (b - a) * 0.5));
+    if (voiceSpans.length) {
+      const sortedSpans = [...voiceSpans].sort((a, b) => num(a.at) - num(b.at));
+      const firstAt = num(sortedSpans[0].at);
+      if (firstAt > 1.8 && !inAvatar(0, firstAt)) {
+        add('audio', 'critical', 'voz-tarde', `La voz empieza recién en ${firstAt.toFixed(1)} s sin audio de apertura: hay silencio al inicio.`, 'Arrancar voz o avatar desde 0 s.');
+      }
+      let deadGap = 0;
+      for (let k = 1; k < sortedSpans.length; k++) {
+        const prevEnd = num(sortedSpans[k - 1].at) + num(sortedSpans[k - 1].dur);
+        const nextStart = num(sortedSpans[k].at);
+        const gap = nextStart - prevEnd;
+        if (gap > 1.5 && !inAvatar(prevEnd, nextStart)) deadGap = Math.max(deadGap, gap);
+      }
+      if (deadGap > 1.5) {
+        add('audio', deadGap > 2.5 ? 'critical' : 'warning', 'silencio-largo', `Se detectó un hueco sin voz de ${deadGap.toFixed(1)} s en medio del reel.`, 'Unir mejor las explicaciones.');
+      }
+      const lastVoiceEnd = Math.max(...sortedSpans.map(s => num(s.at) + num(s.dur)));
+      const uncoveredTail = Math.max(0, (T - lastVoiceEnd) - coveredByRanges(lastVoiceEnd, T, [...avatarRanges, ...followRanges]));
+      if (T - lastVoiceEnd > 3.5 && uncoveredTail > 1.8) {
+        add('audio', 'critical', 'voz-termina-antes', `La voz termina en ${lastVoiceEnd.toFixed(1)} s pero el reel sigue hasta ${T.toFixed(1)} s.`, 'Sincronizar el cierre con el final del audio.');
+      }
+    }
+    const silentSplits = clips.filter(c => c?.overlayMedia?.role === 'silent-avatar');
+    if (silentSplits.length) {
+      add('visual', 'warning', 'avatar-silencio-dividido', `Hay ${silentSplits.length} toma(s) con pantalla dividida y avatar en silencio.`, 'Mostrar video limpio a pantalla completa o avatar hablando con su voz.');
+    }
+    if (plan?.subs && Array.isArray(plan?.blocks) && plan.blocks.length) {
+      const cueTexts = Object.values(plan.subs).flat().map(x => String(x?.text || '')).join(' ');
+      const cueChunks = Object.values(plan.subs).map(arr => arr.map(x => x?.text || '').join(' ')).filter(Boolean);
+      const repeated = plan.blocks.filter(bl => cueChunks.some(ct => similarity(bl?.voice || '', ct) >= 0.6));
+      if (repeated.length) {
+        add('narrativa', 'warning', 'voz-repite-avatar', `La voz en off repite una frase ya dicha por el avatar (${repeated.length} bloque/s).`, 'Quitar frases repetidas para dar dinamismo.');
+      }
+      void cueTexts;
+    }
+
+    /* ---------- Puntaje REALISTA ---------- */
+    const critCount = issues.filter(x => x.severity === 'critical').length;
+    const warnCount = issues.filter(x => x.severity === 'warning').length;
     const categories = {};
     for (const [cat, w] of Object.entries(WEIGHTS)) {
       const mine = issues.filter(x => x.category === cat);
-      const lost = mine.reduce((s, x) => s + (x.severity === 'critical' ? 0.6 : 0.15), 0);
+      const lost = mine.reduce((s, x) => s + (x.severity === 'critical' ? 0.75 : 0.25), 0);
       categories[cat] = round2(Math.max(0, w * (1 - lost)));
     }
-    const score = Math.round(Object.values(categories).reduce((s, x) => s + x, 0));
+    const score = Math.max(0, Math.min(100, Math.round(100 - critCount * 24 - warnCount * 8)));
     const critical = issues.filter(x => x.severity === 'critical');
     const status = critical.length ? 'rechazado' : score < 70 ? 'requiere-revision' : issues.length ? 'aprobado-con-observaciones' : 'aprobado';
     return { status, score, total: round2(T), critical, issues, categories, checkedAt: new Date().toISOString() };
@@ -357,6 +437,35 @@
         let k = 0;
         row.clips = row.clips.map(c => (c.transition && !['none', 'crossfade', 'fade-black'].includes(c.transition) && (k++ % 2 === 1) ? { ...c, transition: 'none', sfx: 'none' } : c));
         repairs.push('La mitad de las transiciones fuertes pasaron a corte limpio');
+      }
+      if (codes.has('fondo-vacio') && !isLocked(row, 'clips') && Array.isArray(row.clips) && row.clips.length && T > 0) {
+        const durs = row.clips.map(c => clipDur(c, opts.clipDuration));
+        if (durs.every(d => Number.isFinite(d) && d >= 0)) {
+          const covered = durs.reduce((s, d) => s + d, 0);
+          let gap = round2(T - covered);
+          if (gap > 0.2 && gap <= 8) {
+            const last = row.clips[row.clips.length - 1];
+            const lastDur = durs[durs.length - 1];
+            if (last && last.type === 'image') {
+              last.duration = round2(Math.max(0.5, num(last.duration, lastDur)) + gap + 0.1);
+              repairs.push(`Imagen final extendida +${gap.toFixed(1)} s para cubrir el cierre sin fondo vacío`);
+            } else if (last && lastDur > 0.4) {
+              const baseStart = num(last.trimStart);
+              const speed = Math.max(0.25, num(last.speed, 1) || 1);
+              const added = [];
+              let remaining = gap + 0.1;
+              while (remaining > 0.1 && added.length < 3) {
+                const take = round2(Math.min(remaining, lastDur));
+                added.push({ ...last, trimStart: baseStart, trimEnd: round2(baseStart + take * speed), transition: 'none', sfx: 'none', muted: true });
+                remaining = round2(remaining - take);
+              }
+              if (added.length) {
+                row.clips.push(...added);
+                repairs.push(`Clip de cierre extendido +${gap.toFixed(1)} s para evitar fondo vacío al final`);
+              }
+            }
+          }
+        }
       }
       if (repairs.length === before) break; // nada más que se pueda arreglar solo
       report = evaluate(row, opts);

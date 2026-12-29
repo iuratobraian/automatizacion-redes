@@ -363,15 +363,15 @@ export async function runBrainSupervision({
   ].filter(Boolean).join(' ');
 
   const existingRules = getActiveBrainRules({ niche: cleanNiche === 'general' ? '' : cleanNiche, limit: 6, ...(evolutionPath ? { filePath: evolutionPath } : {}) }).map(r => r.rule);
-  const avoidLine = existingRules.length ? ` Reglas YA grabadas (NO repetir la misma idea ni 0,5s/20 caracteres): ${existingRules.map(r => r.slice(0, 110)).join(' | ')}.` : '';
+  const avoidLine = existingRules.length ? ` Reglas YA grabadas (NO repetir la misma idea ni proponer topes absurdos como "CTA en los primeros 3 segundos", "0,5 s", "titular > 20 caracteres" o "80% de pantalla"): ${existingRules.map(r => r.slice(0, 110)).join(' | ')}.` : ' (NO proponer reglas rígidas absurdas como "CTA en los primeros 3 segundos", "0,5 s", "titular > 20 caracteres" o "80% de pantalla").';
   const gem = await askAgent({
     agentId: 'gemini-boss', roleKey: 'system_auditor', profile: 'creative',
     context: summaryCtx + avoidLine,
-    instruction: 'Como Gemini (Director General), escribí en 1 frase clara UNA regla operativa NUEVA (distinta a las ya grabadas) sobre retención, ritmo, historia, apoyo visual, audio o cierre para mejorar el próximo lote. No escribas tu razonamiento interno ni inglés.',
+    instruction: 'Como Gemini (Director General), escribí en 1 frase clara UNA regla operativa NUEVA (distinta a las ya grabadas, realista y alineada con la agencia: gancho ≤ 1,8 s, voz natural con conectores, cero cifras inventadas, cero cajitas rotas, FPS ≥ 18, duración acorde, zonas seguras en Historias o tono cálido en WhatsApp/DM). No escribas tu razonamiento interno ni inglés.',
     callLlmFn,
     fallback: failCount > 0
       ? `Regla activa: antes de armar un lote de ${cleanNiche}, validar que cada guion coincida con el rubro y que el material visual esté completo para bajar errores.`
-      : `Regla activa: sostener apertura seca menor a 2 segundos, un solo mensaje por pantalla y control de calidad estricto (85+ para meta viral).`
+      : `Regla activa: sostener apertura seca menor a 1,8 segundos, conectores naturales, un solo mensaje por pantalla y control de calidad estricto (85+ para meta viral).`
   });
   postTeamMessage({ from: 'gemini-boss', room: 'cerebro', text: gem.text, tag: 'cerebro', engine: gem.engine, filePath });
 

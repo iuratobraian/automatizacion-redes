@@ -16,15 +16,80 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
+import { pathToFileURL, fileURLToPath } from 'url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { parseChatgptBotStdout, parseChatgptLimitLine } from './chatgpt-carousel-bot.mjs';
 import { pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { splitCarouselGridSheet } from './carousel-grid-splitter.mjs';
+import { validateAndAnchorImagePrompt } from './carousel-prompt-agent.mjs';
 
 export const META_CAROUSEL_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
 const META_URL = process.env.META_AI_URL || 'https://www.meta.ai/';
 const IMAGE_TIMEOUT_MS = Number(process.env.META_IMAGE_TIMEOUT_MS) || 3 * 60_000;
 const LOGIN_WAIT_MS = Number(process.env.META_LOGIN_WAIT_MS) || 5 * 60_000;
+export const META_DAILY_MAX_GENERATIONS = 5;
+
+function metaLocalDayKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getMetaLimitStateFile() {
+  return process.env.META_LIMIT_STATE_FILE || path.join(__dirname, '.agent', 'meta-image-limits.json');
+}
+
+function readMetaLimitState() {
+  const file = getMetaLimitStateFile();
+  if (!fs.existsSync(file)) return { ok: true, data: {} };
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (raw && typeof raw === 'object') return { ok: true, data: raw };
+    return { ok: false, data: {} };
+  } catch {
+    return { ok: false, data: {} };
+  }
+}
+
+function writeMetaLimitState(state) {
+  const file = getMetaLimitStateFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+function getMetaDailyUsage(account, now = new Date()) {
+  const key = String(account || '').replace(/^@/, '').trim().toLowerCase();
+  const today = metaLocalDayKey(now);
+  if (!key) return { date: today, count: 0, max: META_DAILY_MAX_GENERATIONS, ok: true };
+  const loaded = readMetaLimitState();
+  if (!loaded.ok) return { date: today, count: META_DAILY_MAX_GENERATIONS, max: META_DAILY_MAX_GENERATIONS, ok: false };
+  const entry = loaded.data[key];
+  const count = entry?.dailyUsage?.date === today ? (Number(entry.dailyUsage.count) || 0) : 0;
+  return { date: today, count, max: META_DAILY_MAX_GENERATIONS, ok: true };
+}
+
+function incrementMetaDailyUsage(account, by = 1, now = new Date()) {
+  const key = String(account || '').replace(/^@/, '').trim().toLowerCase();
+  const today = metaLocalDayKey(now);
+  if (!key) return { date: today, count: 0, max: META_DAILY_MAX_GENERATIONS, persisted: false };
+  const delta = Math.max(0, Number(by) || 0);
+  try {
+    const loaded = readMetaLimitState();
+    if (!loaded.ok) return { date: today, count: META_DAILY_MAX_GENERATIONS, max: META_DAILY_MAX_GENERATIONS, persisted: false };
+    const state = loaded.data;
+    const prev = state[key] && typeof state[key] === 'object' ? state[key] : {};
+    const prevCount = prev.dailyUsage?.date === today ? (Number(prev.dailyUsage.count) || 0) : 0;
+    const nextCount = prevCount + delta;
+    state[key] = { ...prev, dailyUsage: { date: today, count: nextCount } };
+    writeMetaLimitState(state);
+    return { date: today, count: nextCount, max: META_DAILY_MAX_GENERATIONS, persisted: true };
+  } catch {
+    return { date: today, count: META_DAILY_MAX_GENERATIONS, max: META_DAILY_MAX_GENERATIONS, persisted: false };
+  }
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
@@ -251,22 +316,35 @@ export function buildMetaCarouselSheets({
   const builtSheets = rawSheets.map((s, idx) => {
     const sheetIndex = Number(s.sheetIndex) || (idx + 1);
     const sheetSlides = Array.isArray(s.slides) ? s.slides : [];
+    const hasAgentPrompt = Boolean(s.promptByAgent && s.provider === 'meta' && String(s.gridPrompt || '').trim().length >= 120);
     return {
       ...s,
       sheetIndex,
       metaModelId: chosenModel.id,
-      metaModelName: chosenModel.name,
-      gridPrompt: buildMetaGridSheetPrompt({
-        sheetIndex,
-        totalSheets,
-        totalSlides,
-        slides: sheetSlides,
-        businessName,
-        handle,
-        niche,
-        archetype: archObj,
-        model: chosenModel
-      }),
+      metaModelName: s.metaModelName || chosenModel.name,
+      gridPrompt: hasAgentPrompt
+        ? validateAndAnchorImagePrompt(s.gridPrompt, {
+            sheetIndex,
+            totalSheets,
+            totalSlides,
+            slides: sheetSlides,
+            businessName,
+            handle,
+            niche,
+            archetype: archObj,
+            modelName: s.metaModelName || chosenModel.name
+          })
+        : buildMetaGridSheetPrompt({
+            sheetIndex,
+            totalSheets,
+            totalSlides,
+            slides: sheetSlides,
+            businessName,
+            handle,
+            niche,
+            archetype: archObj,
+            model: chosenModel
+          }),
       slides: sheetSlides
     };
   });
@@ -492,6 +570,14 @@ export async function runMetaAiCarouselBot(opts = {}) {
     return META_CAROUSEL_EXIT.ERROR;
   }
 
+  const usageBefore = getMetaDailyUsage(account);
+  if (usageBefore.count >= META_DAILY_MAX_GENERATIONS) {
+    const msg = `Se alcanzó el tope máximo diario de ${META_DAILY_MAX_GENERATIONS} imágenes en Meta AI para KS-${account}.`;
+    console.log(`LIMIT:${JSON.stringify({ message: msg })}`);
+    log(`🛑 ${msg} No se envió ninguna solicitud.`);
+    return META_CAROUSEL_EXIT.LIMIT;
+  }
+
   const { chromium } = await import('@xmorse/playwright-core');
   const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, extensionIdFromCdpUrl, wasOpenedByBot, minimizeChromeWindow, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
   const releaseTurn = await acquireChromeTurn(`meta-carousel @${account}`, { log });
@@ -501,8 +587,8 @@ export async function runMetaAiCarouselBot(opts = {}) {
   let context;
   let page;
   try {
-    await ensurePlaywriterReady({ log, account });
-    const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    await ensurePlaywriterReady({ log, account, skipInstagram: true, serviceLabel: 'Meta AI' });
+    const cdpUrl = await getPlaywriterCdpUrl({ account, log, skipInstagram: true, serviceLabel: 'Meta AI' });
     const extId = extensionIdFromCdpUrl(cdpUrl);
     browser = await chromium.connectOverCDP(cdpUrl);
     context = browser.contexts()[0];
@@ -516,6 +602,7 @@ export async function runMetaAiCarouselBot(opts = {}) {
   } catch (err) {
     if (browser) await browser.close().catch(() => {});
     releaseTurn();
+    await closeChromeAfterTask(log).catch(() => {});
     throw err;
   }
 
@@ -565,8 +652,22 @@ export async function runMetaAiCarouselBot(opts = {}) {
     for (let i = 0; i < sheets.length; i++) {
       const sheet = sheets[i];
       const sheetNum = Number(sheet.sheetIndex) || (i + 1);
+      const curUsage = getMetaDailyUsage(account);
+      if (curUsage.count >= META_DAILY_MAX_GENERATIONS) {
+        const msg = `Se alcanzó el tope máximo diario de ${META_DAILY_MAX_GENERATIONS} imágenes en Meta AI para KS-${account}.`;
+        console.log(`LIMIT:${JSON.stringify({ message: msg })}`);
+        log(`🛑 ${msg} Frenando para no generar de más.`);
+        return META_CAROUSEL_EXIT.LIMIT;
+      }
       const prompt = String(sheet.gridPrompt || '').trim();
-      log(`✨ Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en Meta AI${activeModelName ? ` · modelo "${activeModelName}"` : ''}...`);
+      log(`✨ Generando hoja editorial 2×2 (${sheetNum}/${sheets.length}) en Meta AI${activeModelName ? ` · modelo "${activeModelName}"` : ''} (${curUsage.count + 1}/${META_DAILY_MAX_GENERATIONS} del día)...`);
+      const savedUsage = incrementMetaDailyUsage(account, 1);
+      if (!savedUsage.persisted) {
+        const msg = `No se pudo leer o guardar el contador diario de Meta AI para KS-${account}; se frena por seguridad.`;
+        console.log(`LIMIT:${JSON.stringify({ message: msg })}`);
+        log(`🛑 ${msg}`);
+        return META_CAROUSEL_EXIT.LIMIT;
+      }
       await sendMessage(page, prompt);
       const got = await waitForNewImage(page, seen, prompt);
       if (got?.limit) {

@@ -1,7 +1,7 @@
 /* editorial-carousel-style.js — 📰 Estilo «Editorial Carrusel» para la Fábrica de Reels.
  * ──────────────────────────────────────────────────────────────────────────────────
  * 16 paletas sobrias (incluye las 8 de los carruseles de Meta AI + 8 editoriales nuevas)
- * × 6 diseños de plantilla distintos × 5 transiciones editoriales de entrada y salida.
+ * × 12 diseños de plantilla distintos (6 base + 6 editoriales para frases/historias) × 5 transiciones.
  *
  * Ritmo dinámico (revelar → leer → salir con transición → ver el video limpio → volver a entrar):
  *   - Cada placa entra con una transición suave y distinta a la anterior.
@@ -25,7 +25,14 @@
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const words = s => String(s || '').trim().split(/\s+/).filter(Boolean);
-  const cleanText = s => String(s || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim();
+  const cleanText = s => String(s || '')
+    .replace(/([0-9#*])\uFE0F?\u20E3/g, '$1.')
+    .replace(/[\u20E3\uFE0F\uFE0E\u200D\u200B\u200C\uFFFD]/g, '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/[\u2010\u2011\u2012]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const pad2 = n => String(Math.max(1, Math.floor(Number(n) || 1))).padStart(2, '0');
 
   const DISPLAY_SANS = '"Oswald", "Barlow Condensed", "Montserrat", "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
@@ -187,14 +194,20 @@
   const EDITORIAL_THEMES = Object.freeze([...CAROUSEL_THEMES, ...EXTRA_EDITORIAL_THEMES]);
   const THEME_BY_ID = Object.freeze(Object.fromEntries(EDITORIAL_THEMES.map(t => [t.id, t])));
 
-  /** 6 diseños editoriales distintos (alternan entre placas para dar ritmo de estudio profesional). */
+  /** 12 diseños editoriales distintos (6 base + 6 nuevos para frases diarias, Historias, Feed y Reels). */
   const EDITORIAL_LAYOUTS = Object.freeze([
     { id: 'classic-left', name: 'Clásico revista (izq.)' },
     { id: 'centered-poster', name: 'Póster centrado' },
     { id: 'bottom-card', name: 'Panel inferior (video arriba)' },
     { id: 'split-band', name: 'Franja de acento lateral' },
     { id: 'top-hero-quote', name: 'Titular superior (video abajo)' },
-    { id: 'numbered-editorial', name: 'Numeral gigante editorial' }
+    { id: 'numbered-editorial', name: 'Numeral gigante editorial' },
+    { id: 'editorial-quote', name: 'Cita con comillas editoriales' },
+    { id: 'daily-note-card', name: 'Nota del día (tarjeta revista)' },
+    { id: 'minimal-luxury', name: 'Minimalista de lujo' },
+    { id: 'split-photo-color', name: 'Mitad foto y bloque de color' },
+    { id: 'rule-principle', name: 'Regla / Principio numerado' },
+    { id: 'contrast-duo', name: 'Contraste rápido (dos bloques)' }
   ]);
   const LAYOUT_IDS = EDITORIAL_LAYOUTS.map(l => l.id);
 
@@ -242,12 +255,15 @@
     const recent = [...(Array.isArray(exclude) ? exclude : []), ...readRecent(clientId)];
     const blocked = new Set(recent.slice(0, 6));
     const archId = String(archetype || '').trim().toLowerCase();
-    const byArch = archId ? EDITORIAL_THEMES.filter(t => t.archetypes.includes(archId)) : [];
+    const isCarSeed = String(seed || '').startsWith('car|');
+    const PHOTO_CAROUSEL_IDS = new Set(['noir_photo_editorial', 'espresso_champagne', 'forest_ivory', 'bordeaux_cream', 'cobalt_chalk', 'graphite_copper', 'split_contrast']);
+    const baseList = isCarSeed ? EDITORIAL_THEMES.filter(t => PHOTO_CAROUSEL_IDS.has(t.id)) : EDITORIAL_THEMES;
+    const byArch = archId ? baseList.filter(t => t.archetypes.includes(archId)) : [];
     const freshArch = byArch.filter(t => !blocked.has(t.id));
-    const freshAll = EDITORIAL_THEMES.filter(t => !blocked.has(t.id));
+    const freshAll = baseList.filter(t => !blocked.has(t.id));
     const lastId = recent[0] || '';
-    const withoutLast = EDITORIAL_THEMES.filter(t => t.id !== lastId);
-    const pool = freshArch.length ? freshArch : (freshAll.length ? freshAll : (withoutLast.length ? withoutLast : EDITORIAL_THEMES));
+    const withoutLast = baseList.filter(t => t.id !== lastId);
+    const pool = freshArch.length ? freshArch : (freshAll.length ? freshAll : (withoutLast.length ? withoutLast : baseList));
     const h = seed ? hashStr(seed) : Math.floor(Math.random() * pool.length);
     const chosen = pool[h % pool.length] || EDITORIAL_THEMES[0];
     if (remember) rememberTheme(chosen.id, clientId);
@@ -319,10 +335,13 @@
     }
     const isLast = slideIdx >= totalSlides - 1 || beat.kind === 'cta' || beat.kind === 'close' || beat.kind === 'gift';
     if (isLast) return beat.kind === 'gift' ? 'REGALO' : (beat.variant === 'guardar' ? 'PARA GUARDAR' : 'RESUMEN');
-    const txt = String(beat.text || beat.rawText || beat.headline || '').toLowerCase();
-    if (/error|no pid|no hac|evit|mal|nunca|perder|pierd/.test(txt)) return 'ERROR';
-    if (/mito|mentira|falso|te dijeron/.test(txt)) return 'MITO';
-    if (/soluci|exig|paso|hac[eé]|regla|aplic|us[aá]|defin/.test(txt)) return 'SOLUCIÓN';
+    const txt = `${beat.text || ''} ${beat.rawText || ''} ${beat.headline || ''} ${beat.sub || ''}`.toLowerCase();
+    const roleHint = String(beat.role || beat.stage || '').toLowerCase();
+    if (/\b(mito|myth)\b/iu.test(roleHint)) return 'MITO';
+    if (/\b(error|problema|problem|costo)\b/iu.test(roleHint)) return 'ERROR';
+    if (/(?<!\p{L})(creer que|creen que|pensar que|piensan que|mito|mentira|falso|te dijeron|se repite que|enga[nñ]o)(?!\p{L})/iu.test(txt)) return 'MITO';
+    if (/(?<!\p{L})(error|equivoc\p{L}*|no pid\p{L}*|no hac\p{L}*|evit[aá]|mal h[aá]bito|nunca|perder|pierd\p{L}*|falla|frena|mata)(?!\p{L})/iu.test(txt)) return 'ERROR';
+    if (/(?<!\p{L})(soluci[oó]n|paso|hac[eé]|aplic[aá]|us[aá]|defin[ií]|empez[aá]|prob[aá]|cambi[aá]|arm[aá]|organiz[aá]|eleg[ií]|regla|clave)(?!\p{L})/iu.test(txt)) return 'SOLUCIÓN';
     if (/\d+\s*%/.test(txt)) return 'DATO';
     if (/¿|\?/.test(txt)) return 'PREGUNTA';
     return staticCar ? `PUNTO ${slideIdx}` : KICKERS_MIDDLE[(slideIdx - 1) % KICKERS_MIDDLE.length];
@@ -621,6 +640,16 @@
     );
   }
 
+  function isStoryFormat(row, plan) {
+    return Boolean(
+      row?.format === 'story' ||
+      row?.cfg?.isStory ||
+      row?.cfg?.outFormat === 'story' ||
+      plan?.isStory ||
+      plan?.format === 'story'
+    );
+  }
+
   function buildSlidesFromBeats(beats = [], row = {}, { keyword = '' } = {}) {
     const slideBeats = beats.filter(b => b && b.kind !== 'avatar' && b.kind !== 'template');
     const groups = [];
@@ -646,14 +675,17 @@
       const { headline, subline } = splitHeadlineAndSub(g.rawText, g.rawSub, g.rawVoice);
       let pill = '';
       const staticModeEarly = isStaticCarousel(row, row?.directorPlan);
+      const storyModeEarly = isStoryFormat(row, row?.directorPlan);
       if (isLast || g.kind === 'cta' || g.kind === 'close' || g.kind === 'gift') {
-        if (g.kind === 'gift' || (keyword && /coment/i.test(`${headline} ${subline}`))) pill = `Comentá «${keyword || 'INFO'}»`;
+        if (storyModeEarly) {
+          pill = cleanText(g.pill || row.storyCta || 'Respondeme esta historia').slice(0, 34);
+        } else if (g.kind === 'gift' || (keyword && /coment/i.test(`${headline} ${subline}`))) pill = `Comentá «${keyword || 'INFO'}»`;
         else if (g.variant === 'guardar' || /guard/i.test(`${headline} ${subline}`)) pill = staticModeEarly ? 'Guardá este carrusel' : 'Guardá este reel';
         else if (g.variant === 'seguir' || /seguim/i.test(`${headline} ${subline}`)) pill = 'Seguime para más';
         else pill = 'Comentá y contanos';
       }
       const kicker = inferKicker(g, idx, total, row);
-      const fallbackSub = !subline && isLast ? (row.question || 'Te leo abajo en comentarios.') : subline;
+      const fallbackSub = !subline && isLast ? (storyModeEarly ? '' : (row.question || 'Te leo abajo en comentarios.')) : subline;
       return {
         index: idx + 1, total,
         start: Number(g.start.toFixed(2)), end: Number(g.end.toFixed(2)), dur: Number(g.dur.toFixed(2)),
@@ -661,7 +693,7 @@
         headline: headline || cleanText(row.hook || '').slice(0, 60),
         subline: cleanText(fallbackSub).slice(0, 128),
         pill, isCover: idx === 0, isLast,
-        ctaHint: !isLast ? 'Seguí →' : ''
+        ctaHint: (!isLast && !storyModeEarly) ? 'Seguí →' : ''
       };
     });
     const staticMode = isStaticCarousel(row, row?.directorPlan);
@@ -936,9 +968,10 @@
 
   function drawFrame(ctx, row, plan, t, W, H, opts = {}) {
     if (!ctx || !plan) return false;
-    // Carrusel de feed: se diseña dentro de la franja 4:5 (1080×1350) centrada, que es lo que se publica.
-    // Antes se diseñaba en 9:16 y al recortar a 4:5 se cortaban la etiqueta superior y la firma.
-    if (!opts._feedBand && isStaticCarousel(row, plan) && H / W > 1.5) {
+    const isStory = Boolean(opts?.storyMode || isStoryFormat(row, plan));
+    // Carrusel de feed (NO historias): se diseña dentro de la franja 4:5 (1080×1350) centrada.
+    // Historias siempre usan pantalla completa 9:16 (1080×1920) con zonas seguras superior/inferior.
+    if (!opts._feedBand && !isStory && isStaticCarousel(row, plan) && H / W > 1.5) {
       const bandH = Math.round(W * 1350 / 1080);
       const offY = Math.round((H - bandH) / 2);
       ctx.save();
@@ -1019,11 +1052,17 @@
     const isSplitBottom = overlayLayout === 'split-bottom';
     const isSplitSide = overlayLayout === 'split-side';
     const layout = (isSplitBottom || isSplitSide) ? 'classic-left' : (slide.layout || 'classic-left');
-    const isCentered = layout === 'centered-poster';
+    const isCentered = layout === 'centered-poster' || layout === 'minimal-luxury' || layout === 'editorial-quote' || layout === 'daily-note-card' || layout === 'rule-principle';
     const isBottomCard = layout === 'bottom-card';
     const isTopHero = layout === 'top-hero-quote';
     const isSplitBand = layout === 'split-band';
     const isNumbered = layout === 'numbered-editorial';
+    const isQuote = layout === 'editorial-quote';
+    const isDailyNote = layout === 'daily-note-card';
+    const isMinimalLux = layout === 'minimal-luxury';
+    const isSplitPhotoColor = layout === 'split-photo-color';
+    const isRulePrinciple = layout === 'rule-principle';
+    const isContrastDuo = layout === 'contrast-duo';
 
     ctx.save();
     if (tx.clipRect && ctx.rect && ctx.clip) {
@@ -1034,9 +1073,15 @@
     ctx.globalAlpha = tx.alpha;
 
     const activeClip = Array.isArray(row?.clips) ? row.clips[Math.max(0, (Number(slide.index) || 1) - 1)] : null;
-    const solidNoBg = Boolean(staticCar && (row?.cfg?.carouselNoBg || !Array.isArray(row?.clips) || !row.clips.length || !activeClip || activeClip.mediaIndex < 0));
-    const vTop = solidNoBg ? 1 : theme.veilTop;
-    const vBot = solidNoBg ? 1 : theme.veilBottom;
+    const solidNoBg = Boolean((staticCar || isStory) && (row?.cfg?.carouselNoBg || row?.cfg?.storyNoBg || !Array.isArray(row?.clips) || !row.clips.length || !activeClip || activeClip.mediaIndex < 0));
+    const isPhotoCarousel = staticCar && !solidNoBg;
+    // En carruseles con foto real: velo sutil para que la imagen se vea viva, nítida y con profundidad
+    const vTop = solidNoBg ? 1 : (isPhotoCarousel ? Math.min(theme.veilTop, theme.mode === 'light' ? 0.34 : 0.48) : theme.veilTop);
+    const vBot = solidNoBg ? 1 : (isPhotoCarousel ? Math.min(theme.veilBottom, theme.mode === 'light' ? 0.56 : 0.72) : theme.veilBottom);
+    const glassCardMode = isPhotoCarousel && !isBottomCard && !isTopHero && !isSplitPhotoColor && !isDailyNote && !isContrastDuo && !isSplitBottom && !isSplitSide;
+    const drawTheme = glassCardMode
+      ? { ...theme, mode: 'dark', text: '#FAFAFA', subtext: 'rgba(242, 240, 235, 0.90)', rule: 'rgba(255, 255, 255, 0.32)', pillBg: 'rgba(12, 14, 18, 0.58)' }
+      : theme;
 
     // Velo / panel editorial según el diseño de esta placa
     if (isSplitBottom) {
@@ -1053,6 +1098,27 @@
       gh.addColorStop(1, hexToRgba(theme.bgBase, solidNoBg ? 1 : 0));
       ctx.fillStyle = gh;
       ctx.fillRect(0, 0, solidNoBg ? W : W * 0.62, H);
+    } else if (isSplitPhotoColor) {
+      const splitY = isStory ? 0.45 : 0.46;
+      if (solidNoBg) {
+        ctx.fillStyle = theme.bgDeep;
+        ctx.fillRect(0, 0, W, H * splitY);
+        ctx.fillStyle = theme.bgBase;
+        ctx.fillRect(0, H * splitY, W, H * (1 - splitY));
+        ctx.fillStyle = hexToRgba(theme.accent, 0.14);
+        ctx.fillRect(W * 0.08, H * 0.16, W * 0.84, H * (splitY - 0.22));
+      } else {
+        // Mitad superior con foto limpia; corte horizontal limpio y bloque editorial sólido abajo
+        const gt = ctx.createLinearGradient(0, 0, 0, H * 0.16);
+        gt.addColorStop(0, hexToRgba(theme.bgDeep, 0.45));
+        gt.addColorStop(1, hexToRgba(theme.bgDeep, 0));
+        ctx.fillStyle = gt;
+        ctx.fillRect(0, 0, W, H * 0.16);
+        ctx.fillStyle = theme.bgBase;
+        ctx.fillRect(0, H * splitY, W, H * (1 - splitY));
+      }
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(0, H * splitY - 2, W, Math.max(4, W * 0.006));
     } else if (isBottomCard) {
       if (solidNoBg) {
         const gFull = ctx.createLinearGradient(0, 0, 0, H);
@@ -1122,10 +1188,52 @@
     const subPos = pOf('subline');
     const pillPos = pOf('pill');
 
-    const headerY = (isBottomCard ? H * (staticCar ? 0.468 : 0.515) : (isSplitBottom ? H * 0.072 : H * 0.088)) + kickerPos.dy;
+    const headerY = (isBottomCard ? H * (staticCar ? 0.468 : 0.515) : (isSplitPhotoColor ? H * 0.49 : (isSplitBottom ? H * 0.072 : (isStory ? H * 0.14 : H * 0.088)))) + kickerPos.dy;
     const headerX = left + kickerPos.dx;
-    const counterText = `${pad2(slide.index)} / ${pad2(slide.total)}`;
+    const counterText = isStory ? '' : `${pad2(slide.index)} / ${pad2(slide.total)}`;
     const kickerSize = Math.round(W * 0.029 * kickerPos.scale);
+
+    // Decoración de fondo propia de los 6 nuevos diseños editoriales
+    if (isDailyNote) {
+      const cardX = W * 0.068;
+      const cardW = W * 0.864;
+      const cardY = isStory ? H * 0.21 : H * 0.19;
+      const cardH = isStory ? H * 0.56 : H * 0.58;
+      ctx.save();
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, W * 0.036);
+      ctx.fillStyle = theme.mode === 'dark' ? hexToRgba(theme.bgDeep, 0.90) : 'rgba(255,253,249,0.95)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, W * 0.0025);
+      ctx.strokeStyle = hexToRgba(theme.accent, 0.45);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isQuote) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.font = `700 ${Math.round(W * 0.34)}px ${EDITORIAL_SERIF}`;
+      ctx.fillStyle = hexToRgba(theme.accent, theme.mode === 'dark' ? 0.20 : 0.18);
+      ctx.fillText('“', W / 2, isStory ? H * 0.175 : H * 0.13);
+      ctx.restore();
+    } else if (isRulePrinciple) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const ruleTag = slide.kicker || `REGLA ${pad2(slide.index)}`;
+      ctx.font = `800 ${Math.round(W * 0.24)}px ${DISPLAY_SANS}`;
+      ctx.fillStyle = hexToRgba(theme.accent, theme.mode === 'dark' ? 0.18 : 0.16);
+      ctx.fillText(pad2(slide.index), W / 2, isStory ? H * 0.18 : H * 0.15);
+      ctx.font = `700 ${Math.round(W * 0.026)}px ${BODY_SANS}`;
+      ctx.fillStyle = theme.accent;
+      ctx.fillText(ruleTag.slice(0, 22).split('').join('\u200A'), W / 2, (isStory ? H * 0.18 : H * 0.15) + W * 0.22);
+      ctx.restore();
+    } else if (isMinimalLux) {
+      ctx.save();
+      ctx.fillStyle = hexToRgba(theme.accent, 0.68);
+      ctx.fillRect(W / 2 - W * 0.06, isStory ? H * 0.27 : H * 0.24, W * 0.12, Math.max(2, W * 0.003));
+      ctx.fillRect(W / 2 - W * 0.06, isStory ? H * 0.72 : H * 0.73, W * 0.12, Math.max(2, W * 0.003));
+      ctx.restore();
+    }
 
     // Numeral gigante sutil de fondo en diseño `numbered-editorial`
     if (isNumbered) {
@@ -1138,18 +1246,25 @@
       ctx.restore();
     }
 
-    // Encabezado (etiqueta + filete + contador)
+    // Encabezado (etiqueta + filete + contador — en Historias se omite el contador tipo carrusel)
     ctx.textBaseline = 'top';
-    if (isCentered) {
+    if (isMinimalLux || isRulePrinciple) {
+      // Minimalista de lujo y Regla/Principio ya dibujan su acento propio en el lienzo
+    } else if (isCentered) {
+      const topLblY = isDailyNote ? (isStory ? H * 0.245 : H * 0.225) : (isQuote ? (isStory ? H * 0.165 : H * 0.12) : headerY);
       ctx.textAlign = 'center';
       ctx.font = `700 ${kickerSize}px ${BODY_SANS}`;
       ctx.fillStyle = theme.accent;
-      ctx.fillText(slide.kicker.split('').join('\u200A'), W / 2 + kickerPos.dx, headerY);
-      ctx.fillStyle = theme.accent;
-      ctx.fillRect(W / 2 - W * 0.045 + kickerPos.dx, headerY + kickerSize + W * 0.016, W * 0.09, Math.max(3, W * 0.0045));
-      ctx.font = `600 ${Math.round(kickerSize * 0.9)}px ${BODY_SANS}`;
-      ctx.fillStyle = theme.subtext;
-      ctx.fillText(counterText, W / 2 + kickerPos.dx, headerY + kickerSize + W * 0.036);
+      if (slide.kicker) {
+        ctx.fillText(slide.kicker.split('').join('\u200A'), W / 2 + kickerPos.dx, topLblY);
+        ctx.fillStyle = theme.accent;
+        ctx.fillRect(W / 2 - W * 0.045 + kickerPos.dx, topLblY + kickerSize + W * 0.016, W * 0.09, Math.max(3, W * 0.0045));
+      }
+      if (counterText) {
+        ctx.font = `600 ${Math.round(kickerSize * 0.9)}px ${BODY_SANS}`;
+        ctx.fillStyle = theme.subtext;
+        ctx.fillText(counterText, W / 2 + kickerPos.dx, topLblY + kickerSize + W * 0.036);
+      }
     } else {
       ctx.textAlign = 'left';
       ctx.font = `700 ${kickerSize}px ${BODY_SANS}`;
@@ -1158,11 +1273,11 @@
         ctx.fillText(slide.kicker.split('').join('\u200A'), headerX, headerY);
         ctx.fillRect(headerX, headerY + kickerSize + W * 0.016, W * 0.068, Math.max(3, W * 0.0045));
       }
-      if (!isSplitSide) {
+      if (!isSplitSide && counterText) {
         ctx.textAlign = 'right';
         ctx.font = `600 ${Math.round(W * 0.029)}px ${BODY_SANS}`;
         ctx.fillStyle = theme.accent;
-        ctx.fillText(counterText, right, isBottomCard ? H * (staticCar ? 0.468 : 0.515) : (isSplitBottom ? H * 0.072 : H * 0.088));
+        ctx.fillText(counterText, right, isBottomCard ? H * (staticCar ? 0.468 : 0.515) : (isSplitPhotoColor ? H * 0.49 : (isSplitBottom ? H * 0.072 : H * 0.088)));
       }
     }
 
@@ -1190,9 +1305,90 @@
     let pillGap = W * 0.040;
     let pillH = slide.pill ? Math.round(W * 0.088 * pillPos.scale) : 0;
 
-    const safeTop = isBottomCard ? H * (staticCar ? 0.525 : 0.545) : (isSplitBottom ? H * 0.145 : (isTopHero ? H * 0.165 : H * 0.21));
-    const safeBottom = isBottomCard ? H * (staticCar ? 0.815 : 0.775) : (isSplitBottom ? H * 0.46 : (isTopHero ? H * 0.51 : H * (staticCar ? 0.815 : 0.75)));
+    const safeTop = isSplitPhotoColor
+      ? H * 0.54
+      : isDailyNote
+        ? (isStory ? H * 0.305 : H * 0.285)
+        : isQuote
+          ? (isStory ? H * 0.30 : H * 0.26)
+          : isRulePrinciple
+            ? (isStory ? H * 0.36 : H * 0.34)
+            : isMinimalLux
+              ? (isStory ? H * 0.32 : H * 0.30)
+              : isBottomCard
+                ? H * (staticCar ? 0.525 : 0.545)
+                : isSplitBottom
+                  ? H * 0.145
+                  : isTopHero
+                    ? H * (isStory ? 0.18 : 0.165)
+                    : H * (isStory ? 0.22 : 0.21);
+    const safeBottom = isDailyNote
+      ? (isStory ? H * 0.72 : H * 0.71)
+      : isMinimalLux
+        ? (isStory ? H * 0.69 : H * 0.70)
+        : isBottomCard
+          ? H * (staticCar ? 0.815 : 0.775)
+          : isSplitBottom
+            ? H * 0.46
+            : isTopHero
+              ? H * 0.51
+              : H * (isStory ? 0.79 : (staticCar ? 0.815 : 0.75));
     const maxAvailH = Math.max(120, safeBottom - safeTop);
+
+    // Diseño `contrast-duo`: dos bloques apilados (creencia / realidad o problema / consejo)
+    const hb = opts && opts.hitBoxes ? opts.hitBoxes : null;
+    if (isContrastDuo) {
+      const cardX = W * 0.075;
+      const cardW = W * 0.85;
+      const card1Y = isStory ? H * 0.27 : H * 0.25;
+      const cardH = isStory ? H * 0.195 : H * 0.20;
+      const gap = isStory ? H * 0.035 : H * 0.032;
+      const card2Y = card1Y + cardH + gap;
+      const topLabel = isStory ? 'LO QUE CREÉS' : 'ANTES';
+      const botLabel = isStory ? 'LA REALIDAD' : 'AHORA';
+
+      ctx.save();
+      drawRoundedRect(ctx, cardX, card1Y, cardW, cardH, W * 0.028);
+      ctx.fillStyle = theme.mode === 'dark' ? hexToRgba('#FFFFFF', 0.06) : hexToRgba(theme.bgDeep, 0.70);
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, W * 0.0025);
+      ctx.strokeStyle = hexToRgba(theme.rule || theme.subtext, 0.35);
+      ctx.stroke();
+
+      drawRoundedRect(ctx, cardX, card2Y, cardW, cardH, W * 0.028);
+      ctx.fillStyle = hexToRgba(theme.accent, theme.mode === 'dark' ? 0.18 : 0.14);
+      ctx.fill();
+      ctx.strokeStyle = theme.accent;
+      ctx.stroke();
+
+      const innerX = cardX + W * 0.055;
+      const innerW = cardW - W * 0.11;
+      const tagFs = Math.round(W * 0.024);
+      const txtFs = Math.round(W * 0.052 * headPos.scale);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = `700 ${tagFs}px ${BODY_SANS}`;
+      ctx.fillStyle = theme.subtext;
+      ctx.fillText(topLabel.split('').join('\u200A'), innerX, card1Y + H * 0.026);
+      ctx.font = `${theme.headlineWeight} ${txtFs}px ${theme.headlineFont}`;
+      ctx.fillStyle = theme.text;
+      const l1 = wrapLines(ctx, slide.headline, innerW).slice(0, 3);
+      l1.forEach((ln, li) => ctx.fillText(ln, innerX, card1Y + H * 0.062 + li * txtFs * 1.12));
+
+      ctx.font = `700 ${tagFs}px ${BODY_SANS}`;
+      ctx.fillStyle = theme.accent;
+      ctx.fillText(botLabel.split('').join('\u200A'), innerX, card2Y + H * 0.026);
+      ctx.font = `600 ${Math.round(W * 0.042 * subPos.scale)}px ${theme.subFont}`;
+      ctx.fillStyle = theme.text;
+      const l2 = wrapLines(ctx, slide.subline || 'Enfocate en el proceso que podés repetir cada día.', innerW).slice(0, 3);
+      l2.forEach((ln, li) => ctx.fillText(ln, innerX, card2Y + H * 0.062 + li * W * 0.05));
+      ctx.restore();
+
+      const duoFooterY = isStory ? H * 0.825 : (staticCar ? H * 0.855 : H * 0.805);
+      drawBrandFooter(ctx, theme, brand, W, H, { y: duoFooterY, showArrow: !isStory && !isSplitSide && !slide.isLast, centered: true, alpha: 1 });
+      ctx.restore();
+      return true;
+    }
 
     const calcContentH = () => headBlockH
       + (subLines.length ? ruleGap + subGap + subLines.length * subLineH : 0)
@@ -1218,20 +1414,37 @@
     const availH = Math.max(contentH, safeBottom - safeTop);
     let y = safeTop + Math.max(0, (availH - contentH) * (isTopHero || isBottomCard ? 0.14 : 0.38));
 
+    // Tarjeta translúcida tipo cristal sobre foto viva en carruseles (estética revista moderna)
+    if (glassCardMode) {
+      const padX = W * 0.055;
+      const padY = W * 0.055;
+      const gx = Math.max(W * 0.038, left - padX);
+      const gw = Math.min(W - gx * 2, maxW + padX * 2);
+      const gy = Math.max(H * 0.15, y - padY);
+      const gh = Math.min(H * 0.80 - gy, contentH + padY * 2);
+      ctx.save();
+      drawRoundedRect(ctx, gx, gy, gw, gh, W * 0.032);
+      ctx.fillStyle = theme.mode === 'dark' ? 'rgba(10, 12, 16, 0.56)' : 'rgba(14, 18, 22, 0.54)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, W * 0.0024);
+      ctx.strokeStyle = hexToRgba(theme.accent, 0.48);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Franja vertical de acento en diseño `split-band`
     if (isSplitBand) {
-      ctx.fillStyle = theme.accent;
+      ctx.fillStyle = drawTheme.accent;
       ctx.fillRect(W * 0.072, y + 6, Math.max(6, W * 0.010), Math.max(60, contentH - 12));
     }
 
-    ctx.font = `${theme.headlineWeight} ${headSize}px ${theme.headlineFont}`;
+    ctx.font = `${drawTheme.headlineWeight} ${headSize}px ${drawTheme.headlineFont}`;
     ctx.textBaseline = 'top';
-    const hb = opts && opts.hitBoxes ? opts.hitBoxes : null;
     const headTopY = y + headPos.dy;
     const headX = (isCentered ? W / 2 : left) + headPos.dx;
-    if (theme.mode === 'dark') { ctx.shadowColor = 'rgba(0,0,0,0.32)'; ctx.shadowBlur = 12; }
+    if (drawTheme.mode === 'dark') { ctx.shadowColor = 'rgba(0,0,0,0.32)'; ctx.shadowBlur = 12; }
     lines.forEach((ln, li) => {
-      drawHeadlineLine(ctx, ln, headX, headTopY + li * lineH, hlSet, theme, isCentered ? 'center' : 'left');
+      drawHeadlineLine(ctx, ln, headX, headTopY + li * lineH, hlSet, drawTheme, isCentered ? 'center' : 'left');
     });
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
@@ -1244,13 +1457,13 @@
     if (subLines.length) {
       y += ruleGap;
       const ruleW = Math.min(maxW, isSplitSide ? maxW * 0.9 : W * 0.44);
-      ctx.fillStyle = theme.rule;
+      ctx.fillStyle = drawTheme.rule;
       ctx.fillRect((isCentered ? W / 2 - ruleW / 2 : left) + subPos.dx, y + subPos.dy, ruleW, Math.max(2, W * 0.0028));
       y += subGap;
       const subTopY = y + subPos.dy;
       const subX = (isCentered ? W / 2 : left) + subPos.dx;
-      ctx.font = `400 ${subSize}px ${theme.subFont}`;
-      ctx.fillStyle = theme.subtext;
+      ctx.font = `400 ${subSize}px ${drawTheme.subFont}`;
+      ctx.fillStyle = drawTheme.subtext;
       ctx.textAlign = isCentered ? 'center' : 'left';
       subLines.forEach((sln, si) => {
         ctx.fillText(sln, subX, subTopY + si * subLineH);
@@ -1264,23 +1477,26 @@
     if (slide.pill && !isSplitBottom) {
       y += pillGap;
       const pillY = y + pillPos.dy;
-      const pillInfo = drawPill(ctx, theme, slide.pill, left + pillPos.dx, pillY, maxW, W, isCentered, pillPos.scale);
+      const pillInfo = drawPill(ctx, drawTheme, slide.pill, left + pillPos.dx, pillY, maxW, W, isCentered, pillPos.scale);
       if (hb) {
         hb[`edslide:${slide.index}:pill`] = { x: Math.max(0, pillInfo.x - 8), y: Math.max(0, pillY - 6), w: pillInfo.w + 16, h: pillInfo.h + 12 };
       }
     }
 
-    // Firma editorial inferior
-    const footerY = staticCar ? H * 0.855 : H * 0.805;
+    // Firma editorial inferior (en Historias queda dentro de la zona segura y sin flecha de deslizar)
+    const footerY = isStory ? H * 0.825 : (staticCar ? H * 0.855 : H * 0.805);
     if (isSplitBottom) {
       drawBrandFooter(ctx, { ...theme, text: '#FFFFFF', subtext: 'rgba(255,255,255,0.82)', mode: 'dark' }, brand, W, H, { y: H * 0.815, alpha: 0.92 });
     } else if (isTopHero) {
       drawBrandFooter(ctx, { ...theme, text: '#FFFFFF', subtext: 'rgba(255,255,255,0.82)', mode: 'dark' }, brand, W, H, {
-        y: footerY, showArrow: !slide.isLast, alpha: 0.90
+        y: footerY, showArrow: !isStory && !slide.isLast, alpha: 0.90
       });
     } else {
-      drawBrandFooter(ctx, theme, brand, W, H, {
-        y: footerY, showArrow: !isSplitSide && !slide.isLast, centered: isCentered, alpha: 1
+      const footerTheme = glassCardMode
+        ? { ...theme, text: '#FFFFFF', subtext: 'rgba(242,240,235,0.86)', mode: 'dark' }
+        : theme;
+      drawBrandFooter(ctx, footerTheme, brand, W, H, {
+        y: footerY, showArrow: !isStory && !isSplitSide && !slide.isLast, centered: isCentered, alpha: 1
       });
     }
 
@@ -1469,6 +1685,7 @@
     buildCloneConnectorGraph,
     applySlideOverrides,
     activeAvatarOverlayLayout,
+    isStoryFormat,
     drawFrame,
     attachToPlan,
     rebuildAndRedraw,

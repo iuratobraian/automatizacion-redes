@@ -8,6 +8,7 @@ import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs
 import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 import { prepayQuote } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 import { callFreeLlmApi, extractJsonFromText, checkPromptInjectionWithGuard } from './llm-router.mjs';
+import { classifyPrivateMessage } from './gemini-decisions.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
 
@@ -1238,6 +1239,7 @@ export function sanitizeClientForPublic(client) {
   safe.igApiProvider = client.igApiProvider || 'auto';
   safe.metaTesterStatus = client.metaTester?.status || null;
   safe.metaTesterInvitedAt = client.metaTester?.invitedAt || null;
+  safe.metaTesterHandle = client.metaTester?.handle ? String(client.metaTester.handle).replace(/^@+/, '').trim() : null;
   safe.enabledPanels = computeClientEnabledPanels(client);
   safe.botConfig = computeClientBotConfig(client);
   return safe;
@@ -2146,17 +2148,30 @@ export async function analyzeAndReplyDm({
   const cleanIncoming = String(incomingText || '').trim();
   const biz = client?.businessName || 'nuestro equipo';
 
-  // 🛡️ Escudo anti-manipulación (Groq Llama Prompt Guard 2 86M · ~86.400/día gratis)
-  const guard = await checkPromptInjectionWithGuard(cleanIncoming, { fetchImpl, apiKey });
-  if (guard.blocked) {
+  // 🛡️ Escudo anti-manipulación (Groq Llama Prompt Guard 2 86M) + clasificación rápida (Gemini Decisions) en paralelo
+  const [guard, decision] = await Promise.all([
+    checkPromptInjectionWithGuard(cleanIncoming, { fetchImpl, apiKey }),
+    classifyPrivateMessage(cleanIncoming, {
+      channel: 'instagram_dm',
+      niche: client?.niche || 'servicios',
+      history: threadHistory,
+      fetchImpl,
+      apiKey
+    }).catch(() => null)
+  ]);
+  if (guard.blocked || (decision?.isSpamOrAbuse && decision.spamScore >= 85)) {
     return {
       reply: `Gracias por escribirnos a ${biz}. Para ayudarte bien con tu consulta, en breve te responde una persona de nuestro equipo.`,
       hotLead: false,
       blockedInjection: true,
-      guardScore: guard.score,
-      intent: 'revisión humana',
-      summary: 'Mensaje frenado preventivamente por el escudo de seguridad.',
-      engine: `groq/${guard.model || 'llama-prompt-guard-2-86m'}`
+      guardScore: guard.blocked ? guard.score : (decision?.spamScore || 0) / 100,
+      intent: decision?.intent || 'revisión humana',
+      urgency: decision?.urgency || 'baja',
+      needsHuman: true,
+      summary: guard.blocked
+        ? 'Mensaje frenado preventivamente por el escudo de seguridad.'
+        : 'Mensaje marcado como spam o sospechoso por el clasificador.',
+      engine: guard.blocked ? `groq/${guard.model || 'llama-prompt-guard-2-86m'}` : (decision?.engine || 'decisions')
     };
   }
   const niche = client?.niche || 'servicios';
@@ -2210,21 +2225,29 @@ export async function analyzeAndReplyDm({
     const reply = pooled.json.reply.replace(/^["'“”]+|["'“”]+$/g, '').trim().slice(0, 420);
     return {
       reply,
-      hotLead: Boolean(pooled.json.hotLead),
-      intent: String(pooled.json.intent || '').slice(0, 60),
+      hotLead: Boolean(pooled.json.hotLead || decision?.hotLead),
+      intent: String(decision?.intent || pooled.json.intent || '').slice(0, 60),
+      urgency: decision?.urgency || (pooled.json.hotLead ? 'alta' : 'media'),
+      needsHuman: Boolean(decision?.needsHuman),
+      confidence: decision?.confidence ?? null,
       summary: String(pooled.json.summary || '').slice(0, 120),
-      engine: `freellmapi/${pooled.model}`
+      engine: `freellmapi/${pooled.model}`,
+      classifierEngine: decision?.engine || null
     };
   }
 
   const fallbackReply = buildDeterministicDmReply({ biz, senderUsername, hasTiendaCloud });
-  const isHot = HOT_LEAD_RE.test(cleanIncoming);
+  const isHot = decision ? Boolean(decision.hotLead) : HOT_LEAD_RE.test(cleanIncoming);
   return {
     reply: fallbackReply,
     hotLead: isHot,
-    intent: isHot ? 'posible interés de compra' : 'conversación',
+    intent: decision?.intent || (isHot ? 'posible interés de compra' : 'conversación'),
+    urgency: decision?.urgency || (isHot ? 'alta' : 'media'),
+    needsHuman: Boolean(decision?.needsHuman),
+    confidence: decision?.confidence ?? null,
     summary: cleanIncoming.slice(0, 80),
-    engine: 'fallback'
+    engine: decision?.engine || 'fallback',
+    classifierEngine: decision?.engine || null
   };
 }
 

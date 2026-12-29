@@ -18,16 +18,16 @@ async function loadEdge() {
   return edgeLib;
 }
 
-// Par de cada voz de VoxStudio (Gemini) → voz de Microsoft (ritmo ágil y enérgico para reels)
+// Par de cada voz de VoxStudio (Gemini) → voz de Microsoft (ritmo ágil y dinámico para reels)
 const VOICE_MAP = {
-  Kore:   { voice: 'es-AR-ElenaNeural',  pitch: '+2Hz',  rate: '+12%' },  // firme, clara y ágil · mujer
-  Aoede:  { voice: 'es-MX-DaliaNeural',  pitch: '+2Hz',  rate: '+12%' },  // ligera, cercana y ágil · mujer
-  Leda:   { voice: 'es-AR-ElenaNeural',  pitch: '+8Hz',  rate: '+14%' },  // joven y fresca · mujer
-  Zephyr: { voice: 'es-ES-ElviraNeural', pitch: '+4Hz',  rate: '+12%' },  // brillante · mujer
-  Puck:   { voice: 'es-AR-TomasNeural',  pitch: '+6Hz',  rate: '+14%' },  // alegre y enérgica · hombre
-  Charon: { voice: 'es-AR-TomasNeural',  pitch: '-2Hz',  rate: '+10%' },  // locutor informativo ágil · hombre
-  Fenrir: { voice: 'es-MX-JorgeNeural',  pitch: '+4Hz',  rate: '+14%' },  // entusiasta · hombre
-  Orus:   { voice: 'es-ES-AlvaroNeural', pitch: '-4Hz',  rate: '+8%' }    // firme y segura · hombre
+  Kore:   { voice: 'es-AR-ElenaNeural',  pitch: '+0Hz',  rate: '+20%' },  // ágil, clara y natural · mujer
+  Aoede:  { voice: 'es-MX-DaliaNeural',  pitch: '+0Hz',  rate: '+20%' },  // ágil, cercana y natural · mujer
+  Leda:   { voice: 'es-AR-ElenaNeural',  pitch: '+3Hz',  rate: '+22%' },  // joven y fresca · mujer
+  Zephyr: { voice: 'es-ES-ElviraNeural', pitch: '+1Hz',  rate: '+20%' },  // brillante y ágil · mujer
+  Puck:   { voice: 'es-AR-TomasNeural',  pitch: '+2Hz',  rate: '+20%' },  // ágil y cercana · hombre
+  Charon: { voice: 'es-AR-TomasNeural',  pitch: '-1Hz',  rate: '+18%' },  // locutor ágil · hombre
+  Fenrir: { voice: 'es-MX-JorgeNeural',  pitch: '+1Hz',  rate: '+20%' },  // entusiasta y ágil · hombre
+  Orus:   { voice: 'es-ES-AlvaroNeural', pitch: '-2Hz',  rate: '+16%' }   // firme y ágil · hombre
 };
 const FEMALE_FALLBACK = 'es-AR-ElenaNeural';
 const MALE_FALLBACK = 'es-AR-TomasNeural';
@@ -53,13 +53,13 @@ const xmlSafe = s => String(s || '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-// El "tono" que se elige en la Fábrica cambia la velocidad (por defecto ágil y enérgico para reels)
+// El "tono" que se elige en la Fábrica ajusta la velocidad (mantiene ritmo ágil para reels)
 function styleRate(style = '') {
   const s = String(style).toLowerCase();
   if (!s.trim()) return 4;
-  if (/energ|entusias|vendedor|urgent|alegr|hype|[aá]gil/.test(s)) return 10;
-  if (/calm|suave|relaj|reflex|intim|susurr/.test(s)) return -12;
-  return 2;
+  if (/energ|entusias|vendedor|urgent|alegr|hype|[aá]gil|din[aá]m/.test(s)) return 6;
+  if (/calm|suave|relaj|reflex|intim|susurr/.test(s)) return -4;
+  return 4;
 }
 const addPct = (base, extra) => { const n = (parseInt(base, 10) || 0) + extra; return `${n >= 0 ? '+' : ''}${n}%`; };
 
@@ -71,7 +71,7 @@ export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {
   const clean = String(text || '').trim();
   if (!clean) throw new Error('Falta el texto de la voz.');
   if (clean.length > 3000) throw new Error('El texto es demasiado largo para una sola voz (máximo 3000 caracteres).');
-  const m = VOICE_MAP[voice] || { voice: MALE_HINT.test(voice) ? MALE_FALLBACK : FEMALE_FALLBACK, pitch: '+2Hz', rate: '+12%' };
+  const m = VOICE_MAP[voice] || { voice: MALE_HINT.test(voice) ? MALE_FALLBACK : FEMALE_FALLBACK, pitch: '+0Hz', rate: '+20%' };
 
   const { MsEdgeTTS, OUTPUT_FORMAT } = await loadEdge();
   const tts = new MsEdgeTTS();
@@ -171,15 +171,20 @@ export async function generateVoiceWithFallback(input, voxPort, { forceFree = fa
       geminiError = { status: 502, message: err.name === 'TimeoutError' ? 'VoxStudio tardó demasiado en responder.' : (err.message || 'Falló la conexión con VoxStudio.') };
     }
   }
-  try {
-    const free = await generateFreeVoice(input);
-    const why = forceFree ? 'elegiste la voz gratis'
-      : cooling ? 'Gemini está sin cuota por un rato'
-      : !voxPort ? 'VoxStudio no está abierto'
-      : 'Gemini no pudo (sin cuota o saturado)';
-    return { status: 200, data: { ...free, fallback: !forceFree, note: `Voz de respaldo de Microsoft (${why}).` } };
-  } catch (err) {
-    const msg = geminiError ? `${geminiError.message} · Y la voz de respaldo tampoco respondió: ${err.message}` : `La voz gratis no respondió: ${err.message}`;
-    return { status: geminiError?.status && geminiError.status >= 400 ? geminiError.status : 502, data: { error: msg } };
+  let lastFreeErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const free = await generateFreeVoice(input);
+      const why = forceFree ? 'elegiste la voz gratis'
+        : cooling ? 'Gemini está sin cuota por un rato'
+        : !voxPort ? 'VoxStudio no está abierto'
+        : 'Gemini no pudo (sin cuota o saturado)';
+      return { status: 200, data: { ...free, fallback: !forceFree, note: `Voz de respaldo de Microsoft (${why}).` } };
+    } catch (err) {
+      lastFreeErr = err;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 600));
+    }
   }
+  const msg = geminiError ? `${geminiError.message} · Y la voz de respaldo tampoco respondió: ${lastFreeErr?.message}` : `La voz gratis no respondió: ${lastFreeErr?.message}`;
+  return { status: geminiError?.status && geminiError.status >= 400 ? geminiError.status : 502, data: { error: msg } };
 }

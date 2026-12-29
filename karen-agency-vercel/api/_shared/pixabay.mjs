@@ -8,9 +8,10 @@
  * Si además hay PEXELS_API_KEY, searchStock suma los resultados de Pexels (fotos y videos).
  */
 const IMAGE_TYPES = new Set(['photo', 'illustration', 'vector', 'all']);
-// Pexels (segundo banco gratuito) entrega fotos en images.pexels.com y videos en videos.pexels.com
-const ALLOWED_FILE_HOSTS = /(^|\.)(pixabay|pexels)\.com$/i;
-const PROVIDERS = new Set(['all', 'pixabay', 'pexels']);
+// Pexels (segundo banco gratuito) y Openverse (respaldo comercial sin clave) entregan fotos desde estos dominios
+const ALLOWED_FILE_HOSTS = /(^|\.)(pixabay\.com|pexels\.com|staticflickr\.com|wikimedia\.org|unsplash\.com|rawpixel\.com|stocksnap\.io)$/i;
+const OPENVERSE_ALLOWED_HOSTS = /(^|\.)(staticflickr\.com|wikimedia\.org|unsplash\.com|rawpixel\.com|stocksnap\.io|pexels\.com|pixabay\.com)$/i;
+const PROVIDERS = new Set(['all', 'pixabay', 'pexels', 'openverse']);
 
 export function pixabayKey(env = process.env) {
   return String(env.PIXABAY_API_KEY || env.PIXABAY_KEY || '').trim();
@@ -84,22 +85,83 @@ export async function searchPexels({ q = '', kind = 'photo', page = 1, orientati
 }
 
 /**
+ * Busca en Openverse (banco público gratuito con licencia comercial, NO requiere clave API).
+ * Sirve como respaldo automático cuando Pixabay/Pexels frenan por límite 429 o faltan claves.
+ */
+export async function searchOpenverse({ q = '', kind = 'photo', page = 1, orientation = 'vertical' } = {}) {
+  const isVideo = kind === 'video';
+  if (isVideo) return { ok: true, total: 0, items: [] };
+  const params = new URLSearchParams({
+    q: String(q || '').slice(0, 100) || 'minimal workspace',
+    license_type: 'commercial',
+    page_size: '20',
+    page: String(Math.max(1, Math.min(10, Number(page) || 1)))
+  });
+  if (orientation === 'vertical') params.set('aspect_ratio', 'tall,square');
+  else if (orientation === 'horizontal') params.set('aspect_ratio', 'wide,square');
+  const url = `https://api.openverse.org/v1/images/?${params}`;
+  const r = await fetch(url, { headers: { 'user-agent': 'KarenStudioAgency/1.0' }, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) {
+    return { ok: false, status: r.status === 429 ? 429 : 502, error: `Openverse respondió ${r.status}` };
+  }
+  const data = await r.json();
+  const items = [];
+  for (const it of data.results || []) {
+    const rawUrl = String(it?.url || '');
+    const w = Number(it?.width) || 0;
+    const h = Number(it?.height) || 0;
+    if (!rawUrl || (w && w < 600) || (h && h < 600)) continue;
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol !== 'https:' || !OPENVERSE_ALLOWED_HOSTS.test(u.hostname)) continue;
+    } catch { continue; }
+    const tags = [it.title, ...(Array.isArray(it.tags) ? it.tags.map(t => t?.name).filter(Boolean) : [])].filter(Boolean).join(', ').slice(0, 260);
+    items.push({
+      id: `openverse-${it.id}`,
+      kind: 'photo',
+      source: 'openverse',
+      tags,
+      user: it.creator || '',
+      pageUrl: it.foreign_landing_url || rawUrl,
+      thumb: String(it.thumbnail || rawUrl),
+      preview: String(it.thumbnail || rawUrl),
+      url: rawUrl,
+      width: w || 1080,
+      height: h || 1080,
+      sizeBytes: 0
+    });
+  }
+  return { ok: true, total: Number(data.result_count) || items.length, items };
+}
+
+/**
  * Busca en los bancos configurados y mezcla los resultados intercalados (más variedad por escena).
- * provider: 'all' (por defecto) | 'pixabay' | 'pexels'. Sin clave de Pexels se comporta igual que antes.
+ * provider: 'all' (por defecto) | 'pixabay' | 'pexels' | 'openverse'.
+ * Si Pixabay/Pexels fallan (ej. límite 429) o no traen fotos, cae automáticamente a Openverse (sin clave).
  */
 export async function searchStock({ provider = 'all', pexels = '', ...opts } = {}) {
   const want = PROVIDERS.has(provider) ? provider : 'all';
+  if (want === 'openverse') return searchOpenverse(opts);
   const jobs = [];
   if (want !== 'pexels' && opts.key) jobs.push(searchPixabay(opts));
   if (want !== 'pixabay' && pexels) jobs.push(searchPexels({ ...opts, key: pexels }));
+  const allowOpenverseFallback = want === 'all' && opts.kind !== 'video';
   if (!jobs.length) {
+    if (allowOpenverseFallback) return searchOpenverse(opts);
     return { ok: false, status: 503, error: want === 'pexels'
       ? 'Falta PEXELS_API_KEY. Creá una clave gratis en pexels.com/api y agregala en .env.local (PC) y en Vercel.'
       : 'Falta PIXABAY_API_KEY (o PEXELS_API_KEY). Creá una clave gratis en pixabay.com/api/docs o pexels.com/api y agregala en .env.local (PC) y en Vercel.' };
   }
   const results = await Promise.all(jobs.map(j => j.catch(err => ({ ok: false, status: 502, error: err.message }))));
-  const good = results.filter(r => r.ok);
-  if (!good.length) return results[0];
+  const good = results.filter(r => r.ok && Array.isArray(r.items) && r.items.length > 0);
+  if (!good.length) {
+    if (allowOpenverseFallback) {
+      const ov = await searchOpenverse(opts).catch(() => null);
+      if (ov?.ok && ov.items?.length) return { ...ov, fallback: 'openverse', providers: 1 };
+    }
+    const okEmpty = results.find(r => r.ok);
+    return okEmpty || results[0];
+  }
   const items = [];
   const longest = Math.max(...good.map(r => r.items.length));
   for (let i = 0; i < longest; i++) good.forEach(r => { if (r.items[i]) items.push(r.items[i]); });

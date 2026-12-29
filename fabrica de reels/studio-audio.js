@@ -88,8 +88,8 @@
       }
       let gain = TL.gainFor(hit, tr.volume, tr.fade);
       if (kind === 'music') {
-        if (inStrategicSilence) gain *= 0.12;
-        else if (isSpeechActive) gain *= 0.28; // ducking automático suave para que la voz siempre se escuche clara
+        if (inStrategicSilence) gain *= 0.14;
+        else if (isSpeechActive) gain *= 0.42; // ducking equilibrado: la música marca el ritmo sin tapar la voz
       }
       exportGain.gain.value = gain;
       monitorGain.gain.value = s.state.playing && !exporting ? gain : 0;

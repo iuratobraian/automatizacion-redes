@@ -100,6 +100,92 @@ export function googlePhotosBase(url) {
   return String(url || '').trim().replace(/=.*$/, '');
 }
 
+/** Clave normalizada para detectar fotos/videos duplicados entre álbumes o dentro del mismo álbum. */
+export function mediaDedupeKey(itemOrUrl) {
+  const obj = itemOrUrl && typeof itemOrUrl === 'object' ? itemOrUrl : { url: itemOrUrl };
+  const gpId = String(obj.googlePhotosId || '').trim();
+  if (gpId && gpId.length >= 20) return `gp:${gpId}`;
+  const rawUrl = String(obj.url || '').trim();
+  if (!rawUrl) return '';
+  if (isGooglePhotosUrl(rawUrl)) {
+    const id = googlePhotosBase(rawUrl).split('/').pop();
+    if (id && id.length >= 20) return `gp:${id}`;
+    return `gp:${googlePhotosBase(rawUrl)}`;
+  }
+  return `url:${rawUrl.split('#')[0].split('?')[0].toLowerCase()}`;
+}
+
+/** Conjunto de claves (mediaDedupeKey) y IDs de uploads ya usados en publicaciones del cliente. */
+export function collectUsedMediaRefs(client) {
+  const usedIds = new Set();
+  const usedKeys = new Set();
+  for (const p of client?.posts || []) {
+    if (!p || p.status === 'deleted' || p.status === 'archived') continue;
+    if (p.sourceUploadId) usedIds.add(String(p.sourceUploadId));
+    if (Array.isArray(p.sourceUploadIds)) p.sourceUploadIds.forEach(id => id && usedIds.add(String(id)));
+    if (p.mediaUrl) { const k = mediaDedupeKey(p.mediaUrl); if (k) usedKeys.add(k); }
+    if (Array.isArray(p.mediaUrls)) {
+      for (const u of p.mediaUrls) { const k = mediaDedupeKey(u); if (k) usedKeys.add(k); }
+    }
+  }
+  for (const u of client?.uploads || []) {
+    if (!u || u.status === 'trashed') continue;
+    const isUsed = (Number(u.usageCount) || 0) > 0 || u.status === 'used' || u.status === 'published' || (Array.isArray(u.usedInPostIds) && u.usedInPostIds.length > 0);
+    if (isUsed) {
+      if (u.id) usedIds.add(String(u.id));
+      const k = mediaDedupeKey(u);
+      if (k) usedKeys.add(k);
+    }
+  }
+  return { usedIds, usedKeys };
+}
+
+/**
+ * Busca copias duplicadas para eliminar de forma segura dentro de un álbum (o en todo el cliente).
+ * Siempre conserva al menos 1 copia (prioriza conservar la que ya fue usada o la más antigua)
+ * y NUNCA marca para borrar un ítem ya usado en una publicación.
+ */
+export function findSafeDuplicateUploadIds(client, { albumUrl = '', folderId = '' } = {}) {
+  const uploads = (client?.uploads || []).filter(u => u && u.status !== 'trashed');
+  const { usedIds, usedKeys } = collectUsedMediaRefs(client);
+  const isItemUsed = u => usedIds.has(String(u.id || '')) || usedKeys.has(mediaDedupeKey(u)) || (Number(u.usageCount) || 0) > 0 || (Array.isArray(u.usedInPostIds) && u.usedInPostIds.length > 0);
+  const inScope = u => {
+    if (!albumUrl && !folderId) return true;
+    if (folderId && u.bankFolderId === folderId) return true;
+    if (albumUrl && u.googlePhotosAlbumUrl === albumUrl) return true;
+    return false;
+  };
+  const groups = new Map();
+  for (const u of uploads) {
+    const k = mediaDedupeKey(u);
+    if (!k) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(u);
+  }
+  const toDelete = [];
+  for (const [, list] of groups) {
+    if (list.length < 2) continue;
+    // Preferimos conservar copias usadas, luego las de OTRO álbum (si se limpia este), luego la más antigua.
+    const ranked = [...list].sort((a, b) => {
+      const au = isItemUsed(a) ? 0 : 1;
+      const bu = isItemUsed(b) ? 0 : 1;
+      if (au !== bu) return au - bu;
+      const as = inScope(a) ? 1 : 0;
+      const bs = inScope(b) ? 1 : 0;
+      if (as !== bs) return as - bs;
+      return String(a.uploadedAt || '').localeCompare(String(b.uploadedAt || ''));
+    });
+    // Nunca borramos el elemento #0 (la copia conservada)
+    for (const candidate of ranked.slice(1)) {
+      if (!inScope(candidate)) continue;
+      const directPostUsed = (Number(candidate.usageCount) || 0) > 0 || (Array.isArray(candidate.usedInPostIds) && candidate.usedInPostIds.length > 0);
+      if (directPostUsed) continue;
+      if (candidate.id) toDelete.push(String(candidate.id));
+    }
+  }
+  return toDelete;
+}
+
 export function isGooglePhotosVideoUrl(url) {
   return isGooglePhotosUrl(url) && /=dv$/i.test(String(url).trim());
 }

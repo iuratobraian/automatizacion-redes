@@ -94,10 +94,12 @@ export function clipPrompt({ character, scene, line, voice, brand }) {
   return `${STYLE_BLOCK} Personaje (igual en todos los clips): ${character}. Escena: ${scene}.${speech} ${brand ? `Es para la marca ${brand}, pero no aparece ningún logo ni texto.` : ''} ${AVOID_BLOCK}`.replace(/\s+/g, ' ').trim();
 }
 
-export function buildCampaignPrompt({ client, tpl, count, brief = '', insights = null, usedServices = [] }) {
+export function buildCampaignPrompt({ client, tpl, count, brief = '', insights = null, usedServices = [], usedLines = [], usedTitles = [] }) {
   const brand = tpl.brand || client.businessName || 'la marca';
   const pool = tpl.services.filter(s => !usedServices.includes(s));
   const dossier = formatDossierForPrompt(client);
+  const avoidLines = (Array.isArray(usedLines) ? usedLines : []).filter(Boolean).slice(-14);
+  const avoidTitles = (Array.isArray(usedTitles) ? usedTitles : []).filter(Boolean).slice(-12);
   return `Sos el AGENTE MASTER de Studio KS Marketing: director creativo y productor audiovisual de campañas cortas de alta retención para Instagram, TikTok y Reels.
 Escribí ${count} campaña(s) de video para ${brand}${client.niche ? ` (${client.niche})` : ''}. Público: ${tpl.audience}.
 ${brief ? `Indicaciones de la marca: ${String(brief).slice(0, 1500)}` : ''}
@@ -105,6 +107,8 @@ ${dossier ? `Dossier real del cliente (usalo como fuente de dolores, mitos, seri
 ${insights?.rules?.length ? `Lo que mejor funcionó en esta cuenta: ${insights.rules.slice(0, 5).join(' / ')}` : ''}
 Temas posibles (UNO por campaña, sin repetir): ${(pool.length ? pool : tpl.services).join('; ')}.
 Lugares posibles: ${tpl.settings.join('; ')}.
+${avoidTitles.length ? `Títulos/ganchos ya usados (PROHIBIDO repetir o parecerse): ${avoidTitles.join(' | ')}` : ''}
+${avoidLines.length ? `Frases habladas recientes (inventá frases 100% nuevas): ${avoidLines.join(' | ')}` : ''}
 
 Cada campaña cuenta una historia completa en 2 o 3 clips consecutivos de 8 a 10 segundos con continuidad visual, de vestuario y sonora:
 - Clip 1 GANCHO: una situación cotidiana real que detenga el scroll en el primer segundo ("eso me pasa a mí"), con acción concreta en cámara desde el cuadro 1 (sin introducciones vacías).
@@ -147,20 +151,46 @@ export function finalizeCampaigns(raw, { client, tpl, maxClips }) {
   return out;
 }
 
-/** Sin Gemini: campañas simples armadas con la plantilla (siempre en variante distinta). */
+/** Sin IA: campañas simples armadas con la plantilla (rotando escenas y frases distintas). */
 export function fallbackCampaigns({ client, tpl, maxClips, seed = Date.now() }) {
   const brand = tpl.brand || client.businessName || 'la marca';
   const out = [];
   let k = Math.abs(Math.floor(seed / 1000)) % tpl.services.length;
   let budget = maxClips;
+  const variantSet = (service, place, vIdx) => {
+    const variants = [
+      [
+        { scene: `En ${place}, la persona mira el celular, suspira y lo apoya sobre la mesa. Plano medio que se acerca a su cara.`, line: `¿Otra semana donde ${service} queda para el último momento?` },
+        { scene: `Mismo lugar. Se sienta con calma frente a su espacio de trabajo y habla directo a cámara. Plano corto.`, line: `En ${brand} ordenamos ${service} con un paso a paso simple.` },
+        { scene: `Mismo lugar, más despejado y luminoso. Sonríe tranquila mirando a cámara. Plano general suave.`, line: `Escribinos a ${brand} y te mostramos cómo empezar.` }
+      ],
+      [
+        { scene: `En ${place}, toma un café mientras revisa pendientes con gesto pensativo. Cámara en mano leve.`, line: `El error que más tiempo cuesta hoy tiene que ver con ${service}.` },
+        { scene: `Mismo lugar. Muestra con las manos cómo organiza la tarea con seguridad. Plano medio.`, line: `Por eso en ${brand} resolvemos ${service} sin vueltas ni improvisar.` },
+        { scene: `Mismo lugar, ambiente relajado al cerrar la jornada. Mirada cómplice a cámara.`, line: `Mandanos un mensaje a ${brand} y lo charlamos.` }
+      ],
+      [
+        { scene: `En ${place}, arranca el día revisando una libreta y niega suavemente con la cabeza. Luz natural lateral.`, line: `Si sentís que improvisás con ${service}, no estás solo.` },
+        { scene: `Mismo lugar. Se inclina un poco hacia cámara y explica con gesto cercano. Plano medio corto.`, line: `En ${brand} te acompañamos con ${service} para que trabajes con claridad.` },
+        { scene: `Mismo lugar, todo ordenado y listo. Saludo amable antes de seguir con el día.`, line: `Consultanos hoy en ${brand} y vemos tu caso.` }
+      ],
+      [
+        { scene: `En ${place}, ordena la mesa con ritmo tranquilo y mira a cámara de pronto. Corte sutil a plano medio.`, line: `Hablemos en serio: ¿qué tan prolijo tenés hoy ${service}?` },
+        { scene: `Mismo lugar. Explica con tono sereno mientras apoya los brazos sobre el escritorio. Luz suave.`, line: `Cuando ${brand} se ocupa de ${service}, recuperás foco en lo importante.` },
+        { scene: `Mismo lugar, gesto de alivio y sonrisa natural. Leve retroceso de cámara.`, line: `Si querés ordenarlo, escribinos a ${brand}.` }
+      ],
+      [
+        { scene: `En ${place}, observa una pantalla un segundo, la cierra despacio y mira a cámara. Plano cercano.`, line: `Dejar ${service} al azar termina saliendo más caro de lo que parece.` },
+        { scene: `Mismo lugar. Asiente con calma y enumera mentalmente con los dedos. Plano medio.`, line: `En ${brand} encaramos ${service} con criterio y seguimiento real.` },
+        { scene: `Mismo lugar, luz cálida de tarde. Se despide con una sonrisa genuina.`, line: `Contanos qué necesitás en ${brand} y arrancamos.` }
+      ]
+    ];
+    return variants[vIdx % variants.length];
+  };
   while (budget > 0 && out.length < 5) {
     const service = tpl.services[k % tpl.services.length];
     const place = tpl.settings[k % tpl.settings.length];
-    const scenes = [
-      { scene: `En ${place}, la persona mira el celular, resopla y lo deja sobre la mesa. Plano medio que se acerca a su cara.`, line: '¿Te pasa que no llegás con todo y tus redes quedan para después?' },
-      { scene: `Mismo lugar. Se sienta frente a la laptop, sonríe y lo explica mirando a cámara. Cambio a plano corto.`, line: `En ${brand} nos ocupamos de ${service} para que vos te enfoques en tu negocio.` },
-      { scene: `Mismo lugar, más ordenado y luminoso. Guarda el celular tranquila y saluda a un cliente. Plano general.`, line: `Escribinos a ${brand} y lo vemos juntos.` }
-    ].slice(0, Math.min(3, budget));
+    const scenes = variantSet(service, place, k).slice(0, Math.min(3, budget));
     budget -= scenes.length;
     out.push({
       id: `mc_${Date.now().toString(36)}_${out.length + 1}`,
@@ -174,12 +204,15 @@ export function fallbackCampaigns({ client, tpl, maxClips, seed = Date.now() }) 
   return out;
 }
 
-/** Campañas del día para un cliente (Gemini si hay clave; si no, plantilla). */
+/** Campañas del día para un cliente (IA si hay conexión; si no, plantilla variada). */
 export async function buildMetaCampaigns({ apiKey, client, maxClips = 5, fetchImpl = fetch, insights = null }) {
   const tpl = templateFor(client);
-  const usedServices = (client.metaAi?.history || []).slice(-12).map(h => h.service).filter(Boolean);
+  const hist = Array.isArray(client.metaAi?.history) ? client.metaAi.history : [];
+  const usedServices = hist.slice(-12).map(h => h.service).filter(Boolean);
+  const usedLines = hist.slice(-20).flatMap(h => Array.isArray(h.lines) ? h.lines : (h.line ? [h.line] : [])).filter(Boolean);
+  const usedTitles = hist.slice(-15).map(h => h.title || h.hook).filter(Boolean);
   const count = Math.max(1, Math.ceil(maxClips / 2.5));
-  const prompt = buildCampaignPrompt({ client, tpl, count, brief: client.metaAi?.brief || '', insights, usedServices });
+  const prompt = buildCampaignPrompt({ client, tpl, count, brief: client.metaAi?.brief || '', insights, usedServices, usedLines, usedTitles });
   try {
     const aiRes = await callStudioAiJson({
       prompt,

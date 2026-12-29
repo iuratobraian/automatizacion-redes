@@ -376,3 +376,38 @@ export function getScoringTelemetry() {
     recentScored: scoringTelemetry.recentScored.slice(0, 15)
   };
 }
+
+/**
+ * Clasificación híbrida: primero usa reglas instantáneas (costo 0) y, si el mensaje
+ * es ambiguo ("General" o confianza baja), consulta a Gemini Decisions para refinarlo.
+ */
+export async function scoreLeadMessageSmart(text = '', metadata = {}, {
+  niche = 'trading',
+  fetchImpl = fetch,
+  env = process.env,
+  apiKey
+} = {}) {
+  const base = scoreLeadMessage(text, metadata);
+  if (base.category !== 'General' && (base.confidence || 0) >= 0.7) {
+    return { ...base, engine: 'heuristic' };
+  }
+  const clean = String(text || '').trim();
+  if (clean.length < 8) return { ...base, engine: 'heuristic' };
+  try {
+    const { scoreProspectWithDecision } = await import('./gemini-decisions.mjs');
+    const smart = await scoreProspectWithDecision(clean, { niche, fetchImpl, env, apiKey });
+    if (!smart) return { ...base, engine: 'heuristic' };
+    return {
+      ...base,
+      category: smart.category,
+      tier: smart.tier,
+      score: smart.score,
+      confidence: smart.confidence,
+      isGoodFit: smart.isGoodFit,
+      suggestedAction: smart.suggestedAction,
+      engine: smart.engine
+    };
+  } catch {
+    return { ...base, engine: 'heuristic' };
+  }
+}
