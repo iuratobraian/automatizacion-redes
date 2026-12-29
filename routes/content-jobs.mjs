@@ -38,6 +38,13 @@ export function mountContentJobs(app, deps) {
     for (const it of group) {
       const up = (client.uploads || []).find(u => u.id === it.uploadId);
       const allowReuseAvatar = Boolean(it.isFactoryAvatarReel && isAvatarMaterial(up));
+      // Tanda cortada por un reinicio del puente DESPUÉS de que la Fábrica guardó la pieza (p. ej. mientras Gemini
+      // revisaba): el video ya quedó usado por esa misma tanda. No es un fallo: lo hecho queda esperando aprobación.
+      // (29-dic: varios "Ese video ya se usó" de Modo Vida venían de reinicios del puente en medio de la revisión)
+      if (up && up.status === 'used' && !allowReuseAvatar && it.startedAt && up.usedAt && up.usedAt >= it.startedAt) {
+        contentQueue.finish([it.id], { status: 'done', error: 'La tanda se cortó por un reinicio después de crear la pieza: quedó guardada para revisar.' });
+        continue;
+      }
       if (!up || up.status === 'trashed' || (up.status === 'used' && !allowReuseAvatar)) {
         contentQueue.finish([it.id], { status: 'failed', error: !up ? 'El video ya no existe.' : (up.status === 'trashed' ? 'El video está en la papelera.' : 'Ese video ya se usó.') });
         continue;
