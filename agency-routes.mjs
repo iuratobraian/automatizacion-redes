@@ -412,17 +412,25 @@ export function mountAgencyRoutes(app, orchestrator) {
   mountBridgeSyncRoutes(app, {
     getClientTokenFromReq, isAdminToken, verifyTokenWithCloud, agencyPublicDir, activeBrowsers,
     activeProcesses, get publisherQueue() { return publisherQueue; }, findAvailableVoxstudioPort,
-    collectRobustClientInstagramStats: (...args) => collectRobustClientInstagramStats(...args), resetPostForRepublish, spawnPublisherBotForPost: (...args) => spawnPublisherBotForPost(...args),
-    isIgBrowserBotsSuspended: (...args) => isIgBrowserBotsSuspended(...args), isApiOnlyClient: (...args) => isApiOnlyClient(...args), launchDmMonitorForClient: (...args) => launchDmMonitorForClient(...args), __dirname, appendLog,
-    avatarGenerateHandler: (...args) => avatarGenerateHandler(...args), cloneGenerateHandler: (...args) => cloneGenerateHandler(...args), spawnTikTokPublisherForPost: (...args) => spawnTikTokPublisherForPost(...args), agencyAssetsDir
+    collectRobustClientInstagramStats: (...args) => collectRobustClientInstagramStats(...args),
+    resetPostForRepublish, spawnPublisherBotForPost: (...args) => spawnPublisherBotForPost(...args),
+    isIgBrowserBotsSuspended: (...args) => isIgBrowserBotsSuspended(...args),
+    isApiOnlyClient: (...args) => isApiOnlyClient(...args),
+    launchDmMonitorForClient: (...args) => launchDmMonitorForClient(...args), __dirname, appendLog,
+    avatarGenerateHandler: (...args) => avatarGenerateHandler(...args),
+    cloneGenerateHandler: (...args) => cloneGenerateHandler(...args),
+    spawnTikTokPublisherForPost: (...args) => spawnTikTokPublisherForPost(...args), agencyAssetsDir
   });
   // Fábrica de Reels: render HyperFrames/ffmpeg, voz y páginas del portal → routes/fabrica-render-routes.mjs
   mountFabricaRenderRoutes(app, {
     fabricaReelsDir, __dirname, agencyPublicDir
   });
   // Portal del cliente: tema, precios, presupuestos, login, Instagram y cuenta → routes/client-account-routes.mjs
-  const { canClientPublishOrAutomate, normalizeCleanIgHandle, isValidIgHandleFormat, isValidInstagramOAuthUrl } = mountClientAccountRoutes(app, {
-    getClientTokenFromReq, isIgBrowserBotsSuspended: (...args) => isIgBrowserBotsSuspended(...args), isAdminToken, verifyTokenWithCloud, runAutoMetaOnboarding: (...args) => runAutoMetaOnboarding(...args)
+  const {
+    canClientPublishOrAutomate, normalizeCleanIgHandle, isValidIgHandleFormat, isValidInstagramOAuthUrl
+  } = mountClientAccountRoutes(app, {
+    getClientTokenFromReq, isIgBrowserBotsSuspended: (...args) => isIgBrowserBotsSuspended(...args),
+    isAdminToken, verifyTokenWithCloud, runAutoMetaOnboarding: (...args) => runAutoMetaOnboarding(...args)
   });
   // Portal del cliente: extras, foto de perfil, proxy de media, pedidos y dossier → routes/client-profile-routes.mjs
   mountClientProfileRoutes(app, {
@@ -431,7 +439,9 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
   // Subidas del cliente: archivos, grupos y subida directa → routes/client-upload-routes.mjs
   mountClientUploadRoutes(app, {
-    getClientTokenFromReq, contentQueueSettings: (...args) => contentQueueSettings(...args), learnedHoursFor: (...args) => learnedHoursFor(...args), isSeparateWorkMaterial: (...args) => isSeparateWorkMaterial(...args), approvalStatus,
+    getClientTokenFromReq, contentQueueSettings: (...args) => contentQueueSettings(...args),
+    learnedHoursFor: (...args) => learnedHoursFor(...args),
+    isSeparateWorkMaterial: (...args) => isSeparateWorkMaterial(...args), approvalStatus,
     enqueueOrAutoReel: (...args) => enqueueOrAutoReel(...args)
   });
   // Importación y sincronización desde Google Drive → routes/drive-import-routes.mjs
@@ -444,7 +454,8 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
   // Pagos, servicios únicos, objetivos, checkout de extras y edición de posts del cliente → routes/client-billing-routes.mjs
   mountClientBillingRoutes(app, {
-    getClientTokenFromReq, isIgBrowserBotsSuspended: (...args) => isIgBrowserBotsSuspended(...args), activeBrowsers
+    getClientTokenFromReq, isIgBrowserBotsSuspended: (...args) => isIgBrowserBotsSuspended(...args),
+    activeBrowsers
   });
   // Admin: resumen, ajustes, autorización de pagos, paneles/bots, demo y login con Google → routes/admin-settings-auth-routes.mjs
   const { LOCAL_GOOGLE_CLIENT_ID } = mountAdminSettingsAuthRoutes(app, {
@@ -461,7 +472,9 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
   // Admin: grupos y subidas masivas de material, pedidos de contenido y Aurora → routes/admin-uploads-routes.mjs
   const { registerAdminClientUpload } = mountAdminUploadsRoutes(app, {
-    isSeparateWorkMaterial: (...args) => isSeparateWorkMaterial(...args), contentQueueSettings: (...args) => contentQueueSettings(...args), approvalStatus, enqueueOrAutoReel: (...args) => enqueueOrAutoReel(...args)
+    isSeparateWorkMaterial: (...args) => isSeparateWorkMaterial(...args),
+    contentQueueSettings: (...args) => contentQueueSettings(...args), approvalStatus,
+    enqueueOrAutoReel: (...args) => enqueueOrAutoReel(...args)
   });
   // Admin: subida directa, proxy de media, álbum de Google Fotos, estado del personaje e inventario del avatar → routes/admin-media-routes.mjs
   const { MEDIA_PROXY_HOSTS, clientMediaPayload } = mountAdminMediaRoutes(app, {
@@ -469,11 +482,17 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
   // Admin: re-corte y pre-unión de clips, próximos turnos, estrategia, audios, subidas y recomendaciones → routes/admin-media-tools-routes.mjs
   mountAdminMediaToolsRoutes(app, {
-    MEDIA_PROXY_HOSTS, registerAdminClientUpload, geminiKey: (...args) => geminiKey(...args), learnedHoursFor: (...args) => learnedHoursFor(...args)
+    MEDIA_PROXY_HOSTS, registerAdminClientUpload, geminiKey: (...args) => geminiKey(...args),
+    learnedHoursFor: (...args) => learnedHoursFor(...args)
   });
   // Publicación: música de historias, bots de TikTok, interruptores y elección API/navegador → routes/publishing-helpers.mjs
-  const { isIgBrowserBotsSuspended, isApiOnlyClient, spawnTikTokPublisherForPost, ensurePublicMediaUrl, shouldPublishViaApi, pickStoryMusicByNiche, controlOn, tiktokSessionFileFor, markTikTokConnection, tiktokSessionFileHasLogin, spawnTikTokBot } = mountPublishingHelpers(app, {
-    __dirname, activeProcesses, activeBrowsers, resolveLocalMediaFile: (...args) => resolveLocalMediaFile(...args), appendLog
+  const {
+    isIgBrowserBotsSuspended, isApiOnlyClient, spawnTikTokPublisherForPost, ensurePublicMediaUrl,
+    shouldPublishViaApi, pickStoryMusicByNiche, controlOn, tiktokSessionFileFor, markTikTokConnection,
+    tiktokSessionFileHasLogin, spawnTikTokBot
+  } = mountPublishingHelpers(app, {
+    __dirname, activeProcesses, activeBrowsers,
+    resolveLocalMediaFile: (...args) => resolveLocalMediaFile(...args), appendLog
   });
   // Publicación: por API de Meta, bot publicador por navegador y monitor de DMs → routes/publisher-bots.mjs
   const { spawnPublisherBotForPost, launchDmMonitorForClient } = mountPublisherBots(app, {
@@ -493,7 +512,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     __dirname, activeProcesses, appendLog, DM_ROUND_TIMEOUT_MS
   });
   // Estadísticas de Instagram, Composio y conexión OAuth con Meta (callback, estado, testers, proveedor) → routes/meta-routes.mjs
-  const { collectRobustClientInstagramStats, signMetaOAuthState, metaOAuthRedirectUri, inviteMetaTesterForClient, verifyMetaOAuthState } = mountMetaRoutes(app, {
+  const {
+    collectRobustClientInstagramStats, signMetaOAuthState, metaOAuthRedirectUri, inviteMetaTesterForClient,
+    verifyMetaOAuthState
+  } = mountMetaRoutes(app, {
     isIgBrowserBotsSuspended, activeBrowsers, LOCAL_GOOGLE_CLIENT_ID, normalizeCleanIgHandle, execFileAsync,
     __dirname
   });
@@ -516,11 +538,16 @@ export function mountAgencyRoutes(app, orchestrator) {
     spawnTikTokBot, spawnTikTokPublisherForPost
   });
   // Prospectos de la agencia: plantillas, cuenta de la agencia, Meta Discovery y nichos → routes/prospects-routes.mjs
-  const { agencyAccountClient, agencyProspectAutoSettings, AP_HOT_SCORE, agencyDmState, countSentToday, buildAgencyDm } = mountProspectsRoutes(app, {
+  const {
+    agencyAccountClient, agencyProspectAutoSettings, AP_HOT_SCORE, agencyDmState, countSentToday,
+    buildAgencyDm
+  } = mountProspectsRoutes(app, {
     activeProcesses, signMetaOAuthState, verifyMetaOAuthState
   });
   // Caza de prospectos y DMs por API (sincronizar y responder sin leer) → routes/prospect-hunt-dms-api.mjs
-  const { startAgencyProspectHunt, syncClientDmsViaApi, autoReplyUnreadDmsViaApi } = mountProspectHuntDmsApi(app, {
+  const {
+    startAgencyProspectHunt, syncClientDmsViaApi, autoReplyUnreadDmsViaApi
+  } = mountProspectHuntDmsApi(app, {
     agencyAccountClient, activeProcesses, activeBrowsers, agencyProspectAutoSettings, __dirname,
     BOT_PROCESS_TIMEOUT_MS, appendLog, controlOn
   });
@@ -531,26 +558,35 @@ export function mountAgencyRoutes(app, orchestrator) {
     dmRoundsPreparing, commentRoundsPreparing, DM_ROUND_TIMEOUT_MS, BOT_PROCESS_TIMEOUT_MS
   });
   // Fábrica de Reels: temas, textos sobre video, transcodificación a vertical, horarios e ideas → routes/factory-helpers.mjs
-  const { learnedHoursFor, resolveLocalMediaFile, handleFactoryStatus, handleFactoryIdeas, nextReelPublishSlots, nextStoryPublishSlots, generateReelIdeasForFactory, transcodeToPortraitMp4, lowerThirdStyle } = mountFactoryHelpers(app, {
+  const {
+    learnedHoursFor, resolveLocalMediaFile, handleFactoryStatus, handleFactoryIdeas, nextReelPublishSlots,
+    nextStoryPublishSlots, generateReelIdeasForFactory, transcodeToPortraitMp4, lowerThirdStyle
+  } = mountFactoryHelpers(app, {
     __dirname, execFileAsync, clientMediaPayload
   });
   // Fábrica de Reels: búsqueda en Pixabay/Pexels, virales, audio de YouTube, dibujos, transcripción y biblioteca de guiones → routes/factory-stock-routes.mjs
   const { viralHunter } = mountFactoryStockRoutes(app, {
-    contentQueue, isAvatarMaterial: (...args) => isAvatarMaterial(...args), isCloneMaterial: (...args) => isCloneMaterial(...args), buildClientPost, handleFactoryStatus, handleFactoryIdeas
+    contentQueue, isAvatarMaterial: (...args) => isAvatarMaterial(...args),
+    isCloneMaterial: (...args) => isCloneMaterial(...args), buildClientPost, handleFactoryStatus,
+    handleFactoryIdeas
   });
   // Cola de contenido: ajustes, clasificación de material, encolado y tick de la cola → routes/content-queue-helpers.mjs
-  const { geminiKey, contentQueueSettings, isSeparateWorkMaterial, enqueueOrAutoReel, isAvatarMaterial, isCloneMaterial, localCopyOfMedia, probeDuration, queueKindFor, runContentQueueTick } = mountContentQueueHelpers(app, {
-    __dirname, triggerAutoReelFromUploadedVideo: (...args) => triggerAutoReelFromUploadedVideo(...args), contentQueue, canClientPublishOrAutomate,
-    get contentJobRunning() { return contentJobRunning; }, set contentJobRunning(v) { contentJobRunning = v; },
-    activeBrowsers, productionOn, queueOrganizer, startContentJob: (...args) => startContentJob(...args), resolveLocalMediaFile, execFileAsync
+  const {
+    geminiKey, contentQueueSettings, isSeparateWorkMaterial, enqueueOrAutoReel, isAvatarMaterial,
+    isCloneMaterial, localCopyOfMedia, probeDuration, queueKindFor, runContentQueueTick
+  } = mountContentQueueHelpers(app, {
+    __dirname, triggerAutoReelFromUploadedVideo: (...args) => triggerAutoReelFromUploadedVideo(...args),
+    contentQueue, canClientPublishOrAutomate, get contentJobRunning() { return contentJobRunning; },
+    set contentJobRunning(v) { contentJobRunning = v; }, activeBrowsers, productionOn, queueOrganizer,
+    startContentJob: (...args) => startContentJob(...args), resolveLocalMediaFile, execFileAsync
   });
   // Cola de contenido: arranque y cierre de trabajos de la Fábrica oculta → routes/content-jobs.mjs
   const { startContentJob } = mountContentJobs(app, {
-    __dirname, contentQueue,
-    get contentJobRunning() { return contentJobRunning; }, set contentJobRunning(v) { contentJobRunning = v; },
-    isAvatarMaterial, isSeparateWorkMaterial, geminiKey, localCopyOfMedia, probeDuration, nextReelPublishSlots,
-    nextStoryPublishSlots, queueOrganizer, issueAdminToken, activeProcesses, appendLog, approvalStatus,
-    contentQueueSettings, triggerAutoReelFromUploadedVideo: (...args) => triggerAutoReelFromUploadedVideo(...args)
+    __dirname, contentQueue, get contentJobRunning() { return contentJobRunning; },
+    set contentJobRunning(v) { contentJobRunning = v; }, isAvatarMaterial, isSeparateWorkMaterial, geminiKey,
+    localCopyOfMedia, probeDuration, nextReelPublishSlots, nextStoryPublishSlots, queueOrganizer,
+    issueAdminToken, activeProcesses, appendLog, approvalStatus, contentQueueSettings,
+    triggerAutoReelFromUploadedVideo: (...args) => triggerAutoReelFromUploadedVideo(...args)
   });
   // Cola de contenido: listado, producción en vivo, ajustes, correr y borrar → routes/content-queue-routes.mjs
   mountContentQueueRoutes(app, {
@@ -584,7 +620,9 @@ export function mountAgencyRoutes(app, orchestrator) {
   const META_ROUND_FILE = path.join(DATA_DIR, 'meta-ai-round.json');
   let metaJobRunning = null; // { clientId, startedAt, account, phase }
   // Meta AI: rondas de generación, regímenes de publicación y ajustes → routes/meta-ai-routes.mjs
-  const { metaAccountFor, readMetaRound, saveMetaRound, startMetaJob, metaEligible, runMetaRoundTick, runRegimeTick } = mountMetaAiRoutes(app, {
+  const {
+    metaAccountFor, readMetaRound, saveMetaRound, startMetaJob, metaEligible, runMetaRoundTick, runRegimeTick
+  } = mountMetaAiRoutes(app, {
     META_ROUND_FILE, canClientPublishOrAutomate, activeBrowsers,
     get metaJobRunning() { return metaJobRunning; }, set metaJobRunning(v) { metaJobRunning = v; },
     activeProcesses, geminiKey, appendLog, __dirname, registerAdminClientUpload,
@@ -637,7 +675,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     isValidIgHandleFormat, runAutoMetaOnboarding, get autoCarouselBusy() { return autoCarouselBusy; },
     get insertNewCarouselsAtomic() { return insertNewCarouselsAtomic; }, registerAdminClientUpload,
     approvalStatus, queueOrganizer, get contentJobRunning() { return contentJobRunning; },
-    avatarGenerateHandler, getAiProviderBlockInfo: (...args) => getAiProviderBlockInfo(...args), launchChatgptCarouselForClient: (...args) => launchChatgptCarouselForClient(...args), contentQueueSettings,
+    avatarGenerateHandler, getAiProviderBlockInfo: (...args) => getAiProviderBlockInfo(...args),
+    launchChatgptCarouselForClient: (...args) => launchChatgptCarouselForClient(...args), contentQueueSettings,
     isAvatarMaterial, queueKindFor
   });
   // Interruptor de producción, agenda de automatizaciones, chat IA, crítica del director, evolución, stock, estudio de imágenes y pool de LLM local → routes/ai-tools-routes.mjs
@@ -647,7 +686,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     runContentQueueTick
   });
   // Carruseles: fechas libres e inserción atómica, calendario, modo de producción, dibujos y bloqueos de proveedores de IA → routes/carousel-config-routes.mjs
-  const { autoCarouselBusy, insertNewCarouselsAtomic, getAiProviderBlockInfo, markAiProviderBlocked } = mountCarouselConfigRoutes(app, {
+  const {
+    autoCarouselBusy, insertNewCarouselsAtomic, getAiProviderBlockInfo, markAiProviderBlocked
+  } = mountCarouselConfigRoutes(app, {
     getClientTokenFromReq
   });
   // Carruseles con ChatGPT: lanzador del bot y rutas de generación → routes/chatgpt-carousel-routes.mjs
@@ -667,9 +708,8 @@ export function mountAgencyRoutes(app, orchestrator) {
   let roundtableBusy = false;
   // Chat del equipo de IAs: mensajes, cerebro, post-producción y mesa redonda → routes/team-chat-routes.mjs
   mountTeamChatRoutes(app, {
-    teamChatPath,
-    get roundtableBusy() { return roundtableBusy; }, set roundtableBusy(v) { roundtableBusy = v; },
-    contentQueue
+    teamChatPath, get roundtableBusy() { return roundtableBusy; },
+    set roundtableBusy(v) { roundtableBusy = v; }, contentQueue
   });
 
   // ═══════════════════════════════════════════════════════════════
@@ -684,8 +724,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   // WhatsApp por cliente (conexión, números, webhook), asesor de crecimiento y mesas redondas/revisión diaria automáticas → routes/whatsapp-growth-routes.mjs
   mountWhatsappGrowthRoutes(app, {
     get roundtableBusy() { return roundtableBusy; }, set roundtableBusy(v) { roundtableBusy = v; },
-    teamChatPath, contentQueue,
-    get ideaBankBusy() { return ideaBankBusy; }, set ideaBankBusy(v) { ideaBankBusy = v; }, ideaBankPath,
-    salaTrabajo
+    teamChatPath, contentQueue, get ideaBankBusy() { return ideaBankBusy; },
+    set ideaBankBusy(v) { ideaBankBusy = v; }, ideaBankPath, salaTrabajo
   });
 }
