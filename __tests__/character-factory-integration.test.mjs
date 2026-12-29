@@ -15,11 +15,18 @@ function loadAssistantDirector() {
   return ctx.globalThis.__AssistantDirectorForTests;
 }
 
+// agency-routes.mjs es el orquestador; las rutas viven en routes/*.mjs
+function agencyRoutesSource() {
+  const routesDir = path.join(ROOT, 'routes');
+  const mods = fs.existsSync(routesDir) ? fs.readdirSync(routesDir).filter(f => f.endsWith('.mjs')).sort() : [];
+  return [path.join(ROOT, 'agency-routes.mjs'), ...mods.map(f => path.join(routesDir, f))].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+}
+
 test('agency-routes.mjs importa avatar-phrase-kit.mjs y pasa node --check', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'agency-routes.mjs'), 'utf8');
-  assert.match(src, /import\s*\{[^}]*avatarPhraseFunction[^}]*\}\s*from\s*'\.\/avatar-phrase-kit\.mjs'/);
-  assert.match(src, /import\s*\{[^}]*avatarKitCoverage[^}]*\}\s*from\s*'\.\/avatar-phrase-kit\.mjs'/);
-  assert.match(src, /import\s*\{[^}]*planAvatarSlots[^}]*\}\s*from\s*'\.\/avatar-phrase-kit\.mjs'/);
+  const src = agencyRoutesSource();
+  assert.match(src, /import\s*\{[^}]*avatarPhraseFunction[^}]*\}\s*from\s*'\.\.?\/avatar-phrase-kit\.mjs'/);
+  assert.match(src, /import\s*\{[^}]*avatarKitCoverage[^}]*\}\s*from\s*'\.\.?\/avatar-phrase-kit\.mjs'/);
+  assert.match(src, /import\s*\{[^}]*planAvatarSlots[^}]*\}\s*from\s*'\.\.?\/avatar-phrase-kit\.mjs'/);
   assert.match(src, /\/api\/agency\/admin\/clients\/:id\/character\/status/);
   assert.match(src, /\/api\/agency\/admin\/clients\/:id\/media\/usage/);
   assert.match(src, /\/api\/agency\/admin\/clients\/:id\/media\/:uploadId\/resplit/);
