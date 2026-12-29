@@ -54,12 +54,26 @@ async function launch() {
       '--disable-backgrounding-occluded-windows'
     ]
   };
-  const exe = arg('executable-path') || process.env.FACTORY_CHROME_PATH;
-  if (exe && fs.existsSync(exe)) return chromium.launchPersistentContext(profileDir, { ...base, executablePath: exe });
+  const candidates = [
+    arg('executable-path'),
+    process.env.FACTORY_CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/brave-browser',
+    '/opt/brave.com/brave/brave',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  ].filter(Boolean);
+  for (const exe of candidates) {
+    if (fs.existsSync(exe)) {
+      console.log(`🌐 Usando navegador con soporte de video: ${exe}`);
+      return chromium.launchPersistentContext(profileDir, { ...base, executablePath: exe });
+    }
+  }
   try {
     return await chromium.launchPersistentContext(profileDir, { ...base, channel: 'chrome' });
   } catch (e) {
-    console.log(`⚠️ No encontré Google Chrome (${String(e.message).split('\n')[0]}). Uso el Chromium de Playwright: puede no leer videos H.264.`);
+    console.log(`⚠️ No encontré Google Chrome/Brave (${String(e.message).split('\n')[0]}). Uso el Chromium de Playwright: puede no leer videos H.264.`);
     return chromium.launchPersistentContext(profileDir, base);
   }
 }
@@ -88,6 +102,7 @@ try {
   const page = context.pages()[0] || await context.newPage();
   page.on('console', m => { if (m.type() === 'error') console.log(`[página] ${m.text().slice(0, 220)}`); });
   page.on('pageerror', e => console.log(`[página] error: ${String(e.message).slice(0, 220)}`));
+  page.on('response', r => { if (r.status() >= 400) console.log(`[página] HTTP ${r.status()} ${r.url().slice(0, 140)}`); });
   // Cada pieza se informa apenas se guarda (el puente lee las líneas SAVED a medida que llegan):
   // si el lote se corta por tiempo, lo ya subido no se pierde ni se vuelve a hacer.
   await page.exposeFunction('__fabricaGuardada', s => {
@@ -111,6 +126,7 @@ try {
     token,
     saveUrl: job.saveUrl,
     autoPublish: Boolean(job.autoPublish),
+    isFactoryAvatarReel: Boolean(job.isFactoryAvatarReel),
     slots: job.slots || [],
     storySlots: job.storySlots || [],
     videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url), idea: v.idea || null, groupId: v.groupId || '', clipIndex: Number(v.clipIndex) || 0 })),
@@ -253,6 +269,7 @@ try {
         'X-Caption': encodeURIComponent(idea.description || ''),
         'X-Hashtags': encodeURIComponent(idea.hashtags || ''),
         'X-Auto-Publish': c.autoPublish ? '1' : '0',
+        'X-Factory-Avatar-Reel': c.isFactoryAvatarReel ? '1' : '0',
         'X-Publish-Now': '0',
         'X-Format': it.format === 'story' ? 'story' : 'reel',
         // Para el ranking de retención: qué dijo el avatar (en orden) y cuánto dura el reel

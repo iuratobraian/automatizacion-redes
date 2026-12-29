@@ -3952,7 +3952,7 @@
       const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
       if (!c || !item) return;
       const ok = await inAppQuestion({ title: 'Eliminar definitivamente', message: `¿Querés eliminar DEFINITIVAMENTE “${item.filename || 'este archivo'}”? Esta acción no se puede deshacer.`, confirmText: 'Eliminar' });
-      if (ok === null) return;
+      if (ok === null || ok === false) return;
       try {
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
         if (!res?.success) throw new Error(res?.error || 'No se pudo eliminar');

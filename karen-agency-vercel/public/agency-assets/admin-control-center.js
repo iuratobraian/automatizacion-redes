@@ -657,9 +657,14 @@
     if (document.hidden) return;
     if (!g('getAdminToken')?.(false)) return;
     LP.loading = true;
+    lpPaint();
     try {
-      const next = await callLocalFirst('/api/agency/admin/production-live');
+      const [next, sched] = await Promise.all([
+        callLocalFirst('/api/agency/admin/production-live'),
+        callLocalFirst('/api/agency/admin/automation-schedule').catch(() => LP.scheduleData || null)
+      ]);
       LP.data = next;
+      if (sched?.schedule) LP.scheduleData = sched;
       LP.error = '';
       LP.fails = 0;
     } catch (err) {
@@ -728,7 +733,40 @@
         </div>
       ` : ''}
       ${feed.length ? `<div class="kslp-feed">${feed.map(f => `<div class="kslp-feed-line">• ${esc(f.text)}</div>`).join('')}</div>` : ''}
+      ${lpRenderSchedule()}
     </section>`;
+  }
+
+  function lpRenderSchedule() {
+    const list = Array.isArray(LP.scheduleData?.schedule) ? LP.scheduleData.schedule : [];
+    if (!list.length) return '';
+    const activeCount = list.filter(s => s.activeNow && s.id !== 'continuous_api').length;
+    const rows = list.map(s => {
+      const isCont = s.id === 'continuous_api';
+      const active = Boolean(s.activeNow) && !isCont;
+      const badge = isCont
+        ? `<span class="kslp-sbadge is-api">24 h · API</span>`
+        : s.usesBrowser
+          ? `<span class="kslp-sbadge is-browser">Navegador exclusivo</span>`
+          : `<span class="kslp-sbadge is-api">Sin navegador</span>`;
+      const stateDot = active
+        ? `<span class="kslp-sdot is-now" title="En curso ahora"></span>`
+        : isCont
+          ? `<span class="kslp-sdot is-cont" title="Activo 24 h"></span>`
+          : `<span class="kslp-sdot"></span>`;
+      return `<div class="kslp-srow ${active ? 'is-now' : ''} ${isCont ? 'is-cont' : ''}" title="${esc(s.description || '')}">
+        <div class="kslp-stime">${stateDot}<span>${esc(s.windowsLabel)}</span></div>
+        <div class="kslp-slabel"><strong>${esc(s.label)}</strong>${active ? ' <span class="kslp-now-tag">EN CURSO</span>' : ''}</div>
+        <div class="kslp-sright">${badge}</div>
+      </div>`;
+    }).join('');
+    return `<div class="kslp-sched">
+      <div class="kslp-sched-head">
+        <strong>🗓️ Cronograma diario de automatización</strong>
+        <span class="kslp-meta">Hora Argentina · ${activeCount ? `${activeCount} bloque(s) en curso ahora` : 'Sin choques de navegador'}</span>
+      </div>
+      <div class="kslp-slist">${rows}</div>
+    </div>`;
   }
 
   function injectLiveStyles() {
@@ -752,13 +790,29 @@
       .kslp-bar{width:38%;height:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#f59e0b);animation:kslpBar 1.8s ease-in-out infinite}
       .kslp-feed{display:flex;flex-direction:column;gap:4px;padding:9px 12px;border-radius:11px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.06);font-size:12px;color:var(--ks-text-soft,#334155)}
       .kslp-feed-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .kslp-sched{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.08)}
+      .kslp-sched-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ks-text,#0f172a)}
+      .kslp-slist{display:flex;flex-direction:column;gap:5px}
+      .kslp-srow{display:grid;grid-template-columns:minmax(145px,180px) 1fr auto;gap:8px 12px;align-items:center;padding:7px 10px;border-radius:10px;background:var(--ks-card,#fff);border:1px solid rgba(15,23,42,.07);font-size:12px}
+      .kslp-srow.is-now{border-color:rgba(16,185,129,.55);background:rgba(16,185,129,.08)}
+      .kslp-srow.is-cont{border-style:dashed;opacity:.92}
+      .kslp-stime{display:flex;align-items:center;gap:7px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ks-text,#0f172a);white-space:nowrap}
+      .kslp-sdot{width:7px;height:7px;border-radius:50%;background:#94a3b8;flex-shrink:0}
+      .kslp-sdot.is-now{background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.22)}
+      .kslp-sdot.is-cont{background:#3b82f6}
+      .kslp-slabel{color:var(--ks-text,#0f172a);min-width:0;line-height:1.3}
+      .kslp-now-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.18);color:#047857;font-size:10px;font-weight:800;letter-spacing:.03em;vertical-align:middle}
+      .kslp-sbadge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap}
+      .kslp-sbadge.is-browser{background:rgba(245,185,66,.18);color:#92400e}
+      .kslp-sbadge.is-api{background:rgba(59,130,246,.14);color:#1d4ed8}
+      @media (max-width:680px){.kslp-srow{grid-template-columns:1fr auto}.kslp-slabel{grid-column:1 / -1;order:3}}
     `;
     document.head.appendChild(st);
   }
 
   function lpPaint(force = false) {
     if (!LP.mount?.isConnected) return;
-    const sig = JSON.stringify([LP.loading, LP.error, LP.data?.running?.currentStep, LP.data?.running?.elapsedSec, LP.data?.running?.clientName, LP.data?.autoEnabled, LP.data?.pendingCount, LP.data?.doneTodayCount, LP.data?.lastCompleted?.finishedAt, LP.data?.recentTeamFeed?.length, LP.data?.checkedAt]);
+    const sig = JSON.stringify([LP.loading, LP.error, LP.data?.running?.currentStep, LP.data?.running?.elapsedSec, LP.data?.running?.clientName, LP.data?.autoEnabled, LP.data?.pendingCount, LP.data?.doneTodayCount, LP.data?.lastCompleted?.finishedAt, LP.data?.recentTeamFeed?.length, LP.data?.checkedAt, (LP.scheduleData?.schedule || []).map(s => s.activeNow).join(',')]);
     if (!force && sig === LP.sig) return;
     LP.sig = sig;
     LP.mount.innerHTML = lpRender();

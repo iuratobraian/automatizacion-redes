@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { suggestCharacters, suggestSeries, suggestStories, writeEpisode, characterImagePrompt, normalizeCharacter } from './cartoon-series-writer.mjs';
 import { planPublications, pieceState, nextSlot, resultsSummary, buildFeedFrames } from './cartoon-publish.mjs';
 import { spawnYouTubeBot } from './youtube-publisher.mjs';
-import { findCartoonPreset, resolvePresetList } from './cartoon-presets.mjs';
+import { findCartoonPreset, resolvePresetList, CARTOON_PRESET_CHARACTERS } from './cartoon-presets.mjs';
 
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const later = (fn, ms) => setTimeout(fn, ms).unref?.();
@@ -244,7 +244,8 @@ export function mountCartoonStudio(app, ctx) {
     const escenas = [2, 3].includes(Number(clips)) ? Number(clips) : (c.clips || 3);
     const apiKey = geminiKey();
     if (!apiKey) throw Object.assign(new Error('No hay clave de Gemini para escribir.'), { status: 503 });
-    const { story, resumen } = await writeEpisode({ nicho: str(nicheOf(client), 120), personaje, serie, anteriores, capitulo, idea, escenas, duracion: 10 }, { apiKey });
+    const elenco = CARTOON_PRESET_CHARACTERS.filter(p => p.nombre.toLowerCase() !== String(personaje.nombre || '').toLowerCase());
+    const { story, resumen } = await writeEpisode({ nicho: str(nicheOf(client), 120), personaje, serie, anteriores, capitulo, idea, escenas, duracion: 10, elenco }, { apiKey });
     const historia = { id: newId('h'), idea, creada: new Date().toISOString(), estado: 'borrador', story, resumen, serieId: serie?.id || '', capitulo, puntos: 0, archivos: { clips: [] } };
     store.update(d => {
       const e = entry(d, clientId);
@@ -421,6 +422,28 @@ export function mountCartoonStudio(app, ctx) {
         const c = studioDefaults({ ...raw });
         if (raw.enabled !== true || c.modo !== 'auto' || !c.personaje?.elegido) continue;
         if (raw.pausaGasto) continue;
+        if (!(c.series || []).length) {
+          const apiKey = geminiKey();
+          const client = findClient(clientId);
+          if (apiKey && client) {
+            try {
+              const ideas = await suggestSeries({ nicho: str(nicheOf(client), 120), personaje: c.personaje.elegido }, { apiKey });
+              if (ideas.length) {
+                const serie = { id: newId('s'), titulo: ideas[0].titulo, premisa: ideas[0].premisa, tono: str(ideas[0].tono, 80), creada: new Date().toISOString(), activa: true };
+                store.update(x => {
+                  const e = entry(x, clientId);
+                  e.series.forEach(s => { s.activa = false; });
+                  e.series.unshift(serie);
+                  e.series = e.series.slice(0, 20);
+                });
+                c.series = [serie];
+                log(`🎬 Showrunner (Santiago Paredes): creó la serie "${serie.titulo}" para ${clientId}.`);
+              }
+            } catch (err) {
+              log(`🎬 Showrunner auto ${clientId}: ${err.message}`);
+            }
+          }
+        }
         for (const h of c.historias || []) {
           if (h.estado === 'listo' && !h.publicacion) await schedule(clientId, h.id).catch(err => log(`🎨 Auto ${clientId}: ${err.message}`));
         }

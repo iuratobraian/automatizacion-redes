@@ -88,6 +88,7 @@ import { mergeAds } from './karen-agency-vercel/api/_shared/agency-ads.mjs';
 import { mountViralHunterRoutes } from './viral-hunter-routes.mjs';
 import { mountCartoonRoutes, createCartoonStore, clientEntry as cartoonClientEntry } from './cartoon-routes.mjs';
 import { CONTENT_PRODUCTION_MODES, normalizeProductionMode, applyProductionMode } from './content-production-modes.mjs';
+import { AGENCY_TIMEZONE, isInScheduleWindow, getAutomationScheduleView } from './daily-automation-schedule.mjs';
 import { geminiJson } from './viral-script-extractor.mjs';
 import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { applyPostTombstones, recordPostTombstone } from './karen-agency-vercel/api/_shared/post-tombstones.mjs';
@@ -115,6 +116,7 @@ import { ensureInstagramMp4 } from './video-compat.mjs';
 import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl, readGooglePhotosAlbum, mediaDedupeKey, collectUsedMediaRefs, findSafeDuplicateUploadIds } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import {
   buildSignedUploadParams,
+  deleteUnreferencedCloudinaryAssets,
   getCloudinaryAccounts,
   getOrderedCloudinaryAccounts,
   getPublicCloudinaryConfig,
@@ -320,7 +322,8 @@ function issueAdminToken() {
 const CLOUD_TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const cloudRejected = new Map(); // token -> hasta cuándo no volver a preguntar
 function cloudCandidates(req) {
-  const allowed = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app').split(',').map(s => s.trim()).filter(s => /^https:\/\//.test(s));
+  // La nube viva es autredes.vercel.app (karen-agency-vercel.vercel.app quedó apagada por Vercel)
+  const allowed = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://autredes.vercel.app,https://karen-agency-vercel.vercel.app').split(',').map(s => s.trim()).filter(s => /^https:\/\//.test(s));
   const origin = String(req.headers.origin || '');
   return [...new Set([process.env.KS_CLOUD_URL, allowed.includes(origin) ? origin : '', ...allowed].filter(Boolean))].slice(0, 3);
 }
@@ -4641,7 +4644,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, upload: up });
   });
 
-  app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', (req, res) => {
+  app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
@@ -4650,7 +4653,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
     recordUploadTombstones(client, removed, { recordSourceKeys: true });
     saveAgencyDB(db);
-    res.json({ success: true });
+    const urls = removed.flatMap(u => [u?.url, u?.thumbnailUrl]).filter(Boolean);
+    const cld = await deleteUnreferencedCloudinaryAssets(db, urls).catch(() => ({ deletedCount: 0, configured: false }));
+    res.json({ success: true, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured });
   });
 
   app.put('/api/agency/admin/clients/:id/content-requests/:reqId', (req, res) => {
@@ -6383,7 +6388,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.metrics = client.metrics || {};
     client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
     saveAgencyDB(db);
-    res.json({ success: true, deletedFromIg: false, igError: null, client: sanitizeClientForPublic(client) });
+    const postUrls = [removed.mediaUrl, removed.thumbnailUrl, ...(Array.isArray(removed.mediaUrls) ? removed.mediaUrls : [])].filter(Boolean);
+    const cld = await deleteUnreferencedCloudinaryAssets(db, postUrls).catch(() => ({ deletedCount: 0, configured: false }));
+    res.json({ success: true, deletedFromIg: false, igError: null, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/admin/clients/:id/notes', (req, res) => {
@@ -6522,7 +6529,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, upload, client: sanitizeClientForPublic(client) });
   });
 
-  app.delete('/api/agency/client/uploads/:uploadId', (req, res) => {
+  app.delete('/api/agency/client/uploads/:uploadId', async (req, res) => {
     const token = getClientTokenFromReq(req);
     const db = readAgencyDB();
     const client = db.clients.find(c => c.token === token);
@@ -6532,7 +6539,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
     recordUploadTombstones(client, removed, { recordSourceKeys: true });
     saveAgencyDB(db);
-    res.json({ success: true, client: sanitizeClientForPublic(client) });
+    const urls = removed.flatMap(u => [u?.url, u?.thumbnailUrl]).filter(Boolean);
+    const cld = await deleteUnreferencedCloudinaryAssets(db, urls).catch(() => ({ deletedCount: 0, configured: false }));
+    res.json({ success: true, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/client/dm-filters', (req, res) => {
@@ -9270,7 +9279,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const auto = agencyProspectAutoSettings(db);
     const now = new Date();
     const today = localDay(now); // día local: con UTC, después de las 21 h (AR) ya disparaba la búsqueda de mañana
-    if (!auto.enabled || auto.lastRunDate === today || now.getHours() < auto.hour) return;
+    if (!auto.enabled || auto.lastRunDate === today || !isInScheduleWindow('prospect_hunter', now)) return;
     const r = startAgencyProspectHunt({ max: auto.max, origin: 'auto' });
     const fresh = readAgencyDB();
     fresh.settings = { ...(fresh.settings || {}), agencyProspectAuto: { ...(fresh.settings?.agencyProspectAuto || {}), ...(r.ok ? { lastRunDate: today, lastSkip: '' } : { lastSkip: `${now.toISOString()} · ${r.error}` }) } };
@@ -10499,6 +10508,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       // Las historias van en sus propios horarios del régimen (no 4 h después del reel)
       storySlots: first.kind === 'reel' ? [] : nextStoryPublishSlots(client, videos.length),
       autoPublish: Boolean(cfg.autoPublish),
+      isFactoryAvatarReel: items.some(i => Boolean(i.isFactoryAvatarReel)),
       // Aprendizaje: plantillas que mejor y peor rindieron en esta cuenta
       preferTemplates: client.growthInsights?.topTemplates || [],
       avoidTemplates: client.growthInsights?.avoidTemplates || [],
@@ -13390,8 +13400,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       const sourceUploadId = req.headers['x-source-upload-id'] ? String(req.headers['x-source-upload-id']) : null;
       const sourceUpload = sourceUploadId ? (client.uploads || []).find(u => u.id === sourceUploadId) : null;
       const isSeparateSource = isSeparateWorkMaterial(sourceUpload);
-      const autoPublish = isSeparateSource ? false : (req.headers['x-auto-publish'] !== '0');
-      const publishNow = isSeparateSource ? false : (req.headers['x-publish-now'] === '1');
+      const isFactoryAvatarReel = req.headers['x-factory-avatar-reel'] === '1' || normalizeProductionMode(null, client.autoContentConfig) === 'factory_full';
+      const autoPublish = (isSeparateSource && !isFactoryAvatarReel) ? false : (req.headers['x-auto-publish'] !== '0');
+      const publishNow = (isSeparateSource && !isFactoryAvatarReel) ? false : (req.headers['x-publish-now'] === '1');
       const scheduleAt = req.headers['x-schedule-at'] ? decodeURIComponent(String(req.headers['x-schedule-at'])) : null;
       // La Fábrica puede producir reels o historias (misma medida 9:16, la historia dura máx. 15 s)
       const outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
@@ -13973,10 +13984,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 20_000).unref();
     setInterval(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 30_000).unref();
 
-    // 9. Estadísticas diarias: al encender el servidor y cada 24 h, en cola (un cliente a la vez), de todos los clientes conectados
+    // 9. Estadísticas diarias (ventana 06:30–07:30, sin navegador): una vez por día por cliente conectado
     let statsQueueRunning = false;
     const runDailyStatsQueue = async () => {
-      if (statsQueueRunning) return;
+      if (statsQueueRunning || !isInScheduleWindow('daily_stats')) return;
       statsQueueRunning = true;
       try {
         const today = new Date().toISOString().slice(0, 10);
@@ -14012,7 +14023,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       } finally { statsQueueRunning = false; }
     };
     setTimeout(() => runDailyStatsQueue().catch(() => {}), 60_000).unref();
-    setInterval(() => runDailyStatsQueue().catch(() => {}), 24 * 60 * 60_000).unref();
+    setInterval(() => runDailyStatsQueue().catch(() => {}), 15 * 60_000).unref();
 
     // 8. Ronda de Meta AI (cada 10 min elige al próximo cliente) y régimen de publicación (cada 30 min)
     setTimeout(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 90_000).unref();
@@ -14031,9 +14042,16 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();
     setInterval(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 20 * 60_000).unref();
 
-    // Resumen diario automático al arrancar (una vez) y cada 24 h
-    setTimeout(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 2 * 60_000).unref();
-    setInterval(() => buildDailyExecutiveSummary({ db: readAgencyDB() }).catch(() => {}), 24 * 60 * 60_000).unref();
+    // Resumen diario automático (ventana 07:00–08:00, sin navegador, 1 vez por día)
+    let lastSummaryDate = '';
+    const runDailySummaryTick = async () => {
+      const todayKey = localDay(new Date());
+      if (lastSummaryDate === todayKey || !isInScheduleWindow('daily_summary')) return;
+      await buildDailyExecutiveSummary({ db: readAgencyDB() });
+      lastSummaryDate = todayKey;
+    };
+    setTimeout(() => runDailySummaryTick().catch(() => {}), 2 * 60_000).unref();
+    setInterval(() => runDailySummaryTick().catch(() => {}), 15 * 60_000).unref();
 
     // Onboarding automático de Meta (invitación → aceptación → OAuth) cada 2 minutos para clientes pendientes
     const runMetaOnboardingTick = async () => {
@@ -14084,8 +14102,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    // Auto-Carruseles desde carpetas de fotos propias del cliente (con diseño editorial automático; excluye ChatGPT/Meta AI)
+    // Auto-Carruseles desde carpetas de fotos propias del cliente (ventana 14:00–15:00, solo modo Material → Fábrica)
     const runDailyAutoCarouselsTick = async () => {
+      if (!isInScheduleWindow('feed_carousels')) return;
       try {
         const db = readAgencyDB();
         const active = (db.clients || []).filter(c => c.autoContentConfig?.autoCarouselsFromFeed === true && canClientPublishOrAutomate(c).ready);
@@ -14116,7 +14135,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     };
     setTimeout(() => runDailyAutoCarouselsTick().catch(() => {}), 4 * 60_000).unref();
-    setInterval(() => runDailyAutoCarouselsTick().catch(() => {}), 6 * 60 * 60_000).unref();
+    setInterval(() => runDailyAutoCarouselsTick().catch(() => {}), 20 * 60_000).unref();
 
     // Auto-Historias diarias editoriales (frases limpias ↔ fotos Pexels/Pixabay 9:16, directo por API oficial)
     const autoStoryBusy = new Set();
@@ -14194,6 +14213,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
 
     const runDailyAutoStoriesTick = async () => {
+      if (!isInScheduleWindow('daily_stories')) return;
       try {
         const db = readAgencyDB();
         const active = (db.clients || []).filter(c =>
@@ -14210,7 +14230,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     };
     setTimeout(() => runDailyAutoStoriesTick().catch(() => {}), 6 * 60_000).unref();
-    setInterval(() => runDailyAutoStoriesTick().catch(() => {}), 3 * 60 * 60_000).unref();
+    setInterval(() => runDailyAutoStoriesTick().catch(() => {}), 20 * 60_000).unref();
 
     app.post('/api/agency/admin/clients/:id/stories/auto-generate', async (req, res) => {
       try {
@@ -14226,8 +14246,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    // Auto-Avatar diario (1 video equilibrado por día por cliente con el interruptor ON, de a uno para no chocar perfiles Chrome)
+    // Auto-Avatar diario (ventana exclusiva 08:00–09:30, 1 video equilibrado por día por cliente)
     const runDailyAvatarAutoTick = async () => {
+      if (!isInScheduleWindow('daily_avatars')) return;
       try {
         const todayLocal = localDay(new Date());
         const db = readAgencyDB();
@@ -14264,7 +14285,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     };
     setTimeout(() => runDailyAvatarAutoTick().catch(() => {}), 5 * 60_000).unref();
-    setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 30 * 60_000).unref();
+    setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 10 * 60_000).unref();
 
     // Auto-Carruseles IA diarios: 5 por ChatGPT + 5 por Meta AI por cada cliente con el interruptor ON.
     // Apenas arranca el servidor, abre AMBOS proveedores juntos en paralelo (en distintos perfiles Chrome)
@@ -14281,6 +14302,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       };
     };
     const runDailyChatgptCarouselTick = async () => {
+      if (!isInScheduleWindow('ai_carousels')) return;
       try {
         const maxSlots = Math.max(1, Number(process.env.KS_MAX_CHROME_WINDOWS) || 2);
         if (activeBrowsers.size >= maxSlots) return;
@@ -14343,10 +14365,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => runDailyChatgptCarouselTick().catch(() => {}), 15_000).unref();
     setInterval(() => runDailyChatgptCarouselTick().catch(() => {}), 5 * 60_000).unref();
 
-    // Reparto automático en cadena del cupo diario gratuito de Cloudflare entre clientes activos (solo quienes tienen fábrica/imágenes ON)
+    // Reparto automático en cadena del cupo diario gratuito de Cloudflare (ventanas 06:45–07:45 y 15:00–16:00)
     let cfFillerRunning = false;
     const runDailyCloudflareFillerTick = async () => {
-      if (cfFillerRunning) return;
+      if (cfFillerRunning || !isInScheduleWindow('cloudflare_images')) return;
       if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) return;
       cfFillerRunning = true;
       try {
@@ -14380,10 +14402,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     };
     setTimeout(() => runDailyCloudflareFillerTick().catch(() => {}), 2 * 60_000).unref();
-    setInterval(() => runDailyCloudflareFillerTick().catch(() => {}), 3 * 60 * 60_000).unref();
+    setInterval(() => runDailyCloudflareFillerTick().catch(() => {}), 30 * 60_000).unref();
 
-    // Reels orgánicos diarios con Avatar + Guion de nuestra fábrica (sin tocar uploads del cliente)
+    // Reels orgánicos diarios con Avatar + Guion de nuestra fábrica (ventana exclusiva 09:30–12:30, sin tocar uploads del cliente)
     const runDailyFactoryReelsTick = async () => {
+      if (!isInScheduleWindow('factory_reels')) return;
       try {
         if (contentJobRunning || activeBrowsers.size > 0) return;
         const db = readAgencyDB();
@@ -14452,9 +14475,18 @@ export function mountAgencyRoutes(app, orchestrator) {
         console.warn('[FABRICA-ORGANICA]', e.message);
       }
     };
-    setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 8 * 60_000).unref();
-    setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 2 * 60 * 60_000).unref();
+    setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
+    setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 15 * 60_000).unref();
   }
+
+  // Consulta del cronograma diario ordenado de automatizaciones (sin choques de navegador)
+  app.get('/api/agency/admin/automation-schedule', (req, res) => {
+    res.json({
+      success: true,
+      timezone: AGENCY_TIMEZONE,
+      schedule: getAutomationScheduleView(new Date(), AGENCY_TIMEZONE)
+    });
+  });
 
   // 11. Asistente IA local + Mentor del Director + Memoria Evolutiva (usa pool FreeLLMAPI)
   // Fuera del guard de schedulers para que las rutas se registren siempre al montar la app.

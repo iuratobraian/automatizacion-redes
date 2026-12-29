@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { writeStory, normalizeStory, scenePrompt, loadGeminiKey } from './cartoon-story-bot.mjs';
 import { mountCartoonStudio, studioDefaults, withPublication, characterJob } from './cartoon-studio.mjs';
 import { buildFeedFrames } from './cartoon-publish.mjs';
-import { resolvePresetList, recommendPresetForClient } from './cartoon-presets.mjs';
+import { resolvePresetList, recommendPresetForClient, CARTOON_PRESET_CHARACTERS } from './cartoon-presets.mjs';
 import { createFlowAccountsStore, pickNextFlowAccount, applyFlowBalance, totalFlowPoints, ensureFlowChromeProfiles } from './flow-profiles.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -108,12 +108,43 @@ export function creditSummary(data, now = new Date()) {
   };
 }
 
+/** Resuelve las fotos locales de TODO el reparto del capítulo (protagonista + secundarios del elenco compartido). */
+export function resolveCastImages(story, elegido = null) {
+  const refNames = [];
+  const personajeImgs = [];
+  const seenFiles = new Set();
+  const add = (nombre, file) => {
+    if (!file || seenFiles.has(file) || personajeImgs.length >= 3) return;
+    seenFiles.add(file);
+    personajeImgs.push(file);
+    if (nombre) refNames.push(String(nombre).trim());
+  };
+  if (elegido?.preset) {
+    add(elegido.nombre, presetImageFile(elegido.img, elegido));
+  }
+  const cast = Array.isArray(story?.personajes) ? story.personajes : [];
+  for (const p of cast) {
+    const pid = String(p?.id || '').trim().toLowerCase();
+    const pfile = String(p?.filename || '').trim().toLowerCase();
+    const pname = String(p?.nombre || '').trim().toLowerCase();
+    const preset = CARTOON_PRESET_CHARACTERS.find(c =>
+      (pid && c.id.toLowerCase() === pid) ||
+      (pfile && c.filename.toLowerCase() === pfile) ||
+      (pname && c.nombre.toLowerCase() === pname)
+    );
+    if (preset) add(preset.nombre, presetImageFile('', preset));
+  }
+  return { refNames, personajeImgs };
+}
+
 /** Lo que el bot de Flow recibe: un prompt completo por clip (estilo + personajes + escena). */
-export function planFromStory(story, { maxPuntosClip = 40, proyecto = '', personaje = '', personajeImg = '', continuidad = false } = {}) {
+export function planFromStory(story, { maxPuntosClip = 40, proyecto = '', personaje = '', personajeImg = '', personajeImgs = [], refNames = [], continuidad = false } = {}) {
+  const imgs = [...new Set([personajeImg, ...(Array.isArray(personajeImgs) ? personajeImgs : [])].filter(Boolean))].slice(0, 3);
+  const names = Array.isArray(refNames) && refNames.length ? refNames : (personaje ? [personaje] : []);
   return {
     titulo: story.titulo, formato: story.formato, resolucion: story.resolucion === '360p' ? '360p' : '720p',
-    clips: story.escenas.map((e, k) => ({ prompt: scenePrompt(story, k, { hasPrevFrame: continuidad && k > 0, refNames: personaje ? [personaje] : [] }), duracion: e.duracion })),
-    unir: true, maxPuntosClip, proyecto, personaje, personajeImg, continuidad
+    clips: story.escenas.map((e, k) => ({ prompt: scenePrompt(story, k, { hasPrevFrame: continuidad && k > 0, refNames: names }), duracion: e.duracion })),
+    unir: true, maxPuntosClip, proyecto, personaje, personajeImg: imgs[0] || '', personajeImgs: imgs, continuidad
   };
 }
 
@@ -188,8 +219,9 @@ export function mountCartoonRoutes(app, deps) {
     // Con personaje elegido: se usa el proyecto de Flow del cliente (donde vive el personaje) y cada clip sigue al anterior.
     const personaje = c0.personaje?.elegido?.nombre || '';
     const proyecto = h0.proyecto || (personaje ? c0.proyecto || '' : '');
-    const personajeImg = c0.personaje?.elegido?.preset ? presetImageFile(c0.personaje.elegido.img, c0.personaje.elegido) : '';
-    fs.writeFileSync(planFile, JSON.stringify(planFromStory(h0.story, { maxPuntosClip: d0.config.maxPuntosClip, proyecto, personaje, personajeImg, continuidad: true }), null, 2));
+    const { refNames, personajeImgs } = resolveCastImages(h0.story, c0.personaje?.elegido);
+    const personajeImg = personajeImgs[0] || (c0.personaje?.elegido?.preset ? presetImageFile(c0.personaje.elegido.img, c0.personaje.elegido) : '');
+    fs.writeFileSync(planFile, JSON.stringify(planFromStory(h0.story, { maxPuntosClip: d0.config.maxPuntosClip, proyecto, personaje, personajeImg, personajeImgs, refNames, continuidad: true }), null, 2));
     const patch = fn => store.update(d => { const h = clientEntry(d, clientId).historias.find(x => x.id === historiaId); if (h) fn(h, d); });
     patch(h => { h.estado = 'generando'; h.error = ''; h.inicio = new Date().toISOString(); });
     const chosenFlow = pickNextFlowAccount(flowAccounts.read(), h0.story?.escenas?.length * 30 || 30);

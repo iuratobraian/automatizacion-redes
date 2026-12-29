@@ -38,6 +38,7 @@ import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyRe
 import {
   buildSignedUploadParams,
   deleteCloudinaryAssetIfConfigured,
+  deleteUnreferencedCloudinaryAssets,
   getCloudinaryAccounts,
   getOrderedCloudinaryAccounts,
   getPublicCloudinaryConfig,
@@ -5202,7 +5203,9 @@ app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) =
   client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
   recordUploadTombstones(client, removed, { recordSourceKeys: true });
   await saveDB(db);
-  res.json({ success: true });
+  const urls = removed.flatMap(u => [u?.url, u?.thumbnailUrl]).filter(Boolean);
+  const cld = await deleteUnreferencedCloudinaryAssets(db, urls).catch(() => ({ deletedCount: 0, configured: false }));
+  res.json({ success: true, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured });
 });
 
 app.get('/api/agency/admin/settings', async (req, res) => {
@@ -5771,7 +5774,9 @@ app.delete('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   client.metrics = client.metrics || {};
   client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
   await saveDB(db);
-  res.json({ success: true, client: sanitizeClientForPublic(client) });
+  const postUrls = removed ? [removed.mediaUrl, removed.thumbnailUrl, ...(Array.isArray(removed.mediaUrls) ? removed.mediaUrls : [])].filter(Boolean) : [];
+  const cld = postUrls.length ? await deleteUnreferencedCloudinaryAssets(db, postUrls).catch(() => ({ deletedCount: 0, configured: false })) : { deletedCount: 0, configured: hasAnyCloudinaryDestroyCredentials(process.env) };
+  res.json({ success: true, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured, client: sanitizeClientForPublic(client) });
 });
 
 app.put('/api/agency/admin/clients/:id/notes', async (req, res) => {
@@ -5931,7 +5936,9 @@ app.delete('/api/agency/client/uploads/:uploadId', async (req, res) => {
   client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
   recordUploadTombstones(client, removed, { recordSourceKeys: true });
   await saveDB(db);
-  res.json({ success: true, client: sanitizeClientForPublic(client) });
+  const urls = removed.flatMap(u => [u?.url, u?.thumbnailUrl]).filter(Boolean);
+  const cld = await deleteUnreferencedCloudinaryAssets(db, urls).catch(() => ({ deletedCount: 0, configured: false }));
+  res.json({ success: true, cloudinaryDeletedCount: cld.deletedCount, cloudinaryDestroyConfigured: cld.configured, client: sanitizeClientForPublic(client) });
 });
 
 app.put('/api/agency/client/dm-filters', async (req, res) => {

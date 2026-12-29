@@ -3050,6 +3050,7 @@
           return mergeById(localC.posts, cloudC.posts).filter(p => {
             if (!p) return false;
             if (delSet.has(p.id)) return false;
+            if (p.igMediaId && delSet.has(String(p.igMediaId).trim())) return false;
             if (p.igPostUrl && delSet.has(String(p.igPostUrl).replace(/\/+$/, ''))) return false;
             return true;
           });
@@ -3107,15 +3108,22 @@
       };
     }
 
-    // Si el admin está abierto desde la PC (localhost), '' apunta al puente: por eso se usa la URL de la nube explícita.
+    // Si el admin está abierto desde la PC (localhost o 127.0.0.1), '' apunta al puente: por eso se usa la URL de la nube explícita.
     // La nube viva es el proyecto «autredes» de Vercel (karen-agency-vercel.vercel.app quedó apagada: 402 DEPLOYMENT_DISABLED).
     const KS_CLOUD_ORIGIN = 'https://autredes.vercel.app';
+    const isBridgePage = () => location.origin === bridge() || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-    // Con el admin abierto en la PC (localhost) también se sincroniza con la nube: antes se cortaba acá
+    // Con el admin abierto en la PC (localhost o 127.0.0.1) también se sincroniza con la nube: antes se cortaba acá
     // y lo borrado/cambiado en la PC nunca llegaba a la nube (el puente no manda nada por su cuenta).
-    let cloudSyncWarned = false;
+    let lastCloudSyncWarnAt = 0;
+    function warnCloudSyncFailure(message, force = false) {
+      const now = Date.now();
+      if (!force && now - lastCloudSyncWarnAt < 60_000) return;
+      lastCloudSyncWarnAt = now;
+      showToast(message);
+    }
     async function syncCloudAndBridge({ force = false } = {}) {
-      const onBridgePage = location.origin === bridge();
+      const onBridgePage = isBridgePage();
       if (!onBridgePage && !bridgeOnline) return false;
       // Desde la PC la nube está lejos: sin forzar, como mucho cada 20 s (los bots en marcha piden cada 4 s)
       if (onBridgePage && !force && Date.now() - (window.__ksLastCloudSync || 0) < 20_000) return false;
@@ -3131,11 +3139,10 @@
             fetch(`${cloudBase}/api/agency/sync/export`, { headers: cloudAuthHeader }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) })).catch(() => null),
             fetch(`${bridgeBase}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(r => r.json()).catch(() => null)
           ]);
-          if (onBridgePage && !cloudRes?.success && !cloudSyncWarned) {
-            cloudSyncWarned = true;
-            showToast(cloudRes?.status === 401
+          if (onBridgePage && !cloudRes?.success) {
+            warnCloudSyncFailure(cloudRes?.status === 401
               ? `⚠️ Los cambios de la PC no llegan a la nube: la nube no aceptó tu sesión. Entrá una vez en ${KS_CLOUD_ORIGIN}/admin (o poné en .env.local el mismo ADMIN_SESSION_SECRET que Vercel).`
-              : '⚠️ No se pudo sincronizar con la nube (¿sin internet?). Lo borrado en la PC todavía se ve en la nube.');
+              : '⚠️ No se pudo conectar con la nube para sincronizar. Lo borrado en la PC todavía puede verse en la nube.', force);
           }
           if (!cloudRes?.success || !localRes?.success) return false;
           const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
@@ -3147,8 +3154,26 @@
           ]);
           if (brRes && !brRes.ok) console.warn('[sync] puente respondió', brRes.status);
           if (clRes && !clRes.ok) console.warn('[sync] nube respondió', clRes.status);
-          return Boolean(brRes?.ok && clRes?.ok);
+          if (onBridgePage && !clRes?.ok) {
+            const st = clRes?.status || 0;
+            warnCloudSyncFailure(
+              st === 401
+                ? `⚠️ La nube rechazó guardar tus cambios (sesión distinta). Entrá una vez en ${KS_CLOUD_ORIGIN}/admin.`
+                : st === 413
+                  ? '⚠️ La nube rechazó guardar tus cambios porque la base superó el tamaño máximo.'
+                  : '⚠️ No se pudieron guardar los cambios en la nube. Lo borrado en la PC todavía puede seguir allá.',
+              force
+            );
+          }
+          if (brRes?.ok && clRes?.ok) {
+            lastCloudSyncWarnAt = 0;
+            return true;
+          }
+          return false;
         } catch {
+          if (onBridgePage) {
+            warnCloudSyncFailure('⚠️ Error sincronizando con la nube. Revisá tu conexión e intentá de nuevo.', force);
+          }
           return false;
         } finally {
           syncInFlight = null;
@@ -3160,14 +3185,14 @@
     // Antes copiaba la base de la PC encima de la nube y borraba altas/comprobantes hechos en la nube.
     // Ahora fusiona los dos lados (mismo camino que al abrir el panel).
     async function pushBridgeToCloud() {
-      if (!bridgeOnline && location.origin !== bridge()) return;
+      if (!bridgeOnline && !isBridgePage()) return;
       try { await syncCloudAndBridge(); } catch {}
     }
 
-    // Después de borrar algo desde la PC, mandar el borrado a la nube enseguida (agrupa varios borrados seguidos)
+    // Después de borrar o mover a Papelera desde la PC, mandar el cambio a la nube enseguida (agrupa varios seguidos)
     let cloudSyncAfterDeleteTimer = 0;
     function scheduleCloudSyncAfterDelete() {
-      if (location.origin !== bridge()) return;
+      if (!isBridgePage()) return;
       clearTimeout(cloudSyncAfterDeleteTimer);
       cloudSyncAfterDeleteTimer = setTimeout(() => { syncCloudAndBridge({ force: true }).catch(() => {}); }, 2500);
     }
@@ -3271,7 +3296,15 @@
         throw new Error('Sesión expirada');
       }
       const method = String(opts.method || 'GET').toUpperCase();
-      if (resp.ok && (method === 'DELETE' || (method === 'POST' && /\/(remove-duplicates|trash|delete|clear|cleanup)(\/|$|\?)/.test(path)))) {
+      const bodyStr = typeof opts.body === 'string' ? opts.body : '';
+      const isUploadTrashOrRestore = (method === 'PUT' || method === 'POST')
+        && /\/uploads(\/|$|\?)/.test(path)
+        && /"status"\s*:\s*"(trashed|pending|used)"/.test(bodyStr);
+      if (resp.ok && (
+        method === 'DELETE'
+        || isUploadTrashOrRestore
+        || (method === 'POST' && /\/(remove-duplicates|trash|delete|clear|cleanup)(\/|$|\?)/.test(path))
+      )) {
         scheduleCloudSyncAfterDelete();
       }
       return data;
@@ -11572,7 +11605,7 @@
             (r.result?.status === 'already_invited'
               ? `✅ @${escapeHtml(mt.handle || '')} ya figura en Roles de Meta. Ya puede aceptar desde su portal.`
               : `✅ Invitación enviada en Meta para @${escapeHtml(mt.handle || '')}. El cliente ya ve el paso a paso en su portal.`)
-              + `<br><small>Instagram no envía notificación: se acepta en instagram.com → Configuración → Apps y sitios web → «Invitaciones de evaluador».</small>` + cloudWarn,
+              + `<br><small>Instagram no envía notificación: se acepta en instagram.com → Configuración → Apps y sitios web → «Invitaciones de prueba» (o «Invitaciones de evaluador»).</small>` + cloudWarn,
             cloudSync.ok
           );
         } catch (err) {
@@ -11615,7 +11648,7 @@
             `⚠️ La PC local no está prendida, así que no puedo abrir el Chrome de @${handle}.<br>`
             + `Copié el enlace de autorización: pegalo en el navegador donde está abierta <b>@${handle}</b> en Instagram (no en el tuyo ni en el de Karen). `
             + `<a href="${escapeHtml(r.redirectUrl)}" target="_blank" rel="noopener">Enlace</a>.<br>`
-            + `<small>Si Meta dice «Rol de desarrollador insuficiente», @${handle} todavía no aceptó la invitación: instagram.com → Configuración → Apps y sitios web → Invitaciones de evaluador → Aceptar. Después tocá «Ya autoricé · verificar».</small>`,
+            + `<small>Si Meta dice «Rol de desarrollador insuficiente», @${handle} todavía no aceptó la invitación: instagram.com → Configuración → Apps y sitios web → Invitaciones de prueba (o Invitaciones de evaluador) → Aceptar. Después tocá «Ya autoricé · verificar».</small>`,
             false
           );
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
@@ -13458,7 +13491,7 @@
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>
 <script src="/agency-assets/admin-follow.js?v=20261229a"></script>
-<script src="/agency-assets/admin-control-center.js?v=20261229i"></script>
+<script src="/agency-assets/admin-control-center.js?v=20261229j"></script>
 <script src="/agency-assets/admin-catalog.js?v=20261229c"></script>
 <script src="/agency-assets/admin-image-studio.js?v=20261228a"></script>
 </body>

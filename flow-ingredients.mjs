@@ -19,9 +19,19 @@ const TAB = { personajes: /Caracteres|Characters/i, subidas: /Subidas|Uploads/i 
 /** Cantidad de adjuntos que tiene hoy la caja del pedido (para comprobar que el adjunto entró). */
 async function promptAttachments(page) {
   return page.evaluate(sel => {
-    let el = document.querySelector(sel);
-    for (let i = 0; el && i < 6; i++) el = el.parentElement;
-    return el ? el.querySelectorAll('img').length : 0;
+    const promptEl = document.querySelector(sel);
+    if (!promptEl) return 0;
+    let el = promptEl;
+    let maxCount = 0;
+    for (let i = 0; el && i < 10; i++) {
+      el = el.parentElement;
+      if (!el) break;
+      const imgs = el.querySelectorAll('img').length;
+      const removeBtns = el.querySelectorAll('button[aria-label*="quitar" i], button[aria-label*="remove" i], button[aria-label*="eliminar" i], button[aria-label*="cerrar" i]').length;
+      const count = Math.max(imgs, removeBtns);
+      if (count > maxCount) maxCount = count;
+    }
+    return maxCount;
   }, ING.prompt.split(',')[0]).catch(() => 0);
 }
 
@@ -71,7 +81,46 @@ export async function attachImage(page, file) {
   if ((await count()) <= n0) { await closePicker(page); throw new Error('Flow no terminó de subir la imagen.'); }
   await pickOption(page, page.getByRole('option').first());
   await closePicker(page);
+  await wait(1200);
   if ((await promptAttachments(page)) <= before) throw new Error('No pude adjuntar la imagen al pedido.');
+}
+
+/**
+ * Modo `Fotogramas`: sube `file` (el último cuadro del clip anterior) y lo coloca en el slot `Inicio`
+ * para que el nuevo clip arranque pixel a pixel desde ese cuadro exacto (sin salto de plano ni corte).
+ */
+export async function attachStartFrame(page, file) {
+  if (!fs.existsSync(file)) throw new Error(`No existe el cuadro inicial ${file}.`);
+  const startChip = page.locator('.frame-trigger button, button.empty-chip').filter({ hasText: /Inicio|Start/i }).first();
+  const visible = await startChip.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+  if (!visible) {
+    throw new Error('No encontré el slot "Inicio" del modo Fotogramas en Flow.');
+  }
+  await startChip.click({ timeout: 8000 });
+  await wait(1200);
+  const subidasTab = page.getByRole('tab', { name: TAB.subidas }).first();
+  if (await subidasTab.isVisible().catch(() => false)) {
+    await subidasTab.click({ timeout: 8000 }).catch(() => {});
+    await wait(1000);
+  }
+  const uploadBtn = page.getByRole('button', { name: /Subir archivo multimedia|Upload media/i }).first();
+  const count = () => page.getByRole('option').count();
+  const n0 = await count().catch(() => 0);
+  const chooser = page.waitForEvent('filechooser', { timeout: 10_000 });
+  await uploadBtn.click();
+  await (await chooser).setFiles(file);
+  for (let i = 0; i < 6; i++) {
+    await wait(1000);
+    const ok = page.getByRole('button', { name: /^(Acepto|I agree|Accept)$/ });
+    if (await ok.count()) { await ok.first().click(); break; }
+  }
+  for (let i = 0; i < 30 && (await count().catch(() => 0)) <= n0; i++) await wait(1000);
+  const opt = page.getByRole('option').first();
+  if (await opt.count().catch(() => 0)) {
+    await pickOption(page, opt);
+  }
+  await closePicker(page);
+  await wait(1000);
 }
 
 /**

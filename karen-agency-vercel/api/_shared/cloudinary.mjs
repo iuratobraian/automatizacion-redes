@@ -376,3 +376,41 @@ export async function deleteCloudinaryAssetIfConfigured(url, { env = process.env
     return false;
   }
 }
+
+export function isMediaUrlReferencedInDb(db, url) {
+  const target = clean(url);
+  if (!target) return false;
+  for (const c of db?.clients || []) {
+    for (const u of c?.uploads || []) {
+      if (clean(u?.url) === target || clean(u?.thumbnailUrl) === target) return true;
+    }
+    for (const p of c?.posts || []) {
+      if (clean(p?.mediaUrl) === target || clean(p?.thumbnailUrl) === target) return true;
+      if (Array.isArray(p?.mediaUrls) && p.mediaUrls.some(m => clean(m) === target)) return true;
+    }
+    for (const pr of c?.producedReels || []) {
+      if (clean(pr?.url) === target || clean(pr?.thumbnailUrl) === target) return true;
+    }
+  }
+  return false;
+}
+
+export async function deleteUnreferencedCloudinaryAssets(db, urls, opts = {}) {
+  const unique = [...new Set((urls || []).map(clean).filter(u => /res\.cloudinary\.com\//i.test(u)))];
+  let deletedCount = 0;
+  let skippedReferencedCount = 0;
+  for (const url of unique) {
+    if (isMediaUrlReferencedInDb(db, url)) {
+      skippedReferencedCount++;
+      continue;
+    }
+    const ok = await deleteCloudinaryAssetIfConfigured(url, opts);
+    if (ok) deletedCount++;
+  }
+  return {
+    attemptedCount: unique.length - skippedReferencedCount,
+    deletedCount,
+    skippedReferencedCount,
+    configured: hasAnyCloudinaryDestroyCredentials(opts.env || process.env)
+  };
+}

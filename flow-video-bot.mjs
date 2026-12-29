@@ -14,10 +14,11 @@
  * Cada evento sale por consola como una línea `FLOW:{json}` (saldo, proyecto, costo, clip, reel, error).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { joinClips, looksLikeMp4, clampDuration, parseArgs, lastFrame } from './cartoon-story-bot.mjs';
-import { attachCharacter, attachImage } from './flow-ingredients.mjs';
+import { attachCharacter, attachImage, attachStartFrame } from './flow-ingredients.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 export const FLOW_HOME = 'https://flow.google.com/';
@@ -86,8 +87,20 @@ export function normalizePlan(raw) {
     proyecto: /^https:\/\/flow\.google\.com\/project\/[\w-]+$/.test(String(p.proyecto || '')) ? p.proyecto : '',
     maxPuntosClip: Math.max(5, Math.min(200, Number(p.maxPuntosClip) || 40)),
     personaje: String(p.personaje || '').trim().slice(0, 40),
-    // Personaje prediseñado (no vive en Flow): su imagen local se sube como referencia en cada clip.
+    // Personajes prediseñados (no viven en Flow): sus imágenes locales se suben como referencia en clip 1.
     personajeImg: /\.(jpe?g|png|webp)$/i.test(String(p.personajeImg || '')) ? path.resolve(String(p.personajeImg)) : '',
+    personajeImgs: (() => {
+      const list = [];
+      const add = v => {
+        const s = String(v || '').trim();
+        if (!/\.(jpe?g|png|webp)$/i.test(s)) return;
+        const resolved = path.resolve(s);
+        if (!list.includes(resolved) && list.length < 3) list.push(resolved);
+      };
+      add(p.personajeImg);
+      if (Array.isArray(p.personajeImgs)) for (const x of p.personajeImgs) add(x);
+      return list;
+    })(),
     continuidad: p.continuidad === true
   };
 }
@@ -214,25 +227,56 @@ export async function newProject(page) {
   await showProjects(page);
   if (!(await jsClick(page, SEL.newProject))) throw new Error('No encontré el botón "Nuevo proyecto" en Flow.');
   await page.waitForURL(/\/project\//, { timeout: 30_000 });
-  await page.locator(SEL.prompt).first().waitFor({ timeout: 30_000 });
+  await page.locator(`${SEL.prompt}, [contenteditable="true"]`).first().waitFor({ timeout: 35_000 });
   return page.url();
 }
 
-/** Deja Flow en: Vídeo · Ingredientes · formato · Omni 1.2 Flash · resolución · x1 · duración. Devuelve el costo que muestra. */
-async function configureVideo(page, { formato, resolucion, duracion }) {
+/** Si el proyecto arranca en el nuevo panel lateral / modo Agente (spark), lo cierra y pasa a modo directo con barra de video. */
+async function ensureDirectMode(page) {
+  const closePanel = page.locator('button[aria-label="Cerrar"], button[aria-label="Close"]').filter({ hasText: /right_panel_close/ }).first();
+  if (await closePanel.isVisible().catch(() => false)) {
+    await closePanel.click().catch(() => {});
+    await wait(700);
+  }
+  const agentToggle = page.locator('button[aria-label="Agente de Flow"], button[aria-label="Flow Agent"]').first();
+  if (await agentToggle.isVisible().catch(() => false)) {
+    const icon = (await agentToggle.innerText().catch(() => '')).trim();
+    // "spark" = Agente ON (sin barra de Video/Nano Banana); "spark_off" = modo directo con selector de Video.
+    if (icon === 'spark') {
+      await agentToggle.click().catch(() => {});
+      await wait(900);
+    }
+  }
+}
+
+/** Deja Flow en: Vídeo · (Fotogramas para continuidad | Ingredientes para escena 1) · formato · Omni 1.2 Flash · resolución · x1 · duración. Devuelve el costo que muestra. */
+async function configureVideo(page, { formato, resolucion, duracion, useFrames = false }) {
+  await ensureDirectMode(page);
   const panelOpen = async () => (await page.locator('button[role=radio]').count()) > 0;
   for (let i = 0; i < 3 && !(await panelOpen()); i++) { await jsClick(page, SEL.settings); await wait(1200); }
   if (!(await panelOpen())) throw new Error('No pude abrir los ajustes de generación de Flow.');
-  // Hay proyectos con selector Imagen/Vídeo y otros que ya son solo de video (sin ese selector ni x1-x4).
+  // Hay proyectos con selector Imagen/Vídeo (por defecto arranca en Nano Banana Imagen) y otros solo de video.
   if (!(await page.locator(SEL.slider).count())) {
     (await radio(page, 'Vídeo')) || (await radio(page, 'Video'));
-    await wait(800);
-    if (!(await page.locator(SEL.slider).count())) throw new Error('No encontré la opción de Video en los ajustes de Flow.');
+    await page.locator(SEL.slider).first().waitFor({ timeout: 6000 }).catch(() => {});
+    if (!(await page.locator(SEL.slider).count())) {
+      const radios = (await page.locator('button[role=radio]').allInnerTexts().catch(() => []))
+        .map(r => r.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      throw new Error(`No encontré la opción de Video en los ajustes de Flow (opciones vistas: ${radios.join(', ')}).`);
+    }
   }
-  (await radio(page, 'Ingredientes')) || (await radio(page, 'Ingredients'));
+  if (useFrames) {
+    (await radio(page, 'Fotogramas')) || (await radio(page, 'Frames'));
+  } else {
+    (await radio(page, 'Ingredientes')) || (await radio(page, 'Ingredients'));
+  }
   await radio(page, formato);
   const checked = async label => page.locator(`button[role=radio]:has-text("${label}")`).first()
     .evaluate(b => b.getAttribute('aria-checked') === 'true' || b.getAttribute('aria-selected') === 'true').catch(() => false);
+  if (!(await checked(formato))) {
+    await page.locator(`button[role=radio]:has-text("${formato}")`).first().click().catch(() => {});
+    await wait(600);
+  }
   if (!(await checked(formato))) throw new Error(`Flow no quedó en formato ${formato}.`);
   const model = page.locator(SEL.model).first();
   if ((await model.count()) && !/Omni/i.test(await model.innerText())) {
@@ -262,33 +306,43 @@ async function configureVideo(page, { formato, resolucion, duracion }) {
 }
 
 /**
- * Una clave por cada tarjeta de video del proyecto (para reconocer la nueva). Flow muestra la miniatura como imagen y el
- * <video> solo al pasar el mouse, así que la clave es el src del video o de la miniatura de la tarjeta que tiene "Descargar".
+ * Una clave por cada tarjeta de VIDEO del proyecto (nunca imágenes subidas como camila.jpg).
+ * En la UI nueva de Flow, cada tarjeta de video muestra `play_circle` y al pasar el mouse monta <video>
+ * con la misma URL base `/asb/<id>`. Normalizamos quitando el sufijo `=mm,...` para no duplicar claves.
  */
 const TILE_KEYS = () => {
-  const keyOf = btn => {
+  const norm = s => String(s || '').split('=')[0].trim();
+  const keys = [];
+  for (const btn of document.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]')) {
     let el = btn;
-    for (let i = 0; el && i < 10; i++, el = el.parentElement) {
-      const m = el.querySelector('video, img[src*="/asb/"], img[src*="flow-content.google"]');
-      if (m) return m.currentSrc || m.src || '';
+    for (let i = 0; el && i < 7; i++, el = el.parentElement) {
+      const txt = (el.innerText || '').trim();
+      const v = el.querySelector('video');
+      if (v) { const k = norm(v.currentSrc || v.src); if (k) keys.push(k); break; }
+      if (/play_circle/i.test(txt)) {
+        const im = el.querySelector('img[src*="/asb/"], img[src*="flow-content.google"]');
+        if (im) { const k = norm(im.currentSrc || im.src); if (k) keys.push(k); break; }
+      }
+      if (el.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]').length > 1) break;
     }
-    return '';
-  };
-  return [...new Set([...document.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]')].map(keyOf).filter(Boolean))];
+  }
+  return [...new Set(keys)];
 };
 async function videoSources(page) {
   return page.evaluate(TILE_KEYS);
 }
 
-/** Escribe el pedido; `beforeStart` adjunta ingredientes después del texto (borrar el texto no se los lleva) y antes de enviar. */
-async function submitPrompt(page, prompt, { beforeStart } = {}) {
+/** Escribe el pedido; `beforeStart` adjunta ingredientes después del texto (borrar el texto no se los lleva) y antes de enviar.
+ *  Con `attachFirst: true` (modo Fotogramas), adjunta el cuadro `Inicio` ANTES de escribir para que el texto no tape el slot. */
+async function submitPrompt(page, prompt, { beforeStart, attachFirst = false } = {}) {
+  if (attachFirst && beforeStart) await beforeStart();
   const box = page.locator(SEL.prompt).first();
   await box.evaluate(el => el.focus());
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Delete');
   await page.keyboard.insertText(prompt);
   await wait(800);
-  if (beforeStart) await beforeStart();
+  if (!attachFirst && beforeStart) await beforeStart();
   if (!(await jsClick(page, SEL.start))) throw new Error('No encontré el botón para iniciar la generación.');
 }
 
@@ -361,11 +415,77 @@ async function waitNewVideo(page, before, { maxWaitMs = 10 * 60_000 } = {}) {
   throw new Error('El clip tardó más de 10 minutos en aparecer.');
 }
 
-/** Baja el video: directo si la URL es pública firmada; si no, con el botón Descargar de su tarjeta. */
+/**
+ * Baja el video directo via `context.request.get(src)` si ya tenemos una URL autenticada de video
+ * (`/asb/` o `flow-content.google`), evitando popups, cancelaciones de Playwriter y errores CORS.
+ * Si no es una URL directa válida, cae al botón Descargar.
+ */
 async function downloadVideo(page, src, outFile) {
+  const baseKey = String(src || '').split('=')[0].trim();
+  const tryFetch = async (targetUrl) => {
+    if (!targetUrl || !/^https:\/\/(flow\.google\.com\/asb\/|flow-content\.google\/)/.test(targetUrl)) return 0;
+    try {
+      const ctxRes = await page.context().request.get(targetUrl, { timeout: 120_000 });
+      if (ctxRes.ok()) {
+        const buf = Buffer.from(await ctxRes.body());
+        if (looksLikeMp4(buf)) {
+          fs.writeFileSync(`${outFile}.tmp`, buf);
+          fs.renameSync(`${outFile}.tmp`, outFile);
+          return buf.length;
+        }
+      }
+    } catch {}
+    return 0;
+  };
+
+  // 1) Si ya viene una URL de video completa, bajar directo.
+  const directBytes = await tryFetch(src);
+  if (directBytes) return directBytes;
+
+  // 2) En Flow nuevo, el <video> se monta al pasar el mouse sobre su tarjeta `play_circle`:
+  //    movemos el mouse sobre la tarjeta exacta (`baseKey`) y extraemos su <video> src real.
+  try {
+    const pos = await page.evaluate(bk => {
+      const norm = s => String(s || '').split('=')[0].trim();
+      for (const btn of document.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]')) {
+        let el = btn;
+        for (let i = 0; el && i < 7; i++, el = el.parentElement) {
+          if (el.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]').length > 1) break;
+          const m = el.querySelector('video, img[src*="/asb/"], img[src*="flow-content.google"]');
+          if (m && norm(m.currentSrc || m.src) === bk) {
+            const r = el.getBoundingClientRect();
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          }
+        }
+      }
+      return null;
+    }, baseKey);
+    if (pos) {
+      await page.mouse.move(pos.x, pos.y);
+      await wait(1800);
+      const mountedUrl = await page.evaluate(bk => {
+        const norm = s => String(s || '').split('=')[0].trim();
+        for (const v of document.querySelectorAll('video')) {
+          const u = v.currentSrc || v.src || '';
+          if (norm(u) === bk) return u;
+        }
+        return '';
+      }, baseKey);
+      const hoverBytes = await tryFetch(mountedUrl);
+      if (hoverBytes) return hoverBytes;
+    }
+  } catch {}
   let url = /^https:\/\/flow-content\.google\//.test(src) ? src : '';
   if (!url) {
-    const resp = page.waitForResponse(r => /^https:\/\/flow-content\.google\/video\//.test(r.url()) && r.status() < 400, { timeout: 30_000 }).catch(() => null);
+    const dlPromise = page.waitForEvent('download', { timeout: 25_000 }).catch(() => null);
+    const respPromise = page.waitForResponse(
+      r => (r.status() < 400) && (
+        /^https:\/\/flow-content\.google\/video\//.test(r.url()) ||
+        /googlevideo\.com|flow-content\.google/i.test(r.url()) ||
+        (String(r.headers()?.['content-type'] || '').toLowerCase().includes('video/'))
+      ),
+      { timeout: 25_000 }
+    ).catch(() => null);
     const clicked = await page.evaluate(key => {
       for (const b of document.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]')) {
         let el = b;
@@ -377,7 +497,83 @@ async function downloadVideo(page, src, outFile) {
       return false;
     }, src);
     if (!clicked) throw new Error('No encontré el botón Descargar del clip nuevo.');
-    url = (await resp)?.url() || '';
+    const [resp, dl] = await Promise.all([respPromise, dlPromise]);
+    if (resp) {
+      try {
+        const body = await resp.body();
+        if (looksLikeMp4(body)) {
+          fs.writeFileSync(`${outFile}.tmp`, body);
+          fs.renameSync(`${outFile}.tmp`, outFile);
+          return body.length;
+        }
+      } catch {}
+      url = resp.url() || '';
+    }
+    if (!url && dl) {
+      try {
+        await dl.saveAs(`${outFile}.tmp`);
+        const buf = fs.readFileSync(`${outFile}.tmp`);
+        if (looksLikeMp4(buf)) {
+          fs.renameSync(`${outFile}.tmp`, outFile);
+          return buf.length;
+        }
+        fs.rmSync(`${outFile}.tmp`, { force: true });
+      } catch {
+        fs.rmSync(`${outFile}.tmp`, { force: true });
+      }
+      const dlUrl = String(dl.url?.() || '');
+      if (/^https?:\/\//i.test(dlUrl)) url = dlUrl;
+      // Si Playwriter canceló saveAs(), leer el .mp4 recién bajado de ~/Descargas o ~/Downloads si existe.
+      if (!url) {
+        try {
+          const suggested = dl.suggestedFilename?.() || '';
+          for (const folder of ['Descargas', 'Downloads']) {
+            const candidate = suggested ? path.join(os.homedir(), folder, suggested) : '';
+            if (candidate && fs.existsSync(candidate)) {
+              const buf = fs.readFileSync(candidate);
+              if (looksLikeMp4(buf)) {
+                fs.writeFileSync(`${outFile}.tmp`, buf);
+                fs.renameSync(`${outFile}.tmp`, outFile);
+                return buf.length;
+              }
+            }
+          }
+        } catch {}
+      }
+    }
+    // Último recurso: si es un blob/https en un elemento <video> de la misma tarjeta, bajarlo dentro de la pestaña.
+    if (!url) {
+      const b64 = await page.evaluate(async key => {
+        const findVideo = () => {
+          for (const b of document.querySelectorAll('button[aria-label="Descargar"], button[aria-label="Download"]')) {
+            let el = b;
+            for (let i = 0; el && i < 10; i++, el = el.parentElement) {
+              const m = el.querySelector('video, img[src*="/asb/"], img[src*="flow-content.google"]');
+              if (m && (m.currentSrc || m.src) === key) {
+                const v = el.querySelector('video');
+                return v?.currentSrc || v?.src || '';
+              }
+            }
+          }
+          return '';
+        };
+        const vsrc = findVideo();
+        if (!vsrc) return '';
+        const r = await fetch(vsrc, { credentials: 'include' });
+        if (!r.ok) return '';
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(bin);
+      }, src).catch(() => '');
+      if (b64) {
+        const buf = Buffer.from(b64, 'base64');
+        if (!looksLikeMp4(buf)) throw new Error('Lo que bajó Flow no es un video MP4.');
+        fs.writeFileSync(`${outFile}.tmp`, buf);
+        fs.renameSync(`${outFile}.tmp`, outFile);
+        return buf.length;
+      }
+    }
     if (!url) throw new Error('Flow no entregó el archivo del clip.');
   }
   const res = await fetch(url, { signal: AbortSignal.timeout(180_000) });
@@ -389,18 +585,37 @@ async function downloadVideo(page, src, outFile) {
   return buf.length;
 }
 
-/** Adjunta al pedido el personaje fijo y, desde el clip 2, el último cuadro del clip anterior. Si falla, avisa y sigue. */
-async function attachIngredients(page, plan, i, outDir, log) {
-  if (plan.personajeImg) {
-    try { await attachImage(page, plan.personajeImg); }
-    catch (err) { log(`⚠️ Personaje: ${err.message}`); emit('aviso', { clip: i + 1, message: `Personaje: ${err.message}` }); }
+/** Adjunta al pedido: en modo `Fotogramas` (clips 2+), el último cuadro del clip anterior en el slot `Inicio`;
+ *  en modo `Ingredientes` (clip 1), la foto de referencia del personaje fijo. */
+async function attachIngredients(page, plan, i, outDir, log, { useFrames = false } = {}) {
+  if (useFrames && i > 0 && validClip(clipFile(outDir, i - 1))) {
+    const frameFile = await lastFrame(clipFile(outDir, i - 1), path.join(outDir, `cuadro-${String(i).padStart(2, '0')}.png`));
+    try { await attachStartFrame(page, frameFile); log(`🎞️ Cuadro inicial cargado en modo Fotogramas (continuidad exacta desde Clip ${i}).`); }
+    catch (err) {
+      log(`⚠️ Fotogramas (${err.message}); usando respaldo por adjunto de imagen.`);
+      try { await attachImage(page, frameFile); }
+      catch (err2) { log(`⚠️ Continuidad: ${err2.message}`); emit('aviso', { clip: i + 1, message: `Continuidad: ${err2.message}` }); }
+    }
+    return;
+  }
+  const imgs = Array.isArray(plan.personajeImgs) && plan.personajeImgs.length
+    ? plan.personajeImgs
+    : (plan.personajeImg ? [plan.personajeImg] : []);
+  if (imgs.length) {
+    let attached = 0;
+    for (const img of imgs) {
+      try {
+        await attachImage(page, img);
+        attached++;
+      } catch (err) {
+        log(`⚠️ Personaje (${path.basename(img)}): ${err.message}`);
+        emit('aviso', { clip: i + 1, message: `Personaje (${path.basename(img)}): ${err.message}` });
+      }
+    }
+    if (attached) log(`👥 Elenco adjuntado en Flow: ${attached}/${imgs.length} personaje(s) con foto real.`);
   } else if (plan.personaje) {
     try { await attachCharacter(page, plan.personaje); }
     catch (err) { log(`⚠️ ${err.message}`); emit('aviso', { clip: i + 1, message: err.message }); }
-  }
-  if (plan.continuidad && i > 0 && validClip(clipFile(outDir, i - 1))) {
-    try { await attachImage(page, await lastFrame(clipFile(outDir, i - 1), path.join(outDir, `cuadro-${String(i).padStart(2, '0')}.png`))); }
-    catch (err) { log(`⚠️ Continuidad: ${err.message}`); emit('aviso', { clip: i + 1, message: `Continuidad: ${err.message}` }); }
   }
 }
 
@@ -429,11 +644,20 @@ export async function runPlan(rawPlan, { outDir, cuenta, simular = false, log = 
     try {
       let saldo = await readBalance(page);
       if (saldo) emit('saldo', saldo);
-      const url = plan.proyecto || await newProject(page);
-      if (plan.proyecto) { await page.goto(url, { waitUntil: 'domcontentloaded' }); await page.locator(SEL.prompt).first().waitFor({ timeout: 30_000 }); }
+      let url = plan.proyecto || await newProject(page);
+      if (plan.proyecto) {
+        await page.goto(url, { waitUntil: 'domcontentloaded' });
+        const ok = await page.locator(SEL.prompt).first().waitFor({ timeout: 20_000 }).then(() => true).catch(() => false);
+        if (!ok) {
+          log('⚠️ El proyecto guardado no está accesible en esta cuenta de Flow; creo uno nuevo.');
+          url = await newProject(page);
+          emit('proyecto', { url });
+        }
+      }
       emit('proyecto', { url });
       for (const clip of pending) {
-        const cost = await configureVideo(page, { formato: plan.formato, resolucion: plan.resolucion, duracion: clip.duracion });
+        const useFrames = Boolean(plan.continuidad && clip.i > 0 && validClip(clipFile(outDir, clip.i - 1)));
+        const cost = await configureVideo(page, { formato: plan.formato, resolucion: plan.resolucion, duracion: clip.duracion, useFrames });
         if (cost == null) throw new Error('No pude leer cuántos puntos cuesta el clip: no genero a ciegas.');
         if (cost > plan.maxPuntosClip) throw Object.assign(new Error(`El clip costaría ${cost} puntos (tope ${plan.maxPuntosClip}).`), { code: FLOW_EXIT.LIMIT });
         if (!simular && saldo?.puntos == null) throw Object.assign(new Error('No pude leer el saldo de Flow: no genero sin saber cuántos puntos quedan.'), { code: FLOW_EXIT.LIMIT });
@@ -441,9 +665,9 @@ export async function runPlan(rawPlan, { outDir, cuenta, simular = false, log = 
         if (simular) { emit('simulado', { clip: clip.i + 1, puntos: cost, duracion: clip.duracion }); continue; }
         const pendFile = path.join(outDir, `pendiente-${String(clip.i + 1).padStart(2, '0')}.json`);
         const prev = readJson(pendFile);
-        if (prev && prev.proyecto === url) {
-          // Ya se pagó este clip en una corrida cortada: buscar el video en el proyecto en vez de generar otro.
-          const leftover = (await videoSources(page)).filter(x => !prev.before.includes(x));
+        if (prev && prev.proyecto === url && Array.isArray(prev.before)) {
+          // Ya se pagó este clip en una corrida cortada: buscar solo VIDEO real en el proyecto (nunca imágenes).
+          const leftover = (await videoSources(page)).filter(x => !prev.before.includes(x) && !/\.(jpe?g|png|webp)(\?|$)/i.test(x));
           if (leftover.length === 1) {
             const file = clipFile(outDir, clip.i);
             const bytes = await downloadVideo(page, leftover[0], file);
@@ -458,8 +682,11 @@ export async function runPlan(rawPlan, { outDir, cuenta, simular = false, log = 
         log(`🎬 Clip ${clip.i + 1}/${plan.clips.length}: ${clip.duracion} s, ${cost} puntos…`);
         page.__videosBefore = before.length;
         await submitPrompt(page, agentPrompt(clip.prompt, { duracion: clip.duracion, formato: plan.formato, resolucion: plan.resolucion }),
-          { beforeStart: () => attachIngredients(page, plan, clip.i, outDir, log) });
-        const approved = await approveAgentProposal(page, { maxPuntos: plan.maxPuntosClip, saldo: saldo?.puntos ?? null, esperado: cost, duracion: clip.duracion, formato: plan.formato, resolucion: plan.resolucion });
+          { attachFirst: useFrames, beforeStart: () => attachIngredients(page, plan, clip.i, outDir, log, { useFrames }) });
+        // Solo esperar aprobación de propuesta si el modo Agente está encendido (spark). En modo directo (spark_off) genera enseguida.
+        const isDirect = await page.locator('button[aria-label="Agente de Flow"], button[aria-label="Flow Agent"]').first()
+          .innerText().then(t => t.trim() === 'spark_off').catch(() => false);
+        const approved = isDirect ? null : await approveAgentProposal(page, { maxPuntos: plan.maxPuntosClip, saldo: saldo?.puntos ?? null, esperado: cost, duracion: clip.duracion, formato: plan.formato, resolucion: plan.resolucion });
         const charged = approved ?? cost;
         fs.writeFileSync(pendFile, JSON.stringify({ proyecto: url, before, puntos: charged, at: new Date().toISOString() }));
         emit('costo', { clip: clip.i + 1, puntos: charged, duracion: clip.duracion });
@@ -478,7 +705,7 @@ export async function runPlan(rawPlan, { outDir, cuenta, simular = false, log = 
   const files = plan.clips.map((_, i) => clipFile(outDir, i));
   if (plan.unir && files.length >= 2) {
     const reel = path.join(outDir, 'reel.mp4');
-    await joinClips(files, reel, { formato: plan.formato, resolucion: plan.resolucion });
+    await joinClips(files, reel, { formato: plan.formato, resolucion: plan.resolucion, crossfadeSec: 0.25 });
     emit('reel', { file: reel });
   }
   log(`✅ Listo: ${files.length} clip(s) en ${outDir}`);

@@ -4,12 +4,14 @@ import crypto from 'node:crypto';
 import {
   buildSignedUploadParams,
   deleteCloudinaryAssetIfConfigured,
+  deleteUnreferencedCloudinaryAssets,
   extractCloudinaryAssetInfo,
   getCloudinaryAccounts,
   getOrderedCloudinaryAccounts,
   getPublicCloudinaryConfig,
   hasPartialBackupConfig,
   isCloudinaryFailoverError,
+  isMediaUrlReferencedInDb,
   resetCloudinaryCooldowns,
   uploadToCloudinaryWithFailover
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
@@ -194,4 +196,34 @@ test('deleteCloudinaryAssetIfConfigured picks the account matching URL cloudName
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://api.cloudinary.com/v1_1/backup-cloud/video/destroy');
   assert.equal(calls[0].body.get('api_key'), 'key2');
+});
+
+test('deleteUnreferencedCloudinaryAssets only destroys URLs no longer referenced in db', async () => {
+  const env = {
+    CLOUDINARY_CLOUD_NAME: 'primary-cloud',
+    CLOUDINARY_API_KEY: 'key1',
+    CLOUDINARY_API_SECRET: 'sec1'
+  };
+  const sharedUrl = 'https://res.cloudinary.com/primary-cloud/image/upload/v1/karen-studio/shared.png';
+  const orphanUrl = 'https://res.cloudinary.com/primary-cloud/image/upload/v2/karen-studio/orphan.png';
+  const externalUrl = 'https://example.com/photo.png';
+  const db = {
+    clients: [
+      {
+        uploads: [{ id: 'u1', url: sharedUrl }],
+        posts: []
+      }
+    ]
+  };
+  assert.equal(isMediaUrlReferencedInDb(db, sharedUrl), true);
+  assert.equal(isMediaUrlReferencedInDb(db, orphanUrl), false);
+
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, publicId: init.body.get('public_id') });
+    return jsonRes({ result: 'ok' });
+  };
+  const out = await deleteUnreferencedCloudinaryAssets(db, [sharedUrl, orphanUrl, orphanUrl, externalUrl], { env, fetchImpl });
+  assert.deepEqual(out, { attemptedCount: 1, deletedCount: 1, skippedReferencedCount: 1, configured: true });
+  assert.deepEqual(calls.map(c => c.publicId), ['karen-studio/orphan']);
 });

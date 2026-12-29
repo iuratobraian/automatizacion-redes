@@ -5,6 +5,15 @@
  * - Series: cada capítulo recuerda lo anterior y termina con algo que deja ganas del próximo.
  */
 import { askGeminiJson, fitStory, STORY_HOOKS } from './cartoon-story-bot.mjs';
+import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
+
+function showrunnerSystemPrompt(niche = '') {
+  try {
+    return buildTrainedSystemPrompt('cartoon_showrunner', { niche });
+  } catch {
+    return '';
+  }
+}
 
 export const ESTILO_CARTOON = 'animación 3D estilo película animada de cine, personajes humanos caricaturescos, colores cálidos y vivos, luz suave, expresiones exageradas';
 
@@ -53,27 +62,55 @@ Respondé SOLO JSON: [{"titulo":"","premisa":""}]`;
 }
 
 /** Guion de un capítulo: escenas de duración fija, protagonista fijo y gancho al próximo capítulo. */
-export function episodePrompt({ nicho = '', personaje, serie, anteriores = [], capitulo = 1, idea = '', escenas = 3, duracion = 10, gancho } = {}) {
+export function episodePrompt({ nicho = '', personaje, serie, anteriores = [], capitulo = 1, idea = '', escenas = 3, duracion = 10, gancho, elenco = [] } = {}) {
   const hook = gancho || STORY_HOOKS[Math.floor(Math.random() * STORY_HOOKS.length)];
   const previos = anteriores.slice(-4).map(a => `Cap. ${a.capitulo}: ${a.titulo} — ${a.resumen || ''}`).join('\n');
+  const castPool = (Array.isArray(elenco) ? elenco : [])
+    .filter(p => p?.nombre && p.nombre.toLowerCase() !== String(personaje?.nombre || '').toLowerCase());
+  const castBlock = castPool.length
+    ? `Elenco disponible con imagen propia (elegí 1 o 2 de acá si necesitás personajes secundarios; PROHIBIDO inventar nombres nuevos fuera de este elenco):\n${castPool.map(p => `- ${p.nombre} (${p.rubro || 'secundario'}): ${p.descripcion}`).join('\n')}\n`
+    : '';
   return `Sos guionista de una serie de dibujos animados viral para Reels/TikTok/Shorts. Negocio del cliente: ${nicho || 'servicios'}.
 Protagonista FIJO (siempre igual): ${personaje.nombre} — ${personaje.descripcion}. Personalidad: ${personaje.personalidad || 'simpático'}.
-${serie ? `Serie: "${serie.titulo}". ${serie.premisa}\nEste es el capítulo ${capitulo}.\n` : ''}${previos ? `Capítulos anteriores:\n${previos}\n` : ''}${idea ? `Idea para este capítulo: ${idea}\n` : ''}Reglas:
-- ${REGLAS_PERSONAS} Puede aparecer como máximo 1 personaje secundario (también persona, diseño concreto).
-- Tema: un problema del día a día con el que la gente se identifica, contado con humor y algo de emoción; que el público piense "¡me pasa!" y quiera comentar.
-- Exactamente ${escenas} escenas de ${duracion} segundos (total ${escenas * duracion} s). Cada escena se genera aparte con IA de video y arranca desde el último cuadro de la anterior: mismo lugar y misma ropa, la acción sigue sin cortes.
-- Escena 1: gancho en los primeros 2 segundos (${hook}). ${escenas > 2 ? 'Escena 2: se complica o hay un giro. ' : ''}Última escena: remate gracioso o emotivo${serie ? ' y un mini suspenso que deje ganas del próximo capítulo' : ''}.
-- "accion": lo que se VE (lugar, movimiento, expresión). "plano", "camara", "iluminacion", "sonido": breves.
-- "dialogo": "Nombre: frase" cortita y natural (máx ${Math.round(duracion * 2)} palabras por escena). "narracion": opcional, corta.
-- "resumen": una frase con lo que pasó (sirve para el próximo capítulo). "caption": texto para el post, con una pregunta al público. Español latino neutro, apto para todo público.
+${castBlock}${serie ? `Serie: "${serie.titulo}". ${serie.premisa}\nEste es el capítulo ${capitulo}.\n` : ''}${previos ? `Capítulos anteriores:\n${previos}\n` : ''}${idea ? `Idea para este capítulo: ${idea}\n` : ''}Reglas:
+- ${REGLAS_PERSONAS} ${castPool.length ? 'Si aparece un personaje secundario (máximo 1 o 2), DEBE ser obligatoriamente uno del Elenco disponible usando su nombre exacto (así Flow recibe su foto real y no cambia de cara nunca).' : 'Puede aparecer como máximo 1 personaje secundario (también persona, diseño concreto).'}
+- CREATIVIDAD Y SERIE REAL (PROHIBIDO "solo hablar a cámara"): contá una mini-película animada con acción física, movimiento de personajes, humor visual, utilería divertida, reacciones exageradas y un conflicto real que escale. Que los personajes se muevan por el espacio (caminen, entren por una puerta, se escondan, señalen algo que pasa, corran, giren la cámara hacia otra parte del lugar) en vez de quedarse quietos mirando al frente.
+- Exactamente ${escenas} escenas de ${duracion} segundos (total ${escenas * duracion} s). CONTINUIDAD CON MOVIMIENTO ('Fotogramas'): cada escena arranca EXACTAMENTE desde el último cuadro de la anterior ('Inicio'). Usá movimientos de cámara naturales (seguimiento, paneo suave, dolly-in, cámara en mano) para revelar el siguiente espacio o gag SIN cortes secos ni teletransportar personajes.
+- ESTRUCTURA DE EPISODIO: Escena 1: gancho en los primeros 2 segundos (${hook}) — VISUAL y en plena acción, nada de arrancar con un discurso mirando a cámara. ${escenas > 2 ? 'Escena 2: el problema escala con movimiento y un giro cómico o absurdo. ' : ''}Última escena: remate inesperado/divertido${serie ? ' + cliffhanger o guiño que conecte con el próximo capítulo' : ''}.
+- "accion": describí acción física concreta, desplazamiento, expresiones y gags visuales (no solo "mira a cámara y dice"). "plano": variá de forma fluida con la cámara en movimiento. "camara": movimiento cinematográfico suave (paneo, seguimiento, acercamiento, etc.). "iluminacion" y "sonido": ricos y expresivos.
+- "dialogo": "Nombre: frase" ágil, picante y natural en español latino (máx ${Math.round(duracion * 2)} palabras por escena; dejá respirar los gags visuales). "narracion": opcional, muy breve.
+- "resumen": una frase con lo que pasó y el gancho que queda abierto para el próximo capítulo. "caption": texto corto y gracioso para el post con una pregunta al público. Apto para todo público.
 Respondé SOLO JSON:
 {"titulo":"","resumen":"","personajes":[{"nombre":"","descripcion":""}],"escenas":[{"accion":"","plano":"","camara":"","iluminacion":"","sonido":"","dialogo":"","narracion":"","duracion":${duracion}}],"caption":"","hashtags":[]}`;
 }
 
-/** Fuerza al protagonista fijo en el reparto (con su descripción exacta) y el estilo de la casa. */
-export function lockCharacter(story, personaje) {
-  const otros = story.personajes.filter(p => p.nombre.toLowerCase() !== personaje.nombre.toLowerCase()).slice(0, 1);
-  return { ...story, estilo: ESTILO_CARTOON, personajes: [{ nombre: personaje.nombre, descripcion: personaje.descripcion, imagenes: [] }, ...otros] };
+/** Fuerza al protagonista fijo en el reparto y vincula a los secundarios con su ficha exacta del elenco compartido. */
+export function lockCharacter(story, personaje, elenco = []) {
+  const pool = Array.isArray(elenco) ? elenco : [];
+  const byName = new Map(pool.map(p => [String(p?.nombre || '').trim().toLowerCase(), p]));
+  const otros = story.personajes
+    .filter(p => p.nombre.toLowerCase() !== personaje.nombre.toLowerCase())
+    .slice(0, pool.length ? 2 : 1)
+    .map(p => {
+      const match = byName.get(String(p.nombre || '').trim().toLowerCase());
+      return match
+        ? { id: match.id, nombre: match.nombre, descripcion: match.descripcion, filename: match.filename || '', imagenes: [] }
+        : p;
+    });
+  return {
+    ...story,
+    estilo: ESTILO_CARTOON,
+    personajes: [
+      {
+        ...(personaje.id ? { id: personaje.id } : {}),
+        nombre: personaje.nombre,
+        descripcion: personaje.descripcion,
+        ...(personaje.filename ? { filename: personaje.filename } : {}),
+        imagenes: []
+      },
+      ...otros
+    ]
+  };
 }
 
 export async function suggestCharacters(opts, { apiKey, fetchImpl } = {}) {
@@ -87,15 +124,15 @@ const ideaList = (raw, key) => (Array.isArray(raw) ? raw : Array.isArray(raw?.[k
   .filter(x => x.titulo && x.premisa);
 
 export async function suggestSeries(opts, { apiKey, fetchImpl } = {}) {
-  return ideaList(await askGeminiJson(seriesIdeasPrompt(opts), { apiKey, fetchImpl }), 'series').slice(0, 5);
+  return ideaList(await askGeminiJson(seriesIdeasPrompt(opts), { apiKey, fetchImpl, systemInstruction: showrunnerSystemPrompt(opts?.nicho) }), 'series').slice(0, 5);
 }
 
 export async function suggestStories(opts, { apiKey, fetchImpl } = {}) {
-  return ideaList(await askGeminiJson(storyIdeasPrompt(opts), { apiKey, fetchImpl }), 'ideas').slice(0, 6);
+  return ideaList(await askGeminiJson(storyIdeasPrompt(opts), { apiKey, fetchImpl, systemInstruction: showrunnerSystemPrompt(opts?.nicho) }), 'ideas').slice(0, 6);
 }
 
 export async function writeEpisode(opts, { apiKey, fetchImpl } = {}) {
-  const raw = await askGeminiJson(episodePrompt(opts), { apiKey, fetchImpl });
-  const story = lockCharacter(fitStory(raw, { escenas: opts.escenas || 3, duracion: opts.duracion || 10 }), opts.personaje);
+  const raw = await askGeminiJson(episodePrompt(opts), { apiKey, fetchImpl, systemInstruction: showrunnerSystemPrompt(opts?.nicho) });
+  const story = lockCharacter(fitStory(raw, { escenas: opts.escenas || 3, duracion: opts.duracion || 10 }), opts.personaje, opts.elenco || []);
   return { story, resumen: clip(raw?.resumen, 300) };
 }

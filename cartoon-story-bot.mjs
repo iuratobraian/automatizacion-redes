@@ -101,7 +101,7 @@ export function scenePrompt(story, k, { hasPrevFrame = false, refNames = [] } = 
     `Estilo visual (igual en todo el video): ${story.estilo}. ${story.formato === '16:9' ? 'Video horizontal' : 'Video vertical'} de dibujos animados.`,
     cast ? `Personajes (mismo diseño, colores y ropa en todas las escenas): ${cast}.` : '',
     refNames.length ? `Las imágenes de referencia muestran a: ${refNames.join(', ')}. Mantené exactamente ese diseño.` : '',
-    hasPrevFrame ? 'La última imagen es el cuadro final de la escena anterior: arrancá desde ahí, mismo lugar y misma luz, sin cortes bruscos.' : '',
+    hasPrevFrame ? 'La última imagen es el cuadro final de la escena anterior: arrancá desde ahí, manteniendo exactamente el MISMO encuadre, distancia de cámara, tamaño de los personajes, posición, ropa y luz (prohibido saltar de primer plano a plano general o cambiar de ángulo de golpe).' : '',
     `Escena ${k + 1} de ${story.escenas.length}: ${e.accion}`,
     e.plano ? `Plano: ${e.plano}.` : '',
     e.camara ? `Cámara: ${e.camara}.` : '',
@@ -264,15 +264,43 @@ async function durationOf(file) {
   return Number(stdout.trim()) || 1;
 }
 
-/** Une los clips re-codificando: iguala medida y fps, y pone silencio donde un clip no trae audio (así no se pierde la narración del resto). */
-export async function joinClips(files, outFile, { formato = '9:16', resolucion = '720p' } = {}) {
+/** Une los clips re-codificando: iguala medida y fps, y pone silencio donde un clip no trae audio (así no se pierde la narración del resto).
+ *  Con `crossfadeSec > 0`, suaviza cualquier micro-corte con xfade + acrossfade. */
+export async function joinClips(files, outFile, { formato = '9:16', resolucion = '720p', crossfadeSec = 0 } = {}) {
   const short = resolucion === '360p' ? 360 : resolucion === '720p' ? 720 : 1080;
   const long = Math.round(short * 16 / 9 / 2) * 2;
   const size = formato === '16:9' ? { width: long, height: short } : { width: short, height: long };
   const flags = await Promise.all(files.map(hasAudio));
-  let filter = concatFilter(flags, size);
-  for (let i = 0; i < files.length; i++) {
-    if (!flags[i]) filter = filter.replace(`__D${i}__`, String(await durationOf(files[i])));
+  const durs = await Promise.all(files.map(durationOf));
+  let filter = '';
+  const cf = Math.max(0, Math.min(0.6, Number(crossfadeSec) || 0));
+  if (cf > 0 && files.length >= 2 && durs.every(d => d > cf * 2)) {
+    const parts = [];
+    for (let i = 0; i < files.length; i++) {
+      parts.push(`[${i}:v:0]scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease,pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${i}]`);
+      parts.push(flags[i]
+        ? `[${i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a${i}]`
+        : `anullsrc=r=48000:cl=stereo,atrim=duration=${durs[i]}[a${i}]`);
+    }
+    let lastV = 'v0';
+    let lastA = 'a0';
+    let accDur = durs[0];
+    for (let i = 1; i < files.length; i++) {
+      const offset = Math.max(0.1, Number((accDur - cf).toFixed(3)));
+      const nextV = i === files.length - 1 ? 'v' : `vx${i}`;
+      const nextA = i === files.length - 1 ? 'a' : `ax${i}`;
+      parts.push(`[${lastV}][v${i}]xfade=transition=fade:duration=${cf}:offset=${offset}[${nextV}]`);
+      parts.push(`[${lastA}][a${i}]acrossfade=d=${cf}:c1=tri:c2=tri[${nextA}]`);
+      lastV = nextV;
+      lastA = nextA;
+      accDur = offset + durs[i];
+    }
+    filter = parts.join(';');
+  } else {
+    filter = concatFilter(flags, size);
+    for (let i = 0; i < files.length; i++) {
+      if (!flags[i]) filter = filter.replace(`__D${i}__`, String(durs[i]));
+    }
   }
   const args = ['-y', ...files.flatMap(f => ['-i', f]), '-filter_complex', filter, '-map', '[v]', '-map', '[a]',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outFile];
@@ -321,13 +349,19 @@ Respondé SOLO JSON con esta forma:
 }
 
 /** Pide a Gemini (texto) un JSON y lo devuelve ya parseado; prueba los modelos disponibles en orden. */
-export async function askGeminiJson(prompt, { apiKey, temperature = 0.9, fetchImpl = fetch } = {}) {
+export async function askGeminiJson(prompt, { apiKey, temperature = 0.9, systemInstruction = '', fetchImpl = fetch } = {}) {
   let lastErr;
+  const sysText = String(systemInstruction || '').trim();
+  const body = {
+    ...(sysText ? { systemInstruction: { parts: [{ text: sysText }] } } : {}),
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature, responseMimeType: 'application/json' }
+  };
   for (const model of geminiTextModels()) {
     try {
       const json = await apiJson(`${API}/models/${model}:generateContent`, {
         apiKey, method: 'POST', fetchImpl, timeoutMs: 25_000,
-        body: { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature, responseMimeType: 'application/json' } }
+        body
       });
       const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
       const a = text.search(/[[{]/);

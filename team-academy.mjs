@@ -43,7 +43,8 @@ export const MEMBER_ROLE = {
   'mateo-alvarez': 'ads_specialist',
   'julieta-morales': 'dm_assistant',
   'nicolas-vega': 'prospect_outreach',
-  'lucia-navarro': 'marketing_consultant'
+  'lucia-navarro': 'marketing_consultant',
+  'santiago-paredes': 'cartoon_showrunner'
 };
 
 /** Quién mentorea a quién (disciplina vecina que ve lo que el aprendiz no ve). */
@@ -60,7 +61,8 @@ export const MENTOR_MAP = {
   'julieta-morales': ['lucia-navarro', 'valentina-rios'],
   'nicolas-vega': ['julieta-morales', 'lucia-navarro'],
   'lucia-navarro': ['martin-pereyra', 'bruno-acosta'],
-  'lucas-cabrera': ['bruno-acosta', 'tomas-herrera']
+  'lucas-cabrera': ['bruno-acosta', 'tomas-herrera'],
+  'santiago-paredes': ['valentina-rios', 'tomas-herrera', 'bruno-acosta']
 };
 
 /** Estándar profesional senior por rol: conocimiento real del oficio, concreto y aplicable. */
@@ -72,6 +74,15 @@ export const ROLE_CRAFT = {
     'Cero etiquetas internas visibles ("Gancho", "Hook", "Giro", "CTA", "Cierre"), cero emojis/cajitas rotas (1⃣, 2⃣) y cero cifras/montos/porcentajes inventados.',
     'En Meta AI Videos, revisá siempre títulos y frases recientes del cliente para no repetir ni reciclar escenas.',
     'El cierre pide UNA acción concreta y fácil (palabra clave en comentarios, guardar, seguir para la parte 2), no tres.'
+  ],
+  cartoon_showrunner: [
+    'Acción física y movimiento real: prohibido un personaje quieto hablando a cámara. Cada escena tiene desplazamiento, utilería, humor visual, reacciones exageradas y cámara en movimiento.',
+    'Elenco compartido con foto propia: para secundarios usá EXCLUSIVAMENTE los personajes disponibles del elenco de 10 avatares con su nombre exacto (Alex, Nico, Luna, Camila, Bea, Mateo, Sofi, Lucas, Valen, Tomi). Prohibido inventar nombres nuevos sin imagen.',
+    'Continuidad cinematográfica por modo Fotogramas → Inicio: cada escena continúa desde el último cuadro de la anterior con movimientos suaves (paneo, seguimiento, dolly-in), sin cortes secos ni teletransportar personajes.',
+    'Arco de serie real: recordá capítulos anteriores, sostené dinámicas y chistes recurrentes entre personajes, y cerrá cada episodio con un guiño o cliffhanger que dé ganas de ver el próximo.',
+    'Gancho visual en ≤ 2 s en plena acción: arrancá siempre en el medio de un problema o situación absurda cotidiana, nunca con saludos ni discursos.',
+    'Diálogos ágiles, picantes y naturales en español latino que dejen respirar los gags visuales.',
+    'Cero textos, subtítulos, logos ni marcas en pantalla; antes de entregar verificá coherencia de reparto, acción y ritmo.'
   ],
   viral_researcher: [
     'Un patrón viral se describe con 4 piezas: gancho (primeros 2 s), formato visual, emoción dominante y motivo para guardar/compartir.',
