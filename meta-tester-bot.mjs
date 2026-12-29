@@ -97,20 +97,39 @@ async function verifyMetaOwnerAccount(page, ownerHandle) {
   log(`👤 Cuenta verificada en Meta: ${info.detectedName || '@' + ownerHandle + ' (con acceso de administrador)'}`);
 }
 
-/** Busca el @handle únicamente dentro de la sección "Evaluadores de Instagram" / "Instagram Testers". */
+/** Busca el @handle como "Evaluador de Instagram" (soporta la tabla nueva de Roles y la vista clásica por secciones). */
 async function findInstagramTesterOnPage(page, handle) {
   return page.evaluate((targetHandle) => {
+    const escaped = String(targetHandle || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const handleRe = new RegExp(`(^|[^a-z0-9._])@?${escaped}([^a-z0-9._]|$)`, 'i');
+    const roleRe = /(evaluador(?:es)? de instagram|instagram testers?)/i;
+    const pendingRe = /\b(pendiente|pending)\b/i;
+
+    // 1. Tabla nueva de "Roles de la aplicación": cada fila trae Nombre | Rol ("Evaluador de Instagram") | Estado ("Pendiente").
+    const rows = Array.from(document.querySelectorAll('tr, [role="row"]'));
+    for (const row of rows) {
+      const rowText = String(row.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!rowText || rowText.length > 600) continue;
+      if (handleRe.test(rowText) && roleRe.test(rowText)) {
+        return {
+          found: true,
+          sectionFound: true,
+          pending: pendingRe.test(rowText),
+          excerpt: rowText.slice(0, 180)
+        };
+      }
+    }
+
+    // 2. Vista clásica por secciones con encabezado "Evaluadores de Instagram" / "Instagram Testers".
     const text = document.body?.innerText || '';
     const headingRe = /(evaluadores de instagram|instagram testers?)/i;
     const mHead = headingRe.exec(text);
-    if (!mHead) return { found: false, sectionFound: false, pending: false, excerpt: '' };
+    if (!mHead) return { found: false, sectionFound: rows.length > 0, pending: false, excerpt: '' };
     const afterHead = text.slice(mHead.index);
     const nextSectionRe = /\n(Administradores|Desarrolladores|Evaluadores(?! de Instagram)|Analistas|Administrators|Developers|Testers|Analytics|Usuarios de prueba|Test Users)\b/i;
     const rest = afterHead.slice(mHead[0].length);
     const mNext = nextSectionRe.exec(rest);
     const section = afterHead.slice(0, mNext ? mHead[0].length + mNext.index : Math.min(afterHead.length, 20000));
-    const escaped = String(targetHandle || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const handleRe = new RegExp(`(^|[^a-z0-9._])@?${escaped}([^a-z0-9._]|$)`, 'i');
     const lines = section.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const idx = lines.findIndex(l => handleRe.test(l));
     if (idx === -1) return { found: false, sectionFound: true, pending: false, excerpt: '' };
@@ -118,7 +137,7 @@ async function findInstagramTesterOnPage(page, handle) {
     return {
       found: true,
       sectionFound: true,
-      pending: /pendiente|pending/i.test(nearby),
+      pending: pendingRe.test(nearby),
       excerpt: nearby.slice(0, 180)
     };
   }, handle).catch(() => ({ found: false, sectionFound: false, pending: false, excerpt: '' }));
