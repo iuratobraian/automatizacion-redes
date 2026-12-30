@@ -10809,6 +10809,18 @@
             <span style="flex:1;">${escapeHtml(i.clientName || '')} · ${i.kind === 'both' ? 'reel + historia' : i.kind === 'story' ? 'historia' : 'reel'}${i.error ? ` <em style="color:var(--ks-rose-text);">— ${escapeHtml(String(i.error).slice(0, 90))}</em>` : ''}</span>
             ${i.status === 'pending' ? `<button type="button" class="btn btn-outline btn-sm" data-cq-cancel="${escapeHtml(i.id)}">Quitar</button>` : ''}
           </div>`).join('') || '<div style="font-size:12px; color:var(--text-muted);">Todavía no hay videos en la cola.</div>';
+        // Lo que le falta a cada cuenta para su banco de 30 días (la Fábrica completa en este orden)
+        let gapsBox = $('cqGaps');
+        if (!gapsBox && $('cqList')) { gapsBox = document.createElement('div'); gapsBox.id = 'cqGaps'; gapsBox.style.margin = '6px 0 10px'; $('cqList').before(gapsBox); }
+        const gapRow = (k, ico) => (g) => `<span title="${k === 'story' ? 'historias' : k} programados / meta de 30 días">${ico} ${g[k].have}/${g[k].need}</span>`;
+        if (gapsBox) gapsBox.innerHTML = (res.gaps || []).length ? `
+          <div style="font-size:12px; font-weight:600; margin-bottom:4px;">📊 Lo que falta por cuenta · banco de 30 días (se fabrica en este orden)</div>
+          ${res.gaps.map(g => `
+            <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:12px; padding:3px 0; border-bottom:1px solid rgba(var(--ks-ink-rgb),.06);">
+              <b style="min-width:110px;">${escapeHtml(g.cuenta)}</b>
+              ${gapRow('reel', '🎬')(g)} ${gapRow('feed', '🖼️')(g)} ${gapRow('story', '📱')(g)}
+              <span style="flex:1; color:${g.missingTotal ? 'var(--ks-rose-text)' : 'var(--text-muted)'};">${escapeHtml(g.resumen)}</span>
+            </div>`).join('')}` : '';
         clearTimeout(cqState.timer);
         if ($('contentQueueDetails')?.open && (res.running || waiting)) cqState.timer = setTimeout(loadContentQueue, 6000);
       } catch (err) { $('cqStatus').textContent = explainFetchError(err); }

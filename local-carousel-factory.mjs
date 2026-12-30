@@ -17,6 +17,12 @@ import { EditorPlantillas } from './editor-template-renderer.mjs';
 
 export const LOCAL_GROUP_PREFIX = 'local_';
 
+/** Nombre de la carpeta = pista de tema para la IA (antes decía «Carrusel local» y a veces terminaba en la tapa). */
+export function localCarouselName(client = {}) {
+  const niche = String(client?.niche || client?.industry || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return niche ? `Claves de ${niche}` : 'Claves para tu día a día';
+}
+
 const nicheOf = c => String(c?.niche || c?.aiContentBrief || c?.businessType || c?.businessName || '').slice(0, 80);
 
 /** IDs de stock ya usados por la cuenta (para no repetir fotos entre carruseles). */
@@ -47,13 +53,14 @@ export function localCarouselsToday(client = {}, today) {
 }
 
 /** ¿Le toca un carrusel local a esta cuenta ahora? */
-export function wantsLocalCarousel(client = {}, { today, perDay = 4, aiTarget = 10, now = Date.now(), chatgptAuto = false } = {}) {
+export function wantsLocalCarousel(client = {}, { today, perDay = 4, aiTarget = 10, now = Date.now(), chatgptAuto = false, onlyWhenAiDone = true } = {}) {
   if (!client || client.archived) return false;
   if (['inactive', 'cancelled', 'paused', 'archived'].includes(String(client.status || '').toLowerCase())) return false;
   const cfg = client.autoContentConfig || {};
   const factory = cfg.productionMode === 'factory_full' || cfg.autoFactoryReels === true || cfg.autoChatgptCarousels === true;
   if (!factory) return false;
   if (localCarouselsToday(client, today) >= perDay) return false;
+  if (!onlyWhenAiDone) return true;
   return aiCarouselsDoneToday(client, { today, target: aiTarget, now, chatgptAuto });
 }
 
@@ -98,7 +105,7 @@ export function buildTemplateCarouselItems(client = {}, { count = 5, now = Date.
     type: 'image',
     status: 'pending',
     groupId: groupId || `${LOCAL_GROUP_PREFIX}${stamp}`,
-    groupName: 'Carrusel local',
+    groupName: localCarouselName(client),
     slideOrder: i + 1,
     targetFormat: 'carousel',
     provider: 'plantillas-editor',
@@ -140,7 +147,7 @@ export async function buildStockCarouselFolder(client = {}, {
     type: 'image',
     status: 'pending',
     groupId,
-    groupName: 'Carrusel local',
+    groupName: localCarouselName(client),
     slideOrder: i + 1,
     targetFormat: 'carousel',
     provider: p.provider,

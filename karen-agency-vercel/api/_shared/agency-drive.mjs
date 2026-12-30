@@ -298,6 +298,34 @@ export async function ensurePublicPublishFolder(accessToken, db, { fetchFn = fet
   return folder.id;
 }
 
+// Espejo del panel: copias livianas (vistas previas) de lo que solo está en el disco de una PC, para que la nube y la
+// otra PC lo vean. Reemplaza al espejo de Cloudinary cuando Cloudinary está apagado. Link público de solo lectura;
+// no se limpia sola (la PC vuelve a subir lo que falte).
+export const AGENCY_DRIVE_MIRROR_NAME = 'Espejo del panel (vistas livianas)';
+
+export async function ensureMirrorFolder(accessToken, db, { fetchFn = fetch } = {}) {
+  db.settings = db.settings || {};
+  db.settings.agencyDrive = db.settings.agencyDrive || {};
+  const cfg = db.settings.agencyDrive;
+  const root = await ensureDriveFolder(accessToken, { name: AGENCY_DRIVE_ROOT_NAME, existingId: cfg.rootFolderId }, fetchFn);
+  cfg.rootFolderId = root.id;
+  const folder = await ensureDriveFolder(accessToken, { name: AGENCY_DRIVE_MIRROR_NAME, parentId: root.id, existingId: cfg.mirrorFolderId }, fetchFn);
+  if (folder.id !== cfg.mirrorFolderId || !cfg.mirrorFolderShared) {
+    const resp = await fetchFn(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}/permissions?fields=id`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'reader', type: 'anyone' })
+    });
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data?.error?.message || 'Google Drive no dejó compartir la carpeta del espejo.');
+    }
+    cfg.mirrorFolderShared = true;
+  }
+  cfg.mirrorFolderId = folder.id;
+  return folder.id;
+}
+
 /** Borra de la carpeta pública lo subido hace más de `maxAgeDays` (Instagram ya lo bajó). */
 export async function cleanupPublicPublishFolder(accessToken, folderId, {
   maxAgeDays = PUBLIC_DRIVE_RETENTION_DAYS, nowMs = Date.now(), maxFiles = 50, fetchFn = fetch

@@ -15,7 +15,8 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
-import { readAgencyDB, updateAgencyDB, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from './agency-manager.mjs';
+import { readAgencyDB, updateAgencyDB, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT, DATA_DIR } from './agency-manager.mjs';
+import { publicDriveMediaUrl, uploadTimeoutMs } from './public-drive-upload.mjs';
 import { uploadToCloudinaryWithFailover, getCloudinaryAccounts, deleteCloudinaryAssetIfConfigured, markCloudinaryAccountExhausted, isCloudinaryDisabled } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 
 const PROJECT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,47 @@ async function makePreview(file, video) {
   return out;
 }
 const CLOUD_URL_RE = /^https:\/\/res\.cloudinary\.com\//i;
+
+// ── Espejo en Google Drive (con CLOUDINARY_DISABLED=1): carpeta pública «Espejo del panel» de la agencia ──────────
+function readCloudToken() {
+  try { return String(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'remote-queue-auth.json'), 'utf8')).cloudToken || '').trim(); } catch { return ''; }
+}
+
+/** Link para ver un archivo de Drive: las fotos por el servidor de imágenes de Google; los videos, descarga directa. */
+export function driveMirrorUrl(fileId, name, video) {
+  return video ? publicDriveMediaUrl(fileId, name) : `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1200`;
+}
+
+// Si la nube todavía no tiene la ruta del espejo (no se desplegó) o Drive no está conectado, se pausa 30 min
+let driveMirrorPausedUntil = 0;
+const DRIVE_PAUSE_MS = 30 * 60_000;
+
+/** Sube una vista liviana a la carpeta del espejo en Drive (la nube prepara la subida; los bytes van directo a Google). */
+export async function uploadPreviewToDrive(file, {
+  video = false, name = path.basename(file), fetchImpl = globalThis.fetch,
+  cloudUrl = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, ''),
+  cloudToken = readCloudToken()
+} = {}) {
+  if (!cloudToken) throw new Error('Falta la sesión con la nube para subir al espejo de Drive.');
+  const buf = fs.readFileSync(file);
+  const mimeType = video ? 'video/mp4' : 'image/jpeg';
+  const r = await fetchImpl(`${cloudUrl}/api/agency/admin/drive/mirror-upload-session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cloudToken}` },
+    body: JSON.stringify({ name, mimeType, size: buf.length }),
+    signal: AbortSignal.timeout(60_000)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d?.sessionUrl) {
+    const err = new Error(d?.error || `La nube no preparó la subida al espejo (HTTP ${r.status}).`);
+    if ([401, 403, 404, 409].includes(r.status)) err.pauseMirror = true;
+    throw err;
+  }
+  const put = await fetchImpl(d.sessionUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: buf, signal: AbortSignal.timeout(uploadTimeoutMs(buf.length)) });
+  const meta = await put.json().catch(() => ({}));
+  if (!put.ok || !meta?.id) throw new Error(meta?.error?.message || `Google Drive no recibió "${name}" (HTTP ${put.status}).`);
+  return { url: driveMirrorUrl(meta.id, name, video), bytes: buf.length };
+}
 
 /** Clave estable de una ruta local: sin "?token=…" y sin codificar. */
 export function mirrorKey(url) {
@@ -173,7 +215,10 @@ export function pendingUploads(db, fileFor = localFileFor, deniedClouds = new Se
 let busy = false;
 /** Sube hasta FILES_PER_ROUND copias livianas por vuelta (una a la vez) y las anota todas juntas al final. */
 export async function mirrorLocalMediaRound({ logger = console } = {}) {
-  if (isCloudinaryDisabled(process.env)) return { skipped: true, disabled: true };
+  // Con Cloudinary apagado el espejo va a Google Drive (antes se cortaba acá y la nube no veía nada nuevo)
+  const useDrive = isCloudinaryDisabled(process.env);
+  if (useDrive && process.env.KS_DRIVE_MIRROR === '0') return { skipped: true, disabled: true };
+  if (useDrive && Date.now() < driveMirrorPausedUntil) return { skipped: true, paused: true };
   if (busy) return { skipped: true };
   busy = true;
   const done = {};
@@ -182,8 +227,8 @@ export async function mirrorLocalMediaRound({ logger = console } = {}) {
   try {
     const db = readAgencyDB();
     const denied = await deniedMirrorClouds(db.mediaMirror).catch(() => new Set());
-    const usable = getCloudinaryAccounts(process.env).filter(a => !denied.has(a.cloudName));
-    if (!usable.length) {
+    const usable = useDrive ? [] : getCloudinaryAccounts(process.env).filter(a => !denied.has(a.cloudName));
+    if (!useDrive && !usable.length) {
       logger.warn?.('[ESPEJO-NUBE] ninguna cuenta de Cloudinary entrega archivos; no se sube nada hasta que haya una.');
       return { sent: 0, bytes: 0, pending: 0 };
     }
@@ -194,6 +239,13 @@ export async function mirrorLocalMediaRound({ logger = console } = {}) {
       let preview = '';
       try {
         preview = await makePreview(item.file, item.video);
+        if (useDrive) {
+          const base = path.basename(item.file).replace(/\.[^.]+$/, '');
+          const up = await uploadPreviewToDrive(preview, { video: item.video, name: `${base}${item.video ? '.mp4' : '.jpg'}` });
+          done[item.key] = { url: up.url, at: new Date().toISOString(), preview: true };
+          bytes += up.bytes;
+          continue;
+        }
         const buf = fs.readFileSync(preview);
         const up = await uploadToCloudinaryWithFailover({
           file: new Blob([buf]), filename: path.basename(preview), resourceType: item.video ? 'video' : 'image',
@@ -208,6 +260,11 @@ export async function mirrorLocalMediaRound({ logger = console } = {}) {
         else logger.warn?.(`[ESPEJO-NUBE] no se pudo subir ${path.basename(item.file)}: ${up?.error || 'sin link'}`);
       } catch (e) {
         logger.warn?.(`[ESPEJO-NUBE] no se pudo preparar ${path.basename(item.file)}: ${String(e.message || e).slice(0, 120)}`);
+        if (e?.pauseMirror) {
+          driveMirrorPausedUntil = Date.now() + DRIVE_PAUSE_MS;
+          logger.warn?.('[ESPEJO-NUBE · Drive] pausado 30 min: la nube no tiene lista la carpeta del espejo.');
+          break;
+        }
       } finally {
         if (preview) fs.rm(preview, { force: true }, () => {});
       }
@@ -215,7 +272,7 @@ export async function mirrorLocalMediaRound({ logger = console } = {}) {
     const sent = Object.keys(done).length;
     if (sent) {
       updateAgencyDB(db => { db.mediaMirror = { ...(db.mediaMirror || {}), ...done }; });
-      logger.log?.(`☁️  [ESPEJO-NUBE] ${sent} copia(s) livianas subidas (${(bytes / 1e6).toFixed(1)} MB). Faltan ${Math.max(0, todoCount - sent)}.`);
+      logger.log?.(`☁️  [ESPEJO-NUBE${useDrive ? ' · Drive' : ''}] ${sent} copia(s) livianas subidas (${(bytes / 1e6).toFixed(1)} MB). Faltan ${Math.max(0, todoCount - sent)}.`);
     }
     return { sent, bytes, pending: Math.max(0, todoCount - sent) };
   } finally {

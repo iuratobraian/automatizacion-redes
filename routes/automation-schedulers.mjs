@@ -28,7 +28,8 @@ import { findPendingCarouselFolders, generateAutoCarouselsForClient } from '../c
 import { storiesNeededForToday, generateDailyStoriesForClient } from '../story-director.mjs';
 import { auditClientCalendar, optimizeClientCalendar } from '../calendar-strategist.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
-import { pcAllows } from '../pc-roles.mjs';
+import { pcAllows, isPrincipalPc } from '../pc-roles.mjs';
+import { contentGapsFor, rankByGap } from '../karen-agency-vercel/api/_shared/content-gaps.mjs';
 import { mountPcFleetRoutes } from './pc-fleet-routes.mjs';
 
 export function mountAutomationSchedulers(app, deps) {
@@ -499,6 +500,8 @@ export function mountAutomationSchedulers(app, deps) {
           && c.autoContentConfig?.autoDailyStories === true
           && canClientPublishOrAutomate(c).ready
         );
+        // Primero la cuenta con menos días de historias por delante
+        active.sort((a, b) => contentGapsFor(a).story.days - contentGapsFor(b).story.days);
         for (const c of active) {
           if (!pcAllows('stories', c.id)) continue; // las dos PCs: cada cliente lo hace una sola
           if (storiesNeededForToday(c, { startTomorrow: true }) <= 0) continue;
@@ -697,29 +700,47 @@ export function mountAutomationSchedulers(app, deps) {
 
     // Carruseles 100% locales (fotos de stock + texto editorial, sin navegador): cuando ChatGPT y Meta AI ya
     // llegaron a su límite del día, la Fábrica sigue produciendo feed sola.
-    const LOCAL_CAROUSELS_PER_DAY = Math.max(1, Math.min(12, Number(process.env.KS_LOCAL_CAROUSELS_PER_DAY) || 4));
+    // Sin navegador: se fabrican siempre que a la cuenta le falte feed para su banco de 30 días (no solo cuando la IA de
+    // navegador se agotó). Corren en las dos PCs cuando la Fábrica de reels está repartida entre las dos.
+    const LOCAL_CAROUSELS_PER_DAY = Math.max(1, Math.min(30, Number(process.env.KS_LOCAL_CAROUSELS_PER_DAY) || 12));
     let localCarouselBusy = false;
+    // Cuenta cuyo carrusel falló (la IA no escribió el texto o no hubo fotos): descansa 25 min y le toca a la siguiente
+    const localCarouselRestUntil = new Map();
+    const LOCAL_CAROUSEL_REST_MS = 25 * 60_000;
     const runLocalCarouselsTick = async () => {
-      if (!pcAllows('carousels')) return;
+      if (!pcAllows('carousels') && !pcAllows('factory_reels')) return;
       if (!slotAllowed('feed_carousels') || localCarouselBusy || deps.contentJobRunning) return;
       localCarouselBusy = true;
       try {
         const today = localDay(new Date());
         const db = readAgencyDB();
-        const candidates = (db.clients || [])
-          .filter(c => canClientPublishOrAutomate(c).ready && wantsLocalCarousel(c, { today, perDay: LOCAL_CAROUSELS_PER_DAY, aiTarget: DAILY_AI_TARGET_PER_PROVIDER, chatgptAuto: process.env.KS_AUTO_CHATGPT_CAROUSELS === '1' }))
-          .sort((a, b) => localCarouselsToday(a, today) - localCarouselsToday(b, today));
-        const c = candidates[0];
+        // En orden: primero la cuenta a la que antes se le acaba el feed; las de banco lleno no entran. Las dos PCs
+        // trabajan sobre la más necesitada a la vez (cada una arma su propio carrusel): se completa el doble de rápido.
+        const candidates = rankByGap(db.clients, 'feed')
+          .filter(c => (localCarouselRestUntil.get(c.id) || 0) < Date.now() && canClientPublishOrAutomate(c).ready
+            && wantsLocalCarousel(c, { today, perDay: LOCAL_CAROUSELS_PER_DAY, aiTarget: DAILY_AI_TARGET_PER_PROVIDER, chatgptAuto: process.env.KS_AUTO_CHATGPT_CAROUSELS === '1', onlyWhenAiDone: false }));
+        // La segunda PC toma la segunda cuenta más necesitada (si hay): no se pisan y se completan dos a la vez
+        const c = candidates[isPrincipalPc() ? 0 : Math.min(1, candidates.length - 1)];
         if (!c) return;
         const { items, groupId, error, source } = await buildStockCarouselFolder(c, { count: 4 });
-        if (items.length < 3) { if (error) console.warn('[CARRUSEL-LOCAL]', c.businessName, error); return; }
+        if (items.length < 3) {
+          if (error) console.warn('[CARRUSEL-LOCAL]', c.businessName, error);
+          localCarouselRestUntil.set(c.id, Date.now() + LOCAL_CAROUSEL_REST_MS);
+          return;
+        }
         const hooks = makeCarouselMediaHooks(c.id);
         const created = await generateAutoCarouselsForClient({ ...c, uploads: [...(c.uploads || []), ...items] }, {
-          groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, ...hooks,
+          groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, requireAiPlan: true, ...hooks,
           loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
         });
         const added = deps.insertNewCarouselsAtomic(c.id, created.map(p => ({ ...p, source: 'local_carousel_factory', stockIds: items.map(i => i.stockId) })));
         const addedIds = new Set((added || []).map(p => p.id));
+        if (!addedIds.size) {
+          // Sin carrusel (la IA no escribió el texto): no se gastan las fotos y la cuenta descansa
+          localCarouselRestUntil.set(c.id, Date.now() + LOCAL_CAROUSEL_REST_MS);
+          console.warn(`[CARRUSEL-LOCAL] ${c.businessName}: la IA no escribió el texto; se reintenta en 25 min.`);
+          return;
+        }
         updateAgencyDB((fresh) => {
           const target = (fresh.clients || []).find(x => x.id === c.id);
           if (!target) return;
@@ -737,7 +758,8 @@ export function mountAutomationSchedulers(app, deps) {
         });
         if (addedIds.size) {
           recordEvolutionEvent('carousel', { clientId: c.id, count: addedIds.size, source: 'local' });
-          console.log(`🧩 [Carrusel Local] ${c.businessName}: carrusel de ${items.length} láminas (${source}) armado sin navegador (IA de navegador agotada hoy).`);
+          const g = contentGapsFor(c).feed;
+          console.log(`🧩 [Carrusel Local] ${c.businessName}: carrusel de ${items.length} láminas (${source}) armado sin navegador. Feed: ${g.have + 1}/${g.need} para 30 días.`);
         }
       } catch (e) {
         console.warn('[CARRUSEL-LOCAL]', e.message);
@@ -746,7 +768,7 @@ export function mountAutomationSchedulers(app, deps) {
       }
     };
     setTimeout(() => runLocalCarouselsTick().catch(() => {}), 2 * 60_000).unref();
-    setInterval(() => runLocalCarouselsTick().catch(() => {}), 10 * 60_000).unref();
+    setInterval(() => runLocalCarouselsTick().catch(() => {}), 4 * 60_000).unref();
 
     // Reparto automático en cadena del cupo diario gratuito de Cloudflare (ventanas 06:45–07:45 y 15:00–16:00)
     let cfFillerRunning = false;
@@ -877,9 +899,10 @@ export function mountAutomationSchedulers(app, deps) {
           if (!wantsFactoryReels) return false;
           return c.autoContentConfig?.lastFactoryReelDate !== todayLocal || (Number(c.autoContentConfig?.factoryReelCount) || 1) < FACTORY_REELS_PER_DAY;
         });
-        // Primero la cuenta con menos reels de fábrica hoy
-        const reelsToday = x => (x.autoContentConfig?.lastFactoryReelDate === todayLocal ? (Number(x.autoContentConfig?.factoryReelCount) || 1) : 0);
-        candidates.sort((a, b) => reelsToday(a) - reelsToday(b));
+        // En orden: primero la cuenta a la que antes se le acaban los reels (banco de 30 días); la que ya lo tiene
+        // lleno no recibe más hasta que las demás se pongan al día
+        const order = new Map(rankByGap(candidates, 'reel').map((c, i) => [c.id, i]));
+        candidates.splice(0, candidates.length, ...candidates.filter(c => order.has(c.id)).sort((a, b) => order.get(a.id) - order.get(b.id)));
         const busyUploads = new Set(contentQueue.pending().map(it => it.uploadId));
         for (const c of candidates) {
           const { queued, clip, error } = await enqueueFactoryReel(c, cfg, busyUploads);

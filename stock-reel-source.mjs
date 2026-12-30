@@ -6,6 +6,29 @@
  */
 import { searchStock, pixabayKey, pexelsKey } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 import { sanitizeStockQuery, isRelevantStockItem } from './stock-curator.mjs';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const run = promisify(execFile);
+
+/** Recorte al centro de un clip horizontal a 1080×1920 (9:16) con ffmpeg. Devuelve el buffer vertical. */
+export async function verticalizeClip(buffer, { ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg' } = {}) {
+  const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const inp = path.join(os.tmpdir(), `ks-stock-h-${stamp}.mp4`);
+  const out = path.join(os.tmpdir(), `ks-stock-v-${stamp}.mp4`);
+  try {
+    fs.writeFileSync(inp, buffer);
+    await run(ffmpeg, ['-y', '-i', inp, '-t', '40', '-vf', 'crop=min(iw\\,trunc(ih*9/16/2)*2):ih,scale=1080:1920,setsar=1', '-c:v', 'libx264', '-preset', 'veryfast',
+      '-crf', '23', '-an', '-movflags', '+faststart', out], { timeout: 180_000 });
+    return fs.readFileSync(out);
+  } finally {
+    fs.rm(inp, { force: true }, () => {});
+    fs.rm(out, { force: true }, () => {});
+  }
+}
 
 export const STOCK_REEL_GROUP = { id: 'folder_stock_fabrica', name: 'Stock Fábrica' };
 
@@ -47,7 +70,7 @@ export function usedStockReelIds(client = {}) {
  * Devuelve { buffer, stockId, filename, durationSec, source } o { error }.
  * Prefiere clips verticales de 6 a 40 s y livianos (urlLight) para que la Fábrica los cargue rápido.
  */
-export async function fetchStockReelClip(client = {}, { topic = '', env = process.env, searchStockFn = searchStock, fetchImpl = fetch } = {}) {
+export async function fetchStockReelClip(client = {}, { topic = '', env = process.env, searchStockFn = searchStock, fetchImpl = fetch, verticalizeFn = verticalizeClip } = {}) {
   const key = pixabayKey(env);
   const pexels = pexelsKey(env);
   if (!key && !pexels) return { error: 'Faltan claves de Pexels/Pixabay para buscar videos.' };
@@ -64,6 +87,9 @@ export async function fetchStockReelClip(client = {}, { topic = '', env = proces
   // Las primeras páginas se agotan rápido (29-dic: Modo Vida frenó en 20 reels sin stock nuevo): cuanto más stock
   // usado, más hondo se busca, con azar para no repetir siempre el mismo orden
   const maxPage = Math.min(10, 2 + Math.floor(used.size / 10));
+  // Pixabay no filtra videos por orientación: en nichos como trading casi todo viene horizontal (30-dic: TradeShare
+  // sin reels). Los horizontales del tema quedan de reserva y, si no hay ningún vertical, se recortan a 9:16.
+  const landscape = [];
   for (const { q: raw, lang } of queries) {
     const stockPage = 1 + Math.floor(Math.random() * maxPage);
     let res;
@@ -75,9 +101,13 @@ export async function fetchStockReelClip(client = {}, { topic = '', env = proces
       if (!it?.url || it.id == null || used.has(String(it.id))) return false;
       const d = Number(it.duration) || 0;
       if (d && (d < 6 || d > 40)) return false;
-      if (it.width && it.height && Number(it.width) > Number(it.height)) return false; // solo vertical
       if (!matchesQuery(it, raw)) return false; // tiene que mostrar lo buscado (antes salían caballos para "motivación")
-      return isRelevantStockItem(it, niche); // nada fuera de tema (mismo filtro que las historias)
+      if (!isRelevantStockItem(it, niche)) return false; // nada fuera de tema (mismo filtro que las historias)
+      if (it.width && it.height && Number(it.width) > Number(it.height)) { // horizontal: de reserva
+        if (landscape.length < 6 && !landscape.some(x => x.id === it.id)) landscape.push(it);
+        return false;
+      }
+      return true;
     });
     for (const it of candidates.slice(0, 3)) {
       try {
@@ -90,5 +120,17 @@ export async function fetchStockReelClip(client = {}, { topic = '', env = proces
       } catch { continue; }
     }
   }
-  return { error: 'No encontré un video vertical de stock nuevo para el nicho.' };
+  for (const it of landscape.slice(0, 3)) {
+    try {
+      const resp = await fetchImpl(it.urlLight || it.url, { signal: AbortSignal.timeout(45_000) });
+      if (!resp.ok) continue;
+      const raw = Buffer.from(await resp.arrayBuffer());
+      if (raw.length < 50_000 || raw.length > 60_000_000) continue;
+      const buffer = await verticalizeFn(raw);
+      if (!buffer || buffer.length < 50_000) continue;
+      const stockId = String(it.id);
+      return { buffer, stockId, filename: `stock-${stockId.replace(/[^a-z0-9-]/gi, '')}-9x16.mp4`, durationSec: Math.min(40, Number(it.duration) || 0) || null, source: it.source || (stockId.startsWith('pexels-') ? 'pexels' : 'pixabay'), cropped: true };
+    } catch { continue; }
+  }
+  return { error: 'No encontré un video de stock nuevo para el nicho (ni vertical ni para recortar).' };
 }

@@ -228,13 +228,19 @@ export async function generateAutoCarouselsForClient(client = {}, {
   loadImageFn = null,
   uploadImageFn = null,
   fetchImpl = fetch,
-  apiKey
+  apiKey,
+  // true = si la IA no escribe el texto, no se arma el carrusel (sin «Punto 1 / Punto 2» de relleno)
+  requireAiPlan = false,
+  aiRetries = 2
 } = {}) {
   const folders = findPendingCarouselFolders(client, { onlyGroupId: groupId, excludeAiFolders })
     .slice(0, Math.max(1, Math.min(6, Number(maxPerRun) || 3)));
   const created = [];
   for (const folder of folders) {
-    const plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
+    let plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
+    // El texto de relleno (engine 'local') sale cuando la IA gratuita falla: se reintenta antes de aceptarlo
+    for (let i = 0; plan.engine === 'local' && i < aiRetries; i++) plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
+    if (plan.engine === 'local' && requireAiPlan) continue;
     const rawUrls = folder.items.map(u => u.url).filter(Boolean);
     if (rawUrls.length < 2) continue;
 

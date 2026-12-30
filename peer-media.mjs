@@ -81,7 +81,7 @@ export function peerMediaFallback(kind) {
     const info = peerInfo();
     // 1) Copia en la nube (cloud-media-mirror.mjs): funciona aunque la otra PC esté apagada
     const cloudCopy = info.mirror[mirrorKey(req.originalUrl)]?.url;
-    if (cloudCopy && /^https:\/\/res\.cloudinary\.com\//i.test(cloudCopy)) return res.redirect(302, cloudCopy);
+    if (cloudCopy && /^https:\/\/(res\.cloudinary\.com|lh3\.googleusercontent\.com|drive\.usercontent\.google\.com)\//i.test(cloudCopy)) return res.redirect(302, cloudCopy);
     // 2) La otra PC por la red de la casa (si su puerto está abierto)
     if (!info.peer) return next();
     let url;

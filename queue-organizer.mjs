@@ -14,7 +14,8 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { regimeFor, countsForDay, dayKey, monthlyQuota } from './publishing-regimes.mjs';
+import { regimeFor, countsForDay, dayKey } from './publishing-regimes.mjs';
+import { dailyTargets, contentGapsFor, gapsSummary, isActiveClient } from './karen-agency-vercel/api/_shared/content-gaps.mjs';
 
 export const ORGANIZER_AGENT = { id: 'sofia-mendoza', name: 'Sofía Mendoza', role: 'Organizadora de la cola' };
 const HORIZON_DAYS = 7;
@@ -22,16 +23,8 @@ const LLM_REFRESH_MS = 10 * 60_000;
 const CHAT_THROTTLE_MS = 30 * 60_000;
 const LLM_MARGIN = 15;
 
-/** Ritmo diario contratado por tipo: el cupo del plan (reels/posts por mes, historias por día) o, sin plan, el régimen. */
-export function dailyRateFor(client) {
-  const r = regimeFor(client);
-  const q = monthlyQuota(client);
-  return {
-    reel: q.reel ? q.reel / 30 : r.reels,
-    feed: q.feed ? q.feed / 30 : r.feed,
-    story: q.storyPerDay || r.stories
-  };
-}
+/** Ritmo diario contratado por tipo (ver content-gaps.mjs). */
+export const dailyRateFor = dailyTargets;
 
 /**
  * Cobertura de los próximos días por tipo: `covered` = días de material que alcanzan al ritmo contratado,
@@ -53,6 +46,8 @@ export function coverageFor(client, { now = Date.now(), horizon = HORIZON_DAYS }
     }
     out[kind] = { covered: Math.min(horizon, Math.floor(cum / perDay + 1e-9)), firstGap, need: Math.ceil(perDay * horizon - 1e-9), have: cum };
   }
+  const gaps = contentGapsFor(client, { now });
+  for (const kind of ['reel', 'feed', 'story']) out[kind].bank = gaps[kind];
   return { regime: regimeFor(client).id, ...out };
 }
 
@@ -67,6 +62,13 @@ export function scoreItem(item, cov, { now = Date.now(), lastClientId = '' } = {
   if (c.firstGap === 0) why.push(`hoy le faltan ${k === 'story' ? 'historias' : 'reels'}`);
   else if (c.firstGap < HORIZON_DAYS) why.push(`se queda sin ${k === 'story' ? 'historias' : 'reels'} en ${c.firstGap} día(s)`);
   else why.push('semana cubierta');
+  // Banco de 30 días: cuanto más le falta a la cuenta, antes va (así se completa en orden y no desproporcionado)
+  const bank = c.bank;
+  if (bank?.need) {
+    score += Math.round(30 * bank.missing / bank.need);
+    if (bank.missing) why.push(`le faltan ${bank.missing} para ${bank.need}`);
+    else { score -= 20; why.push('banco lleno'); }
+  }
   const waitedH = Math.max(0, (now - new Date(item.createdAt || now).getTime()) / 3600_000);
   score += Math.min(20, waitedH * 0.5);
   if (waitedH >= 12) why.push(`espera hace ${Math.round(waitedH)} h`);
@@ -172,6 +174,7 @@ export function createQueueOrganizer({ dataDir, callLlm = null, postTeamMessage 
       state.alerts = Object.entries(state.coverage)
         .filter(([, c]) => c.reel?.firstGap === 0 || c.story?.firstGap === 0 || c.feed?.firstGap === 0)
         .map(([n, c]) => `${n}: hoy falta ${['reel', 'feed', 'story'].filter(k => c[k]?.firstGap === 0).map(k => ({ reel: 'reel', feed: 'feed', story: 'historias' })[k]).join(', ')}`);
+      try { state.gaps = gapsSummary(clients, { now }); } catch {}
       state.decidedAt = new Date(now).toISOString();
       state.agent = ORGANIZER_AGENT;
       state.pendingCount = pending.length;
@@ -196,13 +199,15 @@ export function createQueueOrganizer({ dataDir, callLlm = null, postTeamMessage 
      * el turno es de los navegadores (que además fabrican la materia prima de los reels).
      */
     whoseTurn(db, { pendingRender = 0, now = Date.now() } = {}) {
-      const minGap = { reel: HORIZON_DAYS, feed: HORIZON_DAYS };
+      // Días de banco (de 30) de la cuenta más corta en reels y en feed
+      const minGap = { reel: Infinity, feed: Infinity };
       for (const c of db?.clients || []) {
-        if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) continue;
-        const cov = coverageFor(c, { now });
-        minGap.reel = Math.min(minGap.reel, cov.reel.firstGap);
-        minGap.feed = Math.min(minGap.feed, cov.feed.firstGap);
+        if (!isActiveClient(c)) continue;
+        const g = contentGapsFor(c, { now });
+        if (g.reel.perDay) minGap.reel = Math.min(minGap.reel, g.reel.days);
+        if (g.feed.perDay) minGap.feed = Math.min(minGap.feed, g.feed.days);
       }
+      for (const k of ['reel', 'feed']) if (!Number.isFinite(minGap[k])) minGap[k] = 999;
       let turn = 'browser';
       let reason = 'no hay reels listos para renderizar';
       if (pendingRender > 0) {

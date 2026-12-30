@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { readAgencyDB, DATA_DIR, saveAgencyDB } from '../agency-manager.mjs';
 import { DEFAULT_QUEUE_SETTINGS } from '../content-queue.mjs';
+import { gapsSummary } from '../karen-agency-vercel/api/_shared/content-gaps.mjs';
 
 export function mountContentQueueRoutes(app, deps) {
   const {
@@ -22,7 +23,9 @@ export function mountContentQueueRoutes(app, deps) {
       running: deps.contentJobRunning ? { ...deps.contentJobRunning, clientName: names.get(deps.contentJobRunning.clientId) || '' } : null,
       items,
       logs,
-      organizer: queueOrganizer.snapshot()
+      organizer: queueOrganizer.snapshot(),
+      // Lo que le falta a cada cuenta para su banco de 30 días, en el orden en que se completa
+      gaps: gapsSummary(db.clients || [])
     });
   });
 
