@@ -41,3 +41,11 @@ test('mergeMediaMirror: la copia liviana le gana a la completa vieja aunque sea 
   const b = { '/media/a.mp4': { url: CLD('liviana'), at: '2026-12-30T01:00:00Z', preview: true } };
   assert.equal(mergeMediaMirror(a, b)['/media/a.mp4'].url, CLD('liviana'));
 });
+
+import { staleFullCopies } from '../cloud-media-mirror.mjs';
+test('staleFullCopies: solo borra copias completas que ninguna entrada usa', () => {
+  const u = n => `https://res.cloudinary.com/demo/video/upload/v1/karen-studio/${n}.mp4`;
+  const resources = [{ secure_url: u('espejo/a') }, { secure_url: u('espejo/b') }, { secure_url: u('espejo-liviano/c') }];
+  const mirror = { '/media/b.mp4': { url: u('espejo/b') }, '/media/c.mp4': { url: u('espejo-liviano/c'), preview: true } };
+  assert.deepEqual(staleFullCopies(resources, mirror), [u('espejo/a')]);
+});

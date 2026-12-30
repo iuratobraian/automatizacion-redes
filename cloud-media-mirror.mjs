@@ -16,7 +16,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { readAgencyDB, updateAgencyDB, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from './agency-manager.mjs';
-import { uploadToCloudinaryWithFailover } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { uploadToCloudinaryWithFailover, getCloudinaryAccounts, deleteCloudinaryAssetIfConfigured } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 
 const PROJECT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VIDEO_RE = /\.(mp4|mov|m4v|webm)$/i;
@@ -159,7 +159,48 @@ export async function mirrorLocalMediaRound({ logger = console } = {}) {
   }
 }
 
-export function startMediaMirror({ everyMs = 2 * 60_000 } = {}) {
+// ── Limpieza: el 29-dic se subieron copias COMPLETAS a karen-studio/espejo/ antes de pasar a las livianas.
+// Se borra de esa carpeta todo lo que ya no apunta ninguna entrada de mediaMirror (la liviana ya la reemplazó).
+export const FULL_COPY_PREFIX = 'karen-studio/espejo/';
+
+/** Links de la carpeta de copias completas que ya nadie usa. */
+export function staleFullCopies(resources, mirror) {
+  const inUse = new Set(Object.values(mirror || {}).map(v => String(v?.url || '').replace(/^http:/, 'https:')));
+  return resources.map(r => String(r?.secure_url || '')).filter(u => u.includes(`/${FULL_COPY_PREFIX}`) && !inUse.has(u));
+}
+
+async function listFolder(account, type) {
+  const auth = 'Basic ' + Buffer.from(`${account.apiKey}:${account.apiSecret}`).toString('base64');
+  const out = [];
+  let cursor = '';
+  do {
+    const q = new URLSearchParams({ prefix: FULL_COPY_PREFIX, max_results: '500', ...(cursor ? { next_cursor: cursor } : {}) });
+    const r = await fetch(`https://api.cloudinary.com/v1_1/${account.cloudName}/resources/${type}/upload?${q}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) break;
+    const body = await r.json().catch(() => ({}));
+    out.push(...(body.resources || []));
+    cursor = body.next_cursor || '';
+  } while (cursor);
+  return out;
+}
+
+export async function cleanupFullMirrorCopies({ logger = console } = {}) {
+  const mirror = readAgencyDB().mediaMirror || {};
+  let deleted = 0;
+  let found = 0;
+  for (const account of getCloudinaryAccounts(process.env).filter(a => a.apiKey && a.apiSecret)) {
+    for (const type of ['image', 'video']) {
+      const resources = await listFolder(account, type).catch(() => []);
+      found += resources.length;
+      for (const url of staleFullCopies(resources, mirror)) if (await deleteCloudinaryAssetIfConfigured(url)) deleted++;
+    }
+  }
+  if (deleted) logger.log?.(`🧹 [ESPEJO-NUBE] ${deleted} copia(s) completas viejas borradas de Cloudinary (quedan ${found - deleted} en uso hasta que llegue su liviana).`);
+  return { found, deleted };
+}
+
+export function startMediaMirror({ everyMs = 2 * 60_000, cleanup = false } = {}) {
+  if (cleanup) setInterval(() => cleanupFullMirrorCopies().catch(() => {}), 30 * 60_000).unref();
   setTimeout(() => mirrorLocalMediaRound().catch(() => {}), 45_000).unref();
   setInterval(() => mirrorLocalMediaRound().catch(() => {}), everyMs).unref();
 }

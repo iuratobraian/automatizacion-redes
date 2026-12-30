@@ -259,7 +259,7 @@ export function mountPcFleetRoutes(app) {
   });
 
   setTimeout(() => syncBridgeWithCloud().catch(() => {}), 90_000).unref();
-  startMediaMirror();
+  startMediaMirror({ cleanup: isPrincipalPc() }); // limpia Cloudinary una sola PC
   setInterval(checkForCodeUpdate, AUTO_UPDATE_MS).unref();
   setInterval(() => syncBridgeWithCloud().catch(() => {}), SYNC_EVERY_MS).unref();
   console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza sola con la nube cada ${Math.round(SYNC_EVERY_MS / 60_000)} min.`);
