@@ -73,6 +73,28 @@ export async function discoverProfile({ igBusinessId, token, username }, opts) {
   }
 }
 
+/**
+ * Fotos públicas recientes de una cuenta profesional, como data URL (para los reels de regalo).
+ * Solo imágenes que la API oficial entrega; las que fallan o pesan demasiado se saltean.
+ */
+export async function discoverPhotos({ igBusinessId, token, username, max = 6 }, { fetchImpl = fetch } = {}) {
+  const d = await graph(igBusinessId, { fields: `business_discovery.username(${String(username).toLowerCase()}){media.limit(20){media_type,media_url}}`, access_token: token }, { fetchImpl });
+  const urls = (d.business_discovery?.media?.data || []).filter(m => m.media_type !== 'VIDEO' && /^https:\/\//.test(m.media_url || '')).map(m => m.media_url);
+  const out = [];
+  for (const url of urls) {
+    if (out.length >= max) break;
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15_000) });
+      const type = String(res.headers.get('content-type') || '').split(';')[0];
+      if (!res.ok || !/^image\/(jpeg|png|webp)$/.test(type)) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 3_000_000) continue;
+      out.push(`data:${type};base64,${buf.toString('base64')}`);
+    } catch { /* esa foto no se pudo bajar: sigue con las demás */ }
+  }
+  return out;
+}
+
 export function mapDiscovery(u) {
   const items = (u.media?.data || []).map(m => ({
     ts: Math.floor(Date.parse(m.timestamp) / 1000) || 0,

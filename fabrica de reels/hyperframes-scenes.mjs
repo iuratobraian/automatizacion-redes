@@ -204,7 +204,7 @@ export function buildSceneReelHtml(input = {}) {
   const look = input.look === 'clasico' ? 'clasico' : 'moderno';
   const subStyle = SUB_STYLES.includes(input.subStyle) ? input.subStyle : (look === 'moderno' ? 'palabra-activa' : 'clasico');
   const mh = look === 'moderno' ? modernHeadFor(brand, seed) : null;
-  const cfg = { width, height, duration, brand, scenes, handle, seed, subtitles: input.subtitles !== false, progress: input.progressBar !== false, look, subStyle, grain: look === 'moderno' && input.grain !== false };
+  const cfg = { width, height, duration, brand, scenes, handle, seed, subtitles: input.subtitles !== false, progress: input.progressBar !== false, look, subStyle, grain: look === 'moderno' && input.grain !== false, wideHead: mh?.stretch === '125%' };
 
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=${width}, initial-scale=1">
@@ -247,6 +247,7 @@ html,body{width:var(--w);height:var(--h);overflow:hidden;background:var(--bg);co
 .wm{position:absolute;left:0;right:0;bottom:calc(110px*var(--s));text-align:center;font-weight:800;font-size:calc(34px*var(--s));color:var(--soft);letter-spacing:.04em}
 .pg{position:absolute;left:calc(60px*var(--s));right:calc(60px*var(--s));bottom:calc(60px*var(--s));height:calc(8px*var(--s));border-radius:9px;background:rgba(127,127,127,.25);overflow:hidden}
 .pg i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+${input.centered ? '.zone{top:calc(250px*var(--s));height:calc(1360px*var(--s))}' : ''}
 ${mh ? `/* Look moderno */
 :root{--head:${mh.family};--on-accent:${inkOn(brand.accent)}}
 .ttl,.big,.stamp,.kw,.q-mark{font-style:${mh.style};font-weight:${mh.weight};font-stretch:${mh.stretch}}
@@ -282,6 +283,9 @@ const px = n => (n * S).toFixed(1) + 'px';
 const fmt = n => Math.round(n).toLocaleString('es-AR');
 const mk = (cls, html, style) => { const d = document.createElement('div'); if (cls) d.className = cls; if (html != null) d.innerHTML = html; if (style) d.style.cssText = style; return d; };
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Ancho medio de letra del titular: Archivo expandida ocupa mucho más y cortaba las palabras largas en los bordes
+const CHAR_W = CFG.wideHead ? 1.08 : 0.5;
+const wmEl = document.querySelector('.wm');
 const host = document.getElementById('scenes');
 const subEl = document.getElementById('sub');
 const pgEl = document.getElementById('pg');
@@ -294,7 +298,7 @@ const B = {
     const el = mk('scene'); const z = mk('zone'); el.appendChild(z);
     const lines = (d.lines || ['']).slice(0, 5);
     const maxC = Math.max(...lines.map(l => l.length), 6);
-    const size = Math.min(150, 1000 / (maxC * 0.5));
+    const size = Math.min(150, 1000 / (maxC * CHAR_W));
     const rows = lines.map(l => {
       const html = d.accent && l.includes(d.accent) ? esc(l).replace(esc(d.accent), '<em>' + esc(d.accent) + '</em>') : esc(l);
       const r = mk('ttl', html, 'font-size:' + px(size) + ';opacity:0'); z.appendChild(r); return r;
@@ -303,6 +307,28 @@ const B = {
     return { el, update(lt) {
       rows.forEach((r, i) => pop(r, (lt - 0.12 - i * 0.16) / 0.45, 60));
       if (em) { const p = clamp((lt - 0.3 - rows.length * 0.12) / 0.5, 0, 1); em.style.opacity = String(p); em.style.transform = 'translateY(' + (Math.sin(lt * 3.4) * 14 * S).toFixed(1) + 'px) rotate(' + (Math.sin(lt * 2.2) * 0.12).toFixed(3) + 'rad) scale(' + (0.4 + 0.6 * eb(p)).toFixed(3) + ')'; }
+    } };
+  },
+  // Foto a pantalla completa con texto encima (fotos del propio negocio). Solo imágenes incrustadas (data:)
+  photo(d) {
+    const el = mk('scene');
+    const box = mk('', null, 'position:absolute;inset:-4%;overflow:hidden');
+    const img = document.createElement('img');
+    img.alt = '';
+    if (/^data:image\\/(jpeg|png|webp);base64,/i.test(String(d.src || ''))) img.src = d.src;
+    img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+    box.appendChild(img);
+    el.append(box, mk('', null, 'position:absolute;inset:-4%;background:linear-gradient(180deg,rgba(0,0,0,.18) 20%,rgba(0,0,0,.2) 45%,rgba(0,0,0,.72) 82%)'));
+    const z = mk('zone', null, 'justify-content:flex-end'); el.appendChild(z);
+    const lines = (d.lines || []).slice(0, 5);
+    const size = Math.min(140, 1000 / (Math.max(6, ...lines.map(l => l.length)) * Math.max(0.56, CHAR_W)));
+    const rows = lines.map(l => {
+      const html = d.accent && l.includes(d.accent) ? esc(l).replace(esc(d.accent), '<em>' + esc(d.accent) + '</em>') : esc(l);
+      const r = mk('ttl', html, 'font-size:' + px(size) + ';opacity:0;color:#fff;text-shadow:0 ' + px(6) + ' ' + px(26) + ' rgba(0,0,0,.45)'); z.appendChild(r); return r;
+    });
+    return { el, update(lt, dur) {
+      img.style.transform = 'scale(' + (1.04 + 0.08 * clamp(lt / dur, 0, 1)).toFixed(4) + ')';
+      rows.forEach((r, i) => pop(r, (lt - 0.2 - i * 0.16) / 0.45, 60));
     } };
   },
   // Palabras de impacto: frase corta que entra palabra por palabra, gigante, con la clave resaltada
@@ -596,6 +622,7 @@ function seekTo(t) {
   b2.style.transform = 'translate(' + (Math.cos(t * 0.45) * -70 * S).toFixed(1) + 'px,' + (Math.sin(t * 0.35) * 50 * S + kick * 80 * S).toFixed(1) + 'px) scale(' + (1 + kick * 0.2).toFixed(3) + ')';
   built.forEach(b => { b.o.el.style.display = (b === active || b === prev) ? 'block' : 'none'; });
   active.o.update(lt, dur);
+  if (wmEl) wmEl.style.color = active.s.type === 'photo' ? '#fff' : ''; // sobre una foto, el @ en blanco
   // Cámara: acercamiento lento dentro de cada escena (nunca queda quieta)
   const drift = ' scale(' + (1 + 0.035 * clamp(lt / dur, 0, 1)).toFixed(4) + ')';
   if (inTx) {

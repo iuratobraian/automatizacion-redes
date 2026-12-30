@@ -57,11 +57,13 @@
     const today = dayKey(Date.now());
     const foundToday = ps.filter(p => p.foundAt && dayKey(p.foundAt) === today);
     const maps = foundToday.filter(p => where(p) === 'Google Maps').length;
-    const contactedAll = ps.filter(p => ['contacted', 'replied', 'client'].includes(p.status));
-    const rate = pctOf(replied.length + by('client').length, contactedAll.length);
+    // Los descartados después de escribirles también cuentan: sacarlos inflaba la tasa
+    const didReply = (p) => Boolean(p.repliedAt) || ['replied', 'client'].includes(p.status);
+    const contactedAll = ps.filter(p => p.contactedAt || p.manualContactAt || ['contacted', 'replied', 'client'].includes(p.status));
+    const rate = pctOf(contactedAll.filter(didReply).length, contactedAll.length);
     const weekAgo = Date.now() - 7 * 86400000;
     const weekSent = contactedAll.filter(p => new Date(p.contactedAt || p.manualContactAt || 0).getTime() >= weekAgo);
-    const weekReplied = weekSent.filter(p => p.status !== 'contacted').length;
+    const weekReplied = weekSent.filter(didReply).length;
     const now = new Date();
     const altas = (g('overview')?.clients || []).filter(c => { const t = new Date(c.createdAt || 0); return t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth(); }).length;
     const gl = goal();
@@ -140,6 +142,7 @@
       S.below = below;
       below.innerHTML = r.below;
     }
+    window.KSProspectWork?.sync();
   }
   function openTool(filter, username) {
     const st = g('state');
@@ -197,5 +200,5 @@
     }
     paint();
   }
-  window.KSProspects = { mount, paint };
+  window.KSProspects = { mount, paint, openFolder: openTool };
 })();

@@ -10631,7 +10631,7 @@
           <div class="pfx-row">${tipBtn('regen', 'autorenew', 'Generar otro mensaje')}${tipBtn('copy', 'content_copy', 'Copiar mensaje', 'pri')}</div></div>
         ${p.country === 'BR' ? '<span class="pfx-label c-sec">En portugués</span>' : ''}
         <textarea data-msg rows="7" aria-label="Mensaje para enviar por DM">${E(p.message || '')}</textarea>
-        <span class="pfx-muted">Se guarda solo al salir del cuadro. Es el que sale en la ronda de DMs (o copialo y mandalo a mano).</span>
+        <span class="pfx-muted">Se guarda solo al salir del cuadro. Si lo escribís vos, o si el regalo está listo, la ronda lo manda tal cual; si no, la IA lo varía un poco.</span>
         <label class="pfx-label" style="display:flex;flex-direction:column;gap:4px">Nota interna
           <input data-note type="text" value="${E(p.note || '')}" placeholder="Ej.: respondió que en marzo, llamar al local…" /></label>
         ${p.sentMessage ? `<span class="pfx-muted">${ic('outgoing_mail')} Enviado: ${E(p.sentMessage)}</span>` : ''}
@@ -10663,7 +10663,7 @@
         </section>
         <div class="pfx-grid">
           <div class="pfx-col">${xray}${diagCard}</div>
-          <div class="pfx-col">${servCard}${msgCard}</div>
+          <div class="pfx-col">${window.KSProspectWork?.giftCard(p) || ''}${msgCard}${servCard}</div>
         </div>
       </div>`;
     }
@@ -13628,8 +13628,9 @@
 <script src="/agency-assets/pwa.js?v=20261230b"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261229e"></script>
-<script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
+<script src="/agency-assets/admin-design.js?v=20261230a"></script>
+<script src="/agency-assets/admin-prospects-work.js?v=20261230a"></script>
+<script src="/agency-assets/admin-prospects.js?v=20261230a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
 <script src="/agency-assets/admin-dibujos.js?v=20261229a"></script>
 <script src="/agency-assets/admin-sala.js?v=20261227d"></script>

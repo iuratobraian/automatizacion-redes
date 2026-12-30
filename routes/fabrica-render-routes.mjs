@@ -17,6 +17,8 @@ export function mountFabricaRenderRoutes(app, deps) {
   const {
     fabricaReelsDir, __dirname, agencyPublicDir
   } = deps;
+  let ffmpegPath = '';
+  let renderSceneReel = null; // render de escenas a MP4, para quien lo necesite fuera de la Fábrica (regalo de prospectos)
   if (fs.existsSync(fabricaReelsDir)) {
     app.use('/fabrica-de-reels', express.static(fabricaReelsDir));
     const hfDir = path.join(fabricaReelsDir, 'hyperframes-projects');
@@ -387,6 +389,8 @@ export function mountFabricaRenderRoutes(app, deps) {
       return { ...result, filePath: path.join(hfRendersDir, result.storedFilename) };
     };
     mountMotionAutoRoutes(app, { renderSceneReelMp4 });
+    renderSceneReel = renderSceneReelMp4;
+    ffmpegPath = getHfFfmpeg() || 'ffmpeg';
   }
 
   // Rutas HTML limpias
@@ -415,4 +419,5 @@ export function mountFabricaRenderRoutes(app, deps) {
   app.get(['/servicios', '/servicios/*'], (req, res) => {
     res.sendFile(path.join(agencyPublicDir, 'servicios.html'));
   });
+  return { renderSceneReelMp4: renderSceneReel, ffmpegPath };
 }

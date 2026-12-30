@@ -3249,7 +3249,7 @@
   };
   function renderPage(k) {
     const p = PAGES[k];
-    if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div><div id="ksSetterStatsMount"></div></main>`;
+    if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div><div id="ksProspectWork"></div><div id="ksSetterStatsMount"></div></main>`;
     if (k === 'sala') return `<main class="ksd-main ksx-main"><div id="ksSalaMount"></div></main>`;
     if (k === 'publicidad') return `<main class="ksd-main ksx-main"><div id="ksAdsMount"></div></main>`;
     if (k === 'agencia') {

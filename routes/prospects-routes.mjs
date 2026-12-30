@@ -58,7 +58,7 @@ export function mountProspectsRoutes(app, deps) {
       if (!p.services) { p.services = recommendServices(p, p.flags || {}); migrated = true; }
       if (p.messageVersion !== MESSAGE_VERSION && !p.messageEdited && ['new', 'approved'].includes(p.status)) {
         p.services = recommendServices(p, p.flags || {});
-        p.message = buildOutreachMessage(p, agencyName, { variant: p.messageVariant || 0 });
+        p.message = buildOutreachMessage(p, agencyName, { variant: p.messageVariant || 0, senderName: db.settings?.agencySenderName || '' });
         p.messageVersion = MESSAGE_VERSION;
         migrated = true;
       }

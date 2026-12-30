@@ -38,6 +38,7 @@ import { mountMetaOnboardingRoutes } from './routes/meta-onboarding-routes.mjs';
 import { mountClientCrudCommentsRoutes } from './routes/client-crud-comments-routes.mjs';
 import { mountBrowserProfileRoutes } from './routes/browser-profile-routes.mjs';
 import { mountProspectsRoutes } from './routes/prospects-routes.mjs';
+import { mountProspectGiftRoutes } from './routes/prospect-gift-routes.mjs';
 import { mountProspectHuntDmsApi } from './routes/prospect-hunt-dms-api.mjs';
 import { mountProspectRoundsBotsRoutes } from './routes/prospect-rounds-bots-routes.mjs';
 import { mountFactoryHelpers } from './routes/factory-helpers.mjs';
@@ -432,7 +433,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     spawnTikTokPublisherForPost: (...args) => spawnTikTokPublisherForPost(...args), agencyAssetsDir
   });
   // Fábrica de Reels: render HyperFrames/ffmpeg, voz y páginas del portal → routes/fabrica-render-routes.mjs
-  mountFabricaRenderRoutes(app, {
+  const { renderSceneReelMp4, ffmpegPath } = mountFabricaRenderRoutes(app, {
     fabricaReelsDir, __dirname, agencyPublicDir
   });
   // Portal del cliente: tema, precios, presupuestos, login, Instagram y cuenta → routes/client-account-routes.mjs
@@ -554,6 +555,8 @@ export function mountAgencyRoutes(app, orchestrator) {
   } = mountProspectsRoutes(app, {
     activeProcesses, signMetaOAuthState, verifyMetaOAuthState
   });
+  // Prospectos: el regalo (3 reels antes de escribir), agenda del día y estadísticas → routes/prospect-gift-routes.mjs
+  mountProspectGiftRoutes(app, { renderSceneReelMp4, ffmpegPath, hotScore: AP_HOT_SCORE });
   // Caza de prospectos y DMs por API (sincronizar y responder sin leer) → routes/prospect-hunt-dms-api.mjs
   const {
     startAgencyProspectHunt, syncClientDmsViaApi, autoReplyUnreadDmsViaApi

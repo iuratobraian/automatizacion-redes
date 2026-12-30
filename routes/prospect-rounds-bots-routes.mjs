@@ -10,6 +10,9 @@ import { buildOutreachMessage, MESSAGE_VERSION } from '../prospect-search-plan.m
 import { localDay, isFollowUpDue, buildFollowUpMessage, personalizeProspectMessageWithAI } from '../prospect-messages.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
+import { giftReady } from '../prospect-gift.mjs';
+import { applyProspectStatus, contactAt, PROSPECT_STATUSES } from '../prospect-pipeline.mjs';
+import { removeGiftFiles } from './prospect-gift-routes.mjs';
 
 export function mountProspectRoundsBotsRoutes(app, deps) {
   const {
@@ -51,16 +54,16 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
     const p = (db.agencyProspects || []).find(x => x.username === req.params.username);
     if (!p) return res.status(404).json({ success: false, error: 'Prospecto no encontrado' });
     const { status, message, note } = req.body || {};
-    if (status && ['new', 'approved', 'contacted', 'replied', 'client', 'discarded'].includes(status)) {
-      // Contacto a mano (copiar y pegar): queda registrado sin descontar del tope diario de la ronda de DMs
-      if (status === 'contacted' && p.status !== 'contacted' && !p.contactedAt) p.manualContactAt = new Date().toISOString();
-      p.status = status;
-    }
     if (message !== undefined && String(message).slice(0, 900) !== p.message) {
       p.message = String(message).slice(0, 900);
       p.messageEdited = true; // editado a mano: no se reescribe solo
     }
     if (note !== undefined) p.note = String(note).slice(0, 300);
+    if (status && PROSPECT_STATUSES.includes(status) && status !== p.status) {
+      // Contacto a mano (copiar y pegar): queda registrado, con su texto, sin descontar del tope diario de la ronda de DMs
+      if (['contacted', 'replied', 'client'].includes(status) && !contactAt(p)) { p.contactedWithGift = giftReady(p); p.sentMessage = p.message || ''; }
+      applyProspectStatus(p, status);
+    }
     saveAgencyDB(db);
     res.json({ success: true, prospect: p });
   });
@@ -71,7 +74,7 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
     const p = (db.agencyProspects || []).find(x => x.username === req.params.username);
     if (!p) return res.status(404).json({ success: false, error: 'Prospecto no encontrado' });
     p.messageVariant = (Number(p.messageVariant) || 0) + 1;
-    p.message = buildOutreachMessage(p, db.settings?.agencyName || 'Karen Studio', { variant: p.messageVariant });
+    p.message = buildOutreachMessage(p, db.settings?.agencyName || 'Karen Studio', { variant: p.messageVariant, senderName: db.settings?.agencySenderName || '' });
     p.messageVersion = MESSAGE_VERSION;
     p.messageEdited = false;
     saveAgencyDB(db);
@@ -82,6 +85,7 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
     const db = readAgencyDB();
     db.agencyProspects = (db.agencyProspects || []).filter(x => x.username !== req.params.username);
     saveAgencyDB(db);
+    removeGiftFiles(req.params.username);
     res.json({ success: true });
   });
 
@@ -152,7 +156,9 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
           const rawText = target.isFollowUp
             ? buildFollowUpMessage(target, agencyName)
             : (target.message?.trim() || buildAgencyDm(target, agencyName));
-          const text = await personalizeProspectMessageWithAI({
+          // El mensaje del regalo y el que escribiste a mano salen tal cual los viste; el resto lo varía la IA
+          const verbatim = giftReady(target) || (!target.isFollowUp && target.messageEdited);
+          const text = verbatim ? rawText : await personalizeProspectMessageWithAI({
             prospect: { ...target, __db: readAgencyDB() },
             agencyName,
             baseMessage: rawText,
@@ -196,7 +202,7 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
             // Si durante el envío lo marcaste como respondido/cliente/descartado, no se pisa ese estado
             const sentAt = new Date().toISOString();
             if (code === 0 && target.isFollowUp) Object.assign(p, { followUpSentAt: sentAt, followUpMessage: text, followUpCount: (Number(p.followUpCount) || 0) + 1, lastError: '' });
-            else if (code === 0) Object.assign(p, { ...(p.status === 'approved' ? { status: 'contacted' } : {}), contactedAt: sentAt, sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
+            else if (code === 0) Object.assign(p, { ...(p.status === 'approved' ? { status: 'contacted' } : {}), contactedAt: sentAt, contactedWithGift: giftReady(target), channel: 'instagram', sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
             else p.lastError = `El envío falló: ${lastLine.slice(0, 220) || `código ${code}`}`;
             saveAgencyDB(fresh);
           }

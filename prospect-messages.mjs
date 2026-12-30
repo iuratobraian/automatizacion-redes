@@ -7,6 +7,7 @@ import { SERVICES, recommendServices, classifyWebPresence, classifyBusinessModel
 import { callFreeLlmApi } from './llm-router.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { buildSetterCoachingHint } from './setter-analytics.mjs';
+import { giftReady, buildGiftFirstMessage, buildGiftFollowUp } from './prospect-gift.mjs';
 
 export const MESSAGE_VERSION = 3;
 
@@ -35,7 +36,7 @@ export function personFirstName(fullName = '', username = '') {
 }
 
 /** Nombre limpio del negocio (o '' si no hay un nombre de marca claro). */
-function businessName(p) {
+export function businessName(p) {
   const raw = String(p.fullName || '').trim();
   if (!raw || raw.includes('_')) return '';
   if (personFirstName(raw, p.username)) return '';
@@ -275,7 +276,9 @@ const TXT = {
  * Mensaje personalizado y distinto para cada prospecto.
  * variant: 0 = el de siempre para ese usuario; 1, 2, … = otras versiones ("🔄 Otro mensaje").
  */
-export function buildOutreachMessage(p, agencyName = 'Karen Studio', { variant = 0 } = {}) {
+export function buildOutreachMessage(p, agencyName = 'Karen Studio', { variant = 0, senderName = '' } = {}) {
+  // Con los reels de regalo ya hechos, el mensaje es otro: corto, de persona a persona y con el regalo
+  if (giftReady(p)) return buildGiftFirstMessage(p, { senderName, agencyName, variant });
   const lang = (p.country || detectCountry(p)) === 'BR' ? 'pt' : 'es';
   const t = TXT[lang];
   const seed = `${String(p.username || '').toLowerCase()}#${variant}`;
@@ -390,6 +393,7 @@ const FOLLOW_TXT = {
 
 /** Segundo mensaje corto (ES/PT), distinto por usuario. */
 export function buildFollowUpMessage(p, agencyName = 'Karen Studio', { variant = 0 } = {}) {
+  if (giftReady(p)) return buildGiftFollowUp(p);
   const lang = (p.country || detectCountry(p)) === 'BR' ? 'pt' : 'es';
   const t = FOLLOW_TXT[lang];
   const seed = `${String(p.username || '').toLowerCase()}#fu${variant}`;
