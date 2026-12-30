@@ -269,6 +269,17 @@
       </div></section>`;
   }
 
+  /** De qué trata y qué dijo la revisión del guion (solo mientras se puede corregir). */
+  function review(h) {
+    const trata = h.story?.logline ? `<p style="margin:0;font-size:13px">${esc(h.story.logline)}</p>` : '';
+    if (!['borrador', 'error'].includes(h.estado) || !h.calidad) return trata;
+    const nota = h.calidad.nota != null ? ` · ${esc(h.calidad.nota)}/10` : '';
+    const chip = h.calidad.aprobado === false ? `<span class="chip" style="color:#b91c1c">⚠️ Conviene corregirlo${nota}</span>`
+      : h.calidad.nota != null ? `<span class="chip ok">✓ Se entiende${nota}</span>` : '<span class="chip">Sin prueba de lectura (la IA no respondió)</span>';
+    return `${trata}<div class="chips">${chip}</div>${h.calidad.entendi ? `<p class="muted" style="margin:0">👀 Quien lo ve por primera vez entiende: ${esc(h.calidad.entendi)}</p>` : ''}
+      ${(h.revision || []).length ? `<ul class="muted" style="margin:0;padding-left:18px">${h.revision.slice(0, 5).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
+  }
+
   function episode(d, h) {
     const st = h.story || {};
     const serie = (d.series || []).find(s => s.id === h.serieId);
@@ -281,7 +292,7 @@
       : h.urls?.clips?.length ? `<video controls preload="metadata" src="${esc(media(h.urls.clips[h.urls.clips.length - 1]))}"></video>`
       : `<div style="padding:20px;text-align:center"><div style="font-size:40px">${active ? '🎬' : '📝'}</div><div class="muted" style="color:#ddd">${active ? 'Flow está animando…' : 'Guion listo para revisar'}</div></div>`;
     const scenes = (st.escenas || []).map((e, i) => edit
-      ? `<div class="scene"><b style="font-size:12px">Escena ${i + 1}</b><textarea class="field" rows="2" data-esc="${i}" data-k="accion">${esc(e.accion)}</textarea><textarea class="field" rows="2" data-esc="${i}" data-k="dialogo" placeholder="Diálogo">${esc(e.dialogo || e.narracion || '')}</textarea></div>`
+      ? `<div class="scene"><b style="font-size:12px">Escena ${i + 1}</b><textarea class="field" rows="5" data-esc="${i}" data-k="accion">${esc(e.accion)}</textarea><textarea class="field" rows="2" data-esc="${i}" data-k="dialogo" placeholder="Diálogo">${esc(e.dialogo || e.narracion || '')}</textarea>${e.fin ? `<textarea class="field" rows="2" data-esc="${i}" data-k="fin" aria-label="Cómo termina la escena ${i + 1}" title="Último cuadro: la escena siguiente arranca acá">${esc(e.fin)}</textarea>` : ''}</div>`
       : `<div class="scene"><span style="font-size:12.5px"><b>${i + 1}.</b> ${esc(e.accion)}</span>${e.dialogo || e.narracion ? `<span class="muted">💬 ${esc(e.dialogo || e.narracion)}</span>` : ''}</div>`).join('');
     const actions = [];
     if (['borrador', 'error'].includes(h.estado)) {
@@ -306,6 +317,7 @@
         ${(h.avisos || []).length ? `<p class="muted" style="margin:0">ℹ️ ${esc(h.avisos[h.avisos.length - 1])}</p>` : ''}
         ${h.publicacion ? `<div class="chips">${['reel', 'historia', 'feed', 'youtube'].map(k => pieceChip(k, pub[k])).join('')}${pub.reel?.tiktok ? `<span class="chip ${pub.reel.tiktok.estado === 'published' ? 'ok' : 'wait'}">${pub.reel.tiktok.estado === 'published' ? '✓' : '🕒'} TikTok</span>` : ''}</div>` : ''}
         ${m ? `<div class="chips"><span class="chip">👁 ${fmt(m.views)}</span><span class="chip">❤ ${fmt(m.likes)}</span><span class="chip">💬 ${fmt(m.comments)}</span></div>` : ''}
+        ${review(h)}
         <details ${edit ? 'open' : ''}><summary class="muted" style="cursor:pointer">Guion (${(st.escenas || []).length} escenas)</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${scenes}${st.caption ? `<p class="muted" style="margin:0">📝 ${esc(st.caption)}</p>` : ''}</div></details>
         <div class="row">${actions.join('')}</div>
       </div></article>`;
@@ -461,7 +473,7 @@
     guardar: el => {
       const h = findH(el.dataset.id); if (!h) return;
       const story = JSON.parse(JSON.stringify(h.story));
-      S.root.querySelectorAll('[data-esc]').forEach(t => { const e = story.escenas[Number(t.dataset.esc)]; if (!e) return; if (t.dataset.k !== 'dialogo') e.accion = t.value; else if (e.dialogo || !e.narracion) e.dialogo = t.value; else e.narracion = t.value; });
+      S.root.querySelectorAll('[data-esc]').forEach(t => { const e = story.escenas[Number(t.dataset.esc)]; if (!e) return; if (t.dataset.k === 'fin') e.fin = t.value; else if (t.dataset.k !== 'dialogo') e.accion = t.value; else if (e.dialogo || !e.narracion) e.dialogo = t.value; else e.narracion = t.value; });
       S.editing = null;
       return run(`s${h.id}`, () => call(`${base()}/historia/${encodeURIComponent(h.id)}`, 'PUT', { story }), '💾 Guardado');
     },

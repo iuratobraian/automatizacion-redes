@@ -93,7 +93,7 @@ export function metricsOf(post) {
   const likes = n(post.metrics?.likes ?? post.likes);
   const comments = n(post.metrics?.comments ?? post.comments);
   if (views == null && !likes && !comments) return null;
-  return { views, likes, comments, reach: n(post.reach), shares: n(post.shares), at: post.metrics?.collectedAt || post.metricsUpdatedAt || null };
+  return { views, likes, comments, reach: n(post.reach), shares: n(post.shares), ...(n(post.avgWatchSec) ? { avgWatchSec: n(post.avgWatchSec) } : {}), at: post.metrics?.collectedAt || post.metricsUpdatedAt || null };
 }
 
 /** Resumen de resultados para decidir cada cuánto publicar: promedio por capítulo y mejor día/hora. */

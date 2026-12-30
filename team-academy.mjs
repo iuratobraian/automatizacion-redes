@@ -17,6 +17,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { SCRIPT_RULES, SERIES_RULES } from './cartoon-script-rules.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -75,14 +76,10 @@ export const ROLE_CRAFT = {
     'En Meta AI Videos, revisá siempre títulos y frases recientes del cliente para no repetir ni reciclar escenas.',
     'El cierre pide UNA acción concreta y fácil (palabra clave en comentarios, guardar, seguir para la parte 2), no tres.'
   ],
+  // Mismas reglas que usa el guionista: se editan en cartoon-script-rules.mjs
   cartoon_showrunner: [
-    'Acción física y movimiento real: prohibido un personaje quieto hablando a cámara. Cada escena tiene desplazamiento, utilería, humor visual, reacciones exageradas y cámara en movimiento.',
-    'Elenco compartido con foto propia: para secundarios usá EXCLUSIVAMENTE los personajes disponibles del elenco de 10 avatares con su nombre exacto (Alex, Nico, Luna, Camila, Bea, Mateo, Sofi, Lucas, Valen, Tomi). Prohibido inventar nombres nuevos sin imagen.',
-    'Continuidad cinematográfica por modo Fotogramas → Inicio: cada escena continúa desde el último cuadro de la anterior con movimientos suaves (paneo, seguimiento, dolly-in), sin cortes secos ni teletransportar personajes.',
-    'Arco de serie real: recordá capítulos anteriores, sostené dinámicas y chistes recurrentes entre personajes, y cerrá cada episodio con un guiño o cliffhanger que dé ganas de ver el próximo.',
-    'Gancho visual en ≤ 2 s en plena acción: arrancá siempre en el medio de un problema o situación absurda cotidiana, nunca con saludos ni discursos.',
-    'Diálogos ágiles, picantes y naturales en español latino que dejen respirar los gags visuales.',
-    'Cero textos, subtítulos, logos ni marcas en pantalla; antes de entregar verificá coherencia de reparto, acción y ritmo.'
+    'Elenco con foto propia: los secundarios salen EXCLUSIVAMENTE del elenco de 10 avatares, con su nombre exacto (Alex, Nico, Luna, Camila, Bea, Mateo, Sofi, Lucas, Valen, Tomi).',
+    ...[...SCRIPT_RULES, ...SERIES_RULES].map(r => `${r.titulo}: ${r.texto}`)
   ],
   viral_researcher: [
     'Un patrón viral se describe con 4 piezas: gancho (primeros 2 s), formato visual, emoción dominante y motivo para guardar/compartir.',
