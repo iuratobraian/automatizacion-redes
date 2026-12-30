@@ -32,8 +32,10 @@ export function mountPublisherBots(app, deps) {
     (async () => {
       const dbSnap = readAgencyDB();
       const sources = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1 ? post.mediaUrls : [post.mediaUrl];
+      // La nube corta a los 60 s: solo si publica esta PC (que espera hasta 6 min) van videos más pesados
+      const viaCloud = useMetaDirect && !client.metaInstagram?.accessToken;
       const mediaUrls = [];
-      for (const u of sources) mediaUrls.push(await ensurePublicMediaUrl(u));
+      for (const u of sources) mediaUrls.push(await ensurePublicMediaUrl(u, { postType, viaCloud }));
       const caption = [post.caption, post.cta].filter(Boolean).join('\n\n');
 
       if (useMetaDirect) {
@@ -87,7 +89,8 @@ export function mountPublisherBots(app, deps) {
               videoUrl,
               items,
               shareToFeed: true,
-              apiVersion: meta.apiVersion
+              apiVersion: meta.apiVersion,
+              containerAttempts: 120
             });
           },
           publishCloud: publishViaCloud,

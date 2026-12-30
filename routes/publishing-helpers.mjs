@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import { DATA_DIR, readAgencyDB, saveAgencyDB } from '../agency-manager.mjs';
 import { isGooglePhotosUrl, publishableGooglePhotosUrl } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { uploadToCloudinaryWithFailover, isCloudinaryDisabled } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
-import { ensurePublishableVideo } from '../video-compat.mjs';
+import { ensurePublishableVideo, publishMaxBytes } from '../video-compat.mjs';
 import { uploadToPublicDrive, uploadRemoteToPublicDrive, cloudinaryUrlIsDenied } from '../public-drive-upload.mjs';
 import { localCopyForCloudUrl } from '../cloud-local-copy.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
@@ -166,7 +166,7 @@ export function mountPublishingHelpers(app, deps) {
 
   // La API necesita un link público: lo que está solo en la PC se sube antes al Drive de la agencia
   // (carpeta pública que se limpia sola). Cloudinary solo si no está apagado (CLOUDINARY_DISABLED=1).
-  async function ensurePublicMediaUrl(url) {
+  async function ensurePublicMediaUrl(url, { postType = '', viaCloud = false } = {}) {
     const raw = String(url || '').trim();
     const cloudinaryOff = isCloudinaryDisabled(process.env);
     // Google Fotos: el video se copia a Drive/Cloudinary (si no, Instagram recibe una captura) y la foto va grande
@@ -202,8 +202,11 @@ export function mountPublishingHelpers(app, deps) {
     }
     if (!local || !fs.existsSync(local)) throw new Error(`No encuentro el archivo para subir: ${raw.slice(0, 80)}`);
     const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(local);
-    // Videos largos o en VP9 (export de la Fábrica): se pasan a H.264 de menos de 100 MB antes de subir
-    if (isVideo) local = (await ensurePublishableVideo(local, { log: m => console.log(`[PUBLICAR] ${m}`) })).path;
+    // Videos en VP9 (export de la Fábrica) o demasiado pesados: se pasan a H.264. Para Drive el tope es alto
+    // (se cuida la calidad); recién si hay que caer en Cloudinary se achica a menos de 100 MB.
+    const source = local;
+    const log = m => console.log(`[PUBLICAR] ${m}`);
+    if (isVideo) local = (await ensurePublishableVideo(source, { maxBytes: publishMaxBytes(postType, { viaCloud }), log })).path;
     const name = path.basename(local);
     // Primero el Drive de la agencia (carpeta pública que se limpia sola); si falla y está prendido, Cloudinary
     try {
@@ -214,6 +217,7 @@ export function mountPublishingHelpers(app, deps) {
       if (cloudinaryOff) throw new Error(`Google Drive no tomó "${name}": ${e.message}`);
       console.warn(`[PUBLICAR] Drive no tomó "${name}" (${e.message}); pruebo Cloudinary.`);
     }
+    if (isVideo) local = (await ensurePublishableVideo(source, { log })).path;
     const size = fs.statSync(local).size;
     if (size > (isVideo ? 100 : 10) * 1024 * 1024) throw new Error(`"${name}" pesa ${Math.round(size / 1048576)} MB: el límite gratis de Cloudinary es ${isVideo ? 100 : 10} MB.`);
     const up = await uploadToCloudinaryWithFailover({

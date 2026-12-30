@@ -607,7 +607,8 @@ export async function publishToInstagram({
   shareToFeed = true,
   coverUrl = '',
   thumbOffset,
-  apiVersion = DEFAULT_API_VERSION
+  apiVersion = DEFAULT_API_VERSION,
+  containerAttempts // cuántas veces consultar (cada 3 s) si Instagram terminó de procesar; por defecto 30
 }) {
   if (!accessToken) throw new Error('Falta accessToken de Instagram.');
 
@@ -629,7 +630,7 @@ export async function publishToInstagram({
         videoUrl: item.videoUrl,
         isCarouselItem: true
       });
-      await waitForContainerReady({ accessToken, creationId: childId, apiVersion });
+      await waitForContainerReady({ accessToken, creationId: childId, apiVersion, maxAttempts: containerAttempts });
       childIds.push(childId);
     }
 
@@ -646,7 +647,7 @@ export async function publishToInstagram({
       throw new Error('Meta no devolvió ID para el contenedor del carrusel.');
     }
     topContainerId = String(carouselRes.id);
-    await waitForContainerReady({ accessToken, creationId: topContainerId, apiVersion });
+    await waitForContainerReady({ accessToken, creationId: topContainerId, apiVersion, maxAttempts: containerAttempts });
   } else {
     const mediaType = normalizedKind === 'story' ? 'STORIES' : undefined;
     topContainerId = await createSingleContainer({
@@ -661,7 +662,7 @@ export async function publishToInstagram({
       coverUrl,
       thumbOffset
     });
-    await waitForContainerReady({ accessToken, creationId: topContainerId, apiVersion });
+    await waitForContainerReady({ accessToken, creationId: topContainerId, apiVersion, maxAttempts: containerAttempts });
   }
 
   const published = await graphRequest(`${apiVersion}/${igUserId}/media_publish`, {

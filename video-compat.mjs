@@ -133,6 +133,14 @@ export async function ensureInstagramMp4(inputPath, opts = {}) {
   throw new Error(`No se pudo convertir ${path.basename(inputPath)} a H.264: ${lastErr?.message?.split('\n').slice(-2).join(' ') || 'ffmpeg falló'}`);
 }
 
+// Topes al publicar. Instagram acepta reels de hasta 300 MB e historias de hasta 100 MB; Cloudinary gratis, 100 MB.
+export const MAX_PUBLISH_BYTES = 280 * 1024 * 1024;
+export const MAX_SMALL_PUBLISH_BYTES = 95 * 1024 * 1024;
+/** Tope para subir por Drive según el tipo de publicación. Por la nube queda el chico: corta a los 60 s. */
+export function publishMaxBytes(postType, { viaCloud = false } = {}) {
+  return postType === 'story' || viaCloud ? MAX_SMALL_PUBLISH_BYTES : MAX_PUBLISH_BYTES;
+}
+
 /** Bitrate de video (kbps) para que `durationSec` de video + audio de 128k entren en `maxBytes` con margen. */
 export function videoKbpsForSize(maxBytes, durationSec) {
   const secs = Math.max(1, Number(durationSec) || 1);
@@ -141,18 +149,20 @@ export function videoKbpsForSize(maxBytes, durationSec) {
 }
 
 /**
- * Video listo para publicar por la API: H.264/AAC y de hasta `maxBytes` (Cloudinary gratis acepta 100 MB).
+ * Video listo para publicar por la API: H.264/AAC y de hasta `maxBytes`.
  * Los videos largos que exporta la Fábrica salen en VP9 y pesan cientos de MB: se recomprimen con el
- * bitrate justo para entrar. El resultado queda al lado del original (`<nombre>_ig.mp4`) y se reutiliza.
+ * bitrate justo para entrar. El resultado queda al lado del original (`<nombre>_ig.mp4`, o `_ighd.mp4` con el tope grande) y se reutiliza.
  * @returns {Promise<{ path: string, converted: boolean }>}
  */
-export async function ensurePublishableVideo(inputPath, { maxBytes = 95 * 1024 * 1024, log = () => {} } = {}) {
+export async function ensurePublishableVideo(inputPath, { maxBytes = MAX_SMALL_PUBLISH_BYTES, log = () => {} } = {}) {
   const probe = await probeVideo(inputPath);
   const issues = instagramIssues(probe);
   const size = fs.statSync(inputPath).size;
   if (!issues.length && size <= maxBytes) return { path: inputPath, converted: false };
 
-  const outPath = path.join(path.dirname(inputPath), `${path.basename(inputPath).replace(/\.[^.]+$/, '')}_ig.mp4`);
+  // Cada tope tiene su archivo: la copia chica (Cloudinary) nunca se reutiliza para Drive
+  const suffix = maxBytes > MAX_SMALL_PUBLISH_BYTES ? '_ighd' : '_ig';
+  const outPath = path.join(path.dirname(inputPath), `${path.basename(inputPath).replace(/\.[^.]+$/, '')}${suffix}.mp4`);
   try {
     const st = fs.statSync(outPath);
     if (st.size > 0 && st.size <= maxBytes && st.mtimeMs >= fs.statSync(inputPath).mtimeMs) return { path: outPath, converted: true };

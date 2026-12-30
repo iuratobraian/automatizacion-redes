@@ -11,6 +11,11 @@ const MIME_BY_EXT = {
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.webm': 'video/webm'
 };
 
+/** Espera máxima de la subida: 10 min, o más si el archivo es grande (alcanza con 1,6 Mbps de subida). */
+export function uploadTimeoutMs(bytes) {
+  return Math.max(10 * 60_000, Math.ceil((Number(bytes) || 0) / 200_000) * 1000);
+}
+
 export function mimeForFile(file) {
   return MIME_BY_EXT[path.extname(String(file || '')).toLowerCase()] || '';
 }
@@ -51,7 +56,7 @@ export async function uploadToPublicDrive(file, {
     method: 'PUT',
     headers: { 'Content-Type': mimeType },
     body: buf,
-    signal: AbortSignal.timeout(10 * 60_000)
+    signal: AbortSignal.timeout(uploadTimeoutMs(buf.length))
   });
   const meta = await put.json().catch(() => ({}));
   if (!put.ok || !meta?.id) throw new Error(meta?.error?.message || `Google Drive no recibió "${name}" (HTTP ${put.status}).`);
