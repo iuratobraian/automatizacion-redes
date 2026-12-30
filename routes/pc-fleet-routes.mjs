@@ -15,11 +15,11 @@ import { readAgencyDB, updateAgencyDB, DATA_DIR, CLIENT_UPLOADS_DIR, PROFILE_MED
 import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { importSyncedDb } from './bridge-sync-routes.mjs';
 import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache } from '../pc-roles.mjs';
-import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, normalizePcFleet, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, SPLIT_TASKS, normalizePcFleet, normalizePcShare, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
 import { myLanUrl } from '../peer-media.mjs';
 import { localFileFor, startMediaMirror } from '../cloud-media-mirror.mjs';
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
 const SYNC_EVERY_MS = Math.max(60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60_000);
@@ -31,6 +31,7 @@ function readCloudToken() {
 
 function fleetView(db) {
   const fleet = normalizePcFleet(db?.pcFleet);
+  const share = normalizePcShare(db?.pcShare);
   const me = myPcId();
   // La PC de este panel se muestra en vivo; la otra, según su última señal
   if (fleet.status[me]) fleet.status[me] = { ...fleet.status[me], working: readWorkingNow(db), live: true };
@@ -39,10 +40,12 @@ function fleetView(db) {
     me,
     host: myHostName(),
     fleet,
-    tasks: PC_TASKS,
+    tasks: PC_TASKS.map(t => ({ ...t, split: SPLIT_TASKS.has(t.key) })),
+    share,
     secondActive: secondPcActive(fleet),
     // Quién corre cada tarea AHORA (con el relevo automático si la segunda está apagada)
-    runningOn: Object.fromEntries(PC_TASKS.map(t => [t.key, pcRunsTask(fleet, t.key, SECOND_PC) ? SECOND_PC : PRINCIPAL_PC]))
+    runningOn: Object.fromEntries(PC_TASKS.map(t => [t.key,
+      share.tasks[t.key] && secondPcActive(fleet) ? 'ambas' : (pcRunsTask(fleet, t.key, SECOND_PC) ? SECOND_PC : PRINCIPAL_PC)]))
   };
 }
 
@@ -182,16 +185,24 @@ export async function syncBridgeWithCloud() {
 
 // ── Actualización sola: si GitHub tiene código nuevo y este puente no está creando nada, se cierra y systemd lo
 // vuelve a abrir (start-agency-bridge.sh hace git pull al arrancar). Así las dos PCs corren siempre el mismo código.
-// Solo bajo systemd (INVOCATION_ID): un puente abierto a mano no se cierra solo. KS_AUTO_UPDATE=0 lo apaga.
+// Sin systemd (la notebook lo abre a mano) deja lanzado start-agency-bridge.sh, que espera a que se libere el puerto,
+// hace git pull y vuelve a abrir el puente. KS_AUTO_UPDATE=0 lo apaga.
 const AUTO_UPDATE_MS = 10 * 60_000;
+function relaunchAfterExit() {
+  if (process.env.INVOCATION_ID || process.platform === 'win32') return; // systemd ya lo vuelve a abrir
+  const log = fs.openSync(path.join(DATA_DIR, 'puente-autoactualizacion.log'), 'a');
+  spawn('bash', [path.join(PROJECT_DIR, 'start-agency-bridge.sh')], { cwd: PROJECT_DIR, detached: true, stdio: ['ignore', log, log] }).unref();
+}
 function checkForCodeUpdate() {
-  if (process.env.KS_AUTO_UPDATE === '0' || !process.env.INVOCATION_ID) return;
+  if (process.env.KS_AUTO_UPDATE === '0') return;
+  if (!process.env.INVOCATION_ID && process.platform === 'win32') return;
   execFile('git', ['fetch', '-q', 'origin', 'main'], { cwd: PROJECT_DIR, timeout: 60_000 }, err => {
     if (err) return;
     execFile('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd: PROJECT_DIR, timeout: 15_000 }, (e, out) => {
       if (e || !(Number(String(out).trim()) > 0)) return;
       if (readWorkingNow(readAgencyDB()).length) return; // está creando algo: se prueba en la próxima vuelta
       console.log(`🔄 GitHub tiene ${String(out).trim()} cambio(s) nuevo(s): el puente se reinicia para actualizarse.`);
+      try { relaunchAfterExit(); } catch (err) { console.warn('[AUTO-UPDATE] no se pudo relanzar:', err.message); return; }
       setTimeout(() => process.exit(0), 500);
     });
   });
@@ -215,6 +226,15 @@ export function mountPcFleetRoutes(app) {
       }
       fleet.updatedAt = new Date().toISOString();
       db.pcFleet = fleet;
+      // "Las dos PCs": cada una produce para la mitad de los clientes (pc-fleet.mjs → pcRunsTaskFor)
+      const shareIn = b.share && typeof b.share === 'object' ? b.share : {};
+      if (Object.keys(shareIn).length) {
+        const share = normalizePcShare(db.pcShare);
+        for (const key of SPLIT_TASKS) if (typeof shareIn[key] === 'boolean') share.tasks[key] = shareIn[key];
+        if (Object.values(share.tasks).some(Boolean)) fleet.secondEnabled = true;
+        share.updatedAt = fleet.updatedAt;
+        db.pcShare = share;
+      }
       out = db;
     });
     forgetPcFleetCache();

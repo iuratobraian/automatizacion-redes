@@ -19,7 +19,7 @@ import { applyPostTombstones } from '../karen-agency-vercel/api/_shared/post-tom
 import { applyUploadTombstones } from '../karen-agency-vercel/api/_shared/upload-tombstones.mjs';
 import { buildTodayInbox, recordLeadContact, buildMonthlyReport, applyClientFeedback } from '../karen-agency-vercel/api/_shared/agency-insights.mjs';
 import { mergeFactoryLibraries } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
-import { mergePcFleet } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { mergePcFleet, mergePcShare } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import {
   getPublicCloudinaryConfig, getCloudinaryAccounts, getOrderedCloudinaryAccounts, buildSignedUploadParams
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
@@ -464,6 +464,8 @@ export function importSyncedDb(incomingDb) {
   // Qué PC hace cada tarea: gana la elección más nueva y la señal de vida más nueva de cada PC
   const mergedFleet = mergePcFleet(existing.pcFleet, incoming.pcFleet);
   if (mergedFleet) incomingRest.pcFleet = mergedFleet;
+  const mergedShare = mergePcShare(existing.pcShare, incoming.pcShare);
+  if (mergedShare) incomingRest.pcShare = mergedShare;
   const mergedLan = mergePcLan(existing.pcLan, incoming.pcLan);
   if (mergedLan) incomingRest.pcLan = mergedLan;
   // Links en la nube de los archivos de cada PC: se unen y se olvida lo que ya nadie usa

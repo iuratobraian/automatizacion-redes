@@ -147,7 +147,7 @@
   };
   function pcRender() {
     if (!PCS.data) return `<div class="kscc-group"><div class="kscc-desc">🖥️ PCs: ${PCS.error ? '❌ ' + esc(PCS.error) : 'cargando…'}</div></div>`;
-    const { fleet, tasks = [], secondActive, runningOn = {}, me } = PCS.data;
+    const { fleet, tasks = [], secondActive, runningOn = {}, me, share = {} } = PCS.data;
     const st = fleet.status || {};
     const dis = PCS.busy || me !== 'principal' ? 'disabled' : '';
     const pcLine = pc => {
@@ -171,14 +171,16 @@
       : secondActive ? '🟢 Habilitada y conectada.'
       : '🟠 Habilitada pero sin señales hace más de 15 min: esta PC retoma sus tareas sola.';
     const rows = tasks.map(t => {
-      const sel = fleet.tasks?.[t.key] || 'principal';
+      const sel = t.split && share.tasks?.[t.key] ? 'ambas' : (fleet.tasks?.[t.key] || 'principal');
       const now = runningOn[t.key] || 'principal';
       const relay = sel !== now ? ' <small style="color:#fcd34d">(relevo: la hace la principal)</small>' : '';
+      const both = t.split ? `<option value="ambas" ${sel === 'ambas' ? 'selected' : ''}>Las dos PCs (mitad de los clientes cada una)</option>` : '';
       return `<div class="kscc-row" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:6px 0">
         <div>${esc(t.icon || '')} ${esc(t.label)}${relay}</div>
         <select data-pc-task="${esc(t.key)}" ${dis} style="height:30px;border-radius:8px;padding:0 8px">
           <option value="principal" ${sel === 'principal' ? 'selected' : ''}>Esta PC (principal)</option>
           <option value="segunda" ${sel === 'segunda' ? 'selected' : ''}>Segunda PC</option>
+          ${both}
         </select>
       </div>`;
     }).join('');
@@ -315,7 +317,11 @@
       el.addEventListener('change', (e) => {
         const t = e.target;
         if (t.dataset.pc === 'enable') { pcSave({ secondEnabled: t.checked }); return; }
-        if (t.dataset.pcTask) { pcSave({ tasks: { [t.dataset.pcTask]: t.value } }); return; }
+        if (t.dataset.pcTask) {
+          const key = t.dataset.pcTask;
+          pcSave(t.value === 'ambas' ? { share: { [key]: true } } : { tasks: { [key]: t.value }, share: { [key]: false } });
+          return;
+        }
         if (t.dataset.ccToggle) {
           const k = t.dataset.ccToggle;
           const orig = (CC.data?.controls || []).find(c => c.key === k);

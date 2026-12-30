@@ -94,3 +94,48 @@ export function pcRunsTask(fleet, task, pcId, now = Date.now()) {
   if (me === SECOND_PC) return f.secondEnabled && owner === SECOND_PC;
   return owner === PRINCIPAL_PC || !secondPcActive(f, now);
 }
+
+// ── Las dos PCs a la vez ──────────────────────────────────────────────────────────────────────────────
+// En estas tareas se puede elegir "las dos PCs": cada una produce para la mitad de los clientes (nunca el mismo
+// cliente en las dos, así no se duplica nada). Viaja como `pcShare`, clave propia de la base: la nube conserva
+// las claves que no conoce y no la recorta como a `pcFleet`.
+export const SPLIT_TASKS = new Set(['factory_reels', 'stories']);
+
+export function normalizePcShare(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const tasks = {};
+  for (const key of SPLIT_TASKS) tasks[key] = r.tasks?.[key] === true;
+  return { tasks, updatedAt: String(r.updatedAt || '') };
+}
+
+/** La elección más nueva gana entera. */
+export function mergePcShare(a, b) {
+  if (!a && !b) return undefined;
+  const A = normalizePcShare(a);
+  const B = normalizePcShare(b);
+  return (Date.parse(B.updatedAt) || 0) > (Date.parse(A.updatedAt) || 0) ? B : A;
+}
+
+/** ¿Qué PC atiende a este cliente? Los clientes activos ordenados por id se alternan: principal, segunda, … */
+export function clientPc(clients, clientId) {
+  const ids = (Array.isArray(clients) ? clients : [])
+    .filter(c => c?.id && !c.archived && !['cancelled', 'inactive', 'archived'].includes(String(c.status || '').toLowerCase()))
+    .map(c => String(c.id)).sort();
+  const i = ids.indexOf(String(clientId));
+  return i >= 0 && i % 2 === 1 ? SECOND_PC : PRINCIPAL_PC;
+}
+
+/**
+ * Como pcRunsTask, pero con "las dos PCs": si la tarea está compartida y la segunda está activa, las dos la corren
+ * (sin `clientId`) y cada cliente le toca a una sola (con `clientId`). Si la segunda se apaga, la principal hace todo.
+ */
+export function pcRunsTaskFor(fleet, share, task, pcId, { clientId = null, clients = null, now = Date.now() } = {}) {
+  const me = normalizePcId(pcId);
+  const shared = SPLIT_TASKS.has(task) && normalizePcShare(share).tasks[task];
+  if (!shared || !secondPcActive(fleet, now)) {
+    if (shared && me === PRINCIPAL_PC) return true;
+    return pcRunsTask(fleet, task, me, now);
+  }
+  if (clientId == null) return true;
+  return clientPc(clients, clientId) === me;
+}

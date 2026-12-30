@@ -500,6 +500,7 @@ export function mountAutomationSchedulers(app, deps) {
           && canClientPublishOrAutomate(c).ready
         );
         for (const c of active) {
+          if (!pcAllows('stories', c.id)) continue; // las dos PCs: cada cliente lo hace una sola
           if (storiesNeededForToday(c, { startTomorrow: true }) <= 0) continue;
           await runAutoStoriesForClient(c.id).catch(err => console.warn('[AUTO-HISTORIAS cliente]', c.businessName, err.message));
         }
@@ -800,6 +801,7 @@ export function mountAutomationSchedulers(app, deps) {
         const candidates = (db.clients || []).filter(c => {
           if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) return false;
           if (!canClientPublishOrAutomate(c).ready) return false;
+          if (!pcAllows('factory_reels', c.id)) return false; // las dos PCs: cada cliente lo hace una sola
           const mode = normalizeProductionMode(null, c.autoContentConfig);
           const wantsFactoryReels = c.autoContentConfig?.autoFactoryReels === true || mode === 'factory_full';
           if (!wantsFactoryReels) return false;

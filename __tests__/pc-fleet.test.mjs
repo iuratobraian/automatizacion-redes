@@ -75,3 +75,35 @@ test('señal de vida: lleva lo que está haciendo y lo que terminó, limpio', as
   assert.equal(f.status.segunda.working.length, 1);
   assert.equal(f.status.segunda.done[0].hasta, 'T');
 });
+
+import { pcRunsTaskFor, clientPc, mergePcShare } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+
+test('las dos PCs: cada cliente le toca a una sola y se alternan', () => {
+  const clients = [{ id: 'c3' }, { id: 'c1' }, { id: 'c2' }, { id: 'c4', archived: true }];
+  assert.equal(clientPc(clients, 'c1'), 'principal');
+  assert.equal(clientPc(clients, 'c2'), 'segunda');
+  assert.equal(clientPc(clients, 'c3'), 'principal');
+  const f = fleet({ tasks: { factory_reels: 'principal' } });
+  const share = { tasks: { factory_reels: true }, updatedAt: '2026-12-29T22:00:00Z' };
+  const now = NOW;
+  for (const id of ['c1', 'c2', 'c3']) {
+    const p = pcRunsTaskFor(f, share, 'factory_reels', 'principal', { clientId: id, clients, now });
+    const s = pcRunsTaskFor(f, share, 'factory_reels', 'segunda', { clientId: id, clients, now });
+    assert.notEqual(p, s, id);
+  }
+  assert.equal(pcRunsTaskFor(f, share, 'factory_reels', 'segunda', { now }), true);
+  assert.equal(pcRunsTaskFor(f, share, 'avatar', 'segunda', { now }), false); // no se comparte
+});
+
+test('las dos PCs: si la segunda se apaga, la principal hace todos los clientes', () => {
+  const f = fleet({ status: { segunda: { lastSeenAt: seen(PC_OFFLINE_MS + 60_000) } } });
+  const share = { tasks: { stories: true } };
+  assert.equal(pcRunsTaskFor(f, share, 'stories', 'principal', { clientId: 'c2', clients: [{ id: 'c1' }, { id: 'c2' }], now: NOW }), true);
+});
+
+test('mergePcShare: gana la elección más nueva', () => {
+  const a = { tasks: { stories: true }, updatedAt: '2026-12-29T20:00:00Z' };
+  const b = { tasks: { factory_reels: true }, updatedAt: '2026-12-29T21:00:00Z' };
+  assert.equal(mergePcShare(a, b).tasks.factory_reels, true);
+  assert.equal(mergePcShare(a, b).tasks.stories, false);
+});
