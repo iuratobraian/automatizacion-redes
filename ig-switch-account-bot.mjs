@@ -53,6 +53,8 @@ export function classifyOAuthScreen({ url = '', body = '', hasPasswordInput = fa
   try { pathname = new URL(String(url || '')).pathname; } catch {}
   if (DEV_ROLE_RE.test(text)) return 'dev_role_error';
   if (/Invalid Request|Solicitud no v[aá]lida/i.test(text)) return 'invalid_request';
+  if (/convert_to_professional_account/i.test(pathname) || /Cambiar a perfil profesional|Switch to professional account/i.test(text)) return 'needs_professional';
+  if (/Esta p[aá]gina no est[aá] disponible|Sorry, this page isn.?t available/i.test(text)) return 'page_unavailable';
   if (hasPasswordInput || /^\/accounts\/login\/?/.test(pathname)) return 'login';
   if (SAVE_LOGIN_INFO_RE.test(text)) return 'save_login_info';
   if (/\/oauth\/authorize|\/consent/i.test(pathname)) return 'consent';
@@ -161,6 +163,14 @@ async function authorizeInstagramLogin(page, { retried = false } = {}) {
     if (stage === 'dev_role_error' || stage === 'invalid_request') {
       await saveDebugScreenshot(page, stage);
       throw new Error(`Meta no deja autorizar a @${handle}: no figura como evaluador aceptado. Invitalo con «🤖 Invitar en Meta (bot)» (desde el perfil de Karen), esperá 1 minuto y reintentá; si sigue, revisá instagram.com → Configuración → Apps y sitios web → Invitaciones de prueba.`);
+    }
+    if (stage === 'needs_professional') {
+      await saveDebugScreenshot(page, 'needs-professional');
+      throw new Error(`@${handle} todavía es una cuenta personal de Instagram. Meta exige una cuenta Profesional (Empresa o Creador) para conectarla a la API: cambiala a perfil profesional en Instagram y volvé a tocar «Conectar con Meta API».`);
+    }
+    if (stage === 'page_unavailable') {
+      await saveDebugScreenshot(page, 'page-unavailable');
+      throw new Error(`Instagram devolvió "Esta página no está disponible" al abrir la autorización. Verificá que META_APP_ID en Vercel sea el Identificador de la aplicación de Instagram (2119867508775501), no el ID general de Facebook.`);
     }
     if (stage === 'login') {
       if (!loginSeenAt) {
