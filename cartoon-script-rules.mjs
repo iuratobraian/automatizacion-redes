@@ -58,10 +58,13 @@ export function momentsToAction(momentos, duracion = 10) {
   return momentRanges(duracion).map((r, i) => `${r} s: ${list[i]}.`).join(' ');
 }
 
-/** Pasa lo que escribió el modelo al formato de historia: momentos → accion. */
+/** Pasa lo que escribió el modelo al formato de historia: momentos → accion.
+ *  Si no vinieron 3 momentos justos, igual arma la acción con lo que haya (el control pide corregirlo)
+ *  en vez de dejar la escena vacía y tirar abajo todo el capítulo. */
 export function shapeEpisode(raw, duracion = 10) {
   if (!raw || !Array.isArray(raw.escenas)) return raw;
-  return { ...raw, escenas: raw.escenas.map(e => ({ ...e, accion: momentsToAction(e?.momentos, duracion) || e?.accion })) };
+  const suelta = m => (Array.isArray(m) ? m : []).map(x => clip(typeof x === 'object' && x ? x.pasa : x, 260)).filter(Boolean).join('. ');
+  return { ...raw, escenas: raw.escenas.map(e => ({ ...e, accion: momentsToAction(e?.momentos, duracion) || e?.accion || suelta(e?.momentos) })) };
 }
 
 /**

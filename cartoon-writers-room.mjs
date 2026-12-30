@@ -203,6 +203,8 @@ const READ_TEXT_RE = /(\bse lee\b|se alcanza a leer|(pantalla|cartel|mensaje|cha
 const INNER_RE = /(se da cuenta de que|piensa (que|en)|entiende que|comprende que|reflexiona|siente que)/i;
 const TIMED_RE = /\d+\s*-\s*\d+\s*s\s*:/g;
 const norm = v => clip(v, 200).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Nombre de pila para comparar personajes: "Camila (la due\u00f1a)" o "Camila Ruiz" cuentan como "camila". */
+const who = v => norm(v).split(/[\s(,.:;-]+/).filter(Boolean)[0] || '';
 
 /** Quiénes hablan en "Nombre: frase / Nombre: frase". */
 function speakersOf(dialogo) {
@@ -226,8 +228,8 @@ export function inspectEpisode(story = {}, { duracion = 10, escenas: esperadas =
   if (!clip(first.dialogo, 10) && !clip(first.narracion, 10)) add(true, 'En la escena 1 nadie dice qué quiere el protagonista ni qué salió mal: la primera frase del diálogo lo tiene que dejar claro.');
 
   const limit = Math.round(duracion * 2.5);
-  const enUno = new Set((first.enEscena || []).map(norm));
-  const elenco = new Set((permitidos || []).map(norm));
+  const enUno = new Set((first.enEscena || []).map(who));
+  const elenco = new Set((permitidos || []).map(who));
   const lugares = new Set();
   escenas.forEach((e, i) => {
     const n = i + 1;
@@ -244,7 +246,7 @@ export function inspectEpisode(story = {}, { duracion = 10, escenas: esperadas =
     const presentes = (e?.enEscena || []).map(norm);
     if (!presentes.length) add(false, `Falta "enEscena" en la escena ${n}: quiénes se ven.`);
     if (i > 0 && enUno.size) {
-      const nuevos = (e?.enEscena || []).filter(x => !enUno.has(norm(x)));
+      const nuevos = (e?.enEscena || []).filter(x => !enUno.has(who(x)));
       if (nuevos.length) add(true, `${nuevos.join(' y ')} aparece recién en la escena ${n}: tiene que verse desde la escena 1 (si no, el video le inventa otra cara).`);
     }
     if (presentes.length > 2) add(false, `La escena ${n} tiene ${presentes.length} personajes: como mucho el protagonista y 1 más.`);
@@ -253,7 +255,7 @@ export function inspectEpisode(story = {}, { duracion = 10, escenas: esperadas =
       if (mudos.length) add(false, `En la escena ${n} habla ${mudos.join(' y ')} pero no está en "enEscena".`);
     }
     if (elenco.size) {
-      const fuera = (e?.enEscena || []).filter(x => !elenco.has(norm(x)));
+      const fuera = (e?.enEscena || []).filter(x => !elenco.has(who(x)));
       if (fuera.length) add(true, `${fuera.join(' y ')} no es del elenco: usá solo personajes con foto.`);
     }
   });
