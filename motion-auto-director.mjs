@@ -90,7 +90,7 @@ export function sanitizeMotionAutoConfig(input = {}) {
 export function getMotionMemory(client = {}) {
   const m = client.motionAutoMemory || {};
   const arr = v => (Array.isArray(v) ? v.slice(0, 60) : []);
-  return { topics: arr(m.topics), brands: arr(m.brands), titles: arr(m.titles), lastAt: { ...(m.lastAt || {}) }, lastTry: { ...(m.lastTry || {}) }, history: arr(m.history), seed: Number(m.seed) || 0 };
+  return { scripts: arr(m.scripts), topics: arr(m.topics), brands: arr(m.brands), titles: arr(m.titles), lastAt: { ...(m.lastAt || {}) }, lastTry: { ...(m.lastTry || {}) }, history: arr(m.history), seed: Number(m.seed) || 0 };
 }
 
 /** Formatos que tocan: cada uno cada 7/perWeek días (con 10 % de margen para que no se corra el horario). */
@@ -118,6 +118,25 @@ export function nextMotionSlot(client = {}, format = 'reel', now = Date.now()) {
   return d.toISOString();
 }
 
+/**
+ * Guion de la biblioteca de la Fábrica (los mismos de los reels e historias): primero la carpeta del
+ * cliente (por nombre o @), si no hay, los del tema de su rubro. Nunca repite uno ya usado por Motion.
+ */
+export function pickScriptForClient(library = null, client = {}, used = [], seed = 0, topics = []) {
+  const lists = Array.isArray(library?.scripts?.customLists) ? library.scripts.customLists : [];
+  if (!lists.length) return null;
+  const names = [client.businessName, client.name, client.igHandle].map(norm).map(x => x.replace(/^@/, '').trim()).filter(x => x.length >= 3);
+  const own = lists.filter(l => names.some(n => norm(`${l.label} ${l.id}`).includes(n)));
+  const byTopic = lists.filter(l => topics.some(t => String(l.id).includes(t)) || (l.items || []).some(it => topics.includes(it.topicId)));
+  const usedSet = new Set(used);
+  for (const group of [own, byTopic]) {
+    const items = group.flatMap(l => (l.items || []).filter(it => it?.hook && (it.problem || it.solution || it.development)))
+      .filter(it => !usedSet.has(norm(it.hook).slice(0, 80)));
+    if (items.length) return items[Math.abs(seed) % items.length];
+  }
+  return null;
+}
+
 const pickFresh = (pool, recent, seed) => {
   const fresh = pool.filter(x => !recent.slice(0, Math.max(1, Math.floor(pool.length / 2))).includes(x));
   const list = fresh.length ? fresh : pool;
@@ -125,21 +144,22 @@ const pickFresh = (pool, recent, seed) => {
 };
 
 /** Plan del paquete: tema y estilo que no se repitan, sin escenas de cifras inventadas. */
-export function planMotionPack(client = {}, { now = Date.now(), seed = null } = {}) {
+export function planMotionPack(client = {}, { now = Date.now(), seed = null, library = null } = {}) {
   const MP = loadMotionPlanner();
   const mem = getMotionMemory(client), cfg = motionAutoConfig(client);
   const s = seed ?? ((mem.seed + 1) * 7919 + Math.floor(now / DAY));
   const topics = topicsForClient(client).filter(t => MP.topics.includes(t));
   const topicId = pickFresh(topics.length ? topics : ['marketing'], mem.topics, s);
   const brandId = pickFresh(SCENE_BRAND_IDS, mem.brands, s * 31 + 7);
-  const plan = MP.plan({ topicId, handle: client.igHandle ? `@${String(client.igHandle).replace(/^@/, '')}` : '', brandId, seed: s });
+  const script = pickScriptForClient(library, client, mem.scripts, s, topics);
+  const plan = MP.plan({ topicId: (script && MP.topics.includes(script.topicId)) ? script.topicId : topicId, script, handle: client.igHandle ? `@${String(client.igHandle).replace(/^@/, '')}` : '', brandId, seed: s });
   // Las cifras del banco son de ejemplo: el automático no las publica
   plan.reel.scenes = plan.reel.scenes.filter(sc => sc.type !== 'counter');
   plan.reel.duration = plan.reel.scenes.reduce((a, sc) => a + sc.dur, 0);
   plan.stories.frames = plan.stories.frames.filter(f => f.kind !== 'stat');
   plan.carousel.slides = plan.carousel.slides.filter(sl => sl.kind !== 'stat');
   const subStyle = cfg.subStyle !== 'auto' ? cfg.subStyle : ['palabra-activa', 'caja-activa', 'de-a-dos'][Math.abs(s) % 3];
-  return { plan, topicId, brandId, brand: SCENE_BRANDS[brandId], seed: s, look: cfg.look, subStyle };
+  return { plan, script, topicId, brandId, brand: SCENE_BRANDS[brandId], seed: s, look: cfg.look, subStyle };
 }
 
 /* Carrusel: láminas del plan → textos de plantilla (portada, lista, pasos, antes/después, cierre) */
@@ -162,19 +182,19 @@ export function carouselTextsFromPlan(plan = {}) {
  *   upload(buffer, filename, kind)     → url pública ('video' | 'image')
  * Devuelve { createdPosts, nextMemory, formats }.
  */
-export async function generateMotionAutoForClient(client = {}, { renderReel, upload, now = Date.now(), formats = null, log = () => {} } = {}) {
+export async function generateMotionAutoForClient(client = {}, { renderReel, upload, now = Date.now(), formats = null, library = null, log = () => {} } = {}) {
   if (typeof renderReel !== 'function' || typeof upload !== 'function') throw new Error('Faltan renderReel/upload.');
   const cfg = motionAutoConfig(client);
-  const want = (formats && formats.length ? formats : dueMotionFormats(client, now)).filter(f => FORMATS.includes(f));
+  const want = [...new Set((formats && formats.length ? formats : dueMotionFormats(client, now)).filter(f => FORMATS.includes(f)))];
   const memory = getMotionMemory(client);
   if (!want.length) return { createdPosts: [], nextMemory: memory, formats: [] };
-  const pack = planMotionPack(client, { now });
+  const pack = planMotionPack(client, { now, library });
   const { plan, brandId, seed, look, subStyle } = pack;
   const status = cfg.autoApprove ? 'scheduled' : 'pending_approval';
   const handle = plan.handle || '';
   const tag = crypto.createHash('sha1').update(`${client.id}|${seed}|${now}`).digest('hex').slice(0, 6);
-  const base = { status, autoPublish: status === 'scheduled', publishVia: 'meta_api', source: MOTION_AUTO_SOURCE, createdAt: new Date(now).toISOString() };
-  const meta = f => ({ format: f, topicId: pack.topicId, brandId, look, subStyle, keyword: plan.keyword, seed });
+  const base = { status, autoPublish: status === 'scheduled', holdForReview: status !== 'scheduled', publishVia: 'meta_api', source: MOTION_AUTO_SOURCE, createdAt: new Date(now).toISOString() };
+  const meta = f => ({ format: f, scriptId: pack.script?.id || '', fromScript: Boolean(pack.script), topicId: pack.topicId, brandId, look, subStyle, keyword: plan.keyword, seed });
   const createdPosts = [];
   const done = [];
 
@@ -187,16 +207,19 @@ export async function generateMotionAutoForClient(client = {}, { renderReel, upl
         createdPosts.push({ ...base, id: `post_ma_${tag}_r`, type: 'reel', format: 'reel', targetFormat: 'reel', title: plan.hook.slice(0, 80), caption: plan.caption, mediaUrl: url, mediaUrls: [url], scheduledAt: nextMotionSlot(client, 'reel', now), motionMeta: meta('reel') });
       } else if (f === 'stories') {
         const start = Date.parse(nextMotionSlot(client, 'stories', now));
+        const storyPosts = [];
         let k = 0;
         for (const fr of plan.stories.frames) {
           if (!fr.scene) continue;
           const out = await renderReel({ engine: 'scenes', scenes: [fr.scene], brandId, handle, seed: seed + k, look, subStyle, subtitles: false, progressBar: false, quality: '1080x1920@30', filename: `motion-auto-historia-${tag}-${k + 1}` });
           const url = await upload(fs.readFileSync(out.filePath), `motion-auto-historia-${tag}-${k + 1}.mp4`, 'video');
-          if (!url) continue;
-          createdPosts.push({ ...base, id: `post_ma_${tag}_s${k + 1}`, type: 'story', format: 'story', targetFormat: 'story', title: String(fr.title || '').slice(0, 80), caption: '', storyText: String(fr.title || '').slice(0, 140), mediaUrl: url, mediaUrls: [url], scheduledAt: new Date(start + k * cfg.storyGapMinutes * 60_000).toISOString(), motionMeta: { ...meta('stories'), index: k + 1 } });
+          // La cadena va completa o no va: una historia faltante deja el paquete sin sentido
+          if (!url) throw new Error(`no se pudo subir la historia ${k + 1}`);
+          storyPosts.push({ ...base, id: `post_ma_${tag}_s${k + 1}`, type: 'story', format: 'story', targetFormat: 'story', title: String(fr.title || '').slice(0, 80), caption: '', storyText: String(fr.title || '').slice(0, 140), mediaUrl: url, mediaUrls: [url], scheduledAt: new Date(start + k * cfg.storyGapMinutes * 60_000).toISOString(), motionMeta: { ...meta('stories'), index: k + 1 } });
           k++;
         }
         if (!k) throw new Error('no salió ninguna historia');
+        createdPosts.push(...storyPosts);
       } else if (f === 'carousel') {
         const texts = carouselTextsFromPlan(plan);
         const tpls = EditorPlantillas.planCarouselTemplates(texts, { seed, presetId: seed % 2 ? 'oscuro-dorado' : '' });
@@ -204,9 +227,9 @@ export async function generateMotionAutoForClient(client = {}, { renderReel, upl
         for (let i = 0; i < texts.length; i++) {
           const r = await renderTemplateSlide({ ...texts[i], templateId: tpls[i].templateId, role: tpls[i].role, presetId: seed % 2 ? 'oscuro-dorado' : '', slideIndex: i + 1, totalSlides: texts.length, width: 1080, height: 1350 });
           const url = await upload(r.buffer, `motion-auto-carrusel-${tag}-${String(i + 1).padStart(2, '0')}.png`, 'image');
-          if (url) urls.push(url);
+          if (!url) throw new Error(`no se pudo subir la lámina ${i + 1}`);
+          urls.push(url);
         }
-        if (urls.length < 3) throw new Error('el carrusel quedó incompleto');
         createdPosts.push({ ...base, id: `post_ma_${tag}_c`, type: 'carousel', format: 'feed', targetFormat: 'feed', title: plan.hook.slice(0, 80), caption: plan.caption, mediaUrl: urls[0], mediaUrls: urls, scheduledAt: nextMotionSlot(client, 'carousel', now), motionMeta: { ...meta('carousel'), templateIds: tpls.map(t => t.templateId) } });
       }
       done.push(f);
@@ -220,6 +243,7 @@ export async function generateMotionAutoForClient(client = {}, { renderReel, upl
     ...memory,
     seed: memory.seed + 1,
     topics: [pack.topicId, ...memory.topics].slice(0, 20),
+    scripts: pack.script && done.length ? [norm(pack.script.hook).slice(0, 80), ...memory.scripts].slice(0, 60) : memory.scripts,
     brands: [brandId, ...memory.brands].slice(0, 30),
     titles: [plan.hook, ...memory.titles].slice(0, 40),
     lastAt: { ...memory.lastAt, ...Object.fromEntries(done.map(f => [f, iso])) },

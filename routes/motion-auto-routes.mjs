@@ -26,21 +26,30 @@ export function mountMotionAutoRoutes(app, { renderSceneReelMp4 } = {}) {
 
   async function runForClient(clientId, { formats = null, force = false } = {}) {
     if (busy.has(clientId)) return { skipped: 'ocupado' };
-    const c = (readAgencyDB().clients || []).find(x => x.id === clientId);
+    const db = readAgencyDB();
+    const c = (db.clients || []).find(x => x.id === clientId);
     if (!c) throw new Error('Cliente no encontrado.');
     if (!force && !motionAutoConfig(c).enabled) return { skipped: 'apagado' };
     if (typeof renderSceneReelMp4 !== 'function') throw new Error('El motor de render no está disponible en este puente.');
     busy.add(clientId);
     try {
       const { createdPosts, nextMemory, formats: done } = await generateMotionAutoForClient(c, {
-        formats, renderReel: renderSceneReelMp4, upload: uploadFor(clientId), log: m => console.warn(m)
+        formats, library: db.factoryLibrary || null, renderReel: renderSceneReelMp4, upload: uploadFor(clientId), log: m => console.warn(m)
       });
       updateAgencyDB(fresh => {
         const t = (fresh.clients || []).find(x => x.id === clientId);
         if (!t) return;
         t.posts = Array.isArray(t.posts) ? t.posts : [];
+        // Mientras se renderizaba pudieron apagar «publicar sin aprobar»: manda la configuración de ahora
+        const reviewNow = !motionAutoConfig(t).autoApprove;
         const ids = new Set(t.posts.map(p => p.id));
-        t.posts.unshift(...createdPosts.filter(p => !ids.has(p.id)));
+        const fresh_ = [];
+        for (const p of createdPosts) {
+          if (ids.has(p.id)) continue;
+          ids.add(p.id);
+          fresh_.push(reviewNow ? { ...p, status: 'pending_approval', autoPublish: false, holdForReview: true } : p);
+        }
+        t.posts.unshift(...fresh_);
         t.motionAutoMemory = nextMemory;
       });
       if (createdPosts.length) console.log(`🎞️ [Motion automático] ${c.businessName || c.igHandle || c.id}: ${createdPosts.length} pieza(s) (${done.join(', ')}).`);
@@ -75,11 +84,13 @@ export function mountMotionAutoRoutes(app, { renderSceneReelMp4 } = {}) {
   // «Generar ahora»: corre en segundo plano (un reel tarda 1–3 min); el panel consulta el GET para ver el avance.
   app.post('/api/agency/admin/clients/:id/motion-auto/run', (req, res) => {
     const allowed = ['reel', 'stories', 'carousel'];
-    const formats = Array.isArray(req.body?.formats) ? req.body.formats.filter(f => allowed.includes(f)) : null;
+    const formats = [...new Set(Array.isArray(req.body?.formats) ? req.body.formats.filter(f => allowed.includes(f)) : [])];
     const c = (readAgencyDB().clients || []).find(x => x.id === req.params.id);
     if (!c) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    if (!ACTIVE(c)) return res.status(409).json({ success: false, error: 'El cliente está archivado o inactivo.' });
+    if (!formats.length) return res.status(400).json({ success: false, error: 'Elegí al menos un formato (poné 1 o más por semana).' });
     if (busy.has(c.id)) return res.status(409).json({ success: false, error: 'Ya está generando para este cliente.' });
-    runForClient(c.id, { formats: formats?.length ? formats : ['reel', 'stories', 'carousel'], force: true })
+    runForClient(c.id, { formats, force: true })
       .catch(err => console.warn(`[Motion automático] ${err.message}`));
     res.status(202).json({ success: true, started: true });
   });

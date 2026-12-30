@@ -5,8 +5,9 @@ import os from 'os';
 import path from 'path';
 import {
   topicsForClient, motionAutoConfig, sanitizeMotionAutoConfig, dueMotionFormats, nextMotionSlot,
-  planMotionPack, carouselTextsFromPlan, generateMotionAutoForClient, MOTION_AUTO_SOURCE
+  planMotionPack, carouselTextsFromPlan, generateMotionAutoForClient, MOTION_AUTO_SOURCE, pickScriptForClient
 } from '../motion-auto-director.mjs';
+import { autoApprovePendingPost } from '../publishing-regimes.mjs';
 import { buildSceneReelHtml } from '../fabrica de reels/hyperframes-scenes.mjs';
 
 const NOW = Date.parse('2027-01-10T10:00:00Z');
@@ -60,7 +61,11 @@ test('motion automático: genera reel, historias y carrusel para aprobar (sin pu
     upload: async (buf, name) => `https://cdn.test/${name}`
   });
   assert.deepEqual(r.formats.sort(), ['carousel', 'reel', 'stories']);
-  assert.ok(r.createdPosts.every(p => p.status === 'pending_approval' && p.autoPublish === false && p.source === MOTION_AUTO_SOURCE));
+  assert.ok(r.createdPosts.every(p => p.status === 'pending_approval' && p.autoPublish === false && p.holdForReview === true && p.source === MOTION_AUTO_SOURCE));
+  // El aprobador automático del sistema no las toca: esperan la revisión
+  const post = { ...r.createdPosts[0] };
+  assert.equal(autoApprovePendingPost({ requireApproval: false }, post, { now: NOW }), null);
+  assert.equal(post.status, 'pending_approval');
   assert.equal(r.createdPosts.filter(p => p.type === 'reel').length, 1);
   assert.ok(r.createdPosts.filter(p => p.type === 'story').length >= 3);
   assert.ok(r.createdPosts.find(p => p.type === 'carousel').mediaUrls.length >= 5);
@@ -77,4 +82,23 @@ test('escenas: look moderno con fuentes nuevas, subtítulos de palabra activa y 
   assert.match(html, /kinetic\(d, emoji\)/);
   const classic = buildSceneReelHtml({ scenes: [{ type: 'title', dur: 3, data: { lines: ['x'] } }], look: 'clasico' });
   assert.doesNotMatch(classic, /\.grain\{/);
+});
+
+test('motion automático: usa los guiones de la Fábrica (carpeta del cliente primero, sin repetir)', () => {
+  const library = { scripts: { customLists: [
+    { id: 'ia-otro', label: 'Otro cliente', items: [{ id: 'o1', hook: 'Gancho ajeno', problem: 'x.' }] },
+    { id: 'ia-estudio-lumen', label: 'Estudio Lumen', items: [
+      { id: 'l1', topicId: 'estetica', hook: 'Tu agenda tiene huecos y no es por falta de clientas', problem: 'Nadie confirma el turno. Las clientas se olvidan.', solution: 'Mandá un recordatorio 24 h antes. Pedí seña.', cta: 'Comentá "AGENDA" y te paso la plantilla' },
+      { id: 'l2', topicId: 'estetica', hook: 'Dejá de regalar turnos', problem: 'Cancelan sin aviso.', solution: 'Cobrá seña.' }
+    ] }
+  ] } };
+  const client = { id: 'c9', businessName: 'Estudio Lumen', niche: 'estética' };
+  const first = pickScriptForClient(library, client, [], 0, ['estetica']);
+  assert.ok(['l1', 'l2'].includes(first.id));
+  const used = ['tu agenda tiene huecos y no es por falta de clientas'];
+  assert.equal(pickScriptForClient(library, client, used, 0, ['estetica']).id, 'l2');
+  const { plan, script } = planMotionPack({ ...client, motionAutoMemory: { scripts: ['dejá de regalar turnos'.normalize('NFD').replace(/[\u0300-\u036f]/g, '')] } }, { now: NOW, seed: 3, library });
+  assert.equal(script.id, 'l1');
+  assert.equal(plan.keyword, 'AGENDA');
+  assert.match(plan.hook, /agenda tiene huecos/i);
 });

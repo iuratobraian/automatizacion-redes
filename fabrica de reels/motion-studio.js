@@ -203,6 +203,7 @@
         <div class="ms-col">
           <div class="ms-card"><label class="ms-l">Qué crear</label><div class="ms-fmt" id="msFmt">${FORMATS.map(f => `<button type="button" data-f="${f.id}">${f.label}</button>`).join('')}</div></div>
           <div class="ms-card ms-col">
+            <div><label class="ms-l" for="msScript">📄 Guion (el mismo de reels e historias)</label><select id="msScript"></select></div>
             <div><label class="ms-l" for="msTopic">Tema</label><select id="msTopic">${topicOptions()}</select></div>
             <div><label class="ms-l" for="msProblem">Problema (opcional · uno por línea)</label><textarea id="msProblem" placeholder="Ej.: Respondés tarde&#10;Perdés turnos"></textarea></div>
             <div><label class="ms-l" for="msSolution">Solución (opcional · una por línea)</label><textarea id="msSolution" placeholder="Ej.: Confirmá 24 h antes&#10;Usá respuestas rápidas"></textarea></div>
@@ -251,6 +252,11 @@
       $('msAuto').style.display = b.dataset.t === 'auto' ? '' : 'none';
       if (b.dataset.t === 'auto') window.MotionAutoPanel?.mount($('msAuto'));
     };
+    $('msTopic').addEventListener('change', fillScripts);
+    $('msScript').onchange = () => {
+      const on = Boolean($('msScript').value);
+      ['msProblem', 'msSolution'].forEach(id => { $(id).disabled = on; $(id).style.opacity = on ? '.45' : ''; });
+    };
     const seg = (id, key) => { $(id).onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; state[key] = b.dataset.v; syncSeg(); }; };
     seg('msLook', 'look'); seg('msSubStyle', 'subStyle'); seg('msSheets', 'sheets');
     $('msFmt').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return; state.format = b.dataset.f; syncFmt(); };
@@ -276,12 +282,35 @@
     [['msLook', 'look'], ['msSubStyle', 'subStyle'], ['msSheets', 'sheets']].forEach(([id, key]) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === state[key])));
   }
 
+  /* Guiones: los reels abiertos en la Fábrica y los guardados en la biblioteca para el tema elegido. */
+  function scriptCandidates() {
+    const rows = (window.ReelsFactory?.getRows?.() || []).map((r, i) => ({ key: `row:${i}`, label: r.hook, script: r })).filter(x => String(x.label || '').trim());
+    const topic = $('msTopic')?.value;
+    const lib = (window.ReelsIdeaLibrary?.all?.() || []).filter(x => x.hook && (x.problem || x.solution || x.development));
+    const mine = lib.filter(x => x.topicId === topic || String(x.id || '').startsWith(`${topic}-`)).slice(0, 80)
+      .map(x => ({ key: `lib:${x.id}`, label: x.hook, script: x }));
+    return { rows, mine };
+  }
+  function fillScripts() {
+    const sel = $('msScript'); if (!sel) return;
+    const prev = sel.value;
+    const { rows, mine } = scriptCandidates();
+    state.scriptPool = new Map([...rows, ...mine].map(x => [x.key, x.script]));
+    const opt = x => `<option value="${x.key}">${String(x.label).replace(/[<&"]/g, '').slice(0, 70)}</option>`;
+    sel.innerHTML = '<option value="">🎲 Sin guion: armar desde el tema</option>'
+      + (rows.length ? `<optgroup label="🎬 Reels abiertos en la Fábrica (${rows.length})">${rows.map(opt).join('')}</optgroup>` : '')
+      + (mine.length ? `<optgroup label="📚 Guiones guardados de este tema (${mine.length})">${mine.map(opt).join('')}</optgroup>` : '');
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    sel.onchange?.();
+  }
+
   function prefill() {
     const h = $('handle')?.value || '';
     if (h && !$('msHandle').value) $('msHandle').value = h;
     const ctxTopic = window.ReelsFactory?.getProject?.()?.clientContext?.topic;
     const t = ctxTopic || window.__reelsClientTopic;
     if (t && [...$('msTopic').options].some(o => o.value === t)) $('msTopic').value = t;
+    fillScripts();
   }
 
   const status = m => { const e = $('msStatus'); if (e) e.textContent = m || ''; };
@@ -333,6 +362,7 @@
       brandCategory: brandObj.category,
       brand: state.customAccent ? { accent: $('msAccent').value } : {},
       seed: state.seed,
+      script: state.scriptPool?.get($('msScript')?.value) || null,
       look: state.look,
       subStyle: state.subStyle,
       sheets: state.sheets
@@ -692,6 +722,7 @@
     const keyword = (String(row.cta || '').match(/["“']([A-ZÁÉÍÓÚÑ0-9]{3,16})["”']/i) || [])[1] || 'GUIA';
     const plan = window.MotionPlanner.plan({
       topicId,
+      script: row.hook ? row : null, // el guion del reel manda (gancho, problema, solución, pregunta, CTA)
       problem: [row.problem, row.development].filter(Boolean).join('\n') || row.reveal || row.hook || '',
       solution: [row.value, row.solution].filter(Boolean).join('\n') || row.reveal || '',
       keyword,

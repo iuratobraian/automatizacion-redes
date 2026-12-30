@@ -124,21 +124,53 @@
   const wordCount = (txt) => String(txt || '').trim().split(/\s+/).filter(Boolean).length;
   const readDur = (txt, min = 2.4, max = 7.5) => Math.min(max, Math.max(min, wordCount(txt) / WORDS_PER_SECOND + 0.9));
 
+  /* ---- Guion real (el mismo de los reels e historias de la Fábrica) → piezas de Motion ---- */
+  const sentences = (...txts) => txts.filter(Boolean).join(' ').split(/(?<=[.!?])\s+|\n+/)
+    .map(x => x.replace(/^[\s•\-–✅❌✓✗\d.)]+/, '').replace(/[.]+$/, '').trim()).filter(x => x.length >= 6);
+  const fit = (t, n) => (window.ScriptClarity ? window.ScriptClarity.fitChars(t, n) : (t.length > n ? `${t.slice(0, n).replace(/\s+\S*$/, '')}…` : t));
+  const STOP = new Set(['para', 'como', 'esto', 'esta', 'este', 'pero', 'porque', 'sobre', 'cuando', 'donde', 'todo', 'todos', 'nada', 'algo', 'tenés', 'hacer']);
+  function linesOf(text, maxLines = 4) {
+    const words = String(text || '').replace(/[.]+$/, '').split(/\s+/).filter(Boolean).slice(0, 14);
+    const per = Math.max(2, Math.ceil(words.length / Math.min(maxLines, Math.max(1, Math.ceil(words.length / 3)))));
+    const out = [];
+    for (let i = 0; i < words.length; i += per) out.push(words.slice(i, i + per).join(' '));
+    return out.length ? out : [''];
+  }
+  const accentOf = (text, hint = '') => {
+    const h = String(hint || '').trim();
+    if (h && String(text).toLowerCase().includes(h.toLowerCase())) return h;
+    const ws = String(text || '').split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(w => w.length > 3 && !STOP.has(w.toLowerCase()));
+    return ws.sort((a, b) => b.length - a.length)[0] || '';
+  };
+  /** Convierte un guion de la Fábrica (hook, hook2, problem, development, value, solution, delivery,
+   *  application, question, cta, reveal, highlight, description, hashtags) en las opciones del plan. */
+  function fromScript(sc = {}) {
+    const hook = String(sc.hook || '').trim();
+    if (!hook) return null;
+    const pains = sentences(sc.problem, sc.development).map(x => fit(x, 60)).slice(0, 4);
+    const fixes = sentences(sc.solution, sc.delivery, sc.value, sc.application).slice(0, 4).map(x => ({ t: fit(x, 40), d: fit(x, 110) }));
+    const kw = (String(sc.cta || '').match(/["“'«]([A-ZÁÉÍÓÚÑa-záéíóúñ0-9]{3,16})["”'»]/) || [])[1] || '';
+    const quote = sentences(sc.value, sc.reveal)[0] || '';
+    return { hook, hook2: String(sc.hook2 || '').trim(), pains, fixes, keyword: kw, question: String(sc.question || '').trim(), quote, highlight: String(sc.highlight || '').trim(), description: String(sc.description || '').trim(), hashtags: String(sc.hashtags || '').trim(), id: sc.id || '' };
+  }
+
   function plan(opts = {}) {
     const topicId = BANKS[opts.topicId] ? opts.topicId : GENERIC;
     const bank = BANKS[topicId];
-    const seed = hash(`${topicId}|${opts.seed || 0}|${opts.problem || ''}|${opts.solution || ''}`);
-    const keyword = String(opts.keyword || pick(bank.kw, seed)).toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9]/g, '').slice(0, 14) || 'GUIA';
+    const S = opts.script ? fromScript(opts.script) : null;
+    const seed = hash(`${topicId}|${opts.seed || 0}|${opts.problem || ''}|${opts.solution || ''}|${S ? S.hook : ''}`);
+    const keyword = String(opts.keyword || (S && S.keyword) || pick(bank.kw, seed)).toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9]/g, '').slice(0, 14) || 'GUIA';
     const handle = opts.handle || '';
 
-    const userPains = splitLines(opts.problem);
-    const userFixes = splitLines(opts.solution);
+    const userPains = S && S.pains.length ? S.pains : splitLines(opts.problem);
+    const userFixes = S && S.fixes.length ? [] : splitLines(opts.solution);
     const pains = (userPains.length ? userPains : bank.pains).slice(0, 4);
     let fixes = bank.fixes.map(([t, d]) => ({ t, d }));
     if (userFixes.length) fixes = userFixes.slice(0, 4).map(t => ({ t: (window.ScriptClarity ? window.ScriptClarity.fitChars(t, 36) : t), d: t }));
+    if (S && S.fixes.length) fixes = S.fixes.length >= 2 ? S.fixes : [...S.fixes, ...fixes].slice(0, 3);
     const steps = fixes.slice(0, 3);
-    const title = TITLES[seed % TITLES.length](bank);
-    const hook2 = HOOKS2[(seed + 1) % HOOKS2.length](bank);
+    const title = S ? { lines: linesOf(S.hook), accent: accentOf(S.hook, S.highlight) } : TITLES[seed % TITLES.length](bank);
+    const hook2 = S && S.hook2 ? { lines: linesOf(S.hook2, 3), accent: accentOf(S.hook2, S.highlight) } : HOOKS2[(seed + 1) % HOOKS2.length](bank);
     const hookSentence = `${title.lines.join(' ')}.`;
     const hook2Sentence = `${hook2.lines.join(' ')}.`;
     const nMain = steps.length;
@@ -148,9 +180,9 @@
     /* ---- Reel animado: 10 escenas (7 pasos Studio KS + interacción + CTA) ----
      * Cada escena trae "vo" (texto natural para que VoxStudio lo lea en voz alta)
      * y su duración se calcula según cuánto tarda en leerse ese texto. */
-    const pollQuestion = `¿Cuál te frena más con ${bank.noun}?`;
+    const pollQuestion = S && S.question ? fit(S.question, 70) : `¿Cuál te frena más con ${bank.noun}?`;
     const pollOpts = pains.slice(0, 2).map(p => (window.ScriptClarity ? window.ScriptClarity.fitChars(p, 28) : p));
-    const quoteText = `El problema no es falta de ganas en ${bank.noun}, sino trabajar sin un sistema claro.`;
+    const quoteText = S && S.quote ? `${fit(S.quote, 120)}.` : `El problema no es falta de ganas en ${bank.noun}, sino trabajar sin un sistema claro.`;
     const scenes = [
       { type: 'title', dur: readDur(hookSentence, 2.8, 4.2), emoji: '😮', caption: hookSentence, vo: hookSentence, data: { lines: title.lines, accent: title.accent } },
       { type: 'kinetic', dur: readDur(hook2Sentence, 2.4, 3.6), emoji: '👀', caption: hook2Sentence, vo: hook2Sentence, data: { text: hook2.lines.join(' '), lines: hook2.lines, accent: hook2.accent } },
@@ -163,6 +195,8 @@
       { type: 'poll', dur: 3.4, emoji: '🗳️', caption: pollQuestion, vo: `${pollQuestion} Contame en los comentarios.`, data: { title: pollQuestion, options: pollOpts.length >= 2 ? pollOpts : ['Falta de tiempo', 'Falta de orden'] } },
       { type: 'cta', dur: readDur(`Comentá ${keyword} ${ctaAfter}`, 3.4, 5), emoji: '👇', caption: `Comentá ${keyword} y te lo mando`, vo: `Comentá la palabra ${keyword} ${ctaAfter}.`, data: { line: 'Comentá', keyword, after: ctaAfter, user: 'vos' } }
     ];
+    // Con guion real no se muestran las cifras de ejemplo del banco (no son de este cliente)
+    if (S) for (let i = scenes.length - 1; i >= 0; i--) if (scenes[i].type === 'counter') scenes.splice(i, 1);
     const duration = scenes.reduce((a, s) => a + s.dur, 0);
     const voiceover = scenes.map(s => s.vo).filter(Boolean).join(' ');
 
@@ -185,11 +219,18 @@
       { kind: 'cta', title: 'Escribime', keyword, note: `y te paso el paso a paso completo`, emoji: '📩' }
     ];
 
+    if (S) {
+      for (let i = slides.length - 1; i >= 0; i--) if (slides[i].kind === 'stat') slides.splice(i, 1);
+      const k = frames.findIndex(f => f.kind === 'stat');
+      if (k >= 0) frames[k] = { kind: 'step', n: 2, title: 'Lo que cambia todo', body: (steps[1] || steps[0]).t, emoji: '✨' };
+    }
+
     /* ---- Historias animadas: una escena corta por historia (mismo motor que el reel, 9:16) ---- */
     const storyScenes = [
       { type: 'poll', dur: 5, emoji: '🤔', caption: '', data: { title: frames[0].title, options: frames[0].options } },
       { type: 'list', dur: 6, emoji: '😵', caption: '', data: { title: frames[1].title, tone: 'bad', items: frames[1].items } },
-      { type: 'counter', dur: 5, emoji: '📊', caption: '', data: { cards: [{ label: stat.label, from: 0, to: stat.n, suffix: stat.unit, tone: 'bad' }], note: frames[2].note } },
+      S ? { type: 'kinetic', dur: 5, emoji: '✨', caption: '', data: { text: frames[2].body, accent: '' } }
+        : { type: 'counter', dur: 5, emoji: '📊', caption: '', data: { cards: [{ label: stat.label, from: 0, to: stat.n, suffix: stat.unit, tone: 'bad' }], note: frames[2].note } },
       { type: 'kinetic', dur: 5, emoji: '💡', caption: '', data: { text: steps[0].t, accent: '' } },
       { type: 'cta', dur: 6, emoji: '📩', caption: '', data: { line: 'Escribime', keyword, after: frames[4].note, user: 'vos' } }
     ];
@@ -207,12 +248,15 @@
       '',
       bank.tags
     ].join('\n');
+    // Con guion propio: la descripción y los hashtags del guion mandan
+    const finalCaption = S && S.description ? `${S.description}${S.hashtags && !S.description.includes('#') ? `\n\n${S.hashtags}` : ''}` : caption;
 
-    return { topicId, keyword, title, hook: hookSentence, hook2: hook2Sentence, voiceover, reel: { scenes, duration }, carousel: { slides }, stories: { frames }, caption, hashtags: bank.tags, handle };
+    return { scriptId: S ? S.id : '', topicId, keyword, title, hook: hookSentence, hook2: hook2Sentence, voiceover, reel: { scenes, duration }, carousel: { slides }, stories: { frames }, caption: finalCaption, hashtags: (S && S.hashtags) || bank.tags, handle };
   }
 
   window.MotionPlanner = Object.freeze({
     plan,
+    fromScript,
     topics: Object.keys(BANKS),
     keywordsFor: id => (BANKS[id] || BANKS[GENERIC]).kw.slice()
   });

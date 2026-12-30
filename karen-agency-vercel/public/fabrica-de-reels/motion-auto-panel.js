@@ -80,22 +80,25 @@
   const status = m => { if ($('maStatus')) $('maStatus').textContent = m || ''; };
   const clientId = () => String($('maClient')?.value || '').trim();
 
-  function fill(d) {
+  function fill(d, onlyStatus = false) {
     const c = d.config || {};
+    if (!onlyStatus) {
     $('maOn').checked = Boolean(c.enabled);
     $('maApprove').checked = Boolean(c.autoApprove);
     FORMATS.forEach(([id]) => { $(`maW_${id}`).value = c.perWeek?.[id] ?? 0; $(`maH_${id}`).value = c.hours?.[id] ?? 19; });
     $('maLook').value = c.look || 'moderno';
     $('maSub').value = c.subStyle || 'auto';
     $('maGap').value = c.storyGapMinutes || 3;
+    }
     const label = Object.fromEntries(FORMATS);
     $('maDue').innerHTML = (c.enabled ? (d.due || []) : []).map(f => `<span>${esc(label[f] || f)}</span>`).join('') || `<span class="ms-note">${c.enabled ? 'Nada por ahora: está al día.' : 'El piloto está apagado.'}</span>`;
-    $('maPieces').innerHTML = (d.pieces || []).map(p => `<div class="ma-item"><span>${p.type === 'reel' ? '🎬' : p.type === 'story' ? '🎞' : '🖼'}</span><div><b>${esc(p.title || p.type)}</b><div class="ms-note">${p.scheduledAt ? new Date(p.scheduledAt).toLocaleString() : ''}</div></div>${p.mediaUrl ? `<a class="ms-note" href="${esc(p.mediaUrl)}" target="_blank" rel="noopener">ver</a>` : ''}<span class="ma-chip">${STATUS[p.status] || esc(p.status)}</span></div>`).join('') || '<div class="ms-note">Todavía no hay piezas.</div>';
+    $('maPieces').innerHTML = (d.pieces || []).map(p => `<div class="ma-item"><span>${p.type === 'reel' ? '🎬' : p.type === 'story' ? '🎞' : '🖼'}</span><div><b>${esc(p.title || p.type)}</b><div class="ms-note">${p.scheduledAt ? new Date(p.scheduledAt).toLocaleString() : ''}</div></div>${/^https?:\/\//i.test(String(p.mediaUrl || '')) ? `<a class="ms-note" href="${esc(p.mediaUrl)}" target="_blank" rel="noopener">ver</a>` : ''}<span class="ma-chip">${STATUS[p.status] || esc(p.status)}</span></div>`).join('') || '<div class="ms-note">Todavía no hay piezas.</div>';
     if (d.running) status('Generando… (un reel tarda 1–3 minutos)');
   }
-  async function load(quiet = false) {
+  async function load(quiet = false, onlyStatus = false) {
     if (!clientId()) { status('Escribí el ID del cliente.'); return null; }
-    try { const d = await call(`/api/agency/admin/clients/${encodeURIComponent(clientId())}/motion-auto`); fill(d); if (!quiet && !d.running) status(''); return d; } catch (err) { status(err.message); return null; }
+    // Mientras genera solo se refrescan las piezas: no pisa lo que estés editando en el formulario
+    try { const d = await call(`/api/agency/admin/clients/${encodeURIComponent(clientId())}/motion-auto`); fill(d, onlyStatus); if (!quiet && !d.running) status(''); return d; } catch (err) { status(err.message); return null; }
   }
   function readForm() {
     const num = (id, d) => { const n = Number($(id).value); return Number.isFinite(n) ? n : d; };
@@ -118,7 +121,7 @@
       clearInterval(pollTimer);
       let n = 0;
       pollTimer = setInterval(async () => {
-        const d = await load(true);
+        const d = await load(true, true);
         if ((d && !d.running) || ++n > 80) { clearInterval(pollTimer); if (d && !d.running) status('Listo: revisá las piezas nuevas.'); }
       }, 8000);
     } catch (err) { status(err.message); }

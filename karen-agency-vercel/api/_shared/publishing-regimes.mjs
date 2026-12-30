@@ -381,6 +381,8 @@ export function rescheduleSlotFor(client = {}, post = {}, { now = Date.now(), mi
 export function autoApprovePendingPost(client = {}, post = {}, { now = Date.now() } = {}) {
   if (client.requireApproval === true) return null;
   if (post.status !== 'pending_approval' || !post.scheduledAt) return null;
+  // Piezas que pidieron revisión propia (p. ej. Motion automático con «publicar sin aprobar» apagado)
+  if (post.holdForReview === true) return null;
   if (post.clientApproval === 'changes' || post.publishedAt) return null;
   const from = post.scheduledAt;
   let to = from;
