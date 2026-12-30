@@ -5,7 +5,10 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { DATA_DIR, readAgencyDB, saveAgencyDB } from '../agency-manager.mjs';
 import { isGooglePhotosUrl, publishableGooglePhotosUrl } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
-import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { uploadToCloudinaryWithFailover, isCloudinaryDisabled } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { ensurePublishableVideo } from '../video-compat.mjs';
+import { uploadToPublicDrive, uploadRemoteToPublicDrive, cloudinaryUrlIsDenied } from '../public-drive-upload.mjs';
+import { localCopyForCloudUrl } from '../cloud-local-copy.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { resolveComposioApiKey } from '../composio-instagram.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
@@ -161,22 +164,56 @@ export function mountPublishingHelpers(app, deps) {
     return Boolean(hasMeta || hasComposio);
   }
 
-  // La API necesita un link público: lo que está solo en la PC se sube antes a Cloudinary
+  // La API necesita un link público: lo que está solo en la PC se sube antes al Drive de la agencia
+  // (carpeta pública que se limpia sola). Cloudinary solo si no está apagado (CLOUDINARY_DISABLED=1).
   async function ensurePublicMediaUrl(url) {
     const raw = String(url || '').trim();
-    // Google Fotos: el video se copia a Cloudinary (si no, Instagram recibe una captura) y la foto va grande
+    const cloudinaryOff = isCloudinaryDisabled(process.env);
+    // Google Fotos: el video se copia a Drive/Cloudinary (si no, Instagram recibe una captura) y la foto va grande
     if (isGooglePhotosUrl(raw)) {
       return publishableGooglePhotosUrl(raw, {
         cloudName: process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral',
         uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads',
-        uploadFn: (opts) => uploadToCloudinaryWithFailover(opts)
+        uploadFn: async (opts) => {
+          try {
+            return await uploadRemoteToPublicDrive(opts.file, { ext: '.mp4' });
+          } catch (e) {
+            if (cloudinaryOff) throw new Error(`No se pudo pasar el video de Google Fotos a Drive: ${e.message}`);
+            return uploadToCloudinaryWithFailover(opts);
+          }
+        }
       });
     }
-    if (/^https:\/\//i.test(raw) && !/localhost|127\.0\.0\.1/.test(raw)) return raw;
-    const local = resolveLocalMediaFile(raw);
+    let local = null;
+    if (/^https:\/\//i.test(raw) && !/localhost|127\.0\.0\.1/.test(raw)) {
+      if (!/res\.cloudinary\.com/i.test(raw)) return raw;
+      // Cloudinary apagado o bloqueado (401): se sube de nuevo la copia de este disco
+      const kind = /\.(jpe?g|png|webp|gif)(\?|$)/i.test(raw) ? 'image' : (/\/video\/upload\/|\.(mp4|mov|m4v|webm)(\?|$)/i.test(raw) ? 'video' : 'image');
+      if (cloudinaryOff) {
+        local = localCopyForCloudUrl(raw, { kind });
+        if (!local) return raw; // sin copia: se intenta con el link tal cual
+      } else {
+        if (!(await cloudinaryUrlIsDenied(raw))) return raw;
+        local = localCopyForCloudUrl(raw, { kind });
+        if (!local) throw new Error('Cloudinary bloqueó la cuenta y esta foto/video no tiene copia en esta PC.');
+      }
+    } else {
+      local = resolveLocalMediaFile(raw);
+    }
     if (!local || !fs.existsSync(local)) throw new Error(`No encuentro el archivo para subir: ${raw.slice(0, 80)}`);
+    const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(local);
+    // Videos largos o en VP9 (export de la Fábrica): se pasan a H.264 de menos de 100 MB antes de subir
+    if (isVideo) local = (await ensurePublishableVideo(local, { log: m => console.log(`[PUBLICAR] ${m}`) })).path;
     const name = path.basename(local);
-    const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(name);
+    // Primero el Drive de la agencia (carpeta pública que se limpia sola); si falla y está prendido, Cloudinary
+    try {
+      const drive = await uploadToPublicDrive(local);
+      console.log(`[PUBLICAR] "${name}" subido a Google Drive para publicar.`);
+      return drive.url;
+    } catch (e) {
+      if (cloudinaryOff) throw new Error(`Google Drive no tomó "${name}": ${e.message}`);
+      console.warn(`[PUBLICAR] Drive no tomó "${name}" (${e.message}); pruebo Cloudinary.`);
+    }
     const size = fs.statSync(local).size;
     if (size > (isVideo ? 100 : 10) * 1024 * 1024) throw new Error(`"${name}" pesa ${Math.round(size / 1048576)} MB: el límite gratis de Cloudinary es ${isVideo ? 100 : 10} MB.`);
     const up = await uploadToCloudinaryWithFailover({

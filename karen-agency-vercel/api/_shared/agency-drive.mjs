@@ -269,6 +269,55 @@ export async function createResumableDriveUploadSession(accessToken, { folderId,
   return { sessionUrl, folderId };
 }
 
+// ── Carpeta pública para publicar ─────────────────────────────────────────
+// Instagram baja cada foto/video desde un link público. Esta carpeta tiene "cualquiera con el link puede ver"
+// (los archivos de adentro lo heredan); lo que se sube acá se borra solo a los pocos días.
+export const AGENCY_DRIVE_PUBLIC_NAME = 'Para publicar (link público, se borra solo)';
+export const PUBLIC_DRIVE_RETENTION_DAYS = 3;
+
+export async function ensurePublicPublishFolder(accessToken, db, { fetchFn = fetch } = {}) {
+  db.settings = db.settings || {};
+  db.settings.agencyDrive = db.settings.agencyDrive || {};
+  const cfg = db.settings.agencyDrive;
+  const root = await ensureDriveFolder(accessToken, { name: AGENCY_DRIVE_ROOT_NAME, existingId: cfg.rootFolderId }, fetchFn);
+  cfg.rootFolderId = root.id;
+  const folder = await ensureDriveFolder(accessToken, { name: AGENCY_DRIVE_PUBLIC_NAME, parentId: root.id, existingId: cfg.publicFolderId }, fetchFn);
+  if (folder.id !== cfg.publicFolderId || !cfg.publicFolderShared) {
+    const resp = await fetchFn(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}/permissions?fields=id`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'reader', type: 'anyone' })
+    });
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data?.error?.message || 'Google Drive no dejó compartir la carpeta para publicar.');
+    }
+    cfg.publicFolderShared = true;
+  }
+  cfg.publicFolderId = folder.id;
+  return folder.id;
+}
+
+/** Borra de la carpeta pública lo subido hace más de `maxAgeDays` (Instagram ya lo bajó). */
+export async function cleanupPublicPublishFolder(accessToken, folderId, {
+  maxAgeDays = PUBLIC_DRIVE_RETENTION_DAYS, nowMs = Date.now(), maxFiles = 50, fetchFn = fetch
+} = {}) {
+  if (!folderId) return { deleted: 0 };
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const cutoff = new Date(nowMs - maxAgeDays * DAY_MS).toISOString();
+  const q = `'${escapeDriveQueryValue(folderId)}' in parents and trashed = false and createdTime < '${cutoff}'`;
+  const list = await fetchFn(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=${maxFiles}`, { headers });
+  if (!list.ok) return { deleted: 0 };
+  const files = (await list.json().catch(() => ({})))?.files || [];
+  let deleted = 0;
+  for (const f of files) {
+    if (!f?.id) continue;
+    const r = await fetchFn(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}`, { method: 'DELETE', headers });
+    if (r.ok || r.status === 404) deleted += 1;
+  }
+  return { deleted };
+}
+
 function publishedAtMsForUpload(client, u) {
   const posts = Array.isArray(client?.posts) ? client.posts : [];
   const matches = posts.filter(p => p && p.status === 'published' && (

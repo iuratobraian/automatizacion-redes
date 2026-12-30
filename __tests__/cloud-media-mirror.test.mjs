@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mirrorKey, mergeMediaMirror, pendingUploads, referencedLocalPaths } from '../cloud-media-mirror.mjs';
+import { mirrorKey, mergeMediaMirror, pendingUploads, referencedLocalPaths, deniedMirrorClouds } from '../cloud-media-mirror.mjs';
 
 const CLD = n => `https://res.cloudinary.com/demo/image/upload/${n}.jpg`;
 
@@ -57,4 +57,26 @@ test('staleFullCopies: solo borra copias completas que ninguna entrada usa', () 
   const resources = [{ secure_url: u('espejo/a') }, { secure_url: u('espejo/b') }, { secure_url: u('espejo-liviano/c') }];
   const mirror = { '/media/b.mp4': { url: u('espejo/b') }, '/media/c.mp4': { url: u('espejo-liviano/c'), preview: true } };
   assert.deepEqual(staleFullCopies(resources, mirror), [u('espejo/a')]);
+});
+
+test('pendingUploads vuelve a subir las copias que quedaron en una cuenta bloqueada', () => {
+  const db = {
+    clients: [{ posts: [{ status: 'scheduled', mediaUrl: '/media/a.jpg' }, { status: 'scheduled', mediaUrl: '/media/b.jpg' }] }],
+    mediaMirror: {
+      '/media/a.jpg': { url: 'https://res.cloudinary.com/bloqueada/image/upload/a.jpg', at: '2026-12-29', preview: true },
+      '/media/b.jpg': { url: 'https://res.cloudinary.com/sana/image/upload/b.jpg', at: '2026-12-29', preview: true }
+    }
+  };
+  const fileFor = k => `/disco${k}`;
+  assert.deepEqual(pendingUploads(db, fileFor).map(x => x.key), []);
+  assert.deepEqual(pendingUploads(db, fileFor, new Set(['bloqueada'])).map(x => x.key), ['/media/a.jpg']);
+});
+
+test('deniedMirrorClouds marca la cuenta que responde 401', async () => {
+  const mirror = {
+    a: { url: 'https://res.cloudinary.com/bloqueada/image/upload/a.jpg', at: '1' },
+    b: { url: 'https://res.cloudinary.com/sana/image/upload/b.jpg', at: '1' }
+  };
+  const fake = async url => ({ status: url.includes('/bloqueada/') ? 401 : 200 });
+  assert.deepEqual([...await deniedMirrorClouds(mirror, fake)], ['bloqueada']);
 });
