@@ -445,6 +445,12 @@ export function mergeAds(a, b) {
     ignoredMetaIds: [...new Set([...(a.ignoredMetaIds || []), ...(b.ignoredMetaIds || [])])].slice(-2000),
     meta: String(a.meta?.updatedAt || '') >= String(b.meta?.updatedAt || '') ? (a.meta || b.meta) : b.meta,
     aiAnalysis: String(a.aiAnalysis?.at || '') >= String(b.aiAnalysis?.at || '') ? (a.aiAnalysis || b.aiAnalysis) : b.aiAnalysis,
+    // Boosts creados desde el panel (nube o PC): por campaña, gana el más nuevo
+    boosts: (() => {
+      const m = new Map();
+      for (const x of [...(b.boosts || []), ...(a.boosts || [])]) if (x?.campaignId && (!m.has(x.campaignId) || String(x.updatedAt || '') >= String(m.get(x.campaignId).updatedAt || ''))) m.set(x.campaignId, x);
+      return [...m.values()].sort((x, y) => String(y.createdAt || '').localeCompare(String(x.createdAt || ''))).slice(0, 200);
+    })(),
     campaigns: [...map.values()].sort((x, y) => String(y.createdAt || '').localeCompare(String(x.createdAt || '')))
   };
 }

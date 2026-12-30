@@ -5,6 +5,7 @@ import {
   addCampaignResult, deleteCampaignResult, importAdsCsv, ensureAds, AD_OBJECTIVES
 } from './agency-ads.mjs';
 import { metaAdsToken, listAdAccounts, getAdAccount, normalizeAccountId, syncClientMetaAds, autoLinkMetaAccounts, linkClientAccount, knownRate } from './meta-ads.mjs';
+import { tokenPermissions, fetchLiveAccount, boostIdentity, boostPlan, createBoost, recordBoost, setStatus, boostablePosts, BOOST_GOALS } from './meta-ads-manage.mjs';
 
 const MAX_CSV = 400_000;
 
@@ -82,6 +83,60 @@ export function mountAdsRoutes(app, { readDB, saveDB, askAI = null, metaToken = 
       res.json({ success: true, synced, autoLinked, ...(one ? { ads: ensureAds(one), advice: adviseClient(one) } : {}) });
     } catch (err) { res.status(500).json({ success: false, error: err.message || 'No se pudo sincronizar' }); }
   });
+
+  // ── Manejo en vivo: ver campañas/anuncios, boost (siempre en pausa) y pausar/reanudar ──
+  app.get(`${BASE}/meta/permissions`, async (req, res) => {
+    if (!metaToken()) return res.json({ success: true, configured: false, ok: false, granted: [], missing: ['ads_read', 'ads_management'] });
+    try { res.json({ success: true, configured: true, ...(await tokenPermissions(metaOpts())) }); }
+    catch (err) { res.json({ success: true, configured: true, ok: false, granted: [], missing: [], error: err.message }); }
+  });
+
+  // Estado en vivo de la cuenta ligada al cliente; sin token o sin cuenta responde qué falta (no es error)
+  app.get(`${BASE}/:clientId/meta/live`, async (req, res) => {
+    try {
+      const db = await readDB();
+      const c = findClient(db, req.params.clientId);
+      if (!c) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const ads = ensureAds(c);
+      const base = { success: true, configured: Boolean(metaToken()), linked: Boolean(ads.meta?.accountId), boosts: ads.boosts || [], posts: boostablePosts(c) };
+      if (!base.configured || !base.linked) return res.json(base);
+      try { res.json({ ...base, live: await fetchLiveAccount(ads.meta.accountId, { preset: String(req.query.preset || ''), ...metaOpts() }) }); }
+      catch (err) { res.json({ ...base, error: err.message, code: err.code || null }); }
+    } catch (err) { res.status(500).json({ success: false, error: err.message || 'No se pudo leer Meta Ads' }); }
+  });
+
+  // Datos para armar un boost: posts promocionables, Instagram/página de la cuenta y moneda
+  app.get(`${BASE}/:clientId/meta/boost-setup`, async (req, res) => {
+    try {
+      if (!metaToken()) return res.status(400).json({ success: false, error: 'Falta configurar META_ADS_ACCESS_TOKEN en el servidor' });
+      const db = await readDB();
+      const c = findClient(db, req.params.clientId);
+      if (!c) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const meta = ensureAds(c).meta || {};
+      if (!meta.accountId) return res.status(400).json({ success: false, error: 'Primero conectá la cuenta de Meta Ads del cliente' });
+      const identity = await boostIdentity(meta.accountId, c, metaOpts());
+      res.json({ success: true, currency: meta.currency || 'USD', accountName: meta.accountName || meta.accountId, identity, posts: boostablePosts(c), goals: Object.fromEntries(Object.entries(BOOST_GOALS).map(([k, g]) => [k, g.label])) });
+    } catch (err) { res.status(502).json({ success: false, error: err.message }); }
+  });
+
+  // Crea el boost en PAUSED. confirm:true + confirmTotal (el total que vio el usuario) obligatorios
+  app.post(`${BASE}/:clientId/meta/boost`, withClient(async (c, req) => {
+    const body = req.body || {};
+    const meta = ensureAds(c).meta || {};
+    if (!metaToken()) throw new Error('Falta configurar META_ADS_ACCESS_TOKEN en el servidor');
+    if (!meta.accountId) throw new Error('Primero conectá la cuenta de Meta Ads del cliente');
+    const plan = boostPlan(body, { currency: meta.currency || 'USD' });
+    if (body.confirm !== true || Math.abs(Number(body.confirmTotal) - plan.total) > 0.005) throw new Error(`Confirmá el gasto: ${plan.total} ${plan.currency} en ${plan.days} días`);
+    const identity = await boostIdentity(meta.accountId, c, metaOpts());
+    const ids = await createBoost(meta.accountId, plan, identity, metaOpts());
+    return { boost: recordBoost(c, ids, plan) };
+  }));
+
+  // { id, status: 'ACTIVE'|'PAUSED', confirm } — reanudar exige confirm:true
+  app.post(`${BASE}/:clientId/meta/status`, withClient(async (c, req) => {
+    if (!metaToken()) throw new Error('Falta configurar META_ADS_ACCESS_TOKEN en el servidor');
+    return { changed: await setStatus(c, req.body || {}, metaOpts()) };
+  }));
 
   app.get(BASE, async (req, res) => {
     try {
