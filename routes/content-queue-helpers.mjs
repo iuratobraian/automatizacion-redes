@@ -97,6 +97,7 @@ export function mountContentQueueHelpers(app, deps) {
     const since = new Date(db.settings.contentQueue.enabledSince).getTime();
     let added = 0;
     for (const client of db.clients || []) {
+      if (!pcAllows('factory_reels', client.id)) continue; // "las dos PCs": cada cliente lo encola una sola
       if (!canClientPublishOrAutomate(client).ready) continue;
       const prodMode = normalizeProductionMode(null, client?.autoContentConfig);
       if (prodMode === 'client_as_is' || prodMode === 'factory_full') continue;
@@ -127,11 +128,14 @@ export function mountContentQueueHelpers(app, deps) {
     if (deps.contentJobRunning) return;
     const cfg = contentQueueSettings(readAgencyDB());
     if (!cfg.enabled && !force) return;
-    // Los videos de los clientes los encola solo la PC principal (si no, la segunda los haría de nuevo)
-    if (cfg.enabled && pcAllows('principal')) scanUploadsForQueue();
+    // Encola y renderiza solo la PC que eligió el panel para los reels (Control del sistema → PCs). Antes la segunda
+    // procesaba su copia de la cola igual y las dos renderizaban lo mismo; y si se le daban los reels, nadie encolaba.
+    if (!pcAllows('factory_reels')) return;
+    if (cfg.enabled) scanUploadsForQueue();
     if (activeBrowsers.size > 0) return; // no competir con una publicación ni con un perfil abierto
     if (!productionOn()) return; // producción pausada desde el panel
-    let pending = contentQueue.pending();
+    // Con "las dos PCs" cada una toma solo sus clientes (lo que quedó encolado de antes para la otra, no)
+    let pending = contentQueue.pending().filter(it => pcAllows('factory_reels', it.clientId));
     if (!pending.length) return;
     // La organizadora decide qué va primero (cobertura de cada cuenta, reparto justo, fallos); nunca frena la cola
     try { pending = queueOrganizer.order(pending, readAgencyDB()); } catch (e) { console.warn('[ORGANIZADORA]', e.message); }

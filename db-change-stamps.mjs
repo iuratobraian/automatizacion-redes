@@ -49,3 +49,22 @@ export function stampChangedItems(prevDb, nextDb, nowIso = new Date().toISOStrin
   }
   return stamped;
 }
+
+/**
+ * Registro de qué PC creó cada publicación: las nuevas (no estaban en el disco) sin `createdOnPc` llevan la PC que
+ * las guarda. Lo que llega al sincronizar con la nube no pasa por acá (importSyncedDb usa withoutPcStamp).
+ */
+export function stampNewPostsOrigin(prevDb, nextDb, pc) {
+  if (!prevDb || !nextDb || !pc) return 0;
+  const prevIds = new Set();
+  for (const c of prevDb.clients || []) for (const p of c?.posts || []) if (p?.id) prevIds.add(p.id);
+  let stamped = 0;
+  for (const c of nextDb.clients || []) {
+    for (const p of c?.posts || []) {
+      if (!p || typeof p !== 'object' || !p.id || p.createdOnPc || prevIds.has(p.id)) continue;
+      p.createdOnPc = pc;
+      stamped++;
+    }
+  }
+  return stamped;
+}

@@ -107,3 +107,20 @@ test('mergePcShare: gana la elección más nueva', () => {
   assert.equal(mergePcShare(a, b).tasks.factory_reels, true);
   assert.equal(mergePcShare(a, b).tasks.stories, false);
 });
+
+test('registro por PC: las publicaciones nuevas llevan la PC; lo que llega de la nube no', async () => {
+  const { stampNewPostsOrigin } = await import('../db-change-stamps.mjs');
+  const { createdByPc } = await import('../routes/pc-fleet-routes.mjs');
+  const prev = { clients: [{ id: 'c1', posts: [{ id: 'viejo' }] }] };
+  const next = { clients: [{ id: 'c1', name: 'Karen', posts: [
+    { id: 'viejo' }, { id: 'nuevo', type: 'story', createdAt: '2026-12-30T01:00:00Z' },
+    { id: 'de-la-otra', type: 'reel', createdOnPc: 'segunda', createdAt: '2026-12-30T00:30:00Z' }
+  ] }] };
+  assert.equal(stampNewPostsOrigin(prev, next, 'principal'), 1);
+  assert.equal(next.clients[0].posts[0].createdOnPc, undefined, 'lo viejo no se marca');
+  assert.equal(next.clients[0].posts[2].createdOnPc, 'segunda', 'no pisa la marca de la otra PC');
+  const log = createdByPc(next, { now: Date.parse('2026-12-30T02:00:00Z') });
+  assert.equal(log.principal.total, 1);
+  assert.deepEqual(log.principal.byKind, { historia: 1 });
+  assert.equal(log.segunda.items[0].client, 'Karen');
+});

@@ -45,8 +45,34 @@ function fleetView(db) {
     secondActive: secondPcActive(fleet),
     // Quién corre cada tarea AHORA (con el relevo automático si la segunda está apagada)
     runningOn: Object.fromEntries(PC_TASKS.map(t => [t.key,
-      share.tasks[t.key] && secondPcActive(fleet) ? 'ambas' : (pcRunsTask(fleet, t.key, SECOND_PC) ? SECOND_PC : PRINCIPAL_PC)]))
+      share.tasks[t.key] && secondPcActive(fleet) ? 'ambas' : (pcRunsTask(fleet, t.key, SECOND_PC) ? SECOND_PC : PRINCIPAL_PC)])),
+    created: createdByPc(db)
   };
+}
+
+const KIND_LABEL = { story: 'historia', reel: 'reel', video: 'reel', carousel: 'carrusel', image: 'imagen', post: 'post' };
+const kindOf = p => {
+  const raw = String(p?.type || p?.format || 'post').toLowerCase();
+  const key = Object.keys(KIND_LABEL).find(k => raw.includes(k));
+  return key ? KIND_LABEL[key] : raw.slice(0, 20);
+};
+/** Registro de lo que creó cada PC en las últimas `hours` horas (marca createdOnPc de cada publicación). */
+export function createdByPc(db, { hours = 24, last = 15, now = Date.now() } = {}) {
+  const since = now - hours * 3600_000;
+  const out = { hours, [PRINCIPAL_PC]: { total: 0, byKind: {}, items: [] }, [SECOND_PC]: { total: 0, byKind: {}, items: [] } };
+  for (const c of db?.clients || []) {
+    for (const p of c?.posts || []) {
+      const box = out[p?.createdOnPc];
+      const at = Date.parse(p?.createdAt || '') || 0;
+      if (!box || at < since) continue;
+      const kind = kindOf(p);
+      box.total++;
+      box.byKind[kind] = (box.byKind[kind] || 0) + 1;
+      box.items.push({ at: p.createdAt, kind, client: String(c.businessName || c.name || c.id).slice(0, 40), title: String(p.title || p.caption || '').replace(/\s+/g, ' ').slice(0, 70) });
+    }
+  }
+  for (const pc of [PRINCIPAL_PC, SECOND_PC]) out[pc].items = out[pc].items.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, last);
+  return out;
 }
 
 // Lo que este puente está creando ahora (lo escribe bridge-busy.mjs cada 10 s). Viejo de más de 2 min = puente caído.

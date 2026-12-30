@@ -7,7 +7,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { generateVoiceWithFallback } from '../free-tts.mjs';
 import {
-  getClientByToken, readAgencyDB, saveAgencyDB, addAdminNotification, DATA_DIR, sanitizeClientForPublic,
+  getClientByToken, readAgencyDB, saveAgencyDB, withoutPcStamp, addAdminNotification, DATA_DIR, sanitizeClientForPublic,
   CLIENT_UPLOADS_DIR, getClientProfileSlug, PROFILE_MEDIA_ROOT, unionByIdKeepNewest
 } from '../agency-manager.mjs';
 import { summarizeBotActivity, getBotActivity } from '../bot-activity-log.mjs';
@@ -471,6 +471,6 @@ export function importSyncedDb(incomingDb) {
   // Links en la nube de los archivos de cada PC: se unen y se olvida lo que ya nadie usa
   const mergedMirror = mergeMediaMirror(existing.mediaMirror, incoming.mediaMirror, referencedLocalPaths({ clients: incoming.clients }));
   if (mergedMirror) incomingRest.mediaMirror = mergedMirror; else delete incomingRest.mediaMirror;
-  saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
+  withoutPcStamp(() => saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib }));
   return incoming.clients.length;
 }

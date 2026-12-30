@@ -147,7 +147,7 @@
   };
   function pcRender() {
     if (!PCS.data) return `<div class="kscc-group"><div class="kscc-desc">🖥️ PCs: ${PCS.error ? '❌ ' + esc(PCS.error) : 'cargando…'}</div></div>`;
-    const { fleet, tasks = [], secondActive, runningOn = {}, me, share = {} } = PCS.data;
+    const { fleet, tasks = [], secondActive, runningOn = {}, me, share = {}, created = {} } = PCS.data;
     const st = fleet.status || {};
     const dis = PCS.busy || me !== 'principal' ? 'disabled' : '';
     const pcLine = pc => {
@@ -165,8 +165,18 @@
       return `<div class="kscc-desc" style="margin:8px 0;padding:8px 10px;border:1px solid rgba(148,163,184,.25);border-radius:10px">
         <div><strong>${PC_NAME[pc]}</strong>${s?.host ? ` (${esc(s.host)})` : ''}${pc === me ? ' · <small>este panel</small>' : ''}: última señal ${ago(s?.lastSeenAt)}${err}</div>
         ${s ? `<div style="margin-top:4px"><strong>Haciendo ${working.length ? `(${when})` : ''}</strong>${now}</div>${last}` : '<div style="opacity:.75;margin-top:4px">Todavía no dio señales.</div>'}
+        ${logHtml(created[pc], created.hours || 24)}
       </div>`;
     };
+    // Registro de lo que creó cada PC (cada publicación nueva lleva la PC que la creó)
+    function logHtml(box, hours) {
+      if (!box) return '';
+      const kinds = Object.entries(box.byKind || {}).map(([k, n]) => `${n} ${esc(k)}${n === 1 ? '' : (k === 'carrusel' ? 'es' : 's')}`).join(', ');
+      const head = `📋 Creó en las últimas ${hours} h: <strong>${box.total || 0}</strong>${kinds ? ` (${kinds})` : ''}`;
+      if (!box.items?.length) return `<div style="margin-top:6px">${head}</div>`;
+      const rows = box.items.map(i => `<li>${esc(i.kind)} · <strong>${esc(i.client)}</strong>${i.title ? ` · ${esc(i.title)}` : ''} <small style="opacity:.7">(${ago(i.at)})</small></li>`).join('');
+      return `<details style="margin-top:6px"><summary style="cursor:pointer">${head}</summary><ul style="margin:4px 0 0 18px;padding:0">${rows}</ul></details>`;
+    }
     const secondState = !fleet.secondEnabled ? '⚪ Deshabilitada: todo lo hace esta PC.'
       : secondActive ? '🟢 Habilitada y conectada.'
       : '🟠 Habilitada pero sin señales hace más de 15 min: esta PC retoma sus tareas sola.';

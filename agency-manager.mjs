@@ -12,7 +12,8 @@ import { callFreeLlmApi, extractJsonFromText, checkPromptInjectionWithGuard } fr
 import { classifyPrivateMessage } from './gemini-decisions.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
-import { stampChangedItems } from './db-change-stamps.mjs';
+import { stampChangedItems, stampNewPostsOrigin } from './db-change-stamps.mjs';
+import { normalizePcId } from './karen-agency-vercel/api/_shared/pc-fleet.mjs';
 
 async function callGeminiWithFallback({ apiKey, parts, temperature = 0.65, maxOutputTokens = 500, json = false, timeoutMs = 45_000 }) {
   if (!apiKey) return null;
@@ -1312,7 +1313,18 @@ function guardAgainstMassLoss(nextDb) {
  */
 function stampChangesAgainstDisk(nextDb) {
   if (!fs.existsSync(AGENCY_DB_PATH)) return;
-  try { stampChangedItems(JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8')), nextDb); } catch {}
+  try {
+    const prev = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
+    stampChangedItems(prev, nextDb);
+    if (!pcStampPaused) stampNewPostsOrigin(prev, nextDb, normalizePcId(process.env.KS_PC_ID));
+  } catch {}
+}
+
+// Lo que llega de la nube no lo creó esta PC: mientras se importa no se marca con esta PC.
+let pcStampPaused = 0;
+export function withoutPcStamp(fn) {
+  pcStampPaused++;
+  try { return fn(); } finally { pcStampPaused--; }
 }
 
 /** Escribe el archivo de forma atómica. Llamarla solo con el candado tomado. */
