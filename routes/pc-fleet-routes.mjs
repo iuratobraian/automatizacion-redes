@@ -63,12 +63,14 @@ export function createdByPc(db, { hours = 24, last = 15, now = Date.now() } = {}
   for (const c of db?.clients || []) {
     for (const p of c?.posts || []) {
       const box = out[p?.createdOnPc];
-      const at = Date.parse(p?.createdAt || '') || 0;
+      // La cola de la Fábrica no pone createdAt: usar la hora del sello (o, en las viejas, la de aprobación/cambio)
+      const when = p?.createdAt || p?.createdOnPcAt || p?.approvedAt || p?.updatedAt || '';
+      const at = Date.parse(when) || 0;
       if (!box || at < since) continue;
       const kind = kindOf(p);
       box.total++;
       box.byKind[kind] = (box.byKind[kind] || 0) + 1;
-      box.items.push({ at: p.createdAt, kind, client: String(c.businessName || c.name || c.id).slice(0, 40), title: String(p.title || p.caption || '').replace(/\s+/g, ' ').slice(0, 70) });
+      box.items.push({ at: when, kind, client: String(c.businessName || c.name || c.id).slice(0, 40), title: String(p.title || p.caption || '').replace(/\s+/g, ' ').slice(0, 70) });
     }
   }
   for (const pc of [PRINCIPAL_PC, SECOND_PC]) out[pc].items = out[pc].items.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, last);

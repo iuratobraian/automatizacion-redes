@@ -123,4 +123,9 @@ test('registro por PC: las publicaciones nuevas llevan la PC; lo que llega de la
   assert.equal(log.principal.total, 1);
   assert.deepEqual(log.principal.byKind, { historia: 1 });
   assert.equal(log.segunda.items[0].client, 'Karen');
+  // Sin createdAt (cola de la Fábrica): cuenta por la hora del sello
+  const next2 = { clients: [{ id: 'c1', name: 'Karen', posts: [{ id: 'viejo' }, { id: 'cola', type: 'reel' }] }] };
+  assert.equal(stampNewPostsOrigin(prev, next2, 'segunda', '2026-12-30T01:30:00Z'), 1);
+  assert.equal(next2.clients[0].posts[1].createdOnPcAt, '2026-12-30T01:30:00Z');
+  assert.equal(createdByPc(next2, { now: Date.parse('2026-12-30T02:00:00Z') }).segunda.total, 1);
 });
