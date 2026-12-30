@@ -359,8 +359,23 @@
     // Modelos con dibujo propio (mode): karaoke palabra a palabra, caja resaltada y palabra que salta
     'karaoke-pill': { mode: 'karaoke', font: '"Montserrat","Plus Jakarta Sans",system-ui,sans-serif', bg: 'rgba(10,12,18,0.78)', fg: '#ffffff', radius: 14, border: '', upper: false, italicAccent: false },
     'highlight-box': { mode: 'highlight', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 6, border: '', upper: false, italicAccent: false },
-    'word-pop': { mode: 'pop', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false }
+    'word-pop': { mode: 'pop', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false },
+    // Pack «Subtítulos para avatar»: palabra activa, caja activa, de a dos, palabra clave y rebote con emoji
+    'palabra-activa': { mode: 'active', font: '"KS Anton","Anton","Montserrat",Impact,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false },
+    'caja-activa': { mode: 'box', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 10, border: '', upper: true, italicAccent: false },
+    'de-a-dos': { mode: 'duo', font: '"KS Archivo Expanded","Archivo Black","Montserrat",Impact,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false },
+    'palabra-clave': { mode: 'keyword', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false },
+    'rebote-emoji': { mode: 'bounce', font: '"KS Rubik","Rubik","Montserrat",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false }
   });
+
+  /** Emoji que acompaña a la palabra clave (estilo «rebote con emoji»). Solo palabras con sentido claro. */
+  const EMOJI_WORDS = Object.freeze({
+    dinero: '💰', plata: '💰', ganar: '💰', ventas: '💰', precio: '💰', error: '⚠️', errores: '⚠️', cuidado: '⚠️',
+    importante: '🔥', clave: '🔑', secreto: '🤫', idea: '💡', ideas: '💡', tiempo: '⏱️', rapido: '⚡', rápido: '⚡',
+    exito: '🚀', éxito: '🚀', crecer: '📈', crecimiento: '📈', resultados: '📈', amor: '❤️', clientes: '🤝',
+    atencion: '👀', atención: '👀', mira: '👀', gratis: '🎁', regalo: '🎁', nuevo: '✨', nueva: '✨', meta: '🎯', objetivo: '🎯'
+  });
+  const emojiFor = w => EMOJI_WORDS[String(w || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')] || '';
 
   /** Índice de la palabra que se está diciendo (aprox. por letras según el avance del subtítulo). */
   function activeWordIndex(words, progress) {
@@ -412,6 +427,32 @@
             ctx.textAlign = 'left'; ctx.strokeText(w.text, x, y); ctx.fillStyle = fg; ctx.fillText(w.text, x, y);
           }
           grow(x - size * 0.2, y - size * 0.65, w.w + size * 0.4, size * 1.3);
+        } else if (st.mode === 'active' || st.mode === 'duo' || st.mode === 'keyword' || st.mode === 'bounce') {
+          // Contorno grueso; la palabra que se dice va en color (activa), salta (rebote) o crece (clave)
+          let k = 1, lift = 0;
+          if (st.mode === 'active' && isAct) k = 1.12;
+          if (st.mode === 'duo') k = 1 + 0.15 * Math.max(0, 1 - progress * 6);
+          if (st.mode === 'keyword') k = isKey ? 1.45 : 0.82;
+          if (st.mode === 'bounce' && isAct) { const b = Math.sin(((progress * words.length) % 1) * Math.PI); lift = -size * 0.35 * b; k = 1 + 0.1 * b; }
+          ctx.translate(x + w.w / 2, y + lift); ctx.scale(k, k);
+          ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(5, size * 0.3); ctx.strokeStyle = '#000';
+          ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 10 * scale;
+          ctx.textAlign = 'center'; ctx.strokeText(w.text, 0, 1); ctx.shadowBlur = 0;
+          const lit = st.mode === 'keyword' ? isKey : st.mode === 'duo' ? (isKey || idx === words.length - 1) : (isAct || (st.mode === 'bounce' && isKey));
+          ctx.fillStyle = lit ? accent : (st.mode === 'active' && isPast ? fg : (st.mode === 'active' ? 'rgba(255,255,255,0.78)' : fg));
+          ctx.fillText(w.text, 0, 1);
+          const em = st.mode === 'bounce' && (isAct || isKey) ? emojiFor(w.text) : '';
+          if (em) { ctx.font = `${Math.round(size * 1.1)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.fillText(em, 0, -size * 1.15); }
+          grow(x - 6, y - size * (em ? 1.8 : 0.75), w.w + 12, size * (em ? 2.5 : 1.5));
+        } else if (st.mode === 'box') {
+          // Caja de color solo detrás de la palabra que se dice
+          const px = size * 0.22, hh = size * 1.22;
+          ctx.translate(x + w.w / 2, y);
+          if (isAct) { ctx.fillStyle = accent; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w.w / 2 - px, -hh / 2, w.w + px * 2, hh, st.radius * scale); else ctx.rect(-w.w / 2 - px, -hh / 2, w.w + px * 2, hh); ctx.fill(); }
+          ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size * 0.22); ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+          ctx.textAlign = 'center'; if (!isAct) ctx.strokeText(w.text, 0, 1);
+          ctx.fillStyle = isAct ? '#0b0712' : fg; ctx.fillText(w.text, 0, 1);
+          grow(x - px, y - hh / 2, w.w + px * 2, hh);
         } else {
           const k = isAct ? 1.18 : 1;
           ctx.translate(x + w.w / 2, y); ctx.scale(k, k);
@@ -491,14 +532,17 @@
 
     if (st.mode) {
       const important = pickImportantWords(rawText, { highlight, max: rawText.split(/\s+/).length >= 6 ? 2 : 1 });
-      const bigSize = st.mode === 'pop' ? Math.round(size * 1.25) : st.mode === 'highlight' ? Math.round(size * 1.12) : size;
+      const BIG = { pop: 1.25, highlight: 1.12, active: 1.3, box: 1.12, duo: 1.75, keyword: 1.2, bounce: 1.25 };
+      const bigSize = Math.round(size * (BIG[st.mode] || 1));
       ctx.font = `900 ${bigSize}px ${st.font}`;
       ctx.textBaseline = 'middle';
       const extra = st.mode === 'karaoke' ? bigSize * 0.64 + ctx.measureText(' ').width * 0.4 : ctx.measureText(' ').width * (st.mode === 'pop' ? 2 : 1);
       const budget = Math.min(W * 0.8, maxW * (st.mode === 'pop' ? 1.05 : 1));
       const wl = [[]]; let lw = 0;
       text.split(/\s+/).filter(Boolean).forEach(t => {
-        const w = ctx.measureText(t).width;
+        // «palabra clave»: la clave se dibuja 1,45× y el resto 0,82×; se reserva ese ancho para que no se pisen
+        const kf = st.mode === 'keyword' ? (important.has(normWord(t)) ? 1.45 : 0.82) : 1;
+        const w = ctx.measureText(t).width * kf;
         if (wl[wl.length - 1].length && lw + extra + w > budget) { wl.push([]); lw = 0; }
         lw += (wl[wl.length - 1].length ? extra : 0) + w;
         wl[wl.length - 1].push({ text: t, w });
@@ -506,13 +550,19 @@
       let actIndex;
       // La palabra-pop muestra solo la línea que se está diciendo (más grande y legible)
       let show = wl;
-      if (st.mode === 'pop' && wl.length > 1) {
+      if (st.mode === 'duo') {
+        // De a dos palabras, grandes, como en los reels de avatar
+        const flat = wl.flat(), act = activeWordIndex(flat.map(w => w.text), detail.progress), g = Math.floor(act / 2) * 2;
+        const group = flat.slice(g, g + 2), gw = group.reduce((a, w) => a + w.w, 0) + extra;
+        show = gw > budget * 1.05 ? group.map(w => [w]) : [group];
+        actIndex = act - g;
+      } else if ((st.mode === 'pop' || st.mode === 'active' || st.mode === 'bounce') && wl.length > 1) {
         const act = activeWordIndex(wl.flat().map(w => w.text), detail.progress);
         let acc = 0; const li = wl.findIndex(l => (acc += l.length) > act);
         show = [wl[Math.max(0, li)]];
         actIndex = act - wl.slice(0, Math.max(0, li)).reduce((a, l) => a + l.length, 0);
       }
-      const box = drawModeStyle(ctx, st, show, { cx, cy, size: bigSize, lineH: bigSize * (st.mode === 'karaoke' ? 1.55 : 1.3), scale, fg: color !== '#ffffff' ? color : st.fg, accent, important, progress: detail.progress ?? 1, actIndex });
+      const box = drawModeStyle(ctx, st, show, { cx, cy, size: bigSize, lineH: bigSize * (st.mode === 'karaoke' ? 1.55 : 1.3), scale, groupProgress: detail.progress ?? 1, fg: color !== '#ffffff' ? color : st.fg, accent, important, progress: detail.progress ?? 1, actIndex });
       ctx.restore();
       return box;
     }

@@ -152,7 +152,12 @@
     { id: 'float-handheld', label: 'Cámara en mano orgánica' },
     { id: 'pulse-zoom', label: 'Zoom rítmico al pulso' },
     { id: 'dutch-drift', label: 'Deriva inclinada editorial' },
-    { id: 'whip-enter', label: 'Impulso rápido de entrada' }
+    { id: 'whip-enter', label: 'Impulso rápido de entrada' },
+    { id: 'punch-in', label: '👊 Golpe de zoom (gancho)' },
+    { id: 'temblor', label: '💥 Temblor de impacto' },
+    { id: 'ken-burns-diag', label: '🎞️ Ken Burns diagonal' },
+    { id: 'zoom-borroso', label: '🌀 Zoom con desenfoque' },
+    { id: 'barrido', label: '💨 Barrido con desenfoque' }
   ];
 
   const sceneTransitions = [
@@ -287,7 +292,11 @@
     { id: 'prism-flare', label: 'Destello prismático arcoíris' },
     { id: 'dust-scratches', label: 'Polvo y rayas vintage 16mm' },
     { id: 'aura-glow', label: 'Aura degradada en bordes' },
-    { id: 'grid-pulse', label: 'Retícula geométrica pulsante' }
+    { id: 'grid-pulse', label: 'Retícula geométrica pulsante' },
+    { id: 'tex-luz', label: '🌅 Luz cálida real (video)' },
+    { id: 'tex-destello', label: '✨ Destellos reales (video)' },
+    { id: 'tex-polvo', label: '🌫️ Polvo en el aire (video)' },
+    { id: 'tex-lente', label: '🔆 Reflejo de lente (video)' }
   ];
 
   const colorGrades = [

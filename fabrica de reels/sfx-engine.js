@@ -5,6 +5,37 @@
 (() => {
   'use strict';
 
+  // Sonidos en archivo del pack «Fábrica Motion 03» (assets/motion/sonidos). Se bajan y decodifican una vez;
+  // el AudioBuffer sirve en cualquier AudioContext (vista previa y exportación).
+  const FILE_SFX = [
+    { id: 'pack-whoosh', file: 'whoosh', label: '🎧 Whoosh real (pack)' },
+    { id: 'pack-barrido', file: 'barrido', label: '🎧 Barrido real (pack)' },
+    { id: 'pack-impacto', file: 'impacto', label: '🎧 Impacto real (pack)' },
+    { id: 'pack-pop', file: 'pop', label: '🎧 Pop real (pack)' },
+    { id: 'pack-brillo', file: 'brillo', label: '🎧 Brillo real (pack)' }
+  ];
+  const fileBuffers = new Map();
+  const SFX_BASE = (() => { try { return new URL('assets/motion/sonidos/', document.currentScript?.src || location.href).href; } catch { return 'assets/motion/sonidos/'; } })();
+  (function loadFileSfx() {
+    const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Off || typeof fetch !== 'function') return;
+    let dec;
+    try { dec = new Off(2, 44100, 44100); } catch { return; }
+    FILE_SFX.forEach(f => {
+      fetch(`${SFX_BASE}${f.file}.mp3`).then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(b => (b ? dec.decodeAudioData(b) : null))
+        .then(buf => { if (buf) fileBuffers.set(f.id, buf); }).catch(() => {});
+    });
+  })();
+  function playFileSfx(ac, destination, id, vol) {
+    const buf = fileBuffers.get(id);
+    if (!buf) return;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = buf; g.gain.value = vol;
+    src.connect(g); g.connect(destination);
+    src.start(ac.currentTime + 0.005);
+  }
+
   const presets = [
     { id: 'auto', label: 'Automático (según transición)' },
     { id: 'whoosh', label: 'Whoosh cinematográfico' },
@@ -73,6 +104,7 @@
     { id: 'soft-whoosh-dark', label: '🌑 Whoosh grave sedoso' },
     { id: 'riser-hit-dark', label: '⚡ Riser corto + impacto grave' },
     { id: 'check-crystal', label: '✅ Check cristalino (Plan cumplido)' },
+    ...FILE_SFX.map(({ id, label }) => ({ id, label })),
     { id: 'none', label: 'Sin sonido' }
   ];
 
@@ -102,6 +134,7 @@
     { id: 'whoosh-fast', label: 'Whoosh ultra rápido' },
     { id: 'bass-drop', label: 'Bass Drop titular' },
     { id: 'dramatic-hit', label: 'Golpe dramático (Braam)' },
+    ...FILE_SFX.filter(f => f.id !== 'pack-barrido').map(({ id, label }) => ({ id, label })),
     ...((window.RBSounds && window.RBSounds.catalog) || []).map(x => ({ id: x.id, label: x.label, group: x.group }))
   ];
 
@@ -235,6 +268,12 @@
     const vol = Math.max(0, Math.min(1, Number(volume) || 0.75));
     if (vol <= 0.005) return;
     // Sonidos de Sound Lab (React Bits): se generan con su receta y se tocan en este mismo AudioContext
+    if (resolved.startsWith('pack-')) {
+      if (fileBuffers.has(resolved)) { playFileSfx(ac, destination, resolved, vol); return; }
+      // Todavía no se bajó: suena el equivalente sintético para no quedar en silencio
+      const alt = { 'pack-whoosh': 'whoosh', 'pack-barrido': 'swoosh', 'pack-impacto': 'impact-cinematic', 'pack-pop': 'pop', 'pack-brillo': 'sparkle' }[resolved];
+      if (alt) { playOnContext(ac, destination, alt, transitionId, vol); return; }
+    }
     if (window.RBSounds && window.RBSounds.has(resolved)) { window.RBSounds.play(ac, destination, resolved, vol); return; }
 
     const now = ac.currentTime + 0.005;

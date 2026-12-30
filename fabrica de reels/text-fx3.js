@@ -247,28 +247,55 @@
     return { w: L.w, h: L.h };
   }
 
+  /* ── Salidas (pack Fábrica Motion 03): cada entrada tiene la suya a juego ── */
+  const EXIT_LEN = 0.45;
+  const easeInCubic = t => t * t * t;
+  const noiseF = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const EXITS = {
+    arriba: q => ({ a: 1 - q, ty: -225 * q }),
+    zoom: q => ({ a: 1 - q, s: 1 + 0.7 * q }),
+    borroso: q => ({ a: 1 - q, blur: 18 * q }),
+    barrido: q => ({ a: 1 - q * 0.6, tx: 650 * q }),
+    pedazos: q => ({ a: 1 - Math.max(0, q - 0.6) / 0.4, shatter: q }),
+    fundido: q => ({ a: 1 - q })
+  };
+  function exitFor(anim) {
+    if (/^(up|down|swipe|count|bounce|drop|dropTilt)$/.test(anim)) return 'arriba';
+    if (/^(zoom|zoomIn|pop|popSoft|elastic|elasticPop|pulse|spin|spinSoft|stretch|stretchWide|compress)$/.test(anim)) return 'zoom';
+    if (/^(blur|blurHard|focus|fade|flip)$/.test(anim)) return 'borroso';
+    if (/^(left|right|slide|skew|diagonal|magnetic|arrow|slidepop|mixIn)$/.test(anim)) return 'barrido';
+    if (/^(flash|flashCut)$/.test(anim)) return 'pedazos';
+    return 'fundido';
+  }
+
   /* ── Motor común: entrada + transformaciones + recorte ── */
   function renderEntry(spec) {
     return (ctx, fx, lp, dur, pal) => {
-      const entry = clamp(Number(fx.badge) > 0 ? Number(fx.badge) : spec.entry || 0.7, 0.1, 6);
+      // Etiqueta: un número = segundos de la entrada; una palabra = la salida (arriba, zoom, borroso, barrido, pedazos, fundido)
+      const badge = String(fx.badge || '').trim().toLowerCase();
+      const entry = clamp(Number(badge) > 0 ? Number(badge) : spec.entry || 0.7, 0.1, 6);
+      const exitKind = EXITS[badge] ? badge : (spec.exit || exitFor(spec.anim));
       const p = clamp(lp / entry, 0, 1);
       const st = { p, ls: 0, drawArrow: spec.drawArrow, ...(A[spec.anim] || A.fade)(p) };
       const c = { ink: hexOk(fx.value) ? String(fx.value).trim() : '#ffffff', accent: pal.accent || '#e4d2b0' };
-      // dynamic-fx.js ya hace un «pop» y un fundido de entrada genéricos: se anulan para que mande el efecto
+      // dynamic-fx.js ya hace un «pop», un fundido de entrada y una salida genérica: se anulan para que mande el efecto
       const inP = clamp(lp / 0.36, 0, 1), outP = clamp((dur - lp) / 0.26, 0, 1);
-      const S0 = ctx.globalAlpha;
+      const outer = inP < 1 ? 0.82 + 0.18 * easeOutBack(inP) : (outP < 1 ? 0.94 + 0.06 * outP : 1);
+      const exitLen = Math.min(EXIT_LEN, dur * 0.3);
+      const q = clamp((lp - (dur - exitLen)) / exitLen, 0, 1);
+      const ex = q > 0 ? EXITS[exitKind](easeInCubic(q)) : {};
       ctx.save();
-      if (inP < 1) ctx.scale(1 / (0.82 + 0.18 * easeOutBack(inP)), 1 / (0.82 + 0.18 * easeOutBack(inP)));
-      ctx.globalAlpha = (inP < 1 ? outP : S0) * clamp(st.a ?? 1, 0, 1);
+      if (outer !== 1) ctx.scale(1 / outer, 1 / outer);
+      ctx.globalAlpha = clamp(st.a ?? 1, 0, 1) * clamp(ex.a ?? 1, 0, 1);
       if (ctx.globalAlpha <= 0.002) { ctx.restore(); return { w: 300, h: 120 }; }
-      // Medida del bloque (sin dibujar) para recortes y deslizamientos relativos al ancho
       const probe = spec.size || { w: 400, h: 140 };
-      ctx.translate((st.tx || 0) + (st.txW || 0) * 540, st.ty || 0);
+      ctx.translate((st.tx || 0) + (st.txW || 0) * 540 + (ex.tx || 0), (st.ty || 0) + (ex.ty || 0));
       if (st.rot) ctx.rotate(st.rot * Math.PI / 180);
       if (st.skew) ctx.transform(1, 0, Math.tan(st.skew * Math.PI / 180), 1, 0, 0);
-      const sx = (st.s ?? 1) * (st.sx ?? 1), sy = (st.s ?? 1) * (st.sy ?? 1);
+      const sx = (st.s ?? 1) * (st.sx ?? 1) * (ex.s ?? 1), sy = (st.s ?? 1) * (st.sy ?? 1) * (ex.s ?? 1);
       if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
-      if (st.blur > 0.2 && 'filter' in ctx) ctx.filter = `blur(${st.blur.toFixed(1)}px)`;
+      const blur = (st.blur || 0) + (ex.blur || 0);
+      if (blur > 0.2 && 'filter' in ctx) ctx.filter = `blur(${blur.toFixed(1)}px)`;
       const W2 = 300, H2 = 200; // recorte en fracciones de un rectángulo amplio alrededor del bloque
       if (st.clipR > 0 || st.clipT > 0 || st.clipB > 0 || st.clipMid > 0) {
         ctx.beginPath();
@@ -282,7 +309,21 @@
       if (style === 'split' && !/\||\bvs\.?\b/i.test(title)) style = 'highlight';        // necesita «A | B» o «A vs B»
       curStyle = style;
       const fxN = style === 'split' && !title.includes('|') ? { ...fx, title: title.replace(/\s*\bvs\.?\s*/i, ' | ') } : fx;
-      const dim = (STYLES[style] || STYLES.impact)(ctx, fxN, c, st) || probe;
+      const drawIt = () => (STYLES[style] || STYLES.impact)(ctx, fxN, c, st) || probe;
+      let dim;
+      if (ex.shatter > 0) {
+        // Rotura en pedazos: 20 fragmentos (5×4) del bloque que salen volando y girando
+        const fw = 120, fh = 70;
+        for (let i = 0; i < 20; i++) {
+          const col = i % 5, row = Math.floor(i / 5);
+          ctx.save();
+          ctx.translate((noiseF(i) - 0.5) * 560 * ex.shatter, (noiseF(i + 40) - 0.5) * 520 * ex.shatter + 160 * ex.shatter * ex.shatter);
+          ctx.rotate((noiseF(i + 80) - 0.5) * 2 * ex.shatter);
+          ctx.beginPath(); ctx.rect(-300 + col * fw, -140 + row * fh, fw + 0.5, fh + 0.5); ctx.clip();
+          dim = drawIt();
+          ctx.restore();
+        }
+      } else dim = drawIt();
       ctx.restore();
       return { w: dim.w + 20, h: dim.h + 20 };
     };
@@ -292,7 +333,7 @@
   const PACK1 = [
     ['impacto-vertical', 'Impacto vertical', 'impact', 'up', { auto: true }], ['entrada-superior', 'Entrada superior', 'impact', 'down'],
     ['desliza-izquierda', 'Deslizamiento izquierda', 'impact', 'left'], ['desliza-derecha', 'Deslizamiento derecha', 'impact', 'right'],
-    ['zoom-cine', 'Zoom cinematográfico', 'impact', 'zoom', { auto: true }], ['rebote', 'Rebote', 'impact', 'bounce'],
+    ['zoom-cine', 'Zoom cinematográfico', 'impact', 'zoom', { auto: true }], ['rebote', 'Rebote', 'impact', 'bounce', { exit: 'pedazos' }],
     ['cursiva-editorial', 'Cursiva editorial', 'italic', 'skew'], ['desenfoque-moderno', 'Desenfoque moderno', 'italic', 'blur'],
     ['contorno-revelado', 'Contorno revelado', 'outline', 'reveal'], ['texto-3d', 'Texto 3D simulado', 'impact', 'flip'],
     ['aparicion-giratoria', 'Aparición giratoria', 'impact', 'rotate'], ['palabra-protagonista', 'Palabra protagonista', 'impact', 'focus', { auto: true }],
@@ -303,7 +344,7 @@
     ['subtitulo', 'Subtítulo', 'caption', 'fade'], ['barra-informativa', 'Barra informativa', 'bar', 'left'], ['diagonal-dinamica', 'Diagonal dinámica', 'impact', 'diagonal']
   ];
   const PACK2 = [
-    ['gran-impacto', 'Gran impacto (Big Impact)', 'big', 'zoomIn', { auto: true }], ['texto-recortado', 'Texto recortado (Cropped)', 'cropped', 'slide'],
+    ['gran-impacto', 'Gran impacto (Big Impact)', 'big', 'zoomIn', { auto: true, exit: 'pedazos' }], ['texto-recortado', 'Texto recortado (Cropped)', 'cropped', 'slide'],
     ['eco', 'Texto con eco (Echo)', 'echo', 'echo'], ['blur-nitido', 'De borroso a nítido', 'big', 'blurHard', { auto: true }],
     ['estirar-ancho', 'Estirar (Stretch)', 'big', 'stretchWide'], ['corte-flash', 'Corte flash', 'big', 'flashCut'],
     ['mascara', 'Revelado en caja (Reveal Mask)', 'mask', 'reveal'], ['censurado', 'Censurado que se revela', 'censored', 'none', { entry: 1 }],
@@ -328,7 +369,7 @@
   ];
   ALL.forEach(e => FX.registerWidget({
     id: e.id, icon: e.pack === '25 efectos' ? '✨' : '⚡', label: e.label,
-    desc: `Entrada de texto «${e.label}» (${e.pack}). Valor: color del texto · Etiqueta: segundos de la entrada.`,
+    desc: `Texto «${e.label}» (${e.pack}). Valor: color del texto · Etiqueta: segundos de la entrada o la salida (arriba, zoom, borroso, barrido, pedazos, fundido).`,
     category: e.pack === '25 efectos' ? 'Efectos de entrada' : 'Efectos virales', render: renderEntry(e),
     defaultX: 0.5, defaultY: 0.42, defaultScale: 1, defaultDur: 3, autoHeadline: Boolean(e.auto),
     defaults: { title: e.title || (e.style === 'button' ? 'SEGUIME' : 'CAMBIÁ LAS REGLAS'), subtitle: '', value: '', badge: '', theme: 'dark' }
@@ -360,5 +401,5 @@
     return [];
   }
 
-  window.FabricaEntryFx = Object.freeze({ forContext, ctaFor, STYLE_FONT, list: ALL.map(e => ({ id: e.id, label: e.label, style: e.style, anim: e.anim, pack: e.pack })), ANIMS: Object.keys(A), STYLES: Object.keys(STYLES) });
+  window.FabricaEntryFx = Object.freeze({ forContext, ctaFor, STYLE_FONT, EXITS: Object.keys(EXITS), exitFor, list: ALL.map(e => ({ id: e.id, label: e.label, style: e.style, anim: e.anim, pack: e.pack })), ANIMS: Object.keys(A), STYLES: Object.keys(STYLES) });
 })();

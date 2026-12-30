@@ -126,6 +126,7 @@
     let panX = 0;
     let panY = 0;
     let rot = 0;
+    let blur = 0;
 
     switch (resolved) {
       case 'static':
@@ -183,11 +184,33 @@
         rot = lerp(-0.04, 0, enter);
         break;
       }
+      // Pack Fábrica Motion 03 (valores del pack en 1080 px, acá a la mitad porque el lienzo es 540)
+      case 'punch-in': // golpe de zoom al arrancar el clip (gancho)
+        zoom = 1 + 0.25 * easeOutCubic(clamp(t / 0.2, 0, 1)) - 0.06 * easeOutCubic(clamp((t - 0.2) / 1.2, 0, 1));
+        break;
+      case 'temblor': { // sacudida de impacto que se apaga sola
+        const q = Math.exp(-7 * t);
+        zoom = 1.06; panX = Math.sin(t * 100) * 12.5 * q; panY = Math.cos(t * 83) * 9 * q; rot = Math.sin(t * 70) * 0.01 * q;
+        break;
+      }
+      case 'ken-burns-diag':
+        zoom = 1 + 0.2 * prog; panX = 22 * prog; panY = -17 * prog;
+        break;
+      case 'zoom-borroso': { // zoom rápido con desenfoque al entrar
+        const q = Math.sin(Math.PI * clamp(t / 0.55, 0, 1));
+        zoom = 1.03 + 0.35 * q; blur = 10 * q;
+        break;
+      }
+      case 'barrido': { // barrido lateral con desenfoque al entrar
+        const q = Math.sin(Math.PI * clamp(t / 0.5, 0, 1));
+        zoom = 1.08; panX = 75 * q; blur = 12 * q;
+        break;
+      }
       default:
         zoom = framing === 'ken-burns' ? lerp(1.0, 1.12, prog) : 1.0;
         break;
     }
-    return { zoom, panX, panY, rot };
+    return { zoom, panX, panY, rot, blur };
   }
 
   function isMediaReady(src) {
@@ -1118,7 +1141,9 @@
     }
     if (Number.isFinite(Number(mediaState.clipPanBiasX))) cam.panX += Number(mediaState.clipPanBiasX);
     if (Number.isFinite(Number(mediaState.clipPanBiasY))) cam.panY += Number(mediaState.clipPanBiasY);
-    const gradeFilter = videoFilterString(mediaState.clipColorGrade || o.colorGrade);
+    const baseGrade = videoFilterString(mediaState.clipColorGrade || o.colorGrade);
+    // Desenfoque de movimiento de la cámara (zoom borroso / barrido)
+    const gradeFilter = cam.blur > 0.4 ? `${baseGrade === 'none' ? '' : baseGrade} blur(${cam.blur.toFixed(1)}px)`.trim() : baseGrade;
 
     drawProceduralBackground(ctx, t, preset, colors);
 
@@ -2709,9 +2734,42 @@
     return { badgeHandled: false };
   }
 
+  // Texturas en video del pack Fábrica Motion 03 (fondo negro → se suman con 'screen', el negro desaparece)
+  const TEXTURE_VIDEOS = { 'tex-luz': 'light_leak', 'tex-destello': 'destello', 'tex-polvo': 'polvo', 'tex-lente': 'lente' };
+  const TEXTURE_BASE = (() => { try { return new URL('assets/motion/texturas/', document.currentScript?.src || location.href).href; } catch { return 'assets/motion/texturas/'; } })();
+  const textureCache = new Map();
+  function textureVideo(name) {
+    if (typeof document === 'undefined') return null;
+    let v = textureCache.get(name);
+    if (!v) {
+      v = document.createElement('video');
+      v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+      v.src = `${TEXTURE_BASE}${name}.mp4`;
+      textureCache.set(name, v);
+      v.play?.().catch(() => {});
+    }
+    return v;
+  }
+  function drawTextureVideo(ctx, t, name, alpha) {
+    const v = textureVideo(name);
+    if (!v || v.readyState < 2 || !v.videoWidth) return;
+    const len = v.duration && Number.isFinite(v.duration) ? v.duration : 4;
+    const want = ((t % len) + len) % len;
+    // Sigue el tiempo del reel (vista previa y exportación iguales); si está pausado lo mueve a mano
+    if (Math.abs(v.currentTime - want) > 0.25 && Math.abs(v.currentTime - want) < len - 0.25) { try { v.currentTime = want; } catch {} }
+    if (v.paused) v.play?.().catch(() => {});
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = alpha;
+    const s = Math.max(W / v.videoWidth, H / v.videoHeight);
+    ctx.drawImage(v, (W - v.videoWidth * s) / 2, (H - v.videoHeight * s) / 2, v.videoWidth * s, v.videoHeight * s);
+    ctx.restore();
+  }
+
   function drawAmbientEffects(ctx, t, o, colors) {
     const eff = o.bgEffect || 'none';
     if (eff === 'none') return;
+    if (TEXTURE_VIDEOS[eff]) { drawTextureVideo(ctx, t, TEXTURE_VIDEOS[eff], eff === 'tex-polvo' ? 0.7 : 0.85); return; }
 
     if (eff === 'particles') {
       ctx.save();
