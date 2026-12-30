@@ -216,27 +216,31 @@
     if (!prop.a) return prop.k;
     const ks = prop.k;
     if (!Array.isArray(ks) || !ks.length) return undefined;
-    if (f <= ks[0].t) return ks[0].s;
+    // Algunos exportadores envuelven el valor en una lista más: [[x, y, z]]
+    const un = v => (Array.isArray(v) && v.length === 1 && Array.isArray(v[0]) ? v[0] : v);
+    if (f <= ks[0].t) return un(ks[0].s);
     for (let i = 0; i < ks.length - 1; i++) {
       const a = ks[i], b = ks[i + 1];
       if (f < b.t) {
         const u = bez((f - a.t) / Math.max(1e-6, b.t - a.t), a.o, a.i);
-        const s = a.s, e = a.e || b.s;
+        const s = un(a.s), e = un(a.e || b.s);
         return Array.isArray(s) ? s.map((x, j) => x + ((e?.[j] ?? x) - x) * u) : s + (e - s) * u;
       }
     }
-    return ks[ks.length - 1].s;
+    return un(ks[ks.length - 1].s);
   }
+  const rgb = c => (Array.isArray(c) ? `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})` : '');
   const num = v => (Array.isArray(v) ? v[0] : v);
   function pathLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
   function drawShapes(ctx, shapes, f, colors, depth = 0) {
-    const paths = [], rects = [];
+    const paths = [], rects = [], ells = [];
     let stroke = null, fill = null, trimE = 100, trimS = 0;
     shapes.forEach(sh => {
       if (sh.ty === 'sh') paths.push(val(sh.ks, f));
       else if (sh.ty === 'rc') rects.push({ p: val(sh.p, f), s: val(sh.s, f), r: num(val(sh.r, f)) || 0 });
-      else if (sh.ty === 'st') stroke = { w: num(val(sh.w, f)) || 6, o: (num(val(sh.o, f)) ?? 100) / 100 };
-      else if (sh.ty === 'fl') fill = { o: (num(val(sh.o, f)) ?? 100) / 100 };
+      else if (sh.ty === 'el') ells.push({ p: val(sh.p, f) || [0, 0], s: val(sh.s, f) || [10, 10] });
+      else if (sh.ty === 'st') stroke = { w: num(val(sh.w, f)) || 6, o: (num(val(sh.o, f)) ?? 100) / 100, c: rgb(val(sh.c, f)) };
+      else if (sh.ty === 'fl') fill = { o: (num(val(sh.o, f)) ?? 100) / 100, c: rgb(val(sh.c, f)) };
       else if (sh.ty === 'tm') { trimS = num(val(sh.s, f)) || 0; trimE = num(val(sh.e, f)) ?? 100; }
     });
     shapes.forEach((sh, gi) => {
@@ -247,7 +251,15 @@
       drawShapes(ctx, (sh.it || []).filter(x => x.ty !== 'tr'), f, { ...colors, idx: (colors.idx || 0) + gi }, depth + 1);
       ctx.restore();
     });
-    const col = colors.list[(colors.idx || 0) % colors.list.length];
+    // Emojis: colores propios del Lottie · flechas y trazos: color del reel (o el elegido en «Valor»)
+    const col = colors.original && fill?.c ? fill.c : colors.list[(colors.idx || 0) % colors.list.length];
+    const strokeCol = colors.original && stroke?.c ? stroke.c : colors.stroke;
+    ells.forEach(e => {
+      ctx.save(); ctx.beginPath(); ctx.ellipse(e.p[0], e.p[1], Math.abs(e.s[0]) / 2, Math.abs(e.s[1]) / 2, 0, 0, Math.PI * 2);
+      if (fill) { ctx.globalAlpha *= fill.o; ctx.fillStyle = colors.original && fill.c ? fill.c : colors.stroke; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = strokeCol; ctx.lineWidth = stroke.w; ctx.stroke(); }
+      ctx.restore();
+    });
     rects.forEach(rc => {
       if (!fill) return;
       ctx.save(); ctx.globalAlpha *= fill.o; ctx.fillStyle = col; rr(ctx, rc.p[0] - rc.s[0] / 2, rc.p[1] - rc.s[1] / 2, rc.s[0], rc.s[1], rc.r); ctx.fill(); ctx.restore();
@@ -288,18 +300,18 @@
         }
         acc += seg;
       }
-      if (stroke) { ctx.globalAlpha *= stroke.o; ctx.strokeStyle = colors.stroke; ctx.lineWidth = stroke.w * 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
-      if (fill && pv.c) { ctx.fillStyle = colors.stroke; ctx.fill(); }
+      if (stroke) { ctx.globalAlpha *= stroke.o; ctx.strokeStyle = strokeCol; ctx.lineWidth = stroke.w * (colors.original ? 1 : 1.6); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
+      if (fill && pv.c) { ctx.fillStyle = colors.original && fill.c ? fill.c : colors.stroke; ctx.fill(); }
       ctx.restore();
     });
   }
-  function lottieWidget(name, box) {
+  function lottieWidget(name, box, original = false) {
     return (ctx, fx, lp, dur, pal) => {
       const j = loadLottie(name);
       if (!j) return box;
       const fr = Number(j.fr) || 30, op = Number(j.op) || 120, f = Math.min(op - 1, lp * fr);
       const stroke = hexOk(fx.value) ? fx.value : pal.accent;
-      const colors = { stroke, list: [pal.accent, '#ffffff', '#ff6b6b', '#4ade80', '#60a5fa', '#facc15'], idx: 0 };
+      const colors = { stroke, list: [pal.accent, '#ffffff', '#ff6b6b', '#4ade80', '#60a5fa', '#facc15'], idx: 0, original: original && !hexOk(fx.value) };
       ctx.save(); ctx.scale(0.5, 0.5); // el Lottie está hecho para 1080×1920; el reel trabaja en 540×960
       (j.layers || []).forEach(L => {
         if (L.ty !== 4) return;
@@ -334,12 +346,24 @@
     ['lt-circulo-mano', '⭕', 'Círculo dibujado', 'Dibujos animados', lottieWidget('circulo_mano', { w: 320, h: 200 }), {}, 'Valor = color del trazo'],
     ['lt-estrella', '⭐', 'Estrella dibujada', 'Dibujos animados', lottieWidget('estrella', { w: 220, h: 220 }), {}, 'Valor = color del trazo'],
     ['lt-check', '✅', 'Check dibujado', 'Dibujos animados', lottieWidget('check', { w: 260, h: 180 }), {}, 'Valor = color del trazo'],
-    ['lt-confeti', '🎉', 'Confeti', 'Dibujos animados', lottieWidget('confeti', { w: 540, h: 600 }), {}, 'Lluvia de papelitos de colores']
+    ['lt-confeti', '🎉', 'Confeti', 'Dibujos animados', lottieWidget('confeti', { w: 540, h: 600 }), {}, 'Lluvia de papelitos de colores'],
+    // Pack Motion 05: flechas y emojis dibujados
+    ['lt-flecha-abajo', '⬇️', 'Flecha hacia abajo', 'Dibujos animados', lottieWidget('flecha_abajo', { w: 200, h: 300 }), {}, 'Valor = color del trazo'],
+    ['lt-flecha-curva', '↩️', 'Flecha curva', 'Dibujos animados', lottieWidget('flecha_curva', { w: 300, h: 220 }), {}, 'Valor = color del trazo'],
+    ['lt-flecha-doble', '⏬', 'Flecha doble', 'Dibujos animados', lottieWidget('flecha_doble', { w: 220, h: 300 }), {}, 'Valor = color del trazo'],
+    ['lt-flecha-rebote', '👇', 'Flecha que rebota', 'Dibujos animados', lottieWidget('flecha_rebote', { w: 200, h: 300 }), {}, 'Valor = color del trazo'],
+    ['lt-emoji-risa', '😂', 'Emoji risa', 'Emojis animados', lottieWidget('emoji_risa', { w: 160, h: 160 }, true), {}, 'Valor = un color para pintarlo entero'],
+    ['lt-emoji-sonrisa', '😊', 'Emoji sonrisa', 'Emojis animados', lottieWidget('emoji_sonrisa', { w: 160, h: 160 }, true), {}, 'Valor = un color para pintarlo entero'],
+    ['lt-emoji-sorpresa', '😮', 'Emoji sorpresa', 'Emojis animados', lottieWidget('emoji_sorpresa', { w: 160, h: 160 }, true), {}, 'Valor = un color para pintarlo entero'],
+    ['lt-emoji-guino', '😉', 'Emoji guiño', 'Emojis animados', lottieWidget('emoji_guino', { w: 160, h: 160 }, true), {}, 'Valor = un color para pintarlo entero'],
+    ['lt-emoji-corazon', '❤️', 'Emoji corazón', 'Emojis animados', lottieWidget('emoji_corazon', { w: 180, h: 180 }, true), {}, 'Valor = un color para pintarlo entero'],
+    ['lt-emoji-fuego', '🔥', 'Emoji fuego', 'Emojis animados', lottieWidget('emoji_fuego', { w: 180, h: 200 }, true), {}, 'Valor = un color para pintarlo entero']
   ];
   W.forEach(([id, icon, label, category, render, defaults, desc]) => FX.registerWidget({
     id: `mp3-${id}`, icon, label, desc, category, render, defaultX: 0.5, defaultY: id.startsWith('lt-confeti') ? 0.35 : 0.5, defaultScale: 1, defaultDur: 3.5,
     defaults: { title: '', subtitle: '', value: '', badge: '', theme: 'dark', ...defaults }
   }));
   // Los Lottie se bajan apenas carga la Fábrica, así ya están listos al exportar
-  ['flecha_mano', 'subrayado_mano', 'circulo_mano', 'estrella', 'check', 'confeti'].forEach(loadLottie);
+  ['flecha_mano', 'subrayado_mano', 'circulo_mano', 'estrella', 'check', 'confeti', 'flecha_abajo', 'flecha_curva', 'flecha_doble', 'flecha_rebote',
+    'emoji_risa', 'emoji_sonrisa', 'emoji_sorpresa', 'emoji_guino', 'emoji_corazon', 'emoji_fuego'].forEach(loadLottie);
 })();

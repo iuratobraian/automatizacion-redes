@@ -522,6 +522,27 @@
         break;
       }
 
+      // Transiciones en video del pack Motion 05 (fondo negro → 'screen'): corte en el pico de luz
+      case 'tx-destello':
+      case 'tx-quemado': {
+        pane2(p < 0.5 ? prev : cur, 0, 0, 1 + 0.05 * Math.sin(p * Math.PI));
+        const v = transitionVideo(tx === 'tx-destello' ? 'destello' : 'quemado');
+        if (v && v.readyState >= 2 && v.videoWidth) {
+          const len = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
+          const want = clamp(p, 0, 1) * (len - 0.04);
+          if (Math.abs(v.currentTime - want) > 0.03) { try { v.currentTime = want; } catch {} }
+          ctx.save(); ctx.globalCompositeOperation = 'screen';
+          const sc = Math.max(rw / v.videoWidth, rh / v.videoHeight);
+          ctx.drawImage(v, rx + (rw - v.videoWidth * sc) / 2, ry + (rh - v.videoHeight * sc) / 2, v.videoWidth * sc, v.videoHeight * sc);
+          ctx.restore();
+        } else {
+          // Todavía cargando: destello dibujado para no cortar en seco
+          const peak = Math.sin(p * Math.PI);
+          ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = `rgba(255,170,90,${(peak * 0.7).toFixed(3)})`; ctx.fillRect(rx, ry, rw, rh); ctx.restore();
+        }
+        break;
+      }
+
       // Destello de luz cálida (light leak) en vez de un blanco plano
       case 'flash-white':
       case 'light-leak': {
@@ -2750,6 +2771,22 @@
     }
     return v;
   }
+  const TRANSITION_BASE = (() => { try { return new URL('assets/motion/transiciones/', document.currentScript?.src || location.href).href; } catch { return 'assets/motion/transiciones/'; } })();
+  const transitionCache = new Map();
+  function transitionVideo(name) {
+    if (typeof document === 'undefined') return null;
+    let v = transitionCache.get(name);
+    if (!v) {
+      v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+      v.src = `${TRANSITION_BASE}${name}.mp4`;
+      transitionCache.set(name, v);
+    }
+    return v;
+  }
+  // Se bajan apenas carga el editor (pesan 13 y 28 KB)
+  if (typeof document !== 'undefined') setTimeout(() => { transitionVideo('destello'); transitionVideo('quemado'); }, 0);
+
   function drawTextureVideo(ctx, t, name, alpha) {
     const v = textureVideo(name);
     if (!v || v.readyState < 2 || !v.videoWidth) return;

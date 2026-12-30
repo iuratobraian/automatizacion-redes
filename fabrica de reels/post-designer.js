@@ -540,7 +540,8 @@
 
   function renderAll(items, opts = {}) {
     const list = Array.isArray(items) ? items : [];
-    return list.map((it, i) => render(it, { ...opts, index: i, total: list.length }));
+    // Cada lámina puede traer su propia plantilla de fondo (Motion Studio elige una por rol: portada, lista, cierre…)
+    return list.map((it, i) => render(it, { ...opts, ...(it && it.templateId ? { templateId: it.templateId } : {}), ...(it && it.presetId ? { presetId: it.presetId } : {}), index: i, total: list.length }));
   }
 
   /* ZIP "store" (sin compresión) para descargar todas las láminas juntas */

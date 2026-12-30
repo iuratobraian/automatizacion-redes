@@ -195,6 +195,8 @@
     { id: 'slide-down', label: 'Deslizamiento abajo' },
     { id: 'spin-zoom', label: '🌀 Giro con zoom' },
     { id: 'light-leak', label: '🌅 Destello de luz cálida (Light Leak)' },
+    { id: 'tx-destello', label: '💥 Destello real (video, pack 05)' },
+    { id: 'tx-quemado', label: '🎞️ Quemado de película (video, pack 05)' },
     // Ya dibujadas por reel-renderer.js (antes quedaban ocultas como alias)
     { id: 'slide-right', label: 'Deslizamiento derecha' },
     { id: 'glitch-cut', label: '📺 Corte glitch' },

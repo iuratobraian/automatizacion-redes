@@ -3170,7 +3170,7 @@
     vertical: ['scroll-down', 'stack-up', 'whip-up', 'slide-up', 'scroll-up', 'stack-down', 'whip-down', 'slide-down'],
     depth: ['zoom-in', 'spin-zoom', 'zoom-out', 'circle-reveal', 'crossfade', 'portal-iris'],
     lateral: ['whip-pan', 'slide-left', 'slide-right', 'cube-spin'],
-    accent: ['light-leak', 'flash-white', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'prism-split', 'film-burn', 'glass-shatter', 'tetris-blocks']
+    accent: ['light-leak', 'flash-white', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'prism-split', 'film-burn', 'glass-shatter', 'tetris-blocks', 'tx-destello', 'tx-quemado']
   };
   const CUT_AXIS_PATTERN = ['vertical', 'depth', 'vertical', 'lateral', 'vertical', 'accent', 'vertical', 'depth'];
   const CUT_ROTATION = Object.values(CUT_FAMILIES).flat();

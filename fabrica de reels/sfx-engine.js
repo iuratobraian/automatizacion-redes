@@ -161,6 +161,8 @@
     'spin-zoom': 'whoosh-impact',
     'light-leak': 'shimmer-reveal',
     'film-burn': 'tape-rewind',
+    'tx-destello': 'pack-brillo',
+    'tx-quemado': 'pack-whoosh',
     'laser-slice': 'laser-sweep',
     'tetris-blocks': 'stack-thump',
     'glass-shatter': 'impact-cinematic',

@@ -153,7 +153,7 @@
     const quoteText = `El problema no es falta de ganas en ${bank.noun}, sino trabajar sin un sistema claro.`;
     const scenes = [
       { type: 'title', dur: readDur(hookSentence, 2.8, 4.2), emoji: '😮', caption: hookSentence, vo: hookSentence, data: { lines: title.lines, accent: title.accent } },
-      { type: 'title', dur: readDur(hook2Sentence, 2.2, 3.6), emoji: '👀', caption: hook2Sentence, vo: hook2Sentence, data: { lines: hook2.lines, accent: hook2.accent } },
+      { type: 'kinetic', dur: readDur(hook2Sentence, 2.4, 3.6), emoji: '👀', caption: hook2Sentence, vo: hook2Sentence, data: { text: hook2.lines.join(' '), lines: hook2.lines, accent: hook2.accent } },
       { type: 'counter', dur: readDur(stat.label, 2.8, 4), emoji: '⏱️', caption: `Mirá este dato: ${stat.label.toLowerCase()}`, vo: `Mirá este dato. ${stat.label}: ${stat.n}${stat.unit}.`, data: { cards: [{ label: stat.label, from: 0, to: stat.n, suffix: stat.unit, tone: 'bad' }] } },
       { type: 'list', dur: readDur(pains.slice(0, 3).join('. '), 4, 7), emoji: '🤯', caption: `Si te pasa esto, no estás solo`, vo: `Si te pasa esto, no sos el único. ${pains.slice(0, 3).join('. ')}.`, data: { title: 'Lo que pasa hoy', tone: 'bad', items: pains.slice(0, 3) } },
       { type: 'quote', dur: readDur(quoteText, 3.2, 5.2), emoji: '💡', caption: quoteText, vo: quoteText, data: { tag: 'EL DETALLE CLAVE', text: quoteText } },
@@ -184,6 +184,16 @@
       { kind: 'step', n: 1, title: 'La solución empieza por esto', body: steps[0].t + '. ' + steps[0].d, emoji: '💡' },
       { kind: 'cta', title: 'Escribime', keyword, note: `y te paso el paso a paso completo`, emoji: '📩' }
     ];
+
+    /* ---- Historias animadas: una escena corta por historia (mismo motor que el reel, 9:16) ---- */
+    const storyScenes = [
+      { type: 'poll', dur: 5, emoji: '🤔', caption: '', data: { title: frames[0].title, options: frames[0].options } },
+      { type: 'list', dur: 6, emoji: '😵', caption: '', data: { title: frames[1].title, tone: 'bad', items: frames[1].items } },
+      { type: 'counter', dur: 5, emoji: '📊', caption: '', data: { cards: [{ label: stat.label, from: 0, to: stat.n, suffix: stat.unit, tone: 'bad' }], note: frames[2].note } },
+      { type: 'kinetic', dur: 5, emoji: '💡', caption: '', data: { text: steps[0].t, accent: '' } },
+      { type: 'cta', dur: 6, emoji: '📩', caption: '', data: { line: 'Escribime', keyword, after: frames[4].note, user: 'vos' } }
+    ];
+    frames.forEach((f, i) => { f.scene = storyScenes[i]; });
 
     const caption = [
       `${hookSentence}`,
