@@ -25,6 +25,7 @@ import {
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { peerMediaFallback, mergePcLan } from '../peer-media.mjs';
+import { mergeMediaMirror, referencedLocalPaths } from '../cloud-media-mirror.mjs';
 
 export function mountBridgeSyncRoutes(app, deps) {
   const {
@@ -465,6 +466,9 @@ export function importSyncedDb(incomingDb) {
   if (mergedFleet) incomingRest.pcFleet = mergedFleet;
   const mergedLan = mergePcLan(existing.pcLan, incoming.pcLan);
   if (mergedLan) incomingRest.pcLan = mergedLan;
+  // Links en la nube de los archivos de cada PC: se unen y se olvida lo que ya nadie usa
+  const mergedMirror = mergeMediaMirror(existing.mediaMirror, incoming.mediaMirror, referencedLocalPaths({ clients: incoming.clients }));
+  if (mergedMirror) incomingRest.mediaMirror = mergedMirror; else delete incomingRest.mediaMirror;
   saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
   return incoming.clients.length;
 }

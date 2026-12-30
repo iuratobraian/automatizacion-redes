@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mirrorKey, mergeMediaMirror, pendingUploads, referencedLocalPaths } from '../cloud-media-mirror.mjs';
+
+const CLD = n => `https://res.cloudinary.com/demo/image/upload/${n}.jpg`;
+
+test('mirrorKey: sin token, decodificada y solo rutas locales', () => {
+  assert.equal(mirrorKey('/agency-uploads/cli_a/foto%201.jpg?token=x'), '/agency-uploads/cli_a/foto 1.jpg');
+  assert.equal(mirrorKey('/media/profiles/ks/reels/a.mp4'), '/media/profiles/ks/reels/a.mp4');
+  assert.equal(mirrorKey('https://res.cloudinary.com/x.jpg'), '');
+});
+
+test('referencedLocalPaths deja afuera la papelera y lo descartado', () => {
+  const refs = referencedLocalPaths({ clients: [{
+    posts: [{ status: 'scheduled', mediaUrl: '/media/a.mp4', mediaUrls: [{ url: '/agency-uploads/c/b.jpg' }] }, { status: 'discarded', mediaUrl: '/media/x.mp4' }],
+    uploads: [{ status: 'trashed', url: '/agency-uploads/c/t.jpg' }, { status: 'pending', url: CLD('ya') }],
+    producedReels: [{ url: '/media/profiles/ks/r.mp4', thumbnailUrl: '/media/profiles/ks/r.jpg' }]
+  }] });
+  assert.deepEqual([...refs.keys()].sort(), ['/agency-uploads/c/b.jpg', '/media/a.mp4', '/media/profiles/ks/r.jpg', '/media/profiles/ks/r.mp4']);
+});
+
+test('mergeMediaMirror une, gana lo más nuevo, descarta links que no son de Cloudinary y lo que nadie usa', () => {
+  const a = { '/media/a.mp4': { url: CLD('a1'), at: '2026-12-30T00:01:00Z' }, '/media/viejo.mp4': { url: CLD('v'), at: 'x' } };
+  const b = { '/media/a.mp4': { url: CLD('a2'), at: '2026-12-30T00:02:00Z' }, '/media/mal.mp4': { url: 'http://192.168.0.5/x' } };
+  const out = mergeMediaMirror(a, b, new Set(['/media/a.mp4', '/media/mal.mp4']));
+  assert.deepEqual(out, { '/media/a.mp4': { url: CLD('a2'), at: '2026-12-30T00:02:00Z' } });
+});
+
+test('pendingUploads: fotos antes que videos y salta lo que ya está en la nube o no está en este disco', () => {
+  const db = { mediaMirror: { '/media/listo.jpg': { url: CLD('l') } }, clients: [{ posts: [
+    { status: 'scheduled', mediaUrl: '/media/v.mp4', thumbnailUrl: '/media/f.jpg', createdAt: '2026-12-29' },
+    { status: 'scheduled', mediaUrl: '/media/listo.jpg' },
+    { status: 'scheduled', mediaUrl: '/media/otra-pc.jpg' }
+  ] }] };
+  const todo = pendingUploads(db, k => (k.includes('otra-pc') ? null : `/disco${k}`));
+  assert.deepEqual(todo.map(t => t.key), ['/media/f.jpg', '/media/v.mp4']);
+});

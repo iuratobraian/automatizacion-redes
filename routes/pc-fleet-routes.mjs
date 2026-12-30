@@ -18,6 +18,8 @@ import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache } from '../pc-rol
 import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, normalizePcFleet, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
 import { myLanUrl } from '../peer-media.mjs';
+import { localFileFor, startMediaMirror } from '../cloud-media-mirror.mjs';
+import { execFile } from 'child_process';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
 const SYNC_EVERY_MS = Math.max(60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60_000);
@@ -93,25 +95,6 @@ function writeHeartbeat(patch = {}) {
 // ── Segunda PC: lo que produce queda en sus carpetas; la principal (que publica) no tiene esos archivos.
 // Antes de sincronizar se suben a Cloudinary y la publicación pasa a apuntar al link público.
 const PROJECT_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const inside = (root, rel) => {
-  const base = path.resolve(root);
-  const full = path.resolve(base, rel);
-  return full.startsWith(base + path.sep) ? full : null; // sin "../" para salir de la carpeta
-};
-function localFileFor(url) {
-  const raw = String(url || '').trim();
-  if (!raw || /^https?:\/\//i.test(raw) || /^data:/i.test(raw)) return null;
-  let rel = '';
-  let root = '';
-  try {
-    if (raw.startsWith('/agency-uploads/')) { root = CLIENT_UPLOADS_DIR; rel = decodeURIComponent(raw.slice('/agency-uploads/'.length)); }
-    else if (raw.startsWith('/media/profiles/')) { root = PROFILE_MEDIA_ROOT; rel = decodeURIComponent(raw.slice('/media/profiles/'.length)); }
-    else if (raw.startsWith('/media/')) { root = path.join(PROJECT_DIR, 'media'); rel = decodeURIComponent(raw.slice('/media/'.length)); }
-    else return null;
-  } catch { return null; }
-  const full = inside(root, rel.split('?')[0]);
-  return full && fs.existsSync(full) ? full : null;
-}
 const OPEN_STATUSES = new Set(['scheduled', 'pending_approval', 'pending_publish']);
 const MEDIA_PER_CYCLE = 12;
 function postMediaRefs(p) {
@@ -197,6 +180,23 @@ export async function syncBridgeWithCloud() {
   }
 }
 
+// ── Actualización sola: si GitHub tiene código nuevo y este puente no está creando nada, se cierra y systemd lo
+// vuelve a abrir (start-agency-bridge.sh hace git pull al arrancar). Así las dos PCs corren siempre el mismo código.
+// Solo bajo systemd (INVOCATION_ID): un puente abierto a mano no se cierra solo. KS_AUTO_UPDATE=0 lo apaga.
+const AUTO_UPDATE_MS = 10 * 60_000;
+function checkForCodeUpdate() {
+  if (process.env.KS_AUTO_UPDATE === '0' || !process.env.INVOCATION_ID) return;
+  execFile('git', ['fetch', '-q', 'origin', 'main'], { cwd: PROJECT_DIR, timeout: 60_000 }, err => {
+    if (err) return;
+    execFile('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd: PROJECT_DIR, timeout: 15_000 }, (e, out) => {
+      if (e || !(Number(String(out).trim()) > 0)) return;
+      if (readWorkingNow(readAgencyDB()).length) return; // está creando algo: se prueba en la próxima vuelta
+      console.log(`🔄 GitHub tiene ${String(out).trim()} cambio(s) nuevo(s): el puente se reinicia para actualizarse.`);
+      setTimeout(() => process.exit(0), 500);
+    });
+  });
+}
+
 export function mountPcFleetRoutes(app) {
   app.get('/api/agency/admin/pc-fleet', (req, res) => {
     res.json(fleetView(readAgencyDB()));
@@ -229,6 +229,8 @@ export function mountPcFleetRoutes(app) {
   });
 
   setTimeout(() => syncBridgeWithCloud().catch(() => {}), 90_000).unref();
+  startMediaMirror();
+  setInterval(checkForCodeUpdate, AUTO_UPDATE_MS).unref();
   setInterval(() => syncBridgeWithCloud().catch(() => {}), SYNC_EVERY_MS).unref();
   console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza sola con la nube cada ${Math.round(SYNC_EVERY_MS / 60_000)} min.`);
 }

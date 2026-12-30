@@ -1,6 +1,7 @@
 /**
  * peer-media.mjs — Archivos que se crearon en la otra PC.
  *
+ * Primero se busca la copia que la PC dueña subió a la nube (mediaMirror); si no hay, se le pide a la otra PC.
  * La base se sincroniza por la nube, pero los videos y fotos que produce cada PC quedan en SU disco
  * (/media/profiles/…, /agency-uploads/…, /media/historias-animadas/…). La otra PC veía la publicación sin su archivo.
  * Cada puente anota en la base su dirección de la red local (`pcLan`, clave propia: la nube conserva las claves
@@ -11,6 +12,7 @@ import { Readable } from 'stream';
 import { readAgencyDB, getClientProfileSlug } from './agency-manager.mjs';
 import { myPcId } from './pc-roles.mjs';
 import { PRINCIPAL_PC, SECOND_PC, PC_OFFLINE_MS } from './karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { mirrorKey } from './cloud-media-mirror.mjs';
 
 const PEER_HEADER = 'x-ks-peer';
 // Solo direcciones privadas de la red de la casa: la dirección viaja por la nube y no debe poder apuntar afuera
@@ -52,7 +54,7 @@ export function peerLanUrl(db, me = myPcId(), now = Date.now()) {
 }
 
 // La base pesa varios MB: se relee cada minuto como mucho
-let cache = { at: 0, peer: '', tokenById: new Map(), tokenBySlug: new Map() };
+let cache = { at: 0, peer: '', mirror: {}, tokenById: new Map(), tokenBySlug: new Map() };
 function peerInfo() {
   if (Date.now() - cache.at < 60_000) return cache;
   try {
@@ -60,6 +62,7 @@ function peerInfo() {
     cache = {
       at: Date.now(),
       peer: peerLanUrl(db),
+      mirror: db.mediaMirror || {},
       tokenById: new Map((db.clients || []).map(c => [String(c.id), c.token])),
       tokenBySlug: new Map((db.clients || []).map(c => [getClientProfileSlug(c), c.token]))
     };
@@ -76,6 +79,10 @@ export function peerMediaFallback(kind) {
   return async (req, res, next) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || req.headers[PEER_HEADER]) return next();
     const info = peerInfo();
+    // 1) Copia en la nube (cloud-media-mirror.mjs): funciona aunque la otra PC esté apagada
+    const cloudCopy = info.mirror[mirrorKey(req.originalUrl)]?.url;
+    if (cloudCopy && /^https:\/\/res\.cloudinary\.com\//i.test(cloudCopy)) return res.redirect(302, cloudCopy);
+    // 2) La otra PC por la red de la casa (si su puerto está abierto)
     if (!info.peer) return next();
     let url;
     try { url = new URL(req.originalUrl, info.peer); } catch { return next(); }
