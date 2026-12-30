@@ -521,7 +521,8 @@
             <summary class="ks-user-btn" title="Cuenta"><span class="ks-avatar">KS</span><span class="ks-user-name">Dirección</span><span aria-hidden="true">▾</span></summary>
             <div class="ks-user-menu">
               <a href="/client?admin=1" id="adminClientPortalLink" class="ks-menu-item">👤 Ver panel del cliente</a>
-              <button type="button" id="openGlobalConfigBtn" class="ks-menu-item">⚙️ Configuración</button>
+              <button type="button" class="ks-menu-item" onclick="window.KSAdminGo?.('config')">⚙️ Configuración</button>
+              <button type="button" id="openGlobalConfigBtn" class="ks-menu-item">🌐 Landing y servicios</button>
               <a href="/agency" class="ks-menu-item">🌐 Portal público</a>
               <button type="button" class="ks-menu-item" data-install-app hidden>📲 Instalar app</button>
               <a href="/downloads/karen-studio.apk" class="ks-menu-item" download="karen-studio.apk">📥 Descargar APK (Android)</a>
@@ -575,7 +576,7 @@
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSVirales?.open()"><span>🔥 Virales del nicho</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSImageStudio?.open()"><span>🎨 Estudio de Imágenes Gratis</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSSalaTrabajo?.open()"><span>🏢 Sala de Trabajo</span><span>↗</span></button>
-        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openGlobalConfigBtn')?.click()"><span>⚙️ Configuración Global</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSAdminGo?.('config')"><span>⚙️ Configuración</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openBotMonitorBtn')?.click()"><span>🖥️ Monitor de Bots</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('floatingBridgePopover')?.classList.remove('hidden')"><span>🔌 Conexión PC Local</span><span>⚙</span></button>
 
@@ -1974,26 +1975,6 @@
       <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1/-1;">Guardar Facturación</button>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
-    <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:end;">
-      <div>
-        <label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">🔤 Tipografía Global del Sitio</label>
-        <select id="fontPresetSelect" style="width:100%; font-size:12px;">
-          <option value="classic">Clásica Editorial (Playfair + Inter)</option>
-          <option value="modern">Moderna (Montserrat + Inter)</option>
-          <option value="minimal">Minimalista (Poppins + DM Sans)</option>
-          <option value="warm">Cálida (Lora + Work Sans)</option>
-          <option value="editorial">Lujo (Cormorant + Plus Jakarta)</option>
-          <option value="luxury">Alta Gama (Cinzel + Manrope)</option>
-          <option value="tech">Studio Tech (Space Grotesk + Inter)</option>
-        </select>
-      </div>
-      <div>
-        <label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">⏱️ Diferencia entre Bots (min)</label>
-        <input type="number" id="botStaggerInput" min="0" max="60" value="5" style="width:100%; font-size:12px;" />
-      </div>
-      <button type="button" id="saveAgencyPrefsBtn" class="btn btn-outline btn-sm" style="grid-column:1/-1;">💾 Guardar Tipografía Global e Intervalo</button>
-    </div>
-    <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
     <form id="clientPanelsForm" style="display:flex; flex-direction:column; gap:8px;">
       <strong style="font-size:12px; color:var(--gold-light);">🧩 Módulos y Servicios Habilitados para este Cliente</strong>
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(155px, 1fr)); gap:6px; font-size:12px;">
@@ -2252,34 +2233,13 @@
   <dialog id="globalConfigDialog" closedby="any" class="premium-dialog" style="max-width:860px; width:96vw;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
       <div>
-        <h2 class="font-serif" style="margin:0; font-size:1.35rem;">⚙️ Configuración Global del Sitio</h2>
-        <span style="font-size:12px; color:var(--text-muted);">Los cambios de tipografía se guardan en el servidor y aplican para todos los usuarios (Inicio, Clientes y Admin).</span>
+        <h2 class="font-serif" style="margin:0; font-size:1.35rem;">🌐 Landing, textos y servicios</h2>
+        <span style="font-size:12px; color:var(--text-muted);">La tipografía y los demás ajustes del sistema están en ⚙️ Configuración.</span>
       </div>
       <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
     </div>
     <div style="display:flex; flex-direction:column; gap:12px;">
       <div>
-        <label style="font-size:12px; color:var(--gold-light); font-weight:600; display:block; margin-bottom:5px;">🔤 Tipografía Global del Sitio</label>
-        <select id="globalFontPresetSelect" style="width:100%;">
-          <option value="classic">Clásica Editorial (Playfair Display + Inter)</option>
-          <option value="modern">Moderna (Montserrat + Inter)</option>
-          <option value="minimal">Minimalista (Poppins + DM Sans)</option>
-          <option value="warm">Cálida Editorial (Lora + Work Sans)</option>
-          <option value="editorial">Lujo Contemporáneo (Cormorant Garamond + Plus Jakarta Sans)</option>
-          <option value="luxury">Alta Gama (Cinzel + Manrope)</option>
-          <option value="tech">Studio Tech (Space Grotesk + Inter)</option>
-        </select>
-      </div>
-      <div id="globalFontPreview" style="padding:14px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(212,175,55,.22);">
-        <div class="font-serif" style="font-size:1.3rem; font-weight:700; color:var(--gold-light); margin-bottom:4px;">Karen Studio — Vista Previa Editorial</div>
-        <div style="font-size:12.5px; color:var(--text-muted); line-height:1.45;">Así se verán los títulos, métricas mensuales, menús y portales de clientes en todo el sitio web.</div>
-      </div>
-      <div>
-        <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:5px;">⏱️ Diferencia entre publicaciones automáticas de Bots (minutos)</label>
-        <input type="number" id="globalBotStaggerInput" min="0" max="60" value="5" />
-      </div>
-      <div style="border-top:1px solid rgba(var(--ks-ink-rgb),.1); padding-top:14px;">
-        <h3 class="font-serif" style="margin:0 0 4px; color:var(--gold-light);">🖼️ Landing, textos y servicios</h3>
         <p style="font-size:11.5px; color:var(--text-muted); margin:0 0 10px;">Editá la imagen principal, los textos estratégicos y los valores que aparecen en la landing. Los cambios se guardan en el servidor y se reflejan para todos.</p>
         <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.55fr); gap:8px; align-items:end;">
           <label style="font-size:11.5px; color:var(--text-muted);">URL de la foto principal<input id="landingHeroImageUrl" type="url" placeholder="https://... o /agency-assets/karen-portrait.webp" style="width:100%; margin-top:4px;" /></label>
@@ -2294,10 +2254,6 @@
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
           <button type="button" id="saveLandingContentBtn" class="btn btn-primary">💾 Guardar Landing y Servicios</button>
         </div>
-      </div>
-      <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:4px;">
-        <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
-        <button type="button" id="saveGlobalConfigBtn" class="btn btn-primary">💾 Guardar para Todo el Sitio</button>
       </div>
     </div>
   </dialog>
@@ -13628,7 +13584,7 @@
 <script src="/agency-assets/pwa.js?v=20261230b"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261230b"></script>
+<script src="/agency-assets/admin-design.js?v=20261230c"></script>
 <script src="/agency-assets/admin-prospects-work.js?v=20261230b"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261230a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
@@ -13642,7 +13598,8 @@
 <script src="/agency-assets/admin-ads-live.js?v=20261229a"></script>
 <script src="/agency-assets/admin-ads.js?v=20261229a"></script>
 <script src="/agency-assets/admin-follow.js?v=20261229a"></script>
-<script src="/agency-assets/admin-control-center.js?v=20261229p"></script>
+<script src="/agency-assets/admin-control-center.js?v=20261229q"></script>
+<script src="/agency-assets/admin-settings.js?v=20261229a"></script>
 <script src="/agency-assets/admin-catalog.js?v=20261229c"></script>
 <script src="/agency-assets/admin-image-studio.js?v=20261228a"></script>
 </body>
