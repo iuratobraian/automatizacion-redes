@@ -242,6 +242,28 @@ export async function refreshLongLivedToken({ accessToken }) {
 }
 
 /**
+ * Comprueba si appSecret es la clave secreta de la App de Instagram, usando el token de una cuenta ya conectada.
+ * Instagram valida el secreto antes que nada en ig_exchange_token: un secreto ajeno (por ejemplo el de la App
+ * general de Facebook) responde "Error validating client secret". Sin esto, el canje del código OAuth falla con un
+ * engañoso "redirect_uri is identical" aunque la dirección coincida.
+ * @returns {Promise<{ ok: boolean|null, reason?: string }>} ok=null cuando no se pudo comprobar.
+ */
+export async function checkInstagramAppSecret({ appSecret, accessToken }) {
+  if (!appSecret) return { ok: false, reason: 'missing_secret' };
+  if (!accessToken) return { ok: null, reason: 'no_token' };
+  try {
+    await graphRequest('access_token', {
+      method: 'GET',
+      params: { grant_type: 'ig_exchange_token', client_secret: appSecret, access_token: accessToken }
+    });
+    return { ok: true };
+  } catch (err) {
+    if (/validating client secret/i.test(String(err?.message || ''))) return { ok: false, reason: 'wrong_secret' };
+    return { ok: null, reason: String(err?.message || err).slice(0, 200) };
+  }
+}
+
+/**
  * Helper completo para el callback OAuth: code -> token corto -> token 60 días -> perfil.
  */
 export async function connectWithAuthCode({

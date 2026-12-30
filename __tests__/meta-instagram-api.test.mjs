@@ -4,6 +4,7 @@ import {
   createInstagramOAuthUrl,
   connectWithAuthCode,
   refreshLongLivedToken,
+  checkInstagramAppSecret,
   publishToInstagram,
   getInstagramPublishingLimit,
   getInstagramAnalytics,
@@ -591,4 +592,27 @@ test('applyMetaAnalyticsToClient no liga por descripción si hay dos posts propi
   assert.equal(b.igMediaId, undefined);
   assert.equal(client.posts.length, 3);
   assert.equal(client.posts[2].importedFromIg, true);
+});
+
+test('checkInstagramAppSecret distingue secreto ajeno, correcto y sin comprobar', async () => {
+  const originalFetch = globalThis.fetch;
+  let reply;
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    assert.equal(u.origin + u.pathname, 'https://graph.instagram.com/access_token');
+    assert.equal(u.searchParams.get('grant_type'), 'ig_exchange_token');
+    return reply();
+  };
+  try {
+    reply = () => jsonResponse({ error: { message: 'Error validating client secret.', code: 100 } }, 400);
+    assert.deepEqual(await checkInstagramAppSecret({ appSecret: 'x', accessToken: 't' }), { ok: false, reason: 'wrong_secret' });
+    reply = () => jsonResponse({ access_token: 'nuevo', expires_in: 5184000 });
+    assert.deepEqual(await checkInstagramAppSecret({ appSecret: 'x', accessToken: 't' }), { ok: true });
+    reply = () => jsonResponse({ error: { message: 'Session has expired', code: 190 } }, 400);
+    assert.equal((await checkInstagramAppSecret({ appSecret: 'x', accessToken: 't' })).ok, null);
+    assert.equal((await checkInstagramAppSecret({ appSecret: 'x', accessToken: '' })).ok, null);
+    assert.equal((await checkInstagramAppSecret({ appSecret: '', accessToken: 't' })).ok, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

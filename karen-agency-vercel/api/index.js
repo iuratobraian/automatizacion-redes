@@ -20,6 +20,7 @@ import {
   createInstagramOAuthUrl,
   connectWithAuthCode,
   refreshLongLivedToken,
+  checkInstagramAppSecret,
   publishToInstagram,
   getInstagramAnalytics,
   getInstagramPublishingLimit,
@@ -1641,6 +1642,21 @@ function verifyMetaOAuthState(stateStr) {
   }
 }
 
+// Si META_APP_SECRET no es la clave de la App de Instagram, Meta rechaza el canje del código con un engañoso
+// "redirect_uri is identical". Se comprueba con el token de una cuenta ya conectada (resultado cacheado 10 min).
+const META_SECRET_HELP = 'La clave META_APP_SECRET cargada en Vercel no es la de la App de Instagram. En developers.facebook.com → tu app → Instagram → «Configuración de la API con inicio de sesión con Instagram», copiá la «Clave secreta de la app de Instagram» (no la de Configuración básica), pegala en Vercel como META_APP_SECRET y volvé a desplegar.';
+let metaSecretCheckCache = { key: '', at: 0, result: null };
+async function metaAppSecretProblem(db, meta) {
+  if (!meta.appSecret) return 'Falta META_APP_SECRET en Vercel.';
+  const key = crypto.createHash('sha256').update(`${meta.appId}:${meta.appSecret}`).digest('hex');
+  if (metaSecretCheckCache.key === key && Date.now() - metaSecretCheckCache.at < 10 * 60_000) return metaSecretCheckCache.result;
+  const token = (db.clients || []).map(c => c.metaInstagram?.accessToken).find(Boolean);
+  const check = await checkInstagramAppSecret({ appSecret: meta.appSecret, accessToken: token }).catch(() => ({ ok: null }));
+  const result = check.ok === false ? META_SECRET_HELP : null;
+  metaSecretCheckCache = { key, at: Date.now(), result };
+  return result;
+}
+
 // ── El cliente conecta su Instagram solo (soporta API propia de Meta y Composio en paralelo) ──
 app.get('/api/agency/client/instagram/status', async (req, res) => {
   try {
@@ -1714,6 +1730,8 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
     const metaAvailable = Boolean(meta.appId && meta.appSecret);
 
     if (metaAvailable && pref !== 'composio') {
+      const secretProblem = await metaAppSecretProblem(db, meta);
+      if (secretProblem) return res.status(503).json({ success: false, error: 'La conexión con Instagram está en mantenimiento: avisale a la agencia.' });
       const returnUrl = String(req.body?.callbackUrl || '/').slice(0, 500);
       const redirectUri = metaOAuthRedirectUri(req);
       const state = signMetaOAuthState({ clientId: client.id, returnUrl, redirectUri, exp: Date.now() + 15 * 60_000 });
@@ -1856,6 +1874,13 @@ app.get('/api/agency/meta/callback', async (req, res) => {
         hasHash: /#_/.test(String(code)),
         error: String(tokErr?.message || tokErr).slice(0, 300)
       }));
+      const secretProblem = /verification code|client secret/i.test(String(tokErr?.message || ''))
+        ? await metaAppSecretProblem(db, meta)
+        : null;
+      if (secretProblem) {
+        console.error('[META-CALLBACK] META_APP_SECRET no corresponde a la App de Instagram');
+        return res.status(500).send(`No se pudo completar la conexión con Instagram: ${secretProblem}`);
+      }
       throw tokErr;
     }
 
@@ -2218,6 +2243,8 @@ app.post('/api/agency/admin/clients/:id/meta/connect', async (req, res) => {
     if (!meta.appId || !meta.appSecret) {
       return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en el entorno.' });
     }
+    const secretProblem = await metaAppSecretProblem(db, meta);
+    if (secretProblem) return res.status(503).json({ success: false, error: secretProblem });
     const returnUrl = String(req.body?.returnUrl || '/').slice(0, 500);
     const redirectUri = metaOAuthRedirectUri(req);
     const state = signMetaOAuthState({ clientId: client.id, returnUrl, redirectUri, exp: Date.now() + 15 * 60_000 });
