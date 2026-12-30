@@ -1715,10 +1715,11 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
 
     if (metaAvailable && pref !== 'composio') {
       const returnUrl = String(req.body?.callbackUrl || '/').slice(0, 500);
-      const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+      const redirectUri = metaOAuthRedirectUri(req);
+      const state = signMetaOAuthState({ clientId: client.id, returnUrl, redirectUri, exp: Date.now() + 15 * 60_000 });
       const redirectUrl = createInstagramOAuthUrl({
         appId: meta.appId,
-        redirectUri: metaOAuthRedirectUri(req),
+        redirectUri,
         state
       });
       return res.json({ success: true, provider: 'meta', redirectUrl });
@@ -1833,13 +1834,30 @@ app.get('/api/agency/meta/callback', async (req, res) => {
     if (!client) return res.status(404).send('Cliente no encontrado.');
 
     const meta = resolveMetaConfig(db.settings);
-    const conn = await connectWithAuthCode({
-      appId: meta.appId,
-      appSecret: meta.appSecret,
-      redirectUri: metaOAuthRedirectUri(req),
-      code: String(code),
-      apiVersion: meta.apiVersion
-    });
+    const redirectUri = String(parsedState.redirectUri || metaOAuthRedirectUri(req)).trim();
+    let conn;
+    try {
+      conn = await connectWithAuthCode({
+        appId: meta.appId,
+        appSecret: meta.appSecret,
+        redirectUri,
+        code: String(code),
+        apiVersion: meta.apiVersion
+      });
+    } catch (tokErr) {
+      console.error('[META-CALLBACK] token exchange failed', JSON.stringify({
+        clientId: parsedState.clientId,
+        appId: meta.appId,
+        redirectUri,
+        fromState: Boolean(parsedState.redirectUri),
+        host: req.get('host'),
+        proto: String(req.headers['x-forwarded-proto'] || req.protocol || ''),
+        codeLen: String(code).length,
+        hasHash: /#_/.test(String(code)),
+        error: String(tokErr?.message || tokErr).slice(0, 300)
+      }));
+      throw tokErr;
+    }
 
     const nowIso = new Date().toISOString();
     client.metaInstagram = {
@@ -2201,10 +2219,11 @@ app.post('/api/agency/admin/clients/:id/meta/connect', async (req, res) => {
       return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en el entorno.' });
     }
     const returnUrl = String(req.body?.returnUrl || '/').slice(0, 500);
-    const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+    const redirectUri = metaOAuthRedirectUri(req);
+    const state = signMetaOAuthState({ clientId: client.id, returnUrl, redirectUri, exp: Date.now() + 15 * 60_000 });
     const redirectUrl = createInstagramOAuthUrl({
       appId: meta.appId,
-      redirectUri: metaOAuthRedirectUri(req),
+      redirectUri,
       state
     });
     res.json({ success: true, redirectUrl });

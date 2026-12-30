@@ -126,6 +126,7 @@ async function authorizeInstagramLogin(page, { retried = false } = {}) {
   const until = Date.now() + 4 * 60_000;
   let clicked = 0;
   let lastClickAt = 0;
+  let lastClickLabel = '';
   let loginSeenAt = 0;
   let lastStage = '';
   let lastStageLogAt = 0;
@@ -194,7 +195,8 @@ async function authorizeInstagramLogin(page, { retried = false } = {}) {
     }
 
     const allow = page.getByRole('button', { name: ALLOW_BUTTON_RE }).first();
-    if (clicked < 5 && Date.now() - lastClickAt >= 2000 && await allow.isVisible().catch(() => false) && await allow.isEnabled().catch(() => true)) {
+    const clickCooldownMs = lastClickLabel && /^(Permitir|Allow|Permitir acceso|Allow access|Autorizar|Authorize)$/i.test(lastClickLabel) ? 12_000 : 2500;
+    if (clicked < 5 && Date.now() - lastClickAt >= clickCooldownMs && await allow.isVisible().catch(() => false) && await allow.isEnabled().catch(() => true)) {
       const label = ((await allow.innerText().catch(() => '')) || (await allow.textContent().catch(() => '')) || '').trim().replace(/\s+/g, ' ');
       const shownHandle = matchContinueAsHandle(label);
       if (shownHandle && shownHandle !== handle) {
@@ -203,6 +205,7 @@ async function authorizeInstagramLogin(page, { retried = false } = {}) {
       }
       clicked++;
       lastClickAt = Date.now();
+      lastClickLabel = label;
       log(`👉 Toco "${label || 'Permitir'}".`);
       await allow.click().catch(() => {});
       continue;
