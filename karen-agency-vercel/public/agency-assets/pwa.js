@@ -226,19 +226,9 @@
   window.addEventListener('offline', () => { volvioRed = false; barraOffline(); });
   window.addEventListener('online', () => { volvioRed = true; barraOffline(); });
 
-  // Al cerrar sesión se borran los datos guardados de ese usuario.
-  function engancharCierreSesion() {
-    const auth = window.KarenAuth;
-    if (!auth || typeof auth.clearSession !== 'function' || auth.__ksOfflineHook) return;
-    const orig = auth.clearSession;
-    auth.clearSession = function (...args) {
-      try { navigator.serviceWorker?.controller?.postMessage({ type: 'ks-clear-user-data' }); } catch (_) {}
-      return orig.apply(this, args);
-    };
-    auth.__ksOfflineHook = true;
-  }
+  // (Al cerrar sesión, portal-shared.js le pide al service worker que borre los datos guardados.)
 
-  const alCargar = () => { show(!isStandalone() && isIOS); avisoApkNueva(); engancharCierreSesion(); if (!navigator.onLine) barraOffline(); };
+  const alCargar = () => { show(!isStandalone() && isIOS); avisoApkNueva(); if (!navigator.onLine) barraOffline(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', alCargar);
   else alCargar();
 })();

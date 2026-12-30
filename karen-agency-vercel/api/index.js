@@ -3653,12 +3653,20 @@ function extractYoutubeVideoId(url) {
   return m ? m[1] : '';
 }
 
+// Datos públicos iguales para todos (sin token): el CDN de Vercel los guarda 1 minuto en la región
+// más cercana (São Paulo) y se ahorra leer la base entera en EE. UU. en cada apertura de la app.
+function cachePublico(res) {
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600');
+}
+
 app.get('/api/agency/music', async (req, res) => {
+  cachePublico(res);
   const db = await readDB();
   res.json({ success: true, music: db.portalMusic || DEFAULT_PORTAL_MUSIC });
 });
 
 app.get('/api/agency/theme', async (req, res) => {
+  cachePublico(res);
   const db = await readDB();
   res.json({
     success: true,
@@ -3710,6 +3718,7 @@ app.get('/api/agency/auth/google-config', async (req, res) => {
   if (!clientId) {
     return res.status(503).json({ success: false, error: 'Falta configurar GOOGLE_CLIENT_ID en el servidor.' });
   }
+  cachePublico(res);
   res.json({ success: true, clientId });
 });
 
@@ -6234,6 +6243,7 @@ const VERCEL_ONE_TIME_SERVICES = [
 ];
 
 app.get('/api/agency/one-time-services', async (req, res) => {
+  cachePublico(res);
   const db = await readDB();
   // Portal de clientes ya dados de alta: ve todo (los planes de panel habilitan Redes/DMs/Comentarios);
   // ocultar en la web solo afecta la landing pública
@@ -6320,6 +6330,7 @@ app.post('/api/agency/admin/clients/:id/account-audit', async (req, res) => {
 });
 
 app.get('/api/agency/payment-gateway', (req, res) => {
+  cachePublico(res);
   res.json({
     success: true,
     gateway: {

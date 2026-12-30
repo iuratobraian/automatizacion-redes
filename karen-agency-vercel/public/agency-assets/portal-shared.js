@@ -816,8 +816,11 @@
     gsiScriptPromise = new Promise((resolve) => {
       const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
       if (existing) {
+        // La etiqueta de la página carga en paralelo (async): se espera a que termine, con margen
+        // para celulares con señal lenta.
         existing.addEventListener('load', () => resolve(Boolean(window.google?.accounts?.id)));
-        setTimeout(() => resolve(Boolean(window.google?.accounts?.id)), 2500);
+        existing.addEventListener('error', () => resolve(false));
+        setTimeout(() => resolve(Boolean(window.google?.accounts?.id)), 12000);
         return;
       }
       const s = document.createElement('script');
@@ -875,6 +878,8 @@
       else localStorage.removeItem('karen_client_token');
       localStorage.removeItem(`karen_${mode}_session_at`);
       localStorage.removeItem(`karen_${mode}_user`);
+      // Borra los datos guardados para usar sin conexión (sw.js).
+      try { navigator.serviceWorker?.controller?.postMessage({ type: 'ks-clear-user-data' }); } catch (_) {}
       broadcastSessionEvent('session_cleared', { mode });
     } catch {}
   }
