@@ -255,7 +255,11 @@ export function mountCloneTalksRoutes(app, deps) {
           saveTalkPatch(clientId, talk.id, { status: 'generating', progress: `Toma ${takes}: ${batch.join(' | ')} · faltan ${missing.length} ${noun}` });
           const before = missing.length;
           const result = await new Promise((resolve) => {
-            startCloneGeneration(clientId, { ...voice, phrases: batch }, { force: true, look, unit: words ? 'palabra' : 'frase', onDone: resolve })
+            startCloneGeneration(clientId, { ...voice, phrases: batch }, {
+              force: true, look, unit: words ? 'palabra' : 'frase', onDone: resolve,
+              waitForProfile: true,
+              onWaiting: (who) => saveTalkPatch(clientId, talk.id, { status: 'generating', progress: `Toma ${takes}: esperando que termine ${who} en el Chrome del cliente…` })
+            })
               .then(r => { if (r.status !== 200) resolve({ savedClips: 0, error: r.body?.error || 'No se pudo iniciar la toma.' }); })
               .catch(err => resolve({ savedClips: 0, error: err.message }));
           });

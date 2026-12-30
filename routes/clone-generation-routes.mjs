@@ -98,9 +98,32 @@ export function mountCloneGenerationRoutes(app, deps) {
     if (!igAccount) {
       return { status: 409, body: { success: false, error: 'El cliente no tiene @usuario de Instagram: lo necesito para abrir su perfil de Chrome (KS-usuario).' } };
     }
+    // Las charlas (opts.waitForProfile) esperan a que se libere el Chrome del cliente: los bots de fondo
+    // (carrusel de Meta AI/ChatGPT, avatar diario, DMs) lo usan minimizado y la charla fallaba al instante
+    // con "ocupado" aunque no se viera ningún navegador.
+    const busyLabel = () => {
+      const s = String(activeBrowsers.get(clientId)?.status || '');
+      if (/carousel/.test(s)) return `el carrusel automático de ${/chatgpt/.test(s) ? 'ChatGPT' : 'Meta AI'}`;
+      if (/gemini_avatar/.test(s)) return 'el Avatar diario en Gemini';
+      if (s === 'mi_clon') return 'otra toma del Avatar/MI clon';
+      if (/meta_ai_videos/.test(s)) return 'los videos de Meta AI';
+      if (/dm|prospect/.test(s)) return 'el bot de mensajes/prospectos';
+      if (/metrics/.test(s)) return 'la lectura de métricas';
+      if (/tiktok/.test(s)) return 'la publicación en TikTok';
+      return s ? `otro bot (${s})` : 'otro bot';
+    };
+    if (activeBrowsers.has(clientId) && opts.waitForProfile) {
+      const waitUntil = Date.now() + 25 * 60_000;
+      let told = '';
+      while (activeBrowsers.has(clientId) && Date.now() < waitUntil) {
+        const who = busyLabel();
+        if (who !== told) { told = who; try { opts.onWaiting?.(who); } catch {} }
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
     // Reservar el perfil de forma atómica ANTES de cualquier await/import/fetch/spawn para evitar carreras.
     if (activeBrowsers.has(clientId)) {
-      return { status: 409, body: { success: false, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' } };
+      return { status: 409, body: { success: false, error: `El Chrome de este cliente está ocupado con ${busyLabel()} (trabaja minimizado). Probá en unos minutos.` } };
     }
     activeBrowsers.set(clientId, { status: 'mi_clon', startedAt: new Date().toISOString() });
 
@@ -416,7 +439,15 @@ export function mountCloneGenerationRoutes(app, deps) {
         }
         const p = activeProcesses.get(key);
         if (p) p.status = savedClips > 0 ? 'completed' : 'error';
-        if (!savedClips) doneError = code === 2 ? 'Gemini pide iniciar sesión en el perfil de Chrome del cliente.' : `La toma no llegó a guardarse (código ${code}).`;
+        if (!savedClips) {
+          // Mostrar el motivo real que dejó el bot (Chrome sin conectar, límite, rechazo) en vez de solo el código.
+          const lastReason = (activeProcesses.get(key)?.logs || []).slice().reverse()
+            .map(l => String(l).replace(/^\[[^\]]*\]\s*/, '').replace(/^ERR:\s*/, ''))
+            .find(l => /^(❌|🛑|⏸|⚠️)/.test(l) && !/no se marcaron frases/.test(l)) || '';
+          doneError = code === 2
+            ? 'Gemini pide iniciar sesión en el perfil de Chrome del cliente.'
+            : `La toma no llegó a guardarse (código ${code})${lastReason ? `: ${lastReason.replace(/^(❌|🛑|⏸|⚠️)\s*(Gemini Avatar Bot:\s*)?/, '').slice(0, 300)}` : '.'}`;
+        }
       } catch (err) {
         appendLog(key, `⚠️ Error procesando clips de MI clon: ${err.message}`);
         const p = activeProcesses.get(key);

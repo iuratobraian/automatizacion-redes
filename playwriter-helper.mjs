@@ -108,15 +108,36 @@ export async function daemonStatus(host = '127.0.0.1', port = 19988) {
  * Deja Playwriter listo: si el programa de fondo no está prendido lo arranca solo
  * y espera a que la extensión de Chrome se conecte. Devuelve un mensaje claro si falta algo.
  */
+/**
+ * Prende Playwriter. Si el puente corre como servicio de systemd, lo lanza en su propio "scope": así un reinicio
+ * del puente (KillMode=control-group) no lo mata y los Chrome abiertos no quedan desconectados (la extensión no
+ * se reconecta sola y los bots fallaban sin abrir ventana, p. ej. las charlas del Avatar con "código 1").
+ */
+async function spawnPlaywriterDaemon() {
+  const { spawn } = await import('node:child_process');
+  const args = ['-y', 'playwriter@latest', 'session', 'new'];
+  const plain = () => {
+    const child = spawn('npx', args, { detached: true, stdio: 'ignore', shell: process.platform === 'win32' });
+    child.on('error', () => {});
+    child.unref();
+  };
+  if (process.platform !== 'linux' || !process.env.INVOCATION_ID) return plain();
+  const unit = `ks-playwriter-${Date.now().toString(36)}`;
+  const child = spawn('systemd-run', ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, 'npx', ...args], { detached: true, stdio: 'ignore' });
+  let fellBack = false;
+  const fallback = () => { if (!fellBack) { fellBack = true; plain(); } };
+  child.on('error', fallback);
+  // systemd-run no pudo crear el scope (sin bus de usuario): salir con 1 en el primer instante → lanzar normal.
+  child.on('exit', (code) => { if (code && code !== 0) fallback(); });
+  child.unref();
+}
+
 export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, waitMs = 25000, log = console.log, account = '', force = false, skipInstagram = false, serviceLabel = '', minimized } = {}) {
   const doMinimize = minimized !== undefined ? Boolean(minimized) : process.env.KS_MINIMIZE_CHROME !== '0';
   let st = await daemonStatus(host, port);
   if (!st.up) {
     log('🔌 Playwriter apagado: lo prendo solo…');
-    const { spawn } = await import('node:child_process');
-    const child = spawn('npx', ['-y', 'playwriter@latest', 'session', 'new'], { detached: true, stdio: 'ignore', shell: process.platform === 'win32' });
-    child.on('error', () => {});
-    child.unref();
+    await spawnPlaywriterDaemon();
   }
   let until = Date.now() + waitMs;
   let chromeLaunched = false;
