@@ -64,6 +64,7 @@ import {
   createResumableDriveUploadSession,
   cleanupExpiredAgencyDriveFiles,
   ensurePublicPublishFolder,
+  ensureMirrorFolder,
   cleanupPublicPublishFolder
 } from './_shared/agency-drive.mjs';
 import { parseAvatarPhrasesHeader, cleanAvatarPhrases } from './_shared/content-performance.mjs';
@@ -1374,7 +1375,8 @@ app.get('/api/agency/media-mirror', async (req, res) => {
   if (!/^\/(agency-uploads|media)\//.test(key) || key.includes('..')) return res.status(400).end();
   const db = await readDB();
   const url = db?.mediaMirror?.[key]?.url;
-  if (!url || !/^https:\/\/res\.cloudinary\.com\//i.test(url)) return res.status(404).end();
+  // Cloudinary o, con Cloudinary apagado, la carpeta pública «Espejo del panel» de Google Drive
+  if (!url || !/^https:\/\/(res\.cloudinary\.com|lh3\.googleusercontent\.com|drive\.usercontent\.google\.com)\//i.test(url)) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=600');
   return res.redirect(302, url);
 });
@@ -5479,6 +5481,32 @@ app.post('/api/agency/admin/drive/public-upload-session', async (req, res) => {
     res.json({ success: true, ...out, cleaned });
   } catch (error) {
     res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida pública a Google Drive.' });
+  }
+});
+
+// Espejo del panel en Drive: la PC sube ahí la vista liviana de lo que solo está en su disco (con Cloudinary apagado)
+// y la anota en mediaMirror; /api/agency/media-mirror redirige a ese link público.
+app.post('/api/agency/admin/drive/mirror-upload-session', async (req, res) => {
+  try {
+    const mimeType = String(req.body?.mimeType || '').trim().toLowerCase();
+    if (!/^(image|video)\/[a-z0-9.+-]+$/.test(mimeType)) {
+      return res.status(400).json({ success: false, error: 'Solo se pueden subir fotos o videos.' });
+    }
+    const db = await readDB();
+    const accessToken = await getAgencyDriveAccessToken(db);
+    if (!accessToken) return res.status(409).json({ success: false, error: 'Todavía no conectaste el Google Drive de la agencia.' });
+    const before = `${db.settings?.agencyDrive?.mirrorFolderId || ''}|${db.settings?.agencyDrive?.mirrorFolderShared || ''}`;
+    const folderId = await ensureMirrorFolder(accessToken, db);
+    if (`${folderId}|true` !== before) await saveDB(db);
+    const out = await createResumableDriveUploadSession(accessToken, {
+      folderId,
+      name: String(req.body?.name || 'archivo').replace(/[\\/]+/g, '_').slice(0, 180),
+      mimeType,
+      fileSize: Number(req.body?.size || 0)
+    });
+    res.json({ success: true, ...out });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida al espejo de Google Drive.' });
   }
 });
 
