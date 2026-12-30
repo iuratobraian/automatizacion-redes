@@ -42,6 +42,15 @@ test('mergeMediaMirror: la copia liviana le gana a la completa vieja aunque sea 
   assert.equal(mergeMediaMirror(a, b)['/media/a.mp4'].url, CLD('liviana'));
 });
 
+test('pendingUploads: el video de un programado va antes que las fotos de lo ya publicado', () => {
+  const db = { clients: [{ posts: [
+    { status: 'published', mediaUrl: '/media/vieja.jpg', createdAt: '2026-12-29' },
+    { status: 'scheduled', mediaUrl: '/agency-uploads/c/reel.mp4', createdAt: '2026-12-01' }
+  ] }] };
+  const todo = pendingUploads(db, k => `/disco${k}`);
+  assert.deepEqual(todo.map(t => t.key), ['/agency-uploads/c/reel.mp4', '/media/vieja.jpg']);
+});
+
 import { staleFullCopies } from '../cloud-media-mirror.mjs';
 test('staleFullCopies: solo borra copias completas que ninguna entrada usa', () => {
   const u = n => `https://res.cloudinary.com/demo/video/upload/v1/karen-studio/${n}.mp4`;

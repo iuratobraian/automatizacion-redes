@@ -8,7 +8,7 @@
   <title>Centro de Mando — Karen Studio</title>
   <meta name="description" content="Panel de dirección y automatización de Karen Studio." />
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
+  <link rel="icon" href="/icons/ks-192.png" type="image/png" sizes="192x192" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -2581,8 +2581,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js?v=20261229b"></script>
-  <script src="https://accounts.google.com/gsi/client"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261230a"></script>
+  <script src="https://accounts.google.com/gsi/client" async></script>
   <script>
     const $ = id => document.getElementById(id);
     const defaultBridge = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.origin : 'http://localhost:5680';
@@ -8380,8 +8380,11 @@
       }
       const videoUrl = prevSlideVideos[prevSlideIdx] || '';
       const slideThumb = prevSlides[prevSlideIdx] || '';
+      const isMirror = /\/api\/agency\/media-mirror\?/i.test(videoUrl || slideThumb);
       const isLocal = /\/(media|agency-uploads)\//i.test(videoUrl || slideThumb);
-      const errHint = isLocal
+      const errHint = isMirror
+        ? 'La copia en la nube de este archivo todavía se está subiendo desde la PC. Probá de nuevo en unos minutos.'
+        : isLocal
         ? 'No se encontró el archivo local o la PC no está conectada en este momento.'
         : 'El archivo no respondió o el enlace expiró.';
       if (videoUrl && video) {
@@ -13622,7 +13625,7 @@
     }
   </script>
   <script src="/agency-assets/direct-upload.js"></script>
-<script src="/agency-assets/pwa.js?v=20261223a"></script>
+<script src="/agency-assets/pwa.js?v=20261230b"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
 <script src="/agency-assets/admin-design.js?v=20261229e"></script>

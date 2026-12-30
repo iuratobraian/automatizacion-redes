@@ -40,6 +40,18 @@
         "karen-agency-vercel/public"
       ],
       "port": 4180
+    },
+    {
+      "name": "panel-estatico",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4190",
+        "--directory",
+        "karen-agency-vercel/public"
+      ],
+      "port": 4190
     }
   ]
 }

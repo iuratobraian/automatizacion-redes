@@ -48,7 +48,7 @@ export function mountChatgptCarouselRoutes(app, deps) {
 
     const normProvider = String(provider || '').trim().toLowerCase();
     const reqProvider = ['chatgpt', 'meta', 'auto'].includes(normProvider) ? normProvider : 'auto';
-    let activeProvider = reqProvider === 'meta' ? 'meta' : 'chatgpt';
+    let activeProvider = reqProvider === 'chatgpt' ? 'chatgpt' : 'meta';
 
     const nowCheck = new Date();
     const todayCheck = localDay(nowCheck);

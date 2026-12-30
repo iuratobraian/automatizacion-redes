@@ -602,7 +602,7 @@ export function mountAutomationSchedulers(app, deps) {
     setTimeout(() => runDailyAvatarAutoTick().catch(() => {}), 5 * 60_000).unref();
     setInterval(() => runDailyAvatarAutoTick().catch(() => {}), 10 * 60_000).unref();
 
-    // Auto-Carruseles IA diarios: 5 por ChatGPT + 5 por Meta AI por cada cliente con el interruptor ON.
+    // Auto-Carruseles IA diarios: Meta AI (ChatGPT solo si KS_AUTO_CHATGPT_CAROUSELS=1) por cada cliente con el interruptor ON.
     // Apenas arranca el servidor, abre AMBOS proveedores juntos en paralelo (en distintos perfiles Chrome)
     // y encadena el siguiente turno sin esperar 15 min si un cliente terminó su tanda.
     // Meta AI corta solo a las 5 imágenes diarias (queda bloqueado hasta el otro día); ChatGPT avisa su límite igual.
@@ -632,7 +632,9 @@ export function mountAutomationSchedulers(app, deps) {
         if (activeBrowsers.size === 0 && queueOrganizer.whoseTurn(db, { pendingRender: contentQueue.pending().length }).turn === 'render') return;
         const chatgptCandidates = [];
         const metaCandidates = [];
-        const allowChatgptCarousel = isControlEnabled(db, 'carousel_chatgpt');
+        // ChatGPT en automático queda suspendido (su cupo diario se usa para otras cosas); el botón manual de
+        // Contenido feed sigue andando. Solo vuelve si se prende KS_AUTO_CHATGPT_CAROUSELS=1 a propósito.
+        const allowChatgptCarousel = process.env.KS_AUTO_CHATGPT_CAROUSELS === '1' && isControlEnabled(db, 'carousel_chatgpt');
         const allowMetaCarousel = isControlEnabled(db, 'carousel_meta');
         if (!allowChatgptCarousel && !allowMetaCarousel) return;
         for (const c of db.clients || []) {
@@ -705,7 +707,7 @@ export function mountAutomationSchedulers(app, deps) {
         const today = localDay(new Date());
         const db = readAgencyDB();
         const candidates = (db.clients || [])
-          .filter(c => canClientPublishOrAutomate(c).ready && wantsLocalCarousel(c, { today, perDay: LOCAL_CAROUSELS_PER_DAY, aiTarget: DAILY_AI_TARGET_PER_PROVIDER }))
+          .filter(c => canClientPublishOrAutomate(c).ready && wantsLocalCarousel(c, { today, perDay: LOCAL_CAROUSELS_PER_DAY, aiTarget: DAILY_AI_TARGET_PER_PROVIDER, chatgptAuto: process.env.KS_AUTO_CHATGPT_CAROUSELS === '1' }))
           .sort((a, b) => localCarouselsToday(a, today) - localCarouselsToday(b, today));
         const c = candidates[0];
         if (!c) return;

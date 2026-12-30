@@ -9,8 +9,18 @@
   const buttons = () => [...document.querySelectorAll('[data-install-app]')];
   const show = on => buttons().forEach(b => { b.hidden = !on; b.classList.toggle('hidden', !on); });
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
+  const hasSW = 'serviceWorker' in navigator && location.protocol !== 'file:';
+  if (hasSW) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      // Le pasa al service worker los archivos que esta página ya cargó, para que queden
+      // guardados y la app abra sin datos desde la primera vez.
+      navigator.serviceWorker.ready.then(reg => {
+        const urls = performance.getEntriesByType('resource').map(e => e.name)
+          .filter(u => /\/(agency-assets|icons)\/|fonts\.(googleapis|gstatic)\.com/.test(u) && !/\.(mp4|webm|mov|mp3|wav|ogg|m4a)(\?|$)/i.test(u));
+        if (reg.active && urls.length) reg.active.postMessage({ type: 'ks-cache-urls', urls });
+      }).catch(() => {});
+    });
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; show(true); });
   window.addEventListener('appinstalled', () => { deferred = null; show(false); });
@@ -113,5 +123,112 @@
     else alert('Para instalarla: abrí el menú del navegador (⋮) y elegí "Instalar app" o "Agregar a la pantalla principal".');
   });
 
-  document.addEventListener('DOMContentLoaded', () => show(!isStandalone() && isIOS));
+  // ── App Android: versión instalada y aviso de versión nueva ──
+  // La APK abre la web con ?ksApk=<versionCode>&ksApkName=<versionName> (LauncherActivity).
+  // Se guarda, se limpia de la URL y se compara con /downloads/version.json
+  // (lo genera scripts/apk-android.sh en cada APK nueva).
+  const APK_KEY = 'ks_apk_version';
+  function apkInstalada() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const code = parseInt(q.get('ksApk') || '', 10);
+      if (code > 0) {
+        const info = { code, name: String(q.get('ksApkName') || '').slice(0, 20), fresh: true };
+        localStorage.setItem(APK_KEY, JSON.stringify({ code: info.code, name: info.name }));
+        q.delete('ksApk'); q.delete('ksApkName');
+        const s = q.toString();
+        history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '') + location.hash);
+        return info;
+      }
+      const saved = JSON.parse(localStorage.getItem(APK_KEY) || 'null');
+      return saved && saved.code > 0 ? saved : null;
+    } catch (_) { return null; }
+  }
+  const apk = apkInstalada();
+  window.ksAndroidApp = apk ? { versionCode: apk.code, versionName: apk.name } : null;
+
+  async function avisoApkNueva() {
+    // Solo dentro de la app (la guardada en localStorage también la ve Chrome común).
+    if (!apk || !(apk.fresh || isStandalone())) return;
+    let latest = null;
+    try {
+      const r = await fetch('/downloads/version.json', { cache: 'no-store' });
+      if (r.ok) latest = await r.json();
+    } catch (_) {}
+    if (!latest || !(Number(latest.versionCode) > apk.code)) return;
+    const cerradoKey = 'ks_apk_aviso_cerrado_' + latest.versionCode;
+    try { if (sessionStorage.getItem(cerradoKey)) return; } catch (_) {}
+    if (document.getElementById('ksApkUpdate')) return;
+    const href = /^\/downloads\/[\w.-]+\.apk(\?v=\d+)?$/.test(String(latest.url || '')) ? latest.url : '/downloads/karen-studio.apk';
+    const bar = document.createElement('div');
+    bar.id = 'ksApkUpdate';
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:#0b1124;color:#eef0f8;border:1px solid rgba(225,29,137,.55);box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:13.5px;line-height:1.35;';
+    const txt = document.createElement('div');
+    txt.style.flex = '1';
+    txt.innerHTML = '<b>Hay una versión nueva, actualizá.</b><br><span style="color:#aeb7d1;font-size:12px;"></span>';
+    txt.querySelector('span').textContent = 'Tenés la ' + (apk.name || apk.code) + ', la nueva es la ' + (latest.versionName || latest.versionCode) + '.';
+    const a = document.createElement('a');
+    a.href = href;
+    a.setAttribute('download', 'karen-studio.apk');
+    a.textContent = 'Actualizar';
+    a.style.cssText = 'padding:9px 14px;border-radius:12px;background:#e11d89;color:#fff;font-weight:700;text-decoration:none;white-space:nowrap;';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Cerrar aviso');
+    x.textContent = '✕';
+    x.style.cssText = 'background:rgba(255,255,255,.08);color:#eef0f8;border:0;border-radius:999px;width:30px;height:30px;cursor:pointer;flex:none;';
+    x.addEventListener('click', () => { try { sessionStorage.setItem(cerradoKey, '1'); } catch (_) {} bar.remove(); });
+    bar.append(txt, a, x);
+    document.body.appendChild(bar);
+  }
+
+  // ── Modo sin conexión: aviso arriba cuando se ven datos guardados ──
+  let offlineDesde = null; // fecha de la copia más vieja que se mostró
+  function barraOffline() {
+    let bar = document.getElementById('ksOfflineBar');
+    const online = navigator.onLine && offlineDesde === null;
+    if (online) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'ksOfflineBar';
+      bar.setAttribute('role', 'status');
+      bar.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:2147483001;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:#2a1f05;color:#f5d08a;border:1px solid rgba(245,208,138,.35);font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.4);';
+      document.body.appendChild(bar);
+    }
+    let txt = 'Sin conexión';
+    if (offlineDesde) {
+      const min = Math.max(1, Math.round((Date.now() - offlineDesde) / 60000));
+      txt += ' · datos guardados de hace ' + (min < 60 ? min + ' min' : min < 2880 ? Math.round(min / 60) + ' h' : Math.round(min / 1440) + ' días');
+    } else if (offlineDesde === 0) txt += ' · algunos datos no están guardados';
+    bar.textContent = txt;
+    if (navigator.onLine && offlineDesde !== null) {
+      // Hay red en el teléfono pero la nube no respondió (señal débil) o ya volvió la conexión.
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = volvioRed ? 'Actualizar' : 'Reintentar';
+      b.style.cssText = 'border:0;border-radius:999px;padding:4px 10px;background:#e11d89;color:#fff;font-weight:700;cursor:pointer;';
+      b.addEventListener('click', () => location.reload());
+      if (volvioRed) bar.textContent = 'Volvió la conexión';
+      bar.appendChild(b);
+    }
+  }
+  if (hasSW) {
+    navigator.serviceWorker.addEventListener('message', ev => {
+      const m = ev.data || {};
+      if (m.type !== 'ks-offline-data') return;
+      const t = Number(m.savedAt) || 0;
+      offlineDesde = offlineDesde === null ? t : (t && offlineDesde ? Math.min(offlineDesde, t) : (offlineDesde || t));
+      if (document.body) barraOffline();
+    });
+  }
+  let volvioRed = false;
+  window.addEventListener('offline', () => { volvioRed = false; barraOffline(); });
+  window.addEventListener('online', () => { volvioRed = true; barraOffline(); });
+
+  // (Al cerrar sesión, portal-shared.js le pide al service worker que borre los datos guardados.)
+
+  const alCargar = () => { show(!isStandalone() && isIOS); avisoApkNueva(); if (!navigator.onLine) barraOffline(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', alCargar);
+  else alCargar();
 })();

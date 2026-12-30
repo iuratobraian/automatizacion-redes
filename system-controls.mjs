@@ -85,8 +85,8 @@ export const SYSTEM_CONTROLS_SCHEMA = [
   {
     key: 'carousel_chatgpt',
     group: 'content_ai',
-    label: 'Carruseles automáticos con ChatGPT',
-    description: 'Genera placas 2×2 en ChatGPT usando el perfil del cliente sin abrir Instagram.',
+    label: 'Carruseles automáticos con ChatGPT (suspendido)',
+    description: 'Suspendido: ChatGPT solo se usa con el botón manual de Contenido feed. Lo automático lo hace Meta AI.',
     usesBrowser: true,
     defaultEnabled: true,
     defaultReason: 'Activo en modo sin Instagram.'

@@ -1,6 +1,6 @@
 {
   "packageId": "com.karenstudio.app",
-  "host": "karen-agency-vercel.vercel.app",
+  "host": "autredes.vercel.app",
   "name": "Karen Studio",
   "launcherName": "Karen Studio",
   "display": "standalone",
@@ -13,31 +13,31 @@
   "backgroundColor": "#070b18",
   "enableNotifications": true,
   "startUrl": "/client",
-  "iconUrl": "https://karen-agency-vercel.vercel.app/icons/ks-512.png",
-  "maskableIconUrl": "https://karen-agency-vercel.vercel.app/icons/ks-maskable-512.png",
+  "iconUrl": "https://autredes.vercel.app/icons/ks-512.png",
+  "maskableIconUrl": "https://autredes.vercel.app/icons/ks-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",
     "alias": "karenstudio"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "1.0.1",
+  "appVersionCode": 2,
   "shortcuts": [
     {
       "name": "Mi espacio",
       "shortName": "Cliente",
-      "url": "https://karen-agency-vercel.vercel.app/client",
-      "chosenIconUrl": "https://karen-agency-vercel.vercel.app/icons/ks-192.png"
+      "url": "https://autredes.vercel.app/client",
+      "chosenIconUrl": "https://autredes.vercel.app/icons/ks-192.png"
     },
     {
       "name": "Dirección",
       "shortName": "Admin",
-      "url": "https://karen-agency-vercel.vercel.app/admin",
-      "chosenIconUrl": "https://karen-agency-vercel.vercel.app/icons/ks-192.png"
+      "url": "https://autredes.vercel.app/admin",
+      "chosenIconUrl": "https://autredes.vercel.app/icons/ks-192.png"
     }
   ],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://karen-agency-vercel.vercel.app/manifest-client.webmanifest",
+  "webManifestUrl": "https://autredes.vercel.app/manifest-client.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
@@ -46,7 +46,7 @@
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://karen-agency-vercel.vercel.app/",
+  "fullScopeUrl": "https://autredes.vercel.app/",
   "minSdkVersion": 21,
   "orientation": "default",
   "fingerprints": [
@@ -61,5 +61,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1"
+  "appVersion": "2"
 }

@@ -106,17 +106,32 @@ export function mergeMediaMirror(a, b, referenced = null) {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Lo que falta subir de este disco: fotos primero, después videos; lo más nuevo primero. */
+const PUBLISHED_RE = /^(published|posted|done|failed|error)$/i;
+/** Rutas de publicaciones que todavía no salieron (programadas, borradores, por aprobar): se miran desde el panel. */
+export function upcomingPostPaths(db) {
+  const out = new Set();
+  for (const c of db?.clients || []) {
+    for (const p of Array.isArray(c.posts) ? c.posts : []) {
+      if (!p || ['discarded', 'archived'].includes(p.status) || PUBLISHED_RE.test(String(p.status || ''))) continue;
+      for (const u of itemRefs(p)) { const k = mirrorKey(u); if (k) out.add(k); }
+    }
+  }
+  return out;
+}
+
+/** Lo que falta subir de este disco: primero lo de publicaciones por salir (así se ven en Programados),
+ *  después fotos antes que videos; lo más nuevo primero. */
 export function pendingUploads(db, fileFor = localFileFor) {
   const mirror = db?.mediaMirror || {};
+  const upcoming = upcomingPostPaths(db);
   const todo = [];
   for (const [key, at] of referencedLocalPaths(db)) {
     if (mirror[key]?.preview) continue; // las copias completas viejas se cambian por una liviana
     const file = fileFor(key);
     if (!file) continue;
-    todo.push({ key, file, at, video: VIDEO_RE.test(file) });
+    todo.push({ key, file, at, video: VIDEO_RE.test(file), urgent: upcoming.has(key) });
   }
-  return todo.sort((x, y) => (x.video - y.video) || y.at.localeCompare(x.at));
+  return todo.sort((x, y) => (y.urgent - x.urgent) || (x.video - y.video) || y.at.localeCompare(x.at));
 }
 
 let busy = false;
@@ -199,7 +214,17 @@ export async function cleanupFullMirrorCopies({ logger = console } = {}) {
   return { found, deleted };
 }
 
+let started = false;
+let soonTimer = null;
+/** Pide una vuelta del espejo en unos segundos (p. ej. recién subido un video), sin esperar los 2 minutos. */
+export function requestMirrorSoon(delayMs = 5_000) {
+  if (!started || soonTimer) return;
+  soonTimer = setTimeout(() => { soonTimer = null; mirrorLocalMediaRound().catch(() => {}); }, delayMs);
+  soonTimer.unref?.();
+}
+
 export function startMediaMirror({ everyMs = 2 * 60_000, cleanup = false } = {}) {
+  started = true;
   if (cleanup) setInterval(() => cleanupFullMirrorCopies().catch(() => {}), 30 * 60_000).unref();
   setTimeout(() => mirrorLocalMediaRound().catch(() => {}), 45_000).unref();
   setInterval(() => mirrorLocalMediaRound().catch(() => {}), everyMs).unref();

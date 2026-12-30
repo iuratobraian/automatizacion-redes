@@ -8,7 +8,7 @@
   <title>Tu Espacio Dedicado — Karen Studio</title>
   <meta name="description" content="Panel privado de marca de Karen Studio. Subí tu material, organizá carruseles, aprobá publicaciones y seguí tus mensajes directos." />
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="icon" href="/agency-assets/karen-logo.jpg" />
+  <link rel="icon" href="/icons/ks-192.png" type="image/png" sizes="192x192" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -1190,8 +1190,8 @@
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js?v=20261229b"></script>
-  <script src="https://accounts.google.com/gsi/client"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261230a"></script>
+  <script src="https://accounts.google.com/gsi/client" async></script>
   <script>
     const $ = id => document.getElementById(id);
     let clientData = null;
@@ -1472,12 +1472,37 @@
         return;
       }
       let res;
+      let authStatus = 0;
+      // Se pide a la vez que la sesión (antes iba después y sumaba medio segundo al abrir).
+      const gatewayPromise = fetch('/api/agency/payment-gateway').then(r => r.json()).catch(() => null);
       try {
         const resp = await fetch('/api/agency/client/me', { headers: { Authorization: `Bearer ${token}` } });
+        authStatus = resp.status;
         res = await resp.json();
         if (!resp.ok || !res?.success || !res?.client) throw new Error(res?.error || 'Sesión inválida');
       } catch (err) {
         console.warn('[CLIENT_AUTH] Sesión no válida:', err?.message || err);
+        // Sin internet (o la nube caída) no es una sesión inválida: no se cierra la sesión.
+        const sinRed = authStatus === 0 || authStatus >= 500 || res?.offline;
+        if (sinRed) {
+          $('authSection').classList.add('hidden');
+          $('dashSection').classList.add('hidden');
+          if (!document.getElementById('ksClientOffline')) {
+            const box = document.createElement('div');
+            box.id = 'ksClientOffline';
+            box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:24px;text-align:center;color:#eef0f8;';
+            box.innerHTML = '<h2 style="font-size:20px;margin:0 0 8px;">Sin conexión</h2><p style="color:#9aa3bd;margin:0 0 16px;">Todavía no hay datos guardados en este teléfono. Abrí la app una vez con internet y después vas a poder verla sin datos.</p>';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-primary';
+            btn.textContent = 'Reintentar';
+            btn.onclick = () => location.reload();
+            box.appendChild(btn);
+            document.body.appendChild(box);
+          }
+          window.addEventListener('online', () => location.reload(), { once: true });
+          return;
+        }
         localStorage.removeItem('karen_client_token');
         $('authSection').classList.remove('hidden');
         $('dashSection').classList.add('hidden');
@@ -1504,7 +1529,7 @@
         showToast(`No se pudo conectar Drive: ${message}`);
       }
       maybeRequestClientDrive();
-      const gw = await fetch('/api/agency/payment-gateway').then(r => r.json()).catch(() => null);
+      const gw = await gatewayPromise;
       if (gw?.success) gatewayConfig = gw.gateway;
       try {
         renderDashboard();
@@ -4894,7 +4919,7 @@
   </script>
   <script src="/agency-assets/direct-upload.js"></script>
   <script src="/agency-assets/photo-enhance.js"></script>
-<script src="/agency-assets/pwa.js?v=20261223a"></script>
+<script src="/agency-assets/pwa.js?v=20261230b"></script>
   <script>
   // Conectar Instagram con un botón (vía oficial). El cliente solo entra con su usuario y acepta.
   (function () {

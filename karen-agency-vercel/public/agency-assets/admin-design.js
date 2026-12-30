@@ -776,12 +776,16 @@
       }
     }
 
-    const urls = Array.isArray(p.mediaUrls) && p.mediaUrls.length
+    // Las rutas locales del puente (/agency-uploads/...) se traducen a la copia en la nube o al puente;
+    // sin esto, desde Vercel el video pedía el archivo al propio dominio y daba 404.
+    const resolveUrl = (u) => (u && typeof window.karenResolveMediaUrl === 'function' ? window.karenResolveMediaUrl(u) : u);
+    const rawUrls = Array.isArray(p.mediaUrls) && p.mediaUrls.length
       ? p.mediaUrls.filter(Boolean)
       : (p.mediaUrl ? [p.mediaUrl] : []);
-    const isVideo = p.type === 'reel' || p.type === 'video' || (urls[0] && window.karenIsVideoUrl?.(urls[0]));
-    const isDirectVideo = urls[0] && /\.(mp4|mov|webm|m4v)(\?|$|#)/i.test(urls[0]);
-    const poster = p.thumbnailUrl || '';
+    const urls = rawUrls.map(resolveUrl);
+    const isVideo = p.type === 'reel' || p.type === 'video' || (rawUrls[0] && window.karenIsVideoUrl?.(rawUrls[0]));
+    const isDirectVideo = rawUrls[0] && (/\.(mp4|mov|webm|m4v)(\?|$|#)/i.test(rawUrls[0]) || /^\/(agency-uploads|media)\//i.test(rawUrls[0]) || /\/video\/upload\//i.test(rawUrls[0]));
+    const poster = resolveUrl(p.thumbnailUrl || '');
     const safeUrl = (u) => (/^(https?:\/\/|\/|data:image\/)/i.test(String(u || '').trim()) ? String(u).trim() : '');
 
     let mediaHtml = '';
@@ -2533,7 +2537,7 @@
           <span style="color:var(--ks-text-muted);font-size:13px">(${carousels.size} carrusel${carousels.size === 1 ? '' : 'es'} · ${looseFeed.length} suelta${looseFeed.length === 1 ? '' : 's'})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="autoCarouselsFromFeed" title="Diseña automáticamente con texto editorial tus carpetas de fotos propias (no toca los de ChatGPT ni Meta AI)" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCarOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCarOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoCarOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCarOn ? '🟢 Auto-Carruseles: ON' : '⏸ Auto-Carruseles: OFF'}</button>
-            <button type="button" data-a="toggleAutoContent" data-key="autoChatgptCarousels" title="Genera automáticamente hasta 3 carruseles por día con ChatGPT y 3 con Meta AI (con mejora de calidad automática)" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCgptOn ? 'rgba(139,92,246,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCgptOn ? 'rgba(139,92,246,0.18)' : 'transparent'};color:${autoCgptOn ? 'var(--ks-violet-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCgptOn ? '🟢 Auto-IA 3+3: ON' : '⏸ Auto-IA 3+3: OFF'}</button>
+            <button type="button" data-a="toggleAutoContent" data-key="autoChatgptCarousels" title="Genera carruseles automáticos por día con Meta AI. ChatGPT ya no se usa solo: queda el botón manual." style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoCgptOn ? 'rgba(139,92,246,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoCgptOn ? 'rgba(139,92,246,0.18)' : 'transparent'};color:${autoCgptOn ? 'var(--ks-violet-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoCgptOn ? '🟢 Auto-IA Meta: ON' : '⏸ Auto-IA Meta: OFF'}</button>
             <button type="button" data-a="chatgptGenerateCarousel" data-provider="chatgpt" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px${cgptPaused ? ';opacity:0.55' : ''}" title="${cgptPaused ? `En pausa por límite hasta ${esc(cgptPauseLabel)}` : 'Genera 1 hoja 2×2 en ChatGPT y la corta en 4 placas 1080×1350'}">${cgptPaused ? `⏸ ChatGPT (${esc(cgptPauseLabel)})` : '🎨 ChatGPT 4 placas'}</button>
             <button type="button" data-a="chatgptGenerateCarousel" data-provider="meta" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px${metaPaused ? ';opacity:0.55' : ''}" title="${metaPaused ? `En pausa por límite hasta ${esc(metaPauseLabel)}` : 'Genera 1 hoja 2×2 en Meta AI y la corta en 4 placas 1080×1350'}">${metaPaused ? `⏸ Meta AI (${esc(metaPauseLabel)})` : '✨ Meta AI 4 placas'}</button>
             <button type="button" data-a="autoGenerateCarousels" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar carruseles ahora</button>
@@ -4687,7 +4691,7 @@
           autoCarouselsFromFeed: 'Auto-Carruseles desde Feed',
           autoDailyStories: 'Auto-Historias diarias (frases + stock)',
           autoAvatarDaily: 'Auto-Avatar diario',
-          autoChatgptCarousels: 'Auto-Carruseles con ChatGPT',
+          autoChatgptCarousels: 'Auto-Carruseles con Meta AI',
           autoFactoryReels: 'Auto-Reels orgánicos con Avatar y guion',
           autoCloudflareImages: 'Banco diario de imágenes (Cloudflare)',
           autoCartoonFlow: 'Videos animados automáticos (Google Flow)'
