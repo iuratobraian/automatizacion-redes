@@ -434,7 +434,7 @@ export async function renderEditorialStorySlide({
       templateId, fontId, presetId, mode: backgroundMode, kicker, headline, subtext: subline, highlightWord, cta,
       width: STORY_WIDTH, height: STORY_HEIGHT, slideIndex: 1, totalSlides: 1
     });
-    return { ...out, visualMode: 'template', layout: 'template', themeId: out.templateId };
+    return { ...out, visualMode: 'template', layout: `tpl:${out.templateId}`, themeId: out.templateId };
   }
   const hasPhoto = Boolean(imageBuffer && Buffer.isBuffer(imageBuffer) && imageBuffer.length >= 100);
   const svg = buildStorySvg({
