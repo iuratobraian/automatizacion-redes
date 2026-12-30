@@ -787,6 +787,74 @@ export function mountAutomationSchedulers(app, deps) {
     setInterval(() => runDailyCloudflareFillerTick().catch(() => {}), 30 * 60_000).unref();
 
     // Reels orgánicos diarios con Avatar + Guion de nuestra fábrica (ventana exclusiva 09:30–12:30, sin tocar uploads del cliente)
+    // Encola 1 reel de la Fábrica orgánica para un cliente: clip de avatar menos usado o, si no hay, video de stock
+    // relacionado con el tema + guion con IA. Lo usan el tick automático y el botón «🏭 Pedir a la Fábrica».
+    const enqueueFactoryReel = async (c, cfg, busyUploads) => {
+      const avatarClips = (c.uploads || [])
+        .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !busyUploads.has(u.id) && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
+        .sort((a, b) => {
+          const countDiff = (Number(a.factoryReelUseCount) || 0) - (Number(b.factoryReelUseCount) || 0);
+          if (countDiff !== 0) return countDiff;
+          return String(a.lastFactoryReelAt || '').localeCompare(String(b.lastFactoryReelAt || ''));
+        });
+      let clip = avatarClips[0];
+      const topic = resolveReelTopic(c);
+      if (!clip) {
+        // Cuenta de marca (o sin clips de avatar): video vertical de stock RELACIONADO con el tema del reel
+        const got = await fetchStockReelClip(c, { topic });
+        if (!got?.buffer) return { queued: false, error: got?.error || 'No se encontró un video de stock relacionado.' };
+        const saved = saveRawClientUploadFile(c.id, got.filename, got.buffer);
+        // Subir también a Cloudinary: así el panel de la nube lo ve (antes daba 404) y Meta lo puede leer
+        let publicUrl = '';
+        try {
+          const cld = await uploadToCloudinaryWithFailover({ file: new Blob([got.buffer], { type: 'video/mp4' }), filename: got.filename, resourceType: 'video', folder: `karen-studio/clientes/${c.id}/stock` });
+          publicUrl = cld?.url || '';
+        } catch {}
+        const upload = {
+          id: `up_stk_${Date.now().toString(36)}`, filename: saved.filename, url: publicUrl || saved.url, localUrl: saved.url, type: 'video', status: 'pending',
+          groupId: STOCK_REEL_GROUP.id, groupName: STOCK_REEL_GROUP.name, targetFormat: 'reel', processingMode: 'edit',
+          autoCreateReel: false, stockId: got.stockId, provider: `stock-${got.source}`, sizeBytes: saved.sizeBytes,
+          durationSec: got.durationSec, notes: `Stock relacionado con: ${topic}`, createdAt: new Date().toISOString()
+        };
+        updateAgencyDB((fresh) => {
+          const t = (fresh.clients || []).find(x => x.id === c.id);
+          if (!t) return;
+          t.uploads = [...(t.uploads || []), upload];
+          t.autoContentConfig = { ...(t.autoContentConfig || {}), stockReelIds: [got.stockId, ...(t.autoContentConfig?.stockReelIds || [])].slice(0, 500) };
+        });
+        clip = upload;
+      }
+      let idea = null;
+      try {
+        const copy = await generateCopyAndCtaWithAI({
+          client: c,
+          topic,
+          format: 'reel',
+          brief: clip.avatarPhrase || clip.notes || `Reel orgánico con avatar para ${c.businessName || c.igHandle}`
+        });
+        if (copy && (copy.hook || copy.title || copy.caption)) {
+          idea = {
+            hook: copy.hook || copy.title || '',
+            reveal: copy.cta || '',
+            caption: copy.caption || '',
+            hashtags: Array.isArray(copy.hashtags) ? copy.hashtags.join(' ') : String(copy.hashtags || ''),
+            cta: copy.cta || '',
+            description: copy.hook || copy.title || `Reel orgánico ${c.businessName || ''}`
+          };
+        }
+      } catch {}
+      const queued = contentQueue.enqueue({
+        clientId: c.id,
+        uploadId: clip.id,
+        kind: queueKindFor({ targetFormat: 'reel' }, cfg, c),
+        force: true,
+        idea,
+        isFactoryAvatarReel: true
+      });
+      if (queued) busyUploads.add(clip.id);
+      return { queued: Boolean(queued), clip };
+    };
+
     const runDailyFactoryReelsTick = async () => {
       if (!pcAllows('factory_reels')) return;
       if (!slotAllowed('factory_reels')) return;
@@ -812,67 +880,8 @@ export function mountAutomationSchedulers(app, deps) {
         candidates.sort((a, b) => reelsToday(a) - reelsToday(b));
         const busyUploads = new Set(contentQueue.pending().map(it => it.uploadId));
         for (const c of candidates) {
-          const avatarClips = (c.uploads || [])
-            .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !busyUploads.has(u.id) && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
-            .sort((a, b) => {
-              const countDiff = (Number(a.factoryReelUseCount) || 0) - (Number(b.factoryReelUseCount) || 0);
-              if (countDiff !== 0) return countDiff;
-              return String(a.lastFactoryReelAt || '').localeCompare(String(b.lastFactoryReelAt || ''));
-            });
-          let clip = avatarClips[0];
-          const topic = resolveReelTopic(c);
-          if (!clip) {
-            // Cuenta de marca (o sin clips de avatar): video vertical de stock RELACIONADO con el tema del reel
-            const got = await fetchStockReelClip(c, { topic });
-            if (!got?.buffer) { if (got?.error) console.warn('[FABRICA-ORGANICA]', c.businessName, got.error); continue; }
-            const saved = saveRawClientUploadFile(c.id, got.filename, got.buffer);
-            // Subir también a Cloudinary: así el panel de la nube lo ve (antes daba 404) y Meta lo puede leer
-            let publicUrl = '';
-            try {
-              const cld = await uploadToCloudinaryWithFailover({ file: new Blob([got.buffer], { type: 'video/mp4' }), filename: got.filename, resourceType: 'video', folder: `karen-studio/clientes/${c.id}/stock` });
-              publicUrl = cld?.url || '';
-            } catch {}
-            const upload = {
-              id: `up_stk_${Date.now().toString(36)}`, filename: saved.filename, url: publicUrl || saved.url, localUrl: saved.url, type: 'video', status: 'pending',
-              groupId: STOCK_REEL_GROUP.id, groupName: STOCK_REEL_GROUP.name, targetFormat: 'reel', processingMode: 'edit',
-              autoCreateReel: false, stockId: got.stockId, provider: `stock-${got.source}`, sizeBytes: saved.sizeBytes,
-              durationSec: got.durationSec, notes: `Stock relacionado con: ${topic}`, createdAt: new Date().toISOString()
-            };
-            updateAgencyDB((fresh) => {
-              const t = (fresh.clients || []).find(x => x.id === c.id);
-              if (!t) return;
-              t.uploads = [...(t.uploads || []), upload];
-              t.autoContentConfig = { ...(t.autoContentConfig || {}), stockReelIds: [got.stockId, ...(t.autoContentConfig?.stockReelIds || [])].slice(0, 500) };
-            });
-            clip = upload;
-          }
-          let idea = null;
-          try {
-            const copy = await generateCopyAndCtaWithAI({
-              client: c,
-              topic,
-              format: 'reel',
-              brief: clip.avatarPhrase || clip.notes || `Reel orgánico con avatar para ${c.businessName || c.igHandle}`
-            });
-            if (copy && (copy.hook || copy.title || copy.caption)) {
-              idea = {
-                hook: copy.hook || copy.title || '',
-                reveal: copy.cta || '',
-                caption: copy.caption || '',
-                hashtags: Array.isArray(copy.hashtags) ? copy.hashtags.join(' ') : String(copy.hashtags || ''),
-                cta: copy.cta || '',
-                description: copy.hook || copy.title || `Reel orgánico ${c.businessName || ''}`
-              };
-            }
-          } catch {}
-          const queued = contentQueue.enqueue({
-            clientId: c.id,
-            uploadId: clip.id,
-            kind: queueKindFor({ targetFormat: 'reel' }, cfg, c),
-            force: true,
-            idea,
-            isFactoryAvatarReel: true
-          });
+          const { queued, clip, error } = await enqueueFactoryReel(c, cfg, busyUploads);
+          if (error) { console.warn('[FABRICA-ORGANICA]', c.businessName, error); continue; }
           if (queued) {
             updateAgencyDB((fresh) => {
               const target = (fresh.clients || []).find(x => x.id === c.id);
@@ -895,6 +904,47 @@ export function mountAutomationSchedulers(app, deps) {
     };
     setTimeout(() => runDailyFactoryReelsTick().catch(() => {}), 60_000).unref();
     setInterval(() => runDailyFactoryReelsTick().catch(() => {}), 3 * 60_000).unref();
+
+    // Botón «🏭 Pedir a la Fábrica» de la Carpeta Reels: mete N reels de la Fábrica en la cola de render ya mismo,
+    // aunque el cliente no tenga la Fábrica orgánica prendida. No cuenta para el cupo diario automático.
+    const manualReelRequests = new Set();
+    app.post('/api/agency/admin/clients/:id/reels-factory/queue', (req, res) => {
+      const clientId = req.params.id;
+      const db = readAgencyDB();
+      const c = (db.clients || []).find(x => x.id === clientId);
+      if (!c) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      if (manualReelRequests.has(clientId)) return res.status(409).json({ success: false, error: 'La Fábrica todavía está cargando el pedido anterior de reels de este cliente.' });
+      const count = Math.max(1, Math.min(10, Math.round(Number(req.body?.count) || 1)));
+      manualReelRequests.add(clientId);
+      // Buscar el video y escribir el guion lleva unos segundos por reel: se responde ya y se encola en segundo plano
+      res.status(202).json({ success: true, requested: count, message: `Pedido de ${count} reel(s) enviado a la cola de la Fábrica.` });
+      (async () => {
+        const cfg = contentQueueSettings(readAgencyDB());
+        const busyUploads = new Set(contentQueue.pending().map(it => it.uploadId));
+        let queued = 0;
+        const errors = [];
+        for (let n = 0; n < count; n++) {
+          const fresh = (readAgencyDB().clients || []).find(x => x.id === clientId);
+          if (!fresh) break;
+          try {
+            const out = await enqueueFactoryReel(fresh, cfg, busyUploads);
+            if (out.queued) queued++; else errors.push(out.error || 'no entró en la cola (¿ya estaba?)');
+          } catch (e) { errors.push(e.message); }
+        }
+        const name = c.businessName || c.igHandle || clientId;
+        console.log(`🏭 [Fábrica reels] ${name}: ${queued}/${count} reel(s) encolados a pedido.${errors.length ? ` Fallas: ${[...new Set(errors)].join(' | ')}` : ''}`);
+        if (queued) setImmediate(() => runContentQueueTick({ force: true }).catch(e => console.warn('[COLA]', e.message)));
+        if (!queued || errors.length) {
+          updateAgencyDB((fresh) => addAdminNotification(fresh, {
+            type: 'factory_reels_request',
+            clientId,
+            message: queued
+              ? `🏭 Entraron ${queued} de ${count} reel(s) de ${name} en la cola de la Fábrica (${errors.length} falló: ${errors[0]}).`
+              : `⚠️ No se pudo encolar ningún reel de ${name}: ${errors[0] || 'error desconocido'}.`
+          }));
+        }
+      })().catch(e => console.warn('[FABRICA-REELS]', e.message)).finally(() => manualReelRequests.delete(clientId));
+    });
 
     // Alarma de tamaño: la nube (Vercel) no acepta pedidos de más de 4,5 MB. Lo que viaja es la base comprimida;
     // si pasa los 3 MB se avisa una vez por día para actuar antes de que se corte la sincronización (29-dic).

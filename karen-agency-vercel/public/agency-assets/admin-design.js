@@ -2537,6 +2537,7 @@
             <button type="button" data-a="chatgptGenerateCarousel" data-provider="chatgpt" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px${cgptPaused ? ';opacity:0.55' : ''}" title="${cgptPaused ? `En pausa por límite hasta ${esc(cgptPauseLabel)}` : 'Genera 1 hoja 2×2 en ChatGPT y la corta en 4 placas 1080×1350'}">${cgptPaused ? `⏸ ChatGPT (${esc(cgptPauseLabel)})` : '🎨 ChatGPT 4 placas'}</button>
             <button type="button" data-a="chatgptGenerateCarousel" data-provider="meta" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px${metaPaused ? ';opacity:0.55' : ''}" title="${metaPaused ? `En pausa por límite hasta ${esc(metaPauseLabel)}` : 'Genera 1 hoja 2×2 en Meta AI y la corta en 4 placas 1080×1350'}">${metaPaused ? `⏸ Meta AI (${esc(metaPauseLabel)})` : '✨ Meta AI 4 placas'}</button>
             <button type="button" data-a="autoGenerateCarousels" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Armar carruseles ahora</button>
+            <button type="button" data-a="factoryGenerateCarousel" title="La Fábrica arma un carrusel nuevo de 4 láminas (imágenes del nicho + texto editorial) sin ChatGPT ni Meta AI" style="${T.btnGold};height:36px;padding:0 12px;font-size:13px">🏭 Crear con la Fábrica</button>
             <button type="button" data-a="photos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">🧩 + Nuevo carrusel</button>
             <button type="button" data-a="uploadToFolder" data-cat="feed" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Feed</button>
           </div>
@@ -2573,6 +2574,7 @@
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="autoDailyStories" title="Genera y programa Historias diarias alternando frases limpias y fotos de Pexels/Pixabay, publicadas directo por API oficial" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoStoryOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoStoryOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoStoryOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoStoryOn ? '🟢 Auto-Historias: ON' : '⏸ Auto-Historias: OFF'}</button>
             <button type="button" data-a="autoGenerateStories" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✨ Generar Historias de hoy</button>
+            <button type="button" data-a="factoryRequestStories" title="La Fábrica crea las historias que pidas y las programa en horarios libres" style="${T.btnGold};height:36px;padding:0 12px;font-size:13px">🏭 Pedir a la Fábrica</button>
             <button type="button" data-a="uploadToFolder" data-cat="story" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Historias</button>
           </div>
         </div>
@@ -2596,6 +2598,7 @@
           <span style="color:var(--ks-text-muted);font-size:13px">(${reelAll.length} archivo${reelAll.length === 1 ? '' : 's'}${rlRemaining > 0 ? ` · mostrando ${shownReels.length}` : ''})</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" data-a="toggleAutoContent" data-key="useClientReelsFolder" style="height:36px;padding:0 12px;border-radius:999px;border:1px solid ${autoReelOn ? 'rgba(16,185,129,0.55)' : 'rgba(var(--ks-ink-rgb),0.18)'};background:${autoReelOn ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${autoReelOn ? 'var(--ks-green-text)' : 'var(--ks-text-soft)'};font-size:12px;font-weight:700;cursor:pointer">${autoReelOn ? '🟢 Auto-Reels: ON' : '⏸ Auto-Reels: OFF'}</button>
+            <button type="button" data-a="factoryRequestReels" title="Manda a la cola de la Fábrica los reels que pidas (video de avatar o de stock del nicho + guion con IA)" style="${T.btnGold};height:36px;padding:0 12px;font-size:13px">🏭 Pedir a la Fábrica</button>
             <button type="button" data-a="uploadToFolder" data-cat="reel" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">↑ Subir a Reels</button>
           </div>
         </div>
@@ -3556,6 +3559,14 @@
     });
   }
   window.ksInAppQuestion = inAppQuestion;
+  // Pregunta cuántas piezas pedirle a la Fábrica (null si cancela)
+  async function askFactoryCount(label, max, def, cuantos = 'Cuántos') {
+    const val = await inAppQuestion({ title: `🏭 Pedir ${label} a la Fábrica`, message: `¿${cuantos} ${label} querés crear? (de 1 a ${max})`, input: true, value: String(def), confirmText: 'Crear' });
+    if (val == null) return null;
+    const n = Math.round(Number(String(val).trim()));
+    if (!Number.isFinite(n) || n < 1) { toast('Poné un número de 1 en adelante.'); return null; }
+    return Math.min(max, n);
+  }
   window.ksAskCarouselTarget = function () {
     return new Promise(resolve => {
       const d = document.createElement('dialog');
@@ -4713,6 +4724,52 @@
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudieron armar los carruseles');
         toast(res.createdCount > 0 ? `🧩 ${res.createdCount} carrusel(es) creado(s) en Pendiente de aprobación` : (res.message || 'No hay subcarpetas nuevas pendientes.'));
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+      finally { renderScreen(); }
+    },
+    factoryGenerateCarousel: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const count = await askFactoryCount('carruseles', 10, 3);
+      if (!count) return;
+      if (el) { el.disabled = true; el.textContent = '⏳ Enviando…'; }
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/carousels/factory-generate`, {
+          method: 'POST',
+          body: JSON.stringify({ count, slides: 4 })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'La Fábrica no pudo tomar el pedido');
+        toast(`🏭 La Fábrica está armando ${count} carrusel(es) (1-2 min cada uno). Van apareciendo en el calendario y te aviso al terminar.`);
+      } catch (err) { toast(String(err.message || err)); }
+      finally { renderScreen(); }
+    },
+    factoryRequestReels: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const count = await askFactoryCount('reels', 10, 3);
+      if (!count) return;
+      if (el) { el.disabled = true; el.textContent = '⏳ Enviando…'; }
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/reels-factory/queue`, {
+          method: 'POST',
+          body: JSON.stringify({ count })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo mandar el pedido a la cola');
+        toast(`🏭 Pedido de ${count} reel(s) enviado a la cola de la Fábrica. Se renderizan de a uno.`);
+      } catch (err) { toast(String(err.message || err)); }
+      finally { renderScreen(); }
+    },
+    factoryRequestStories: async (el) => {
+      const c = clientById(S.clientId); if (!c) return;
+      const count = await askFactoryCount('historias', 8, 4, 'Cuántas');
+      if (!count) return;
+      if (el) { el.disabled = true; el.textContent = '⏳ Creando…'; }
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/stories/auto-generate`, {
+          method: 'POST',
+          body: JSON.stringify({ count })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron crear las Historias');
+        toast(res.createdCount > 0 ? `◎ La Fábrica creó ${res.createdCount} historia(s) y las programó` : (res.message || 'No quedan horarios libres para más historias.'));
         await g('loadOverview')?.(true);
       } catch (err) { toast(String(err.message || err)); }
       finally { renderScreen(); }

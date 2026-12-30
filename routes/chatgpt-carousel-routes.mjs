@@ -14,6 +14,9 @@ import { generateAutoCarouselsForClient, isAiGeneratedCarouselFolder } from '../
 import { buildChatgptCarouselPlan, parseChatgptBotStdout, parseChatgptLimitEvent } from '../chatgpt-carousel-bot.mjs';
 import { pickMetaCarouselModel, buildMetaCarouselSheets } from '../meta-ai-carousel-bot.mjs';
 import { extractClientCarouselHistory, isTooSimilarText, recordCarouselPromptMemory } from '../carousel-prompt-agent.mjs';
+import { buildStockCarouselFolder, loadLocalGeneratedImage } from '../local-carousel-factory.mjs';
+import { nextSlots as regimeNextSlots } from '../publishing-regimes.mjs';
+import { markBusy, clearBusy } from '../bridge-busy.mjs';
 
 export function mountChatgptCarouselRoutes(app, deps) {
   const {
@@ -547,6 +550,36 @@ export function mountChatgptCarouselRoutes(app, deps) {
     });
   });
 
+  // Leer las fotos (disco local o URL) y subir las láminas ya diseñadas (Cloudinary, si falla queda en disco)
+  const carouselMediaHooks = (clientId) => ({
+    loadImageFn: async (up) => {
+      const u = String(up?.url || '');
+      if (u.startsWith('/agency-uploads/') || u.startsWith('/uploads/')) {
+        const rel = decodeURIComponent(u.replace(/^\/(agency-)?uploads\//, '').split('?')[0]);
+        const localSrc = path.resolve(CLIENT_UPLOADS_DIR, rel);
+        if (localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) && fs.existsSync(localSrc)) {
+          return fs.readFileSync(localSrc);
+        }
+      }
+      if (/^https?:\/\//i.test(u)) {
+        const resp = await fetch(u, { signal: AbortSignal.timeout(20_000) });
+        if (resp.ok) return Buffer.from(await resp.arrayBuffer());
+      }
+      return null;
+    },
+    uploadImageFn: async (buffer, filename) => {
+      const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const cld = await uploadBase64ToCloudinary(dataUri, filename);
+          if (cld?.url) return cld.url;
+        } catch {}
+      }
+      const saved = saveRawClientUploadFile(clientId, filename, buffer);
+      return saved?.url || '';
+    }
+  });
+
   app.post('/api/agency/admin/clients/:id/carousels/auto-generate', async (req, res) => {
     const clientId = req.params.id;
     if (autoCarouselBusy.has(clientId)) {
@@ -560,34 +593,7 @@ export function mountChatgptCarouselRoutes(app, deps) {
       const groupId = String(req.body?.groupId || '').trim();
       const maxPerRun = Number(req.body?.maxPerRun) || 3;
       const isAiGroup = groupId && isAiGeneratedCarouselFolder([], groupId);
-      const hooks = isAiGroup ? {} : {
-        loadImageFn: async (up) => {
-          const u = String(up?.url || '');
-          if (u.startsWith('/agency-uploads/') || u.startsWith('/uploads/')) {
-            const rel = decodeURIComponent(u.replace(/^\/(agency-)?uploads\//, '').split('?')[0]);
-            const localSrc = path.resolve(CLIENT_UPLOADS_DIR, rel);
-            if (localSrc.startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) && fs.existsSync(localSrc)) {
-              return fs.readFileSync(localSrc);
-            }
-          }
-          if (/^https?:\/\//i.test(u)) {
-            const resp = await fetch(u, { signal: AbortSignal.timeout(20_000) });
-            if (resp.ok) return Buffer.from(await resp.arrayBuffer());
-          }
-          return null;
-        },
-        uploadImageFn: async (buffer, filename) => {
-          const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
-          for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-              const cld = await uploadBase64ToCloudinary(dataUri, filename);
-              if (cld?.url) return cld.url;
-            } catch {}
-          }
-          const saved = saveRawClientUploadFile(clientId, filename, buffer);
-          return saved?.url || '';
-        }
-      };
+      const hooks = isAiGroup ? {} : carouselMediaHooks(clientId);
       const created = await generateAutoCarouselsForClient(client, {
         groupId,
         maxPerRun,
@@ -607,6 +613,76 @@ export function mountChatgptCarouselRoutes(app, deps) {
     } finally {
       autoCarouselBusy.delete(clientId);
     }
+  });
+  // Botón «🏭 Crear con la Fábrica» de la Carpeta Feed: la Fábrica arma N carruseles nuevos (fotos Cloudflare o stock
+  // del nicho + texto editorial del director), sin navegador ni cupo de ChatGPT/Meta. Mismo motor que el tick automático.
+  async function buildOneFactoryCarousel(clientId, slides) {
+    const client = (readAgencyDB().clients || []).find(c => c.id === clientId);
+    if (!client) return { error: 'Cliente no encontrado' };
+    const { items, groupId, error } = await buildStockCarouselFolder(client, { count: slides });
+    if (items.length < 3) return { error: error || 'no se consiguieron suficientes imágenes' };
+    const hooks = carouselMediaHooks(clientId);
+    const created = await generateAutoCarouselsForClient({ ...client, uploads: [...(client.uploads || []), ...items] }, {
+      groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, ...hooks,
+      loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
+    });
+    const stockIds = items.map(i => i.stockId);
+    const added = insertNewCarouselsAtomic(clientId, created.map(p => ({ ...p, source: 'local_carousel_factory', stockIds }))) || [];
+    if (!added.length) return { error: 'el director no pudo diseñar las láminas' };
+    const addedIds = new Set(added.map(p => p.id));
+    updateAgencyDB((fresh) => {
+      const target = (fresh.clients || []).find(x => x.id === clientId);
+      if (!target) return;
+      for (const p of target.posts || []) {
+        if (addedIds.has(p.id) && !p.scheduledAt) p.scheduledAt = regimeNextSlots(target, 'feed', 1, { startTomorrow: true })[0] || null;
+      }
+      const prevCfg = target.autoContentConfig || {};
+      target.autoContentConfig = {
+        ...prevCfg,
+        localCarouselStockIds: [...stockIds, ...(prevCfg.localCarouselStockIds || [])].slice(0, 400),
+        updatedAt: new Date().toISOString()
+      };
+    });
+    recordEvolutionEvent('carousel', { clientId, count: added.length, source: 'local_manual' });
+    return { added: added.length };
+  }
+
+  app.post('/api/agency/admin/clients/:id/carousels/factory-generate', (req, res) => {
+    const clientId = req.params.id;
+    const client = (readAgencyDB().clients || []).find(c => c.id === clientId);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (autoCarouselBusy.has(clientId)) {
+      return res.status(409).json({ success: false, error: 'La Fábrica ya está armando carruseles para este cliente. Esperá a que termine.' });
+    }
+    const count = Math.max(1, Math.min(10, Math.round(Number(req.body?.count) || 1)));
+    const slides = Math.max(3, Math.min(8, Math.round(Number(req.body?.slides) || 4)));
+    autoCarouselBusy.add(clientId);
+    const busyId = `fabrica-carruseles:${clientId}`;
+    markBusy(busyId, { tipo: 'carruseles de la Fábrica', detalle: `${count} carrusel(es) para ${client.businessName || clientId}` });
+    // Cada carrusel tarda 1-2 min: se responde ya y la Fábrica los arma de a uno en segundo plano
+    res.status(202).json({ success: true, queued: count, message: `La Fábrica empezó a armar ${count} carrusel(es).` });
+    (async () => {
+      let made = 0;
+      const errors = [];
+      for (let n = 0; n < count; n++) {
+        try {
+          const out = await buildOneFactoryCarousel(clientId, slides);
+          if (out.added) made++; else errors.push(out.error);
+        } catch (e) { errors.push(e.message); }
+      }
+      const name = client.businessName || client.igHandle || clientId;
+      console.log(`🏭 [Fábrica carruseles] ${name}: ${made}/${count} carrusel(es) creados a pedido.${errors.length ? ` Fallas: ${[...new Set(errors)].join(' | ')}` : ''}`);
+      updateAgencyDB((fresh) => addAdminNotification(fresh, {
+        type: 'factory_carousels',
+        clientId,
+        message: made
+          ? `🏭 La Fábrica creó ${made} de ${count} carrusel(es) para ${name}; ya están programados en el calendario.${errors.length ? ` (${errors.length} falló: ${errors[0]})` : ''}`
+          : `⚠️ La Fábrica no pudo crear los carruseles para ${name}: ${errors[0] || 'error desconocido'}.`
+      }));
+    })().catch(e => console.warn('[FABRICA-CARRUSELES]', e.message)).finally(() => {
+      autoCarouselBusy.delete(clientId);
+      clearBusy(busyId);
+    });
   });
   return { launchChatgptCarouselForClient };
 }
