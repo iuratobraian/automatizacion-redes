@@ -1472,12 +1472,35 @@
         return;
       }
       let res;
+      let authStatus = 0;
       try {
         const resp = await fetch('/api/agency/client/me', { headers: { Authorization: `Bearer ${token}` } });
+        authStatus = resp.status;
         res = await resp.json();
         if (!resp.ok || !res?.success || !res?.client) throw new Error(res?.error || 'Sesión inválida');
       } catch (err) {
         console.warn('[CLIENT_AUTH] Sesión no válida:', err?.message || err);
+        // Sin internet (o la nube caída) no es una sesión inválida: no se cierra la sesión.
+        const sinRed = authStatus === 0 || authStatus >= 500 || res?.offline;
+        if (sinRed) {
+          $('authSection').classList.add('hidden');
+          $('dashSection').classList.add('hidden');
+          if (!document.getElementById('ksClientOffline')) {
+            const box = document.createElement('div');
+            box.id = 'ksClientOffline';
+            box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:24px;text-align:center;color:#eef0f8;';
+            box.innerHTML = '<h2 style="font-size:20px;margin:0 0 8px;">Sin conexión</h2><p style="color:#9aa3bd;margin:0 0 16px;">Todavía no hay datos guardados en este teléfono. Abrí la app una vez con internet y después vas a poder verla sin datos.</p>';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-primary';
+            btn.textContent = 'Reintentar';
+            btn.onclick = () => location.reload();
+            box.appendChild(btn);
+            document.body.appendChild(box);
+          }
+          window.addEventListener('online', () => location.reload(), { once: true });
+          return;
+        }
         localStorage.removeItem('karen_client_token');
         $('authSection').classList.remove('hidden');
         $('dashSection').classList.add('hidden');
@@ -4894,7 +4917,7 @@
   </script>
   <script src="/agency-assets/direct-upload.js"></script>
   <script src="/agency-assets/photo-enhance.js"></script>
-<script src="/agency-assets/pwa.js?v=20261229a"></script>
+<script src="/agency-assets/pwa.js?v=20261230a"></script>
   <script>
   // Conectar Instagram con un botón (vía oficial). El cliente solo entra con su usuario y acepta.
   (function () {
