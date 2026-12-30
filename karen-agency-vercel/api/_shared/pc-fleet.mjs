@@ -27,6 +27,18 @@ export function normalizePcId(id) {
   return PCS.has(s) ? s : PRINCIPAL_PC;
 }
 
+// Lo que cada PC está creando ahora y lo último que terminó (viaja con la señal de vida)
+export const MAX_WORKING = 8;
+export const MAX_DONE = 5;
+function cleanJobs(list, max, timeKey) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(j => j && typeof j === 'object' && j.detalle).slice(0, max).map(j => ({
+    tipo: String(j.tipo || 'tarea').slice(0, 40),
+    detalle: String(j.detalle).slice(0, 160),
+    [timeKey]: String(j[timeKey] || '').slice(0, 40)
+  }));
+}
+
 /** Siempre devuelve una configuración completa (todo en la principal por defecto). */
 export function normalizePcFleet(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -35,7 +47,14 @@ export function normalizePcFleet(raw) {
   const status = {};
   for (const pc of PCS) {
     const s = r.status?.[pc];
-    if (s && typeof s === 'object') status[pc] = { lastSeenAt: String(s.lastSeenAt || ''), host: String(s.host || '').slice(0, 60), lastSyncOk: s.lastSyncOk !== false, lastSyncError: String(s.lastSyncError || '').slice(0, 200) };
+    if (s && typeof s === 'object') {
+      status[pc] = {
+        lastSeenAt: String(s.lastSeenAt || ''), host: String(s.host || '').slice(0, 60),
+        lastSyncOk: s.lastSyncOk !== false, lastSyncError: String(s.lastSyncError || '').slice(0, 200),
+        working: cleanJobs(s.working, MAX_WORKING, 'desde'),
+        done: cleanJobs(s.done, MAX_DONE, 'hasta')
+      };
+    }
   }
   return { secondEnabled: r.secondEnabled === true, tasks, updatedAt: String(r.updatedAt || ''), status };
 }

@@ -114,7 +114,7 @@
 
   // ── PCs: qué PC hace cada tarea de producción (la principal siempre publica) ──
   const PCS = { data: null, busy: false, error: '' };
-  const PC_NAME = { principal: 'Esta PC (principal)', segunda: 'Segunda PC' };
+  const PC_NAME = { principal: 'PC principal', segunda: 'Segunda PC' };
   async function pcLoad() {
     try { PCS.data = await callLocalFirst('/api/agency/admin/pc-fleet'); PCS.error = ''; }
     catch (err) { PCS.error = err.message || String(err); }
@@ -153,7 +153,19 @@
     const pcLine = pc => {
       const s = st[pc];
       const err = s && s.lastSyncOk === false ? ` · ⚠️ ${esc(s.lastSyncError || 'falló la sincronización')}` : '';
-      return `<div class="kscc-desc"><strong>${PC_NAME[pc]}</strong>${s?.host ? ` (${esc(s.host)})` : ''}: última señal ${ago(s?.lastSeenAt)}${err}</div>`;
+      const working = Array.isArray(s?.working) ? s.working : [];
+      const done = Array.isArray(s?.done) ? s.done : [];
+      const when = s?.live ? 'ahora' : `según su señal de ${ago(s?.lastSeenAt)}`;
+      const now = working.length
+        ? `<ul style="margin:4px 0 0 18px;padding:0">${working.map(j => `<li>⚙️ ${esc(j.detalle)} <small style="opacity:.7">(${esc(j.tipo)}, desde ${ago(j.desde)})</small></li>`).join('')}</ul>`
+        : `<div style="opacity:.75;margin-top:4px">😴 Sin nada en curso (${when}).</div>`;
+      const last = done.length
+        ? `<div style="opacity:.75;margin-top:4px">✅ Terminó: ${done.slice(0, 3).map(j => `${esc(j.detalle)} <small>(${ago(j.hasta)})</small>`).join(' · ')}</div>`
+        : '';
+      return `<div class="kscc-desc" style="margin:8px 0;padding:8px 10px;border:1px solid rgba(148,163,184,.25);border-radius:10px">
+        <div><strong>${PC_NAME[pc]}</strong>${s?.host ? ` (${esc(s.host)})` : ''}${pc === me ? ' · <small>este panel</small>' : ''}: última señal ${ago(s?.lastSeenAt)}${err}</div>
+        ${s ? `<div style="margin-top:4px"><strong>Haciendo ${working.length ? `(${when})` : ''}</strong>${now}</div>${last}` : '<div style="opacity:.75;margin-top:4px">Todavía no dio señales.</div>'}
+      </div>`;
     };
     const secondState = !fleet.secondEnabled ? '⚪ Deshabilitada: todo lo hace esta PC.'
       : secondActive ? '🟢 Habilitada y conectada.'

@@ -51,3 +51,27 @@ test('pc-fleet: la mezcla toma la elección más nueva y la señal más nueva de
   assert.equal(mergePcFleet(undefined, undefined), undefined);
   assert.equal(normalizePcFleet({ tasks: { carousels: 'cualquiera' } }).tasks.carousels, 'principal');
 });
+
+test('señal de vida: lleva lo que está haciendo y lo que terminó, limpio', async () => {
+  const { readWorkingNow, nextDone } = await import('../routes/pc-fleet-routes.mjs');
+  const fs = await import('fs');
+  const os = await import('os');
+  const path = await import('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pcw-'));
+  const file = path.join(dir, 'busy.json');
+  const now = Date.parse('2026-12-29T23:56:00Z');
+  fs.writeFileSync(file, JSON.stringify({ updatedAt: '2026-12-29T23:55:48Z', jobs: [
+    { tipo: 'cola-contenido', detalle: 'cli_abc_1 · Fábrica renderizando', desde: 'x' },
+    { tipo: 'proceso', detalle: 'cli_abc_1:content_factory', desde: 'y' },
+    { tipo: 'proceso', detalle: 'cli_abc_1:content_factory', desde: 'y' }
+  ] }));
+  const db = { clients: [{ id: 'cli_abc_1', name: 'Karen' }] };
+  const w = readWorkingNow(db, { file, now });
+  assert.deepEqual(w.map(j => j.detalle), ['Karen · Fábrica renderizando', 'Karen · content factory']);
+  assert.deepEqual(readWorkingNow(db, { file, now: now + 5 * 60_000 }), [], 'registro viejo = nada en curso');
+  const done = nextDone(w, [w[1]], [], 'T');
+  assert.deepEqual(done, [{ tipo: 'cola-contenido', detalle: 'Karen · Fábrica renderizando', hasta: 'T' }]);
+  const f = normalizePcFleet({ status: { segunda: { lastSeenAt: 'a', working: [...w, null, { tipo: 'x' }], done } } });
+  assert.equal(f.status.segunda.working.length, 2);
+  assert.equal(f.status.segunda.done[0].hasta, 'T');
+});

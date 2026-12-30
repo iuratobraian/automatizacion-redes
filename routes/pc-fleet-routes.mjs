@@ -15,7 +15,8 @@ import { readAgencyDB, updateAgencyDB, DATA_DIR, CLIENT_UPLOADS_DIR, PROFILE_MED
 import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { importSyncedDb } from './bridge-sync-routes.mjs';
 import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache } from '../pc-roles.mjs';
-import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, normalizePcFleet, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, normalizePcFleet, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
 const SYNC_EVERY_MS = Math.max(60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60_000);
@@ -28,6 +29,8 @@ function readCloudToken() {
 function fleetView(db) {
   const fleet = normalizePcFleet(db?.pcFleet);
   const me = myPcId();
+  // La PC de este panel se muestra en vivo; la otra, según su última señal
+  if (fleet.status[me]) fleet.status[me] = { ...fleet.status[me], working: readWorkingNow(db), live: true };
   return {
     success: true,
     me,
@@ -40,11 +43,42 @@ function fleetView(db) {
   };
 }
 
+// Lo que este puente está creando ahora (lo escribe bridge-busy.mjs cada 10 s). Viejo de más de 2 min = puente caído.
+const BUSY_FILE = path.join(DATA_DIR, BUSY_FILE_NAME);
+const BUSY_STALE_MS = 2 * 60_000;
+const jobKey = j => `${j.tipo}|${j.detalle}`;
+export function readWorkingNow(db, { file = BUSY_FILE, now = Date.now() } = {}) {
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; }
+  if (!(now - (Date.parse(data?.updatedAt || '') || 0) < BUSY_STALE_MS)) return [];
+  const names = new Map((db?.clients || []).map(c => [String(c.id), String(c.name || c.businessName || c.id)]));
+  const pretty = txt => String(txt || '').replace(/cli_[a-z0-9_]+/gi, id => names.get(id) || id).replace(/:([a-z_]+)$/i, (_, k) => ` · ${k.replace(/_/g, ' ')}`);
+  const seen = new Set();
+  const out = [];
+  for (const j of Array.isArray(data?.jobs) ? data.jobs : []) {
+    const job = { tipo: String(j?.tipo || 'tarea'), detalle: pretty(j?.detalle), desde: String(j?.desde || '') };
+    if (!job.detalle || seen.has(jobKey(job))) continue;
+    seen.add(jobKey(job));
+    out.push(job);
+  }
+  return out.slice(0, MAX_WORKING);
+}
+
+/** Lo que estaba en curso y ya no está pasa a "terminado" (lo más nuevo primero). */
+export function nextDone(prevWorking = [], working = [], prevDone = [], nowIso = new Date().toISOString()) {
+  const still = new Set(working.map(jobKey));
+  const finished = prevWorking.filter(j => !still.has(jobKey(j))).map(j => ({ tipo: j.tipo, detalle: j.detalle, hasta: nowIso }));
+  return [...finished, ...prevDone].slice(0, MAX_DONE);
+}
+
 function writeHeartbeat(patch = {}) {
   const me = myPcId();
   updateAgencyDB(db => {
     const fleet = normalizePcFleet(db.pcFleet);
-    fleet.status[me] = { ...(fleet.status[me] || {}), lastSeenAt: new Date().toISOString(), host: myHostName(), ...patch };
+    const prev = fleet.status[me] || {};
+    const working = readWorkingNow(db);
+    const done = nextDone(prev.working, working, prev.done);
+    fleet.status[me] = { ...prev, lastSeenAt: new Date().toISOString(), host: myHostName(), working, done, ...patch };
     db.pcFleet = fleet;
   });
   forgetPcFleetCache();
