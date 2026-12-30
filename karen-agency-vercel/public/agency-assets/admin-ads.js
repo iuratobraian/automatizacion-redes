@@ -235,6 +235,7 @@
       <section class="ksx-cols">
         <div style="display:flex;flex-direction:column;gap:16px">
           ${metaCard(c)}
+          <div data-ads-live></div>
           ${c.campaigns.length ? c.campaigns.map(cp => campaignCard(cp, tipsBy[cp.id] || [])).join('') : `<div class="ksx-card"><h2 class="ksx-h2">Campañas</h2><p class="ksx-body-sm" style="margin:0">Todavía no hay campañas. Creá una a mano o importá el CSV de Ads Manager; el asesor ya te dice abajo con qué arrancar.</p><div><button type="button" data-ad="newCamp" class="ksx-act pri">${ic('add')}&nbsp;Nueva campaña</button></div></div>`}
         </div>
         ${advisorCard(c)}
@@ -246,7 +247,12 @@
     const c = S.clientId && clientById(S.clientId);
     return c ? renderClient(c) : renderOverview();
   }
-  function paint() { if (S.mount?.isConnected) S.mount.innerHTML = render(); }
+  function paint() {
+    if (!S.mount?.isConnected) return;
+    S.mount.innerHTML = render();
+    const live = S.mount.querySelector('[data-ads-live]');
+    if (live && S.clientId) window.KSAdsLive?.attach(live, S.clientId);
+  }
 
   // ── Diálogos ───────────────────────────────────────────────────────────
   function dialog(title, fields, onSubmit, submitText = 'Guardar') {
@@ -458,6 +464,6 @@
     paint();
     load(false);
   }
-  window.KSAds = { mount, reload: () => load(true) };
+  window.KSAds = { mount, reload: () => load(true), _h: { cloud, dialog, toast } };
   if (document.getElementById('ksAdsMount')) mount(document.getElementById('ksAdsMount'));
 })();
