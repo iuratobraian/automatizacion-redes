@@ -3464,7 +3464,8 @@
     } else {
       pool = ['magnetic-cta', 'glass-follow', 'crystal-save', 'save-this', 'comment-below', 'send-someone', 'liquid-comment', 'follow-us'];
     }
-    return choose(pool, 'cta', rnd);
+    const extra = (window.FabricaEntryFx?.ctaFor?.(t) || []).filter(id => byId[id]);
+    return choose([...pool, ...extra], 'cta', rnd);
   }
 
   function pickContextualFontFx(text, style, rnd) {
@@ -3482,7 +3483,10 @@
     } else {
       pool = ['cinematic-headline', 'spotlight-reveal', 'portal-reveal', 'particle-reveal', ...SIMPLE_HEADLINE];
     }
-    return choose([...pool, ...AUTO_HEADLINE.filter(id => byId[id])], 'headline', rnd);
+    // Efectos de entrada/virales (text-fx3.js) que encajan con este guion: van primero y con más peso
+    const fit = (window.FabricaEntryFx?.forContext?.(t) || []).filter(id => byId[id]).slice(0, 4);
+    if (fit.length && rnd() < 0.6) return choose([...fit, ...fit, ...pool.slice(0, 2)], 'headline', rnd);
+    return choose([...pool, ...fit, ...AUTO_HEADLINE.filter(id => byId[id])], 'headline', rnd);
   }
 
   function pickMidProofFx(text, rnd) {

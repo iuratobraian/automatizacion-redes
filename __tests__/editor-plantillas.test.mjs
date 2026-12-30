@@ -63,3 +63,24 @@ test('carrusel local sobre plantillas: rota estilos y el director sube una lámi
   assert.ok(created[0].templateIds.every(id => EP.TEMPLATE_BY_ID[id].dark));
   assert.ok(created[0].mediaUrls.every(u => u.startsWith('https://x/')));
 });
+
+test('autopiloto: efectos nuevos según el guion (text-fx3.js)', async () => {
+  const vm = await import('node:vm');
+  const reg = {};
+  const ctx = vm.createContext({
+    window: {
+      DynamicFX: { registerWidget: w => { reg[w.id] = w; }, helpers: { clamp: (v, a, b) => Math.max(a, Math.min(b, v)), easeOutCubic: t => t, easeOutBack: t => t, TEXT_FONT: 'sans-serif' } },
+      FabricaTextKit: { layout: () => ({}), hexOk: () => false, noShadow: () => {} }
+    }
+  });
+  vm.runInContext(fs.readFileSync(new URL('../fabrica de reels/text-fx3.js', import.meta.url), 'utf8'), ctx);
+  const E = ctx.window.FabricaEntryFx;
+  assert.equal(Object.keys(reg).length, 55);
+  assert.equal(E.forContext('5 errores que hunden tu negocio')[0], 'fx-viral-contador');
+  assert.ok(E.forContext('Mito vs realidad').includes('fx-viral-antes-despues'));
+  assert.ok(E.forContext('¿Sabías por qué nadie te compra?').includes('fx-viral-censurado'));
+  assert.equal(E.forContext('hola qué tal').length, 0);
+  assert.equal(E.ctaFor('Seguime para más')[0], 'fx-viral-cta-circular');
+  assert.equal(E.ctaFor('Guardalo').length, 0); // sin texto correcto para «guardar», no se usa
+  for (const id of Object.keys(reg)) assert.ok(E.list.some(x => x.id === id));
+});

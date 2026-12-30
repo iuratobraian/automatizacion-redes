@@ -67,6 +67,13 @@
 
   /* ── Dibujo de cada estilo (centrado en 0,0); devuelve el tamaño ── */
   const up = s => String(s || '').toUpperCase();
+  /* Texto legible sobre un relleno: oscuro sobre claro, blanco sobre oscuro (antes iba siempre oscuro) */
+  function on(fill) {
+    const h = String(fill || '').replace('#', '');
+    if (!/^[0-9a-f]{6}$/i.test(h)) return '#151515';
+    const n = parseInt(h, 16), lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    return lum > 0.55 ? '#151515' : '#ffffff';
+  }
   const fontOf = (lay, italic) => (italic ? `italic ${lay.font}` : lay.font);
   function lines(ctx, lay, color, { italic = false, stroke = false, ls = 0, shadow = true } = {}) {
     ctx.save();
@@ -77,7 +84,19 @@
     else { ctx.fillStyle = color; lay.lines.forEach(l => ctx.fillText(l.text, 0, l.y)); }
     ctx.restore();
   }
-  const lay = (text, fx, sizeCq, maxW = 470) => layout(up(text) || 'TEXTO', { size: sizeCq * CQ, maxW, font: fx.font, weight: 900 });
+  /* Fuente por estilo (fuentes del editor) cuando el efecto no trae una elegida a mano */
+  const STYLE_FONT = {
+    impact: 'archivo-expanded-black', big: 'archivo-expanded-black-italic', italic: 'rubik-black-italic', outline: 'archivo-expanded-black',
+    glow: 'russo-one', button: 'russo-one', box: 'barlow-extrabold-italic', mask: 'archivo-expanded-black', tag: 'russo-one',
+    caption: 'barlow-extrabold-italic', bar: 'barlow-extrabold-italic', label: 'russo-one', labelSolid: 'russo-one', notification: 'russo-one',
+    sticker: 'fugaz-one', cropped: 'archivo-expanded-black', echo: 'rubik-black-italic', censored: 'archivo-expanded-black',
+    highlight: 'changa-one-italic', words: 'barlow-extrabold-italic', mix: 'rubik-black-italic', underline: 'racing-sans-one',
+    circle: 'changa-one-italic', border: 'russo-one', arrow: 'racing-sans-one', round: 'russo-one', star: 'fugaz-one',
+    line: 'barlow-extrabold-italic', counter: 'archivo-expanded-black', loading: 'russo-one', split: 'russo-one'
+  };
+  let curStyle = 'impact';
+  const fontFor = fx => fx.font || (window.ReelPresets?.fontById?.[STYLE_FONT[curStyle]] ? STYLE_FONT[curStyle] : '');
+  const lay = (text, fx, sizeCq, maxW = 470) => layout(up(text) || 'TEXTO', { size: sizeCq * CQ, maxW, font: fontFor(fx), weight: 900 });
   function pillBox(ctx, L, padX, padY, fill, radius, stroke) {
     const w = L.w + padX * 2, h = L.h + padY * 2;
     ctx.save(); noShadow(ctx);
@@ -98,10 +117,10 @@
       L.lines.forEach(l => ctx.fillText(l.text, 0, l.y)); ctx.restore();
       return { w: L.w, h: L.h };
     },
-    button: (ctx, fx, c) => { const L = lay(fx.title, fx, 6); const b = pillBox(ctx, L, 6 * CQ, 4 * CQ, c.accent, 999); lines(ctx, L, '#111111', { shadow: false }); return b; },
-    box: (ctx, fx, c) => { const L = lay(fx.title, fx, 7); const b = pillBox(ctx, L, 4 * CQ, 4 * CQ, c.ink, 2 * CQ); lines(ctx, L, '#111111', { shadow: false }); return b; },
-    mask: (ctx, fx, c) => { const L = lay(fx.title, fx, 10); const b = pillBox(ctx, L, 4 * CQ, 4 * CQ, c.ink, 0); lines(ctx, L, '#151515', { shadow: false }); return b; },
-    tag: (ctx, fx, c) => { const L = lay(fx.title, fx, 5); const b = pillBox(ctx, L, 4 * CQ, 2 * CQ, c.accent, 0); lines(ctx, L, '#111111', { shadow: false, ls: 0.05 }); return b; },
+    button: (ctx, fx, c) => { const L = lay(fx.title, fx, 6); const b = pillBox(ctx, L, 6 * CQ, 4 * CQ, c.accent, 999); lines(ctx, L, on(c.accent), { shadow: false }); return b; },
+    box: (ctx, fx, c) => { const L = lay(fx.title, fx, 7); const b = pillBox(ctx, L, 4 * CQ, 4 * CQ, c.ink, 2 * CQ); lines(ctx, L, on(c.ink), { shadow: false }); return b; },
+    mask: (ctx, fx, c) => { const L = lay(fx.title, fx, 10); const b = pillBox(ctx, L, 4 * CQ, 4 * CQ, c.ink, 0); lines(ctx, L, on(c.ink), { shadow: false }); return b; },
+    tag: (ctx, fx, c) => { const L = lay(fx.title, fx, 5); const b = pillBox(ctx, L, 4 * CQ, 2 * CQ, c.accent, 0); lines(ctx, L, on(c.accent), { shadow: false, ls: 0.05 }); return b; },
     caption: (ctx, fx, c) => { const L = lay(fx.title, fx, 7); lines(ctx, L, c.ink); return { w: L.w, h: L.h }; },
     bar: (ctx, fx, c) => {
       const L = lay(fx.title, fx, 7), w = L.w + 6 * CQ, h = L.h + 6 * CQ;
@@ -109,16 +128,16 @@
       lines(ctx, L, c.ink, { shadow: false }); return { w, h };
     },
     label: (ctx, fx, c) => { const L = lay(fx.title, fx, 4); const b = pillBox(ctx, L, 4 * CQ, 2 * CQ, null, 999, c.ink); lines(ctx, L, c.ink, { ls: 0.12 }); return b; },
-    labelSolid: (ctx, fx, c) => { const L = lay(fx.title, fx, 5); const b = pillBox(ctx, L, 4 * CQ, 3 * CQ, c.ink, 3 * CQ); lines(ctx, L, '#151515', { shadow: false }); return b; },
+    labelSolid: (ctx, fx, c) => { const L = lay(fx.title, fx, 5); const b = pillBox(ctx, L, 4 * CQ, 3 * CQ, c.ink, 3 * CQ); lines(ctx, L, on(c.ink), { shadow: false }); return b; },
     notification: (ctx, fx, c) => STYLES.labelSolid(ctx, fx, c),
     sticker: (ctx, fx, c) => {
       ctx.save(); ctx.rotate(-5 * Math.PI / 180);
       const L = lay(fx.title, fx, 5), w = L.w + 8 * CQ, h = L.h + 6 * CQ;
       ctx.fillStyle = 'rgba(0,0,0,0.27)'; ctx.fillRect(-w / 2 + 3, -h / 2 + 5, w, h);
       ctx.fillStyle = c.accent; ctx.fillRect(-w / 2, -h / 2, w, h);
-      lines(ctx, L, '#151515', { shadow: false }); ctx.restore(); return { w, h };
+      lines(ctx, L, on(c.accent), { shadow: false }); ctx.restore(); return { w, h };
     },
-    cropped: (ctx, fx, c) => { const L = layout(up(String(fx.title || '').replace(/\|/g, ' ')), { size: 22 * CQ, maxW: 900, font: fx.font, weight: 900 }); lines(ctx, L, c.ink); return { w: 540, h: L.h }; },
+    cropped: (ctx, fx, c) => { const L = layout(up(String(fx.title || '').replace(/\|/g, ' ')), { size: 22 * CQ, maxW: 900, font: fontFor(fx), weight: 900 }); lines(ctx, L, c.ink); return { w: 540, h: L.h }; },
     echo: (ctx, fx, c, st) => {
       const L = lay(fx.title, fx, 14), k = st.echo || 1;
       ctx.save(); ctx.translate(6 * k, 6 * k); lines(ctx, L, '#777777', { shadow: false }); ctx.restore();
@@ -131,7 +150,7 @@
       if (cover > 0.001) { ctx.save(); noShadow(ctx); ctx.fillStyle = c.accent; const w = L.w + 16; ctx.fillRect(-w / 2 + w * (1 - cover), -L.h / 2 - 6, w * cover, L.h + 12); ctx.restore(); }
       return { w: L.w + 16, h: L.h + 12 };
     },
-    highlight: (ctx, fx, c) => { const L = lay(fx.title, fx, 9); const b = pillBox(ctx, L, 3 * CQ, 2 * CQ, c.accent, 0); lines(ctx, L, '#151515', { shadow: false }); return b; },
+    highlight: (ctx, fx, c) => { const L = lay(fx.title, fx, 9); const b = pillBox(ctx, L, 3 * CQ, 2 * CQ, c.accent, 0); lines(ctx, L, on(c.accent), { shadow: false }); return b; },
     words: (ctx, fx, c, st) => wordByWord(ctx, fx, c, st, false),
     mix: (ctx, fx, c, st) => wordByWord(ctx, fx, c, st, true),
     underline: (ctx, fx, c, st) => {
@@ -162,9 +181,9 @@
       lines(ctx, L, c.ink); return { w: L.w, h: L.h };
     },
     round: (ctx, fx, c) => {
-      const r = 17 * CQ, L = layout(up(fx.title) || 'TEXTO', { size: 5 * CQ, maxW: r * 1.5, font: fx.font, weight: 900 });
+      const r = 17 * CQ, L = layout(up(fx.title) || 'TEXTO', { size: 5 * CQ, maxW: r * 1.5, font: fontFor(fx), weight: 900 });
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 16; ctx.fillStyle = c.accent; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      lines(ctx, L, '#151515', { shadow: false }); return { w: r * 2, h: r * 2 };
+      lines(ctx, L, on(c.accent), { shadow: false }); return { w: r * 2, h: r * 2 };
     },
     star: (ctx, fx, c) => { const L = lay(`✳ ${fx.title || ''}`, fx, 10); lines(ctx, L, c.accent); return { w: L.w, h: L.h }; },
     line: (ctx, fx, c) => {
@@ -193,8 +212,8 @@
       const wa = La.w + pad * 2, wb = Lb.w + pad * 2, h = Math.max(La.h, Lb.h) + pad * 2, x0 = -(wa + gap + wb) / 2;
       ctx.save(); noShadow(ctx);
       ctx.fillStyle = c.ink; ctx.fillRect(x0, -h / 2, wa, h); ctx.fillStyle = c.accent; ctx.fillRect(x0 + wa + gap, -h / 2, wb, h);
-      ctx.translate(x0 + wa / 2, 0); lines(ctx, La, '#151515', { shadow: false });
-      ctx.translate(wa / 2 + gap + wb / 2, 0); lines(ctx, Lb, '#151515', { shadow: false });
+      ctx.translate(x0 + wa / 2, 0); lines(ctx, La, on(c.ink), { shadow: false });
+      ctx.translate(wa / 2 + gap + wb / 2, 0); lines(ctx, Lb, on(c.accent), { shadow: false });
       ctx.restore(); return { w: wa + gap + wb, h };
     }
   };
@@ -257,7 +276,13 @@
         else ctx.rect(-W2, -H2 + (st.clipT || 0) * 2 * H2, 2 * W2 * (1 - (st.clipR || 0)), 2 * H2 * (1 - (st.clipT || 0) - (st.clipB || 0)));
         ctx.clip();
       }
-      const dim = (STYLES[spec.style] || STYLES.impact)(ctx, fx, c, st) || probe;
+      let style = spec.style;
+      const title = String(fx.title || '');
+      if (style === 'counter' && !/\d/.test(title)) style = 'big';                       // sin cifra no hay qué contar
+      if (style === 'split' && !/\||\bvs\.?\b/i.test(title)) style = 'highlight';        // necesita «A | B» o «A vs B»
+      curStyle = style;
+      const fxN = style === 'split' && !title.includes('|') ? { ...fx, title: title.replace(/\s*\bvs\.?\s*/i, ' | ') } : fx;
+      const dim = (STYLES[style] || STYLES.impact)(ctx, fxN, c, st) || probe;
       ctx.restore();
       return { w: dim.w + 20, h: dim.h + 20 };
     };
@@ -308,5 +333,32 @@
     defaultX: 0.5, defaultY: 0.42, defaultScale: 1, defaultDur: 3, autoHeadline: Boolean(e.auto),
     defaults: { title: e.title || (e.style === 'button' ? 'SEGUIME' : 'CAMBIÁ LAS REGLAS'), subtitle: '', value: '', badge: '', theme: 'dark' }
   }));
-  window.FabricaEntryFx = Object.freeze({ list: ALL.map(e => ({ id: e.id, label: e.label, style: e.style, anim: e.anim, pack: e.pack })), ANIMS: Object.keys(A), STYLES: Object.keys(STYLES) });
+  /* ── Cuándo usar cada uno (lo consulta el autopiloto en dynamic-fx.js) ──
+   * El título del autopiloto es corto («5 ERRORES», «¿TE PASA?», «MITO VS REALIDAD»): cada regla mira el guion y ese
+   * título. Devuelve ids ordenados del más al menos indicado. */
+  const RULES = [
+    [/\b\d+\s*(errores|pasos|claves|tips|consejos|formas|razones|se[nñ]ales|mitos|h[aá]bitos|%|clientes|ventas|d[ií]as)\b/i, ['fx-viral-contador', 'fx-viral-gran-impacto', 'fx-viral-palabra-clave']],
+    [/\b(mito|vs|antes|despu[eé]s|realidad|en cambio)\b/i, ['fx-viral-antes-despues', 'fx-viral-eco', 'fx-entrada-contorno-revelado']],
+    [/\?|\b(te pasa|sab[ií]as|por qu[eé]|nadie te dice|secreto|verdad)\b/i, ['fx-viral-censurado', 'fx-viral-pregunta-pop', 'fx-entrada-palabra-protagonista', 'fx-viral-blur-nitido']],
+    [/\b(error|errores|ojo|cuidado|basta|stop|alerta|urgente|nunca|dej[aá] de)\b/i, ['fx-viral-corte-flash', 'fx-viral-gran-impacto', 'fx-entrada-rebote', 'fx-viral-circulo']],
+    [/\b(paso|pasos|c[oó]mo|tutorial|tom[aá] nota|gu[ií]a|aprend)\w*/i, ['fx-viral-subrayado', 'fx-entrada-caja-editorial', 'fx-viral-linea-lateral', 'fx-viral-barra-carga']],
+    [/\b(historia|te cuento|cuando|me pas[oó]|pov)\b/i, ['fx-viral-palabra-por-palabra', 'fx-entrada-cursiva-editorial', 'fx-viral-tipografia-mixta']],
+    [/\b(lujo|premium|marca|precio|valor|exclusiv|calidad|[eé]xito)\w*/i, ['fx-entrada-palabra-protagonista', 'fx-entrada-destello', 'fx-viral-blur-nitido', 'fx-entrada-zoom-cine']],
+    [/\b(clave|importante|la verdad|atenci[oó]n|prest[aá])\w*/i, ['fx-viral-palabra-clave', 'fx-viral-caja-resaltada', 'fx-viral-mascara', 'fx-entrada-impacto-vertical']]
+  ];
+  function forContext(text) {
+    const t = String(text || '');
+    const out = [];
+    RULES.forEach(([re, ids]) => { if (re.test(t)) ids.forEach(id => { if (!out.includes(id)) out.push(id); }); });
+    return out;
+  }
+  /* Cierre: solo efectos cuyo texto por defecto dice lo correcto para ese llamado */
+  function ctaFor(text) {
+    const t = String(text || '').toLowerCase();
+    if (/segu|perfil|cuenta|comunidad/.test(t)) return ['fx-viral-cta-circular', 'fx-entrada-boton-rebote', 'fx-viral-boton-magnetico'];
+    if (/desliz|swipe|carrusel/.test(t)) return ['fx-viral-indicador-deslizar'];
+    return [];
+  }
+
+  window.FabricaEntryFx = Object.freeze({ forContext, ctaFor, STYLE_FONT, list: ALL.map(e => ({ id: e.id, label: e.label, style: e.style, anim: e.anim, pack: e.pack })), ANIMS: Object.keys(A), STYLES: Object.keys(STYLES) });
 })();
