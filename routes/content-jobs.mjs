@@ -27,7 +27,8 @@ export function mountContentJobs(app, deps) {
       return;
     }
     const maxPer = Math.max(1, Math.min(8, Number(cfg.maxPerJob) || 4));
-    const sameClient = pending.filter(i => i.clientId === first.clientId && i.kind === first.kind);
+    // Los reels publicitarios van en su propia tanda (no se mezclan con el orgánico)
+    const sameClient = pending.filter(i => i.clientId === first.clientId && i.kind === first.kind && Boolean(i.adReel) === Boolean(first.adReel));
     const group = sameClient.slice(0, maxPer);
     // Los clips de una misma campaña (Meta AI) entran juntos en la tanda para unirse en un solo reel
     const groupIdOf = it => (client.uploads || []).find(u => u.id === it.uploadId)?.groupId || '';
@@ -45,11 +46,12 @@ export function mountContentJobs(app, deps) {
         contentQueue.finish([it.id], { status: 'done', error: 'La tanda se cortó por un reinicio después de crear la pieza: quedó guardada para revisar.' });
         continue;
       }
-      if (!up || up.status === 'trashed' || (up.status === 'used' && !allowReuseAvatar)) {
+      // El material publicitario se puede volver a usar en otro anuncio
+      if (!up || up.status === 'trashed' || (up.status === 'used' && !allowReuseAvatar && !it.adReel)) {
         contentQueue.finish([it.id], { status: 'failed', error: !up ? 'El video ya no existe.' : (up.status === 'trashed' ? 'El video está en la papelera.' : 'Ese video ya se usó.') });
         continue;
       }
-      if (isSeparateWorkMaterial(up) && !allowReuseAvatar) {
+      if (isSeparateWorkMaterial(up) && !allowReuseAvatar && !it.adReel) {
         contentQueue.finish([it.id], { status: 'cancelled', error: 'Material de Avatar/MI clon: se trabaja aparte, no entra en creación automática.' });
         continue;
       }
@@ -57,7 +59,7 @@ export function mountContentJobs(app, deps) {
       // it.idea: guion que ya viene escrito (🔥 Virales o fábrica orgánica); si no, lo que Gemini vio antes del video
       // Un guion con texto de relleno ("...", "primera frase gancho") no se reutiliza: se vuelve a pedir
       const cachedIdea = [it.idea, allowReuseAvatar ? null : up.geminiIdea].find(isUsableIdea) || null;
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, groupId: allowReuseAvatar ? '' : (up.groupId || ''), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : (up.groupId || ''), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
       items.push(it);
     }
     if (!videos.length) { deps.contentJobRunning = null; return; }
@@ -68,7 +70,8 @@ export function mountContentJobs(app, deps) {
       const dirs = getClientProfileMediaDirs(client);
       deps.contentJobRunning.phase = 'Gemini mirando los videos';
       for (const v of videos) {
-        if (v.idea) continue;
+        // Reel publicitario: el guion lo escribe el especialista en anuncios (en el primer clip); los demás clips no llevan guion propio
+        if (v.idea || v.adReel) continue;
         let copy = null;
         try {
           copy = await localCopyOfMedia(v.url, dirs.uploadsDir);
@@ -309,6 +312,10 @@ export function mountContentJobs(app, deps) {
             }
             counts.held++;
           }
+          // Reel publicitario: Gemini solo mide la calidad; nunca se programa ni se publica solo, queda para aprobar
+          if (queueItem?.adReel) {
+            for (const p of pieces) if (p.status !== 'discarded') { p.status = 'pending_approval'; p.autoPublish = false; }
+          }
           // Los otros clips de la campaña: quedan usados (o se rehacen) junto con el principal.
           // Los clips de Avatar reutilizados por la fábrica orgánica NO se marcan como usados definitivos.
           const memberItems = extraMembers.map(u => items.find(i => i.uploadId === u)).filter(Boolean);
@@ -329,7 +336,7 @@ export function mountContentJobs(app, deps) {
             if (decision === 'redo') {
               contentQueue.finish([qi.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
               // Un reel de 🔥 Virales o de fábrica orgánica mantiene su referencia al rehacerse
-              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: redoKindByUpload.get(uploadId) || qi.kind, force: true, regen: regen + 1, idea: qi.idea || null, isFactoryAvatarReel: Boolean(qi.isFactoryAvatarReel) });
+              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: redoKindByUpload.get(uploadId) || qi.kind, force: true, regen: regen + 1, idea: qi.idea || null, isFactoryAvatarReel: Boolean(qi.isFactoryAvatarReel), adReel: Boolean(qi.adReel) });
             } else {
               contentQueue.finish([qi.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
             }
@@ -360,6 +367,18 @@ export function mountContentJobs(app, deps) {
       const attempts = contentQueue.list().find(x => x.id === it.id)?.attempts || 1;
       if (slowRender && attempts < 6) {
         contentQueue.retryLater([it.id], { error: 'PC ocupada: la grabación salió a saltos; se reintenta con menos carga.', delayMs: Math.min(90, 15 * attempts) * 60_000 });
+        continue;
+      }
+      if (attempts >= 2 && it.adReel) {
+        // El método rápido no hace anuncios: se avisa y el material vuelve a quedar disponible para crearlo de nuevo
+        contentQueue.finish([it.id], { status: 'failed', error: `Reel publicitario: ${lastError || 'la Fábrica falló dos veces'}` });
+        try {
+          const fdb = readAgencyDB();
+          const fc = (fdb.clients || []).find(c => c.id === clientId);
+          const up = (fc?.uploads || []).find(u => u.id === it.uploadId);
+          const src = up?.adClipOf ? (fc.uploads || []).find(u => u.id === up.adClipOf) : up;
+          if (src) { delete src.adQueuedAt; saveAgencyDB(fdb); }
+        } catch {}
         continue;
       }
       if (attempts >= 2) {

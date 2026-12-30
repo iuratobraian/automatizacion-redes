@@ -237,7 +237,8 @@ export function mountReelsProductionRoutes(app, deps) {
       const sourceUploadId = req.headers['x-source-upload-id'] ? String(req.headers['x-source-upload-id']) : null;
       const sourceUpload = sourceUploadId ? (client.uploads || []).find(u => u.id === sourceUploadId) : null;
       const isSeparateSource = isSeparateWorkMaterial(sourceUpload);
-      const isFactoryAvatarReel = req.headers['x-factory-avatar-reel'] === '1' || normalizeProductionMode(null, client.autoContentConfig) === 'factory_full';
+      // Un reel publicitario nunca toma horario ni se publica solo, aunque el cliente esté en modo «fábrica completa»
+      const isFactoryAvatarReel = sourceUpload?.purpose !== 'ads' && (req.headers['x-factory-avatar-reel'] === '1' || normalizeProductionMode(null, client.autoContentConfig) === 'factory_full');
       const autoPublish = (isSeparateSource && !isFactoryAvatarReel) ? false : (req.headers['x-auto-publish'] !== '0');
       const publishNow = (isSeparateSource && !isFactoryAvatarReel) ? false : (req.headers['x-publish-now'] === '1');
       const scheduleAt = req.headers['x-schedule-at'] ? decodeURIComponent(String(req.headers['x-schedule-at'])) : null;

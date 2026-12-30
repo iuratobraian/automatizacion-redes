@@ -13,6 +13,7 @@ import { isControlEnabled } from '../system-controls.mjs';
 import { giftReady } from '../prospect-gift.mjs';
 import { applyProspectStatus, contactAt, PROSPECT_STATUSES } from '../prospect-pipeline.mjs';
 import { removeGiftFiles } from './prospect-gift-routes.mjs';
+import { markProspectCaseOutcome } from '../prospect-cases.mjs';
 
 export function mountProspectRoundsBotsRoutes(app, deps) {
   const {
@@ -65,6 +66,8 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
       applyProspectStatus(p, status);
     }
     saveAgencyDB(db);
+    // Contestó o se hizo cliente: el diagnóstico de sus reels de prueba pasa a ser lección del equipo
+    if (status) { try { markProspectCaseOutcome(p.username, p.status); } catch {} }
     res.json({ success: true, prospect: p });
   });
 

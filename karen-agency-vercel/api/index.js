@@ -2987,7 +2987,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId, autoCreateReel } = req.body || {};
+  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId, autoCreateReel, purpose } = req.body || {};
   // Solo URLs https sin comillas ni espacios (evita inyectar atributos HTML y pedidos a la red interna)
   const rawUrl = String(url || '').trim();
   if (rawUrl && (!/^https:\/\/[^\s"'<>`]+$/i.test(rawUrl) || /^https:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(rawUrl))) {
@@ -3017,6 +3017,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
     ...(driveFolderId ? { driveFolderId: String(driveFolderId).slice(0, 120) } : {}),
     type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
     targetFormat: validFormat,
+    ...(purpose === 'ads' && client.adReels?.enabled === true ? { purpose: 'ads' } : {}),
     processingMode: mode,
     groupId: groupId ? String(groupId).slice(0, 64) : null,
     groupName: groupName ? String(groupName).slice(0, 80) : null,
@@ -3031,7 +3032,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   client.uploads.unshift(uploadItem);
 
   let autoDraftPost = null;
-  if (validFormat !== 'logo_business' && (uploadItem.type !== 'video' || autoCreateReel !== false)) {
+  if (validFormat !== 'logo_business' && uploadItem.purpose !== 'ads' && (uploadItem.type !== 'video' || autoCreateReel !== false)) {
     const postsPerDay = Math.max(1, Number(client.plan?.postsPerDay || 1));
     const objPosts = (client.objectives || []).find(o => o.unit === 'posts')?.target;
     const postsPerMonth = Math.max(1, Number(client.plan?.postsPerMonth || objPosts || 12));

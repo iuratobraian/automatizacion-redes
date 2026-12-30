@@ -423,6 +423,13 @@
             <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
           </div>
+          <div id="adReelsCard" style="display:none; margin-bottom:12px; padding:12px 14px; border:1px solid rgba(var(--ks-ink-rgb),.15); border-radius:12px; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:14px;">📣 Reels publicitarios</strong>
+              <p id="adReelsCardText" style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);"></p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openClientUploadWizard({ ads: true })">Subir material publicitario</button>
+          </div>
 
           <!-- 3 modos de producción de contenido -->
           <div id="contentProdModeBox" class="photo-set-box" style="margin-bottom:12px;">
@@ -721,6 +728,10 @@
                 <span>Videos verticales</span>
               </button>
             </div>
+            <label id="upAdPurposeBox" class="hidden" style="display:none; margin-top:14px; padding:10px 12px; border:1px dashed rgba(var(--ks-ink-rgb),.25); border-radius:10px; cursor:pointer;">
+              <span style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600;"><input type="checkbox" id="upAdPurpose" /> 📣 Es para un reel publicitario</span>
+              <small style="display:block; margin:4px 0 0 24px; font-size:11.5px; color:var(--text-muted);">Lo usamos para armar reels y historias de publicidad. No se publica solo: lo revisamos antes.</small>
+            </label>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(var(--ks-ink-rgb),.1);">
               <button type="button" class="btn btn-outline btn-sm" onclick="selectUploadFormat('logo_business')">🏢 Logo / Fotos del Negocio</button>
               <button type="button" id="openDriveStepBtn" class="btn btn-gold btn-sm" style="display:inline-flex; align-items:center; gap:8px;">
@@ -1728,8 +1739,27 @@
       };
     }
 
-    function openClientUploadWizard() {
+    function prepareAdPurposeBox(preChecked) {
+      const on = clientData?.adReels?.enabled === true;
+      const box = $('upAdPurposeBox');
+      if (box) { box.style.display = on ? 'block' : 'none'; box.classList.toggle('hidden', !on); }
+      if ($('upAdPurpose')) $('upAdPurpose').checked = on && preChecked === true;
+    }
+
+    function renderAdReelsCard() {
+      const card = $('adReelsCard');
+      if (!card) return;
+      const on = clientData?.adReels?.enabled === true;
+      card.style.display = on ? 'flex' : 'none';
+      if (!on) return;
+      const n = (clientData.uploads || []).filter(u => u.purpose === 'ads' && !u.adClipOf && u.status !== 'trashed').length;
+      const m = (clientData.posts || []).filter(p => p.pillar === 'publicitario').length;
+      if ($('adReelsCardText')) $('adReelsCardText').textContent = `Subiste ${n} archivos para publicidad · ${m} reels publicitarios hechos`;
+    }
+
+    function openClientUploadWizard(opts) {
       if (!$('clientUploadDialog')) return;
+      prepareAdPurposeBox(opts && opts.ads === true);
       if ($('uploadLivePreviewGrid')) {
         $('uploadLivePreviewGrid').innerHTML = '';
         $('uploadLivePreviewGrid').classList.add('hidden');
@@ -1808,6 +1838,7 @@
       const safeRun = (fn) => { try { if (typeof fn === 'function') fn(); } catch (e) { console.warn('[CLIENT_DASH_PART]', e); } };
 
       safeRun(() => typeGreetingOnce());
+      safeRun(() => renderAdReelsCard());
       if ($('bizName')) $('bizName').textContent = c.businessName || '';
       if ($('igHandleDisplay')) $('igHandleDisplay').textContent = `@${c.igHandle || ''}`;
       if ($('welcomeLine')) $('welcomeLine').textContent = `Hola ${c.name || c.contactName || ''} · Equipo dedicado a tu crecimiento`;
@@ -4175,6 +4206,7 @@
       const requestedPublishDate = isUrgent && $('uploadUrgentDate')?.value ? new Date($('uploadUrgentDate').value).toISOString() : '';
       const groupId = extraMeta.groupId || '';
       const groupName = extraMeta.groupName || '';
+      const isAd = clientData?.adReels?.enabled === true && Boolean($('upAdPurpose')?.checked);
 
       $('uploadProgressWrap').classList.remove('hidden');
       $('uploadProgressBar').style.width = '10%';
@@ -4205,7 +4237,8 @@
               type: kind === 'video' ? 'video' : 'image',
               groupId: groupId || null, groupName: groupName || null,
               isUrgent, requestedPublishDate: requestedPublishDate || null,
-              autoCreateReel: $('clientAutoCreateReelCheck')?.checked !== false,
+              autoCreateReel: isAd ? false : $('clientAutoCreateReelCheck')?.checked !== false,
+              ...(isAd ? { purpose: 'ads' } : {}),
               ...payload
             })
           }).then(r => r.json()).catch(() => ({ success: false, error: 'Sin conexión con el servidor.' }));
@@ -4247,7 +4280,8 @@
           xhr.setRequestHeader('X-Target-Format', targetFormat);
           xhr.setRequestHeader('X-Notes', encodeURIComponent(notes));
           xhr.setRequestHeader('X-Media-Type', file.type || 'application/octet-stream');
-          xhr.setRequestHeader('X-Auto-Create-Reel', $('clientAutoCreateReelCheck')?.checked === false ? '0' : '1');
+          xhr.setRequestHeader('X-Auto-Create-Reel', (isAd || $('clientAutoCreateReelCheck')?.checked === false) ? '0' : '1');
+          if (isAd) xhr.setRequestHeader('X-Purpose', 'ads');
           if (groupId) xhr.setRequestHeader('X-Group-Id', groupId);
           if (groupName) xhr.setRequestHeader('X-Group-Name', encodeURIComponent(groupName));
           if (isUrgent) xhr.setRequestHeader('X-Urgent', '1');
@@ -4291,7 +4325,8 @@
             filename: file.name, base64Data, notes, processingMode: mode, targetFormat,
             type: file.type.startsWith('video') ? 'video' : 'image',
             groupId: groupId || null, groupName: groupName || null,
-            isUrgent, requestedPublishDate: requestedPublishDate || null
+            isUrgent, requestedPublishDate: requestedPublishDate || null,
+            ...(isAd ? { purpose: 'ads', autoCreateReel: false } : {})
           })
         }).then(r => r.json());
         if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
@@ -4539,6 +4574,7 @@
 
     if ($('openClientUploadBtn') && $('clientUploadDialog')) {
       $('openClientUploadBtn').onclick = () => {
+        prepareAdPurposeBox(false);
         if ($('uploadLivePreviewGrid')) {
           $('uploadLivePreviewGrid').innerHTML = '';
           $('uploadLivePreviewGrid').classList.add('hidden');

@@ -359,6 +359,7 @@ export function mountAdminUploadsRoutes(app, deps) {
     notes = '',
     processingMode = 'edit',
     targetFormat = '',
+    purpose = '',
     groupId = null,
     groupName = null,
     sizeBytes = null,
@@ -377,6 +378,8 @@ export function mountAdminUploadsRoutes(app, deps) {
       ...(Number.isFinite(sizeBytes) ? { sizeBytes } : {}),
       type: isVideo ? 'video' : 'image',
       targetFormat: validFormat,
+      // Material publicitario: solo para los reels publicitarios del cliente
+      ...(purpose === 'ads' ? { purpose: 'ads' } : {}),
       groupId: groupId || null,
       groupName: groupName || null,
       processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',

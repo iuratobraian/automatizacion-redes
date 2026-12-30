@@ -20,7 +20,7 @@ export function mountClientUploadRoutes(app, deps) {
       const client = db.clients.find(c => c.token === token);
       if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-      const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate } = req.body || {};
+      const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, purpose } = req.body || {};
       // Interruptor general "Crear reels solos con videos nuevos" (Cola de creación automática)
       const autoCreateReel = req.body?.autoCreateReel !== false && contentQueueSettings(db).enabled;
       let finalUrl = url || '';
@@ -90,6 +90,8 @@ export function mountClientUploadRoutes(app, deps) {
         provider,
         type: type || (finalName.match(/\.(mp4|mov|webm)$/i) ? 'video' : 'image'),
         targetFormat: validFormat,
+        // Material publicitario (solo si el cliente tiene activados los reels publicitarios)
+        ...(purpose === 'ads' && client.adReels?.enabled === true ? { purpose: 'ads' } : {}),
         processingMode: mode,
         groupId: groupId ? String(groupId).slice(0, 64) : null,
         groupName: groupName ? String(groupName).slice(0, 80) : null,
@@ -272,6 +274,7 @@ export function mountClientUploadRoutes(app, deps) {
         provider: 'local-lossless',
         type: isVideo ? 'video' : 'image',
         targetFormat: validFormat,
+        ...(String(req.headers['x-purpose'] || '') === 'ads' && client.adReels?.enabled === true ? { purpose: 'ads' } : {}),
         processingMode: mode,
         groupId,
         groupName,

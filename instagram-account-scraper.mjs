@@ -25,12 +25,13 @@ function countFromLabel(value) {
   return Math.round(amount * multiplier);
 }
 
-export async function scrapeInstagramAccount({ handle, profileDir, profileName, executablePath, sessionFile, maxPosts = 18, useMyChrome = false }) {
+// viewerHandle: cuenta cuyo Chrome se usa para mirar (ej. la de la agencia mirando a un prospecto). Sin él, cada cuenta se mira desde su propio perfil.
+export async function scrapeInstagramAccount({ handle, profileDir, profileName, executablePath, sessionFile, maxPosts = 18, useMyChrome = false, viewerHandle = '' }) {
   const username = String(handle || '').replace(/^@/, '').trim();
   if (!/^[\w.]{1,30}$/.test(username)) throw new Error('El usuario de Instagram no tiene un formato válido.');
 
   const { context, page } = await launchClientBrowserContext(
-    { profileDir, profileName, executablePath, sessionFile, igHandle: username },
+    { profileDir, profileName, executablePath, sessionFile, igHandle: String(viewerHandle || '').replace(/^@/, '') || username },
     { headless: true, viewport: { width: 1365, height: 900 }, locale: 'es-AR' }
   );
 

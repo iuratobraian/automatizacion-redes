@@ -34,6 +34,7 @@ export function mountAdminMediaRoutes(app, deps) {
       const rawName = decodeURIComponent(String(req.headers['x-filename'] || req.query.filename || `video_${Date.now()}.mp4`));
       const notes = decodeURIComponent(String(req.headers['x-notes'] || '')).slice(0, 500);
       const targetFormat = String(req.headers['x-target-format'] || '');
+      const purpose = req.headers['x-purpose'] === 'ads' ? 'ads' : '';
       const processingMode = req.headers['x-processing-mode'] === 'as_is' ? 'as_is' : 'edit';
       const groupId = req.headers['x-group-id'] ? String(req.headers['x-group-id']).slice(0, 64) : null;
       const groupName = req.headers['x-group-name'] ? decodeURIComponent(String(req.headers['x-group-name'])).slice(0, 80) : null;
@@ -50,6 +51,7 @@ export function mountAdminMediaRoutes(app, deps) {
         notes,
         processingMode,
         targetFormat,
+        purpose,
         groupId,
         groupName,
         autoCreateReel,
@@ -92,7 +94,7 @@ export function mountAdminMediaRoutes(app, deps) {
         : '';
       return {
         id: u.id, kind: (u.type === 'video' || isGooglePhotosVideoUrl(u.url) || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
-        status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
+        status: u.status || '', purpose: u.purpose || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
         category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
         isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
         avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,

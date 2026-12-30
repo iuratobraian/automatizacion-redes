@@ -58,7 +58,8 @@ export function mountContentQueueHelpers(app, deps) {
   }
 
   function isSeparateWorkMaterial(up) {
-    return isAvatarMaterial(up) || isCloneMaterial(up);
+    // Material publicitario: solo lo usan los reels publicitarios (routes/ad-reels-routes.mjs), nunca el orgánico
+    return isAvatarMaterial(up) || isCloneMaterial(up) || up?.purpose === 'ads';
   }
 
   /** Punto de entrada al subir un video: a la cola, o al método rápido si la cola está apagada. */

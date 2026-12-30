@@ -120,6 +120,12 @@ export function giftNicheOf(p = {}) {
   return find(own) || NICHE_ALIAS[p.nicheId] || find(String(p.niche || '').toLowerCase()) || find(String(p.bio || '').toLowerCase()) || 'general';
 }
 
+/** Guion base del rubro (lo usa el agente de reels de prueba como respaldo y como ejemplo del tono). */
+export function nicheScriptOf(p = {}) {
+  const lang = langOf(p), nicheKey = giftNicheOf(p), def = SCRIPTS[nicheKey];
+  return { lang, nicheKey, emoji: def.emoji, script: def[lang], ui: UI[lang], name: displayName(p) };
+}
+
 const isPhoto = s => /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(String(s || ''));
 
 /** Nombre para mostrar en el reel. */

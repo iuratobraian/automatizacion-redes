@@ -186,6 +186,7 @@
         <button type="button" data-f="clone">🎙️ MI Clon</button>
         <button type="button" data-f="voice">🎙 Voces</button>
         <button type="button" data-f="music">🎵 Música</button>
+        <button type="button" data-f="ads">📣 Publicidad</button>
       </div>
       <div class="cm-usage-bar" id="cmUsageTabs" role="group" aria-label="Filtrar por estado de uso">
         <span class="cm-usage-label">Estado:</span>
@@ -265,6 +266,7 @@
 
   function matchesType(it, f) {
     return f === 'all' ? true
+      : f === 'ads' ? it.purpose === 'ads'
       : f === 'avatar' ? isAvatarItem(it)
         : f === 'clone' ? isCloneItem(it)
           : f === 'voice' ? it.kind === 'audio' && it.role !== 'music'
@@ -284,7 +286,7 @@
   function syncTabCounts() {
     const tabs = $('cmTabs');
     if (tabs) {
-      const labels = { all: 'Todo', video: '🎬 Videos', image: '🖼 Fotos', avatar: '🧑 Avatar', clone: '🎙️ MI Clon', voice: '🎙 Voces', music: '🎵 Música' };
+      const labels = { all: 'Todo', video: '🎬 Videos', image: '🖼 Fotos', avatar: '🧑 Avatar', clone: '🎙️ MI Clon', voice: '🎙 Voces', music: '🎵 Música', ads: '📣 Publicidad' };
       [...tabs.querySelectorAll('[data-f]')].forEach(b => {
         const f = b.dataset.f;
         const n = state.items.filter(it => matchesType(it, f)).length;
@@ -331,6 +333,7 @@
     const photoState = it.photoEnhancement;
     return `<div class="cm-card${sel}${usedCls}" data-id="${esc(it.id)}" title="${esc(label)}">
       ${media}
+      ${it.purpose === 'ads' ? '<span class="cm-badge" style="left:6px;right:auto;bottom:6px;top:auto;font-size:10px;font-weight:700">Publicidad</span>' : ''}
       <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${esc(lookTag)}${esc(wardrobeTag)}${esc(roleTag)}${esc(usesTag)}${used ? ' · usado' : (it.kind !== 'audio' && !usesTag ? ' · sin usar' : '')}${it.aiGenerated ? ' · IA' : ''}</small></div>
       ${it.kind === 'image' ? `<span class="cm-photo-state" title="${photoState ? 'Foto ya mejorada' + (photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}">${photoState?.enhanced ? '✨' : ''}${photoState?.filter && photoState.filter !== 'none' ? '🎨' : ''}</span><button type="button" class="cm-edit-photo" data-edit-photo="${esc(it.id)}" title="Editar foto">✏️</button>` : ''}
       ${it.kind === 'audio' ? `<button type="button" class="cm-del" data-del="${esc(it.id)}" title="Borrar de la biblioteca">🗑</button>` : ''}

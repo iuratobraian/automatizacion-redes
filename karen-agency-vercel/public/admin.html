@@ -4120,6 +4120,7 @@
     function renderClientWorkspace() {
       const c = currentClient();
       if (!c) return;
+      try { window.KSAdReels?.mount(c); } catch {}
       if ($('cBizName')) $('cBizName').textContent = c.businessName;
       if ($('cSessionBadge')) {
         $('cSessionBadge').textContent = c.igConnected ? '🟢 IG Activa' : '🟡 Sin sesión IG';
@@ -13585,7 +13586,8 @@
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
 <script src="/agency-assets/admin-design.js?v=20261230c"></script>
-<script src="/agency-assets/admin-prospects-work.js?v=20261230b"></script>
+<script src="/agency-assets/admin-prospects-work.js?v=20261230c"></script>
+<script src="/agency-assets/admin-ad-reels.js?v=20261230a"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261230a"></script>
 <script src="/agency-assets/admin-virales.js?v=20261223d"></script>
 <script src="/agency-assets/admin-dibujos.js?v=20261230a"></script>

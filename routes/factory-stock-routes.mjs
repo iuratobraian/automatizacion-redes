@@ -127,7 +127,8 @@ export function mountFactoryStockRoutes(app, deps) {
   const viralHunter = mountViralHunterRoutes(app, {
     readAgencyDB, DATA_DIR, contentQueue, searchViralVideos, geminiJson, geminiKey: viralGeminiKey,
     nicheOf: c => String(c?.niche || '').trim() || resolveReelTopic(c),
-    isMaterial: up => isAvatarMaterial(up) || isCloneMaterial(up)
+    // Material aparte (avatar, MI clon y publicitario): Virales no lo usa
+    isMaterial: up => isAvatarMaterial(up) || isCloneMaterial(up) || up?.purpose === 'ads'
   });
   // 🎨 Dibujos animados: historias de 2-3 clips en Google Flow con la cuenta premium (cartoon-routes.mjs).
   // Cada cliente arranca deshabilitado; se habilita a mano desde su ficha.

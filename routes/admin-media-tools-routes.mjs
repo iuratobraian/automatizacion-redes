@@ -369,7 +369,7 @@ export function mountAdminMediaToolsRoutes(app, deps) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel, provider, driveFileId } = req.body || {};
+      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel, provider, driveFileId, purpose } = req.body || {};
       let finalUrl = String(mediaUrl || url || '').trim();
       const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v|avi)(\?.*)?$/i.test(filename || finalUrl || '');
       if (!finalUrl && base64Data) {
@@ -396,6 +396,7 @@ export function mountAdminMediaToolsRoutes(app, deps) {
         notes,
         processingMode,
         targetFormat,
+        purpose: purpose === 'ads' ? 'ads' : '',
         groupId,
         groupName,
         provider: resolvedProvider,

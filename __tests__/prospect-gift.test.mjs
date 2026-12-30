@@ -31,72 +31,128 @@ test('el mensaje habla del regalo solo si existe, y firma con el nombre configur
   assert.doesNotMatch(JSON.stringify(giftMessages({ ...p, gift: { reels: [{}, {}] } }, { senderName: 'Ana' })), /\b3 reels|undefined|\{\w+\}/);
 });
 
-test('rutas: genera, sirve el video, anota pasos y no pisa lo escrito a mano', async t => {
+const goodPlan = () => ({
+  source: 'ia', lang: 'es', nicheKey: 'cafe', digest: {},
+  diagnosis: { summary: 's', problems: [{ problem: 'Bio sin llamado', evidence: 'e', solution: 'Sumar un llamado' }] },
+  reels: [0, 1, 2].map(i => ({ title: `Reel ${i + 1}`, angle: `angulo ${i}`, hook: `Gancho ${i}`, caption: `Caption ${i}` }))
+});
+
+async function setup(t, { runJobImpl, runner } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gift-'));
-  const src = path.join(root, 'src.mp4');
-  fs.writeFileSync(src, 'video');
+  const runnerFile = path.join(root, 'runner.mjs');
+  fs.writeFileSync(runnerFile, '//');
+  const casesPath = path.join(root, 'cases.json');
+  const academyPath = path.join(root, 'academy.json');
+  const giftsDir = path.join(root, 'gifts');
   const db = { settings: {}, agencyProspects: [
     { username: 'cafe', fullName: 'Café', status: 'new', score: 90, message: 'auto' },
     { username: 'mano', fullName: 'Mano', status: 'new', score: 40, message: 'mi texto', messageEdited: true },
     { username: 'falla', fullName: 'Falla', status: 'new', score: 10 }
   ] };
-  let boom = false, renders = 0;
   const app = express();
   app.use(express.json({ limit: '20mb' }));
-  mountProspectGiftRoutes(app, {
-    renderSceneReelMp4: async () => { if (boom) throw new Error('ffmpeg roto'); renders++; await new Promise(r => setTimeout(r, 15)); return { filePath: src }; },
-    giftsDir: root, readDB: () => structuredClone(db), updateDB: fn => fn(db), fetchPhotos: async () => []
-  });
-  const server = app.listen(0);
+  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
   t.after(() => { server.close(); fs.rmSync(root, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${server.address().port}/api/agency/admin`;
+  const defaultRun = async jobFile => {
+    const job = JSON.parse(fs.readFileSync(jobFile, 'utf8'));
+    for (const v of job.videos.filter(x => x.clipIndex === 0)) {
+      const g = await fetch(v.url);
+      assert.equal(g.status, 200);
+      await g.arrayBuffer();
+      const r = await fetch(job.saveUrl, { method: 'POST', headers: { 'Content-Type': 'video/mp4', 'X-Source-Upload-Id': v.id, 'X-Caption': encodeURIComponent('texto') }, body: Buffer.alloc(2000, 1) });
+      assert.equal(r.status, 200);
+    }
+    return { code: 0, saved: [], lastError: '' };
+  };
+  mountProspectGiftRoutes(app, {
+    giftsDir, casesPath, academyPath, readDB: () => structuredClone(db), updateDB: fn => fn(db),
+    runner: runner ?? runnerFile, issueToken: () => 't', baseUrl: origin, fetchPhotos: async () => [],
+    scrapeAccount: async () => ({ visiblePosts: [], bio: 'bio' }), planner: async () => goodPlan(),
+    buildClips: async (_p, dir) => {
+      const names = ['r0c0.mp4', 'r1c0.mp4', 'r2c0.mp4'];
+      for (const n of names) fs.writeFileSync(path.join(dir, n), 'clip');
+      return names.map(n => [n]);
+    },
+    ffmpegPath: '', runJob: runJobImpl || defaultRun
+  });
+  const base = `${origin}/api/agency/admin`;
   const post = (p, body = {}, method = 'POST') => fetch(base + p, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const work = async () => (await fetch(`${base}/agency-prospects-work`)).json();
-  const idle = async () => Object.values((await work()).jobs).every(j => j.state === 'error');
+  const finished = u => async () => { const j = (await work()).jobs[u]; return !j || j.state === 'error'; };
+  return { root, db, base, origin, post, work, finished, casesPath, academyPath, giftsDir };
+}
 
+test('rutas: reels de prueba se generan, se sirven, no pisan lo escrito a mano y aprenden del caso', async t => {
+  const c = await setup(t);
+  const { db, base, post, work, finished } = c;
   assert.equal((await post('/agency-prospects/nadie/gift')).status, 404);
   assert.equal((await post('/agency-prospects/cafe/gift', { photos: ['http://x/a.jpg'] })).status, 400);
   assert.equal((await post('/agency-prospects/cafe/gift', { photos: Array(7).fill(PX) })).status, 400);
+  assert.equal((await work()).engineReady, true);
 
   assert.equal((await post('/agency-prospects/cafe/gift', { photos: [PX] })).status, 202);
   assert.equal((await post('/agency-prospects/cafe/gift')).status, 409);
-  await post('/agency-prospects/mano/gift');
-  await tick(idle);
-  assert.equal(renders, 6);
-  const [cafe, mano, falla] = db.agencyProspects;
+  await post('/agency-prospects/mano/gift', { photos: [PX] });
+  await tick(finished('cafe'));
+  await tick(finished('mano'));
+  const [cafe, mano] = db.agencyProspects;
   assert.equal(cafe.gift.reels.length, 3);
+  assert.equal(cafe.gift.engine, 'fabrica');
+  assert.equal(cafe.gift.diagnosis.problems.length, 1);
+  const dir = giftDir('cafe', c.giftsDir);
+  for (const r of cafe.gift.reels) assert.ok(fs.existsSync(path.join(dir, r.file)));
+  assert.equal(fs.readdirSync(dir).some(f => f.startsWith('work-')), false);
   assert.match(cafe.message, /3 reels/);
+  assert.equal(mano.gift.reels.length, 3);
   assert.equal(mano.message, 'mi texto');
-  assert.equal(await (await fetch(`${base}/agency-prospects/cafe/gift/${cafe.gift.reels[0].file}`)).text(), 'video');
-  assert.equal((await fetch(`${base}/agency-prospects/cafe/gift/${encodeURIComponent('../src.mp4')}`)).status, 404);
 
-  // Rehacer: quedan solo los nuevos
-  await post('/agency-prospects/cafe/gift');
-  await tick(idle);
-  assert.deepEqual(fs.readdirSync(giftDir('cafe', root)).sort(), cafe.gift.reels.map(r => r.file).sort());
+  const file = cafe.gift.reels[0].file;
+  const got = await fetch(`${base}/agency-prospects/cafe/gift/${file}`);
+  assert.equal(got.status, 200);
+  assert.deepEqual(Buffer.from(await got.arrayBuffer()), Buffer.alloc(2000, 1));
+  assert.equal((await fetch(`${base}/agency-prospects/cafe/gift/${encodeURIComponent('../runner.mjs')}`)).status, 404);
 
-  boom = true;
-  await post('/agency-prospects/falla/gift');
-  await tick(async () => (await work()).jobs.falla?.state === 'error');
-  assert.match((await work()).jobs.falla.error, /ffmpeg/);
-  assert.equal(falla.gift, undefined);
+  // la clave del guardado ya no existe
+  const bad = await fetch(`${base}/agency-prospects/cafe/test-reels/save?k=${'a'.repeat(32)}`, { method: 'POST', headers: { 'X-Source-Upload-Id': 'r0c0' }, body: Buffer.alloc(2000) });
+  assert.equal(bad.status, 404);
 
-  await post('/agency-prospects-sender', { name: 'Ana <b>' }, 'PUT');
-  assert.match(cafe.message, /Ana b/);
-  assert.equal(mano.message, 'mi texto');
-  await post('/agency-prospects/cafe/event', { event: 'delivered' });
+  const cases = JSON.parse(fs.readFileSync(c.casesPath, 'utf8')).cases;
+  assert.ok(cases.some(x => x.username === 'cafe'));
+  assert.equal((await post('/agency-prospects/cafe/event', { event: 'delivered' })).status, 200);
   assert.equal(cafe.status, 'replied');
-  assert.ok(cafe.giftDeliveredAt);
+  assert.equal(JSON.parse(fs.readFileSync(c.casesPath, 'utf8')).cases.find(x => x.username === 'cafe').outcome, 'replied');
+  assert.match(fs.readFileSync(c.academyPath, 'utf8'), /Bio sin llamado/);
   assert.equal((await post('/agency-prospects/cafe/event', { event: 'x' })).status, 400);
 });
 
+test('rutas: guardado con clave incorrecta durante un trabajo da 404', async t => {
+  let seen = null;
+  const c = await setup(t, { runJobImpl: async jobFile => {
+    const job = JSON.parse(fs.readFileSync(jobFile, 'utf8'));
+    const k = new URL(job.saveUrl).searchParams.get('k');
+    const wrong = job.saveUrl.replace(k, 'b'.repeat(32));
+    seen = (await fetch(wrong, { method: 'POST', headers: { 'X-Source-Upload-Id': 'r0c0' }, body: Buffer.alloc(2000) })).status;
+    return { code: 1, saved: [], lastError: 'boom' };
+  } });
+  await c.post('/agency-prospects/falla/gift', { photos: [PX] });
+  await tick(async () => (await c.work()).jobs.falla?.state === 'error');
+  assert.equal(seen, 404);
+  assert.equal((await c.work()).jobs.falla.error, 'boom');
+  assert.equal(c.db.agencyProspects[2].gift, undefined);
+});
+
+test('rutas: si la Fábrica falla el trabajo queda en error con su mensaje', async t => {
+  const c = await setup(t, { runJobImpl: async () => ({ code: 1, saved: [], lastError: 'boom' }) });
+  await c.post('/agency-prospects/falla/gift', { photos: [PX] });
+  await tick(async () => (await c.work()).jobs.falla?.state === 'error');
+  const j = (await c.work()).jobs.falla;
+  assert.equal(j.state, 'error');
+  assert.match(j.error, /boom/);
+});
+
 test('sin motor de video avisa en vez de fallar', async t => {
-  const app = express();
-  app.use(express.json());
-  mountProspectGiftRoutes(app, { readDB: () => ({ agencyProspects: [{ username: 'a', status: 'new', score: 99 }] }), updateDB: () => {} });
-  const server = app.listen(0);
-  t.after(() => server.close());
-  const base = `http://127.0.0.1:${server.address().port}/api/agency/admin`;
-  assert.equal((await fetch(`${base}/agency-prospects/a/gift`, { method: 'POST' })).status, 503);
-  assert.equal((await (await fetch(`${base}/agency-prospects-work`)).json()).engineReady, false);
+  const c = await setup(t, { runner: '' });
+  assert.equal((await c.post('/agency-prospects/cafe/gift')).status, 503);
+  assert.equal((await c.work()).engineReady, false);
 });

@@ -34,12 +34,12 @@ export function applyProspectStatus(p, status, now = new Date()) {
 
 /** Qué hacer hoy, de lo más urgente a lo menos. Cada prospecto aparece una sola vez, con su próximo paso. */
 export const AGENDA_STEPS = [
-  { id: 'deliver', title: 'Pidieron ver el regalo', hint: 'Respondieron y los reels están hechos. Mandáselos ahora.' },
+  { id: 'deliver', title: 'Pidieron ver sus reels', hint: 'Respondieron y los reels de prueba están hechos. Mandáselos ahora.' },
   { id: 'answer', title: 'Te respondieron', hint: 'Contestá vos, cuanto antes.' },
-  { id: 'propose', title: 'Hacé la propuesta', hint: 'Ya vieron el regalo. Preguntá si los subieron y ofrecé el mes.' },
+  { id: 'propose', title: 'Hacé la propuesta', hint: 'Ya vieron sus reels. Preguntá si los subieron y ofrecé el mes.' },
   { id: 'follow', title: 'Un recordatorio', hint: 'Pasaron 3 días sin respuesta. Uno solo y listo.' },
-  { id: 'write', title: 'Regalo listo, falta escribir', hint: 'Los reels ya están. Mandá el primer mensaje.' },
-  { id: 'prepare', title: 'Preparar regalo', hint: 'Los mejores puntajes que todavía no tienen reels.' }
+  { id: 'write', title: 'Reels de prueba listos, falta escribir', hint: 'Los reels ya están. Mandá el primer mensaje.' },
+  { id: 'prepare', title: 'Crear reels de prueba', hint: 'Los mejores puntajes que todavía no tienen sus reels.' }
 ];
 export function nextStep(p, now = new Date()) {
   if (!p || ['client', 'discarded'].includes(p.status)) return '';

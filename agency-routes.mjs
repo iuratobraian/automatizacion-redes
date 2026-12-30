@@ -46,6 +46,7 @@ import { mountFactoryStockRoutes } from './routes/factory-stock-routes.mjs';
 import { mountContentQueueHelpers } from './routes/content-queue-helpers.mjs';
 import { mountContentJobs } from './routes/content-jobs.mjs';
 import { mountContentQueueRoutes } from './routes/content-queue-routes.mjs';
+import { mountAdReelsRoutes } from './routes/ad-reels-routes.mjs';
 import { mountGrowthMetricsRoutes } from './routes/growth-metrics-routes.mjs';
 import { mountMetaAiRoutes } from './routes/meta-ai-routes.mjs';
 import { mountAvatarRoutes } from './routes/avatar-routes.mjs';
@@ -404,7 +405,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Auto-Create-Reel, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now, X-Format, X-Avatar-Phrases, X-Duration-Sec');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Auto-Create-Reel, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now, X-Format, X-Avatar-Phrases, X-Duration-Sec, X-Purpose');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
@@ -555,8 +556,28 @@ export function mountAgencyRoutes(app, orchestrator) {
   } = mountProspectsRoutes(app, {
     activeProcesses, signMetaOAuthState, verifyMetaOAuthState
   });
-  // Prospectos: el regalo (3 reels antes de escribir), agenda del día y estadísticas → routes/prospect-gift-routes.mjs
-  mountProspectGiftRoutes(app, { renderSceneReelMp4, ffmpegPath, hotScore: AP_HOT_SCORE });
+  // Prospectos: reels de prueba (3 reels con la Fábrica antes de escribir), agenda del día y estadísticas → routes/prospect-gift-routes.mjs
+  mountProspectGiftRoutes(app, {
+    ffmpegPath, hotScore: AP_HOT_SCORE, cwd: __dirname, runner: path.join(__dirname, 'fabrica-auto-render.mjs'),
+    issueToken: () => issueAdminToken(),
+    // La Fábrica oculta de los clientes y la de los prospectos no graban a la vez (cada una es un Chrome grabando en vivo)
+    claimFactory: () => {
+      if (contentJobRunning) return false;
+      contentJobRunning = { ids: [], clientId: '', kind: 'reel', prospectReels: true, startedAt: new Date().toISOString(), phase: 'Reels de prueba de un prospecto' };
+      return true;
+    },
+    releaseFactory: () => { if (contentJobRunning?.prospectReels) contentJobRunning = null; },
+    // Scraper: mira el Instagram del prospecto con el navegador de la cuenta de la agencia (si la caza de prospectos está prendida)
+    scrapeAccount: async ({ handle, maxPosts }) => {
+      if (!controlOn('agency_prospect_hunter')) throw new Error('la caza de prospectos está apagada en el Panel de Control');
+      const acc = agencyAccountClient(readAgencyDB());
+      if (!acc) throw new Error('no hay cuenta de Instagram de la agencia configurada');
+      if (activeBrowsers.has(acc.id)) throw new Error('el navegador de la agencia está ocupado');
+      const { scrapeInstagramAccount } = await import('./instagram-account-scraper.mjs');
+      const { resolveClientBrowserConfig } = await import('./browser-profile-resolver.mjs');
+      return scrapeInstagramAccount({ handle, maxPosts, ...resolveClientBrowserConfig(acc), viewerHandle: acc.igHandle });
+    }
+  });
   // Caza de prospectos y DMs por API (sincronizar y responder sin leer) → routes/prospect-hunt-dms-api.mjs
   const {
     startAgencyProspectHunt, syncClientDmsViaApi, autoReplyUnreadDmsViaApi
@@ -606,6 +627,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     contentQueue, get contentJobRunning() { return contentJobRunning; }, activeProcesses, contentQueueSettings,
     queueOrganizer, isSeparateWorkMaterial, queueKindFor, runContentQueueTick
   });
+  // Reels publicitarios por cliente: material «publicitario» → guion de anuncio → Fábrica oculta → aprobación → routes/ad-reels-routes.mjs
+  mountAdReelsRoutes(app, { contentQueue, localCopyOfMedia, ffmpegPath, getClientTokenFromReq });
 
   // ═══════════════════════════════════════════════════════════════
   // 📈 Medición de cada publicación + aprendizaje semanal con Gemini

@@ -69,7 +69,7 @@ export function createContentQueue(filePath) {
     },
 
     /** force: permite volver a encolar un video ya procesado (para rehacerlo); nunca duplica uno activo. */
-    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0, idea = null, isFactoryAvatarReel = false }) {
+    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0, idea = null, isFactoryAvatarReel = false, adReel = false }) {
       if (!clientId || !uploadId) return null;
       const state = read();
       const same = state.items.filter(i => i.uploadId === uploadId && i.status !== 'cancelled');
@@ -85,6 +85,8 @@ export function createContentQueue(filePath) {
         attempts: 0,
         regen: Number(regen) || 0,
         ...(isFactoryAvatarReel ? { isFactoryAvatarReel: true } : {}),
+        // Reel publicitario (material «publicitario» del cliente): va en su propia tanda y queda en aprobación
+        ...(adReel ? { adReel: true } : {}),
         // Guion ya escrito (ej. desde 🔥 Virales o fábrica orgánica): la Fábrica lo usa en vez de pedirle uno a Gemini
         ...(idea && typeof idea === 'object' ? { idea } : {}),
         createdAt: new Date().toISOString()

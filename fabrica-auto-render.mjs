@@ -157,6 +157,28 @@ try {
     const R = window.ReelStudio;
     await new Promise(r => setTimeout(r, 1500)); // duración de cada video
     st.rows.forEach(row => { row._members = [Number(row.cfg?.video ?? 0)]; });
+    // Guion COMPLETO (reels de prueba de prospectos y publicitarios: idea.fullScript): cada fila arranca con un guion de
+    // la biblioteca del rubro y sus secciones (scriptSections, screens, question…) tienen prioridad sobre problem/
+    // development. Se reemplaza el guion entero para que ninguna etapa muestre texto de la biblioteca que no es de esta marca.
+    const applyFullScript = (row, idea) => {
+      if (!idea?.fullScript) return;
+      row.scriptSections = {
+        hook: idea.hook || '', bridge: idea.bridge || '', problem: idea.problem || '', development: idea.development || '',
+        delivery: idea.delivery || '', application: '', interaction: idea.question || '', cta: idea.cta || ''
+      };
+      row.screens = Array.isArray(idea.messages) ? idea.messages.slice(0, 6) : [];
+      row.solution = idea.delivery || idea.development || '';
+      row.value = '';
+      row.application = '';
+      row.question = idea.question || '';
+      row.voiceover = '';
+      row.body = '';
+      row.badge = idea.badge || '';
+      row.topic = idea.badge || row.topic;
+      // Palabra para comentar y regalo de la biblioteca: solo si el guion los trae
+      row.commentKeyword = idea.commentKeyword || '';
+      row.gift = idea.gift || '';
+    };
 
     // Campañas (clips de Meta AI de una misma historia): se unen en UN reel, en orden, con continuidad
     const groups = new Map();
@@ -183,6 +205,12 @@ try {
         main.reveal = ideas[ideas.length - 1].reveal || main.reveal;
         if (ideas[0].caption) main.description = ideas[0].caption;
         if (ideas[0].hashtags) main.hashtags = ideas[0].hashtags;
+        // Guion completo del primer clip (reels de prueba y publicitarios lo traen entero): si no, el Director
+        // completa problema, desarrollo y cierre con textos genéricos de su biblioteca que no son de esta marca
+        for (const k of ['hook2', 'bridge', 'problem', 'development', 'delivery', 'archetype', 'cta', 'visualStyle', 'suggestedTemplate', 'gift', 'commentKeyword']) {
+          if (ideas[0][k]) main[k] = ideas[0][k];
+        }
+        applyFullScript(main, ideas[0]);
       }
       main._members = members;
       main._merged = true;
@@ -208,6 +236,7 @@ try {
       if (Array.isArray(idea.messages) && idea.messages.length) row.messages = idea.messages.slice(0, 8);
       if (idea.caption) row.description = idea.caption;
       if (idea.hashtags) row.hashtags = idea.hashtags;
+      applyFullScript(row, idea);
       // Director (reel-director.js): regalo y palabra para comentar
       if (idea.gift) row.gift = idea.gift;
       if (idea.commentKeyword) row.commentKeyword = idea.commentKeyword;

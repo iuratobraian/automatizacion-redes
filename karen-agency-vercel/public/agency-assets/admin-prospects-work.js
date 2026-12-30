@@ -1,4 +1,4 @@
-// Prospectos · Mesa de trabajo: qué hacer hoy, estadísticas reales y el regalo (3 reels) de cada carpeta.
+// Prospectos · Mesa de trabajo: qué hacer hoy, estadísticas reales y los reels de prueba de cada carpeta.
 // Los datos salen del puente local (/api/agency/admin/agency-prospects-work). Lo montan admin-prospects.js y la carpeta de admin.html.
 (function () {
   'use strict';
@@ -7,14 +7,14 @@
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const pctTxt = (n) => `${String(n).replace('.', ',')}%`;
   const MAX_PHOTOS = 6;
-  // Regalo de reels apagado: vuelve cuando salga de la línea de producción de la Fábrica (Director + Premium)
-  const GIFT_ON = false;
+  // Reels de prueba: 3 reels hechos por la Fábrica con las fotos de su Instagram, antes de escribirle.
+  const GIFT_ON = true;
   const W = { data: null, for: null, loading: false, timer: 0, tab: 'niche', forms: {}, scripts: {}, videos: {} };
   const call = (path, opts) => apiAdmin(`/api/agency/admin/${path}`, opts || {}, true);
   const toast = (t) => { try { showToast(t); } catch {} };
   const fail = (err) => toast('❌ ' + (err?.message || err));
   const list = () => { try { return apState.data?.prospects || []; } catch { return []; } };
-  const formOf = (u) => (W.forms[u] ||= { photos: [], accent: '' });
+  const formOf = (u) => (W.forms[u] ||= { photos: [] });
   const nameOf = (p) => p.fullName || p.username;
 
   const css = `
@@ -70,13 +70,13 @@
     const groups = d.agenda.map(g => (!GIFT_ON && g.id === 'prepare' ? { ...g, title: 'Escribiles hoy', hint: 'Los mejores puntajes que todavía no contactaste.' } : g)).map(g => `<div class="kpw-group"><div class="ksx-between"><b class="ksx-title-md">${esc(g.title)}</b><span class="ksx-pill ${['deliver', 'answer', 'propose'].includes(g.id) ? 'sec' : 'neu'}">${g.count}</span></div>
       <p class="kpw-note">${esc(g.hint)}</p>
       <div class="kpw-people">${g.usernames.map(u => `<button type="button" class="kpw-person" data-kw="open" data-u="${esc(u)}">${esc(nameOf(people.get(u) || { username: u }))}</button>`).join('')}${g.count > g.usernames.length ? `<span class="kpw-note" style="align-self:center">y ${g.count - g.usernames.length} más</span>` : ''}
-      ${GIFT_ON && g.id === 'prepare' ? `<button type="button" class="kpw-btn pri" data-kw="batch"${d.engineReady ? '' : ' disabled'}>${ic('redeem')}Preparar 3 regalos</button>` : ''}</div></div>`).join('');
+      ${GIFT_ON && g.id === 'prepare' ? `<button type="button" class="kpw-btn pri" data-kw="batch"${d.engineReady ? '' : ' disabled'}>${ic('movie')}Crear reels de prueba (3 carpetas)</button>` : ''}</div></div>`).join('');
     const busy = Object.entries(d.jobs).filter(([, j]) => j.state !== 'error');
     return `<div class="ksx-card"><div class="ksx-between" style="flex-wrap:wrap"><h2 class="ksx-h2">Tu trabajo de hoy</h2><span class="ksx-body-sm">${plural(d.stats.today.contacted, 'mensaje enviado', 'mensajes enviados')} · ${plural(d.stats.today.replied, 'respuesta', 'respuestas')} hoy</span></div>
-      ${busy.length ? `<p class="kpw-note" role="status">${ic('movie')} Haciendo reels para ${busy.map(([u, j]) => `@${esc(u)} (${j.done}/${j.total})`).join(', ')}. Cada regalo tarda unos minutos.</p>` : ''}
+      ${busy.length ? `<p class="kpw-note" role="status">${ic('movie')} ${busy.map(([u, j]) => `@${esc(u)}: ${esc(j.phase || 'en la fila')} (${j.done}/${j.total})`).join(', ')}. Cada tanda tarda unos minutos.</p>` : ''}
       <div>${total ? groups : '<p class="kpw-note">Nada pendiente. Lanzá una búsqueda para sumar negocios nuevos.</p>'}</div>
-      ${!GIFT_ON || d.engineReady ? '' : '<p class="kpw-note">Falta instalar el motor de video en esta PC: corré «npm install» en la carpeta «fabrica de reels» y reiniciá el puente.</p>'}
-      ${GIFT_ON ? `<label class="kpw-name">Tu nombre en los mensajes <input data-kw-sender maxlength="40" value="${esc(d.senderName)}" placeholder="Ej.: Ana" autocomplete="off"></label>` : ''}</div>`;
+      ${!GIFT_ON || d.engineReady ? '' : '<p class="kpw-note">La Fábrica de Reels automática no está lista en esta PC: reiniciá el puente.</p>'}
+      ${GIFT_ON ? `<label class="kpw-name">Tu nombre en los mensajes <input data-kw-sender maxlength="40" value="${esc(d.senderName)}" placeholder="Ej.: Ana" autocomplete="off"></label>${d.cases?.total > 0 ? `<p class="kpw-note">${ic('school')} El equipo ya aprendió de ${plural(d.cases.total, 'caso real', 'casos reales')} (${d.cases.replied} contestaron, ${d.cases.clients} se hicieron clientes).</p>` : ''}` : ''}</div>`;
   }
 
   // ── Estadísticas ──
@@ -93,7 +93,7 @@
       <div class="kpw-xl">${s.byWeek.map(w => `<span>${w.label}</span>`).join('')}</div></div>
       <p class="kpw-note">Cada respuesta se cuenta en la semana en que escribiste, no en la que contestaron.</p></div>`;
   }
-  const TABS = [['niche', 'Por rubro', 'byNiche'], ['approach', 'Por enfoque', 'approach'], ...(GIFT_ON ? [['gift', 'Con o sin regalo', 'gift']] : []), ['country', 'Por país', 'byCountry'], ['channel', 'Por canal', 'byChannel'], ['week', 'Por semana', 'byWeek']];
+  const TABS = [['niche', 'Por rubro', 'byNiche'], ['approach', 'Por enfoque', 'approach'], ...(GIFT_ON ? [['gift', 'Con o sin reels de prueba', 'gift']] : []), ['country', 'Por país', 'byCountry'], ['channel', 'Por canal', 'byChannel'], ['week', 'Por semana', 'byWeek']];
   function tableHtml(s) {
     const rows = W.tab === 'approach' ? (W.setter?.byApproach || []).map(r => ({ ...r, replyPct: r.replyRatePct, enough: r.sent >= s.minSample })) : s[TABS.find(t => t[0] === W.tab)[2]];
     return `<div class="ksx-card"><div class="ksx-between" style="flex-wrap:wrap"><h2 class="ksx-h2">Qué está funcionando</h2><div class="ksx-tools" style="gap:4px;flex-wrap:wrap">${TABS.map(([k, l]) => `<button type="button" class="ksx-chip${W.tab === k ? ' on' : ''}" style="padding:4px 8px" data-kw="tab" data-k="${k}" aria-pressed="${W.tab === k}">${l}</button>`).join('')}</div></div>
@@ -126,7 +126,7 @@
       render();
       refreshCard();
       if (finished.length) {
-        finished.forEach(u => { delete W.scripts[u]; toast(W.data.jobs[u] ? `❌ No se pudo hacer el regalo de @${u}` : `🎁 Regalo listo para @${u}`); });
+        finished.forEach(u => { delete W.scripts[u]; toast(W.data.jobs[u] ? `❌ No se pudieron hacer los reels de prueba de @${u}` : `🎬 Reels de prueba listos para @${u}`); });
         window.loadAgencyProspects?.();
       }
       clearTimeout(W.timer);
@@ -144,9 +144,10 @@
     if (d && d !== W.for) { W.for = d; load(); }
   }
 
-  // ── Tarjeta «Regalo» dentro de la carpeta ──
+  // ── Tarjeta «Reels de prueba» dentro de la carpeta ──
   function giftInner(p) {
     const u = p.username, f = formOf(u), job = W.data?.jobs?.[u], busy = job && job.state !== 'error', reels = p.gift?.reels || [];
+    const diagnosis = p.gift?.diagnosis, problems = diagnosis?.problems || [], summary = diagnosis?.summary;
     const s = W.scripts[u];
     const script = (title, text, extra = '') => text ? `<div class="kpw-script"><b>${title}</b><p>${esc(text)}</p><div class="pfx-row wrap"><button type="button" class="kpw-btn" data-kw="copy" data-text="${esc(text)}">${ic('content_copy')}Copiar</button>${extra}</div></div>` : '';
     const wa = s?.whatsapp ? `<a class="kpw-btn" data-kw="wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(s.whatsapp)}?text=${encodeURIComponent(p.message || '')}">${ic('chat')}Escribirle por WhatsApp</a>` : '';
@@ -155,15 +156,14 @@
     if (s && p.status === 'replied') steps = !p.giftDeliveredAt
       ? script('Dijo que sí: mandale los reels con esto', reels.length ? s.delivery : '', `<button type="button" class="kpw-btn pri" data-kw="delivered">${ic('check')}Ya se los mandé</button>`)
       : script('A los 2 días', s.checkin) + script('La propuesta', s.proposal, p.proposalAt ? `<span class="pfx-muted">Propuesta hecha el ${new Date(p.proposalAt).toLocaleDateString('es-AR')}</span>` : `<button type="button" class="kpw-btn pri" data-kw="proposal">${ic('check')}Ya se la hice</button>`);
-    const maker = busy ? `<p class="kpw-note" role="status">${job.state === 'queued' ? 'En la fila: hay otro regalo haciéndose antes.' : `Haciendo los reels: ${job.done} de ${job.total} listos.`} Podés seguir con otra cosa.</p>` : `
-      <p class="kpw-note">Subí de 3 a ${MAX_PHOTOS} fotos de su Instagram o de su local: con sus fotos parece hecho para ellos; sin fotos sale solo con texto.${W.data?.autoPhotos ? ' Si no subís ninguna, se buscan solas en su cuenta.' : ''}</p>
+    const maker = busy ? `<p class="kpw-note" role="status">${job.state === 'queued' ? 'En la fila: hay otra tanda haciéndose antes.' : `${esc(job.phase || 'Haciendo los reels')}: ${job.done} de ${job.total} listos.`} Podés seguir con otra cosa.</p>` : `
+      <p class="kpw-note">Las fotos se buscan solas en su Instagram. Si preferís elegirlas vos, subí de 3 a ${MAX_PHOTOS} (de su cuenta o de su local).${W.data?.autoPhotos === false ? ' Ahora no se pueden buscar solas: subilas a mano o saldrá con video de stock del rubro.' : ''}</p>
       ${f.photos.length ? `<div class="kpw-thumbs">${f.photos.map((src, i) => `<button type="button" data-kw="rmphoto" data-i="${i}" aria-label="Quitar foto ${i + 1}" title="Quitar"><img src="${src}" alt=""></button>`).join('')}</div>` : ''}
       <div class="pfx-row wrap"><label class="kpw-btn">${ic('add_photo_alternate')}Subir fotos<input type="file" accept="image/*" multiple hidden data-kw-photos></label>
-        <label class="kpw-btn">${ic('palette')}Color de la marca <input type="color" data-kw-accent value="${esc(f.accent || '#dc1786')}" style="width:26px;height:22px;padding:0;border:0;background:none"></label>
-        <button type="button" class="kpw-btn${reels.length ? '' : ' pri'}" data-kw="make"${W.data?.engineReady === false ? ' disabled' : ''}>${ic('movie')}${reels.length ? 'Rehacer los reels' : 'Hacer 3 reels'}</button></div>`;
-    return `<div class="pfx-head"><h2>${ic('redeem', 'lg c-pri')}Regalo: reels para su negocio</h2>${p.giftDeliveredAt ? '<span class="apx-pill ter">Entregado</span>' : reels.length ? '<span class="apx-pill ter">Listo</span>' : ''}</div>
+        <button type="button" class="kpw-btn${reels.length ? '' : ' pri'}" data-kw="make"${W.data?.engineReady === false ? ' disabled' : ''}>${ic('movie')}${reels.length ? 'Rehacer reels de prueba' : 'Crear reels de prueba'}</button></div>`;
+    return `<div class="pfx-head"><h2>${ic('movie', 'lg c-pri')}Reels de prueba para su negocio</h2>${p.giftDeliveredAt ? '<span class="apx-pill ter">Entregado</span>' : reels.length ? '<span class="apx-pill ter">Listo</span>' : ''}</div>
       ${job?.state === 'error' ? `<p class="kpw-note c-err" role="alert">No se pudieron hacer: ${esc(job.error)}</p>` : ''}
-      ${reels.length ? `<div class="kpw-reels">${reels.map((r, i) => { const v = W.videos[`${u}/${r.file}`]; return `<div class="kpw-reel">${v ? `<video controls playsinline preload="metadata" src="${v}"></video><a class="kpw-btn" href="${v}" download="${esc(u)}-reel-${i + 1}.mp4">${ic('download')}Bajar</a>` : `<button type="button" class="kpw-ph" data-kw="video" data-file="${esc(r.file)}">${ic('play_circle', 'lg')}<br>Ver reel ${i + 1}</button>`}<button type="button" class="kpw-btn" data-kw="copy" data-text="${esc(r.caption)}">Copiar texto</button></div>`; }).join('')}</div><p class="kpw-note">Miralos antes de mandarlos. No llevan música: se la agregan en Instagram al subirlos.</p>` : ''}
+      ${problems.length ? `<div class="kpw-script"><b>${ic('search')} Lo que vimos en su Instagram</b>${summary ? `<p>${esc(summary)}</p>` : ''}<ul style="margin:6px 0 0 18px;padding:0">${problems.map(x => `<li><b>${esc(x.problem)}</b> → ${esc(x.solution)}</li>`).join('')}</ul></div>` : ''}${reels.length ? `<div class="kpw-reels">${reels.map((r, i) => { const v = W.videos[`${u}/${r.file}`]; return `<div class="kpw-reel">${v ? `<video controls playsinline preload="metadata" src="${v}"></video><a class="kpw-btn" href="${v}" download="${esc(u)}-reel-${i + 1}.mp4">${ic('download')}Bajar</a>` : `<button type="button" class="kpw-ph" data-kw="video" data-file="${esc(r.file)}">${ic('play_circle', 'lg')}<br>Ver reel ${i + 1}</button>`}${r.angle ? `<p class="kpw-note">${esc(r.angle)}</p>` : ''}<button type="button" class="kpw-btn" data-kw="copy" data-text="${esc(r.caption)}">Copiar texto</button></div>`; }).join('')}</div><p class="kpw-note">Los hizo la Fábrica de Reels con sus fotos y música. Miralos antes de mandarlos.</p>` : ''}
       ${maker}${steps}${['new', 'approved'].includes(p.status) ? wa : ''}`;
   }
   const giftCard = (p) => { if (!GIFT_ON) return ''; ensureCss(); if (!W.scripts[p.username]) loadScripts(p.username); return `<section class="pfx-card pri kpw-gift" data-gift="${esc(p.username)}">${giftInner(p)}</section>`; };
@@ -197,7 +197,6 @@
     }
     const u = t.closest?.('[data-gift]')?.dataset.gift;
     if (!u) return;
-    if (t.matches('[data-kw-accent]')) formOf(u).accent = t.value;
     if (t.matches('[data-kw-photos]')) {
       const f = formOf(u); let bad = 0;
       for (const file of [...t.files]) { if (f.photos.length >= MAX_PHOTOS) break; try { f.photos.push(await shrink(file)); } catch { bad++; } }
@@ -214,7 +213,7 @@
       else if (a === 'open' && p) window.KSProspects?.openFolder(p.status, p.username);
       else if (a === 'copy') { await navigator.clipboard.writeText(b.dataset.text); toast('📋 Copiado'); }
       else if (a === 'rmphoto') { formOf(u).photos.splice(Number(b.dataset.i), 1); refreshCard(); }
-      else if (a === 'batch') { b.disabled = true; const r = await call('agency-prospects-gifts', { method: 'POST', body: JSON.stringify({ count: 3 }) }); toast(`🎬 Preparando ${plural(r.queued.length, 'regalo', 'regalos')}`); load(); }
+      else if (a === 'batch') { b.disabled = true; const r = await call('agency-prospects-gifts', { method: 'POST', body: JSON.stringify({ count: 3 }) }); toast(`🎬 Creando reels de prueba para ${plural(r.queued.length, 'carpeta', 'carpetas')}`); load(); }
       else if (a === 'make') { b.disabled = true; const f = formOf(u); await call(`agency-prospects/${encodeURIComponent(u)}/gift`, { method: 'POST', body: JSON.stringify(f) }); toast('🎬 Haciendo los reels'); load(); }
       else if (a === 'wa' && p) sendEvent(p, 'whatsapp').catch(() => {});
       else if (a === 'delivered' || a === 'proposal') { b.disabled = true; await sendEvent(p, a); toast('💾 Anotado'); refreshCard(); load(); }
