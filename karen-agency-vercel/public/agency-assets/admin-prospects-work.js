@@ -7,6 +7,8 @@
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const pctTxt = (n) => `${String(n).replace('.', ',')}%`;
   const MAX_PHOTOS = 6;
+  // Regalo de reels apagado: vuelve cuando salga de la línea de producción de la Fábrica (Director + Premium)
+  const GIFT_ON = false;
   const W = { data: null, for: null, loading: false, timer: 0, tab: 'niche', forms: {}, scripts: {}, videos: {} };
   const call = (path, opts) => apiAdmin(`/api/agency/admin/${path}`, opts || {}, true);
   const toast = (t) => { try { showToast(t); } catch {} };
@@ -65,22 +67,22 @@
   function agendaHtml(d) {
     const people = new Map(list().map(p => [p.username, p]));
     const total = d.agenda.reduce((a, g) => a + g.count, 0);
-    const groups = d.agenda.map(g => `<div class="kpw-group"><div class="ksx-between"><b class="ksx-title-md">${esc(g.title)}</b><span class="ksx-pill ${['deliver', 'answer', 'propose'].includes(g.id) ? 'sec' : 'neu'}">${g.count}</span></div>
+    const groups = d.agenda.map(g => (!GIFT_ON && g.id === 'prepare' ? { ...g, title: 'Escribiles hoy', hint: 'Los mejores puntajes que todavía no contactaste.' } : g)).map(g => `<div class="kpw-group"><div class="ksx-between"><b class="ksx-title-md">${esc(g.title)}</b><span class="ksx-pill ${['deliver', 'answer', 'propose'].includes(g.id) ? 'sec' : 'neu'}">${g.count}</span></div>
       <p class="kpw-note">${esc(g.hint)}</p>
       <div class="kpw-people">${g.usernames.map(u => `<button type="button" class="kpw-person" data-kw="open" data-u="${esc(u)}">${esc(nameOf(people.get(u) || { username: u }))}</button>`).join('')}${g.count > g.usernames.length ? `<span class="kpw-note" style="align-self:center">y ${g.count - g.usernames.length} más</span>` : ''}
-      ${g.id === 'prepare' ? `<button type="button" class="kpw-btn pri" data-kw="batch"${d.engineReady ? '' : ' disabled'}>${ic('redeem')}Preparar 3 regalos</button>` : ''}</div></div>`).join('');
+      ${GIFT_ON && g.id === 'prepare' ? `<button type="button" class="kpw-btn pri" data-kw="batch"${d.engineReady ? '' : ' disabled'}>${ic('redeem')}Preparar 3 regalos</button>` : ''}</div></div>`).join('');
     const busy = Object.entries(d.jobs).filter(([, j]) => j.state !== 'error');
     return `<div class="ksx-card"><div class="ksx-between" style="flex-wrap:wrap"><h2 class="ksx-h2">Tu trabajo de hoy</h2><span class="ksx-body-sm">${plural(d.stats.today.contacted, 'mensaje enviado', 'mensajes enviados')} · ${plural(d.stats.today.replied, 'respuesta', 'respuestas')} hoy</span></div>
       ${busy.length ? `<p class="kpw-note" role="status">${ic('movie')} Haciendo reels para ${busy.map(([u, j]) => `@${esc(u)} (${j.done}/${j.total})`).join(', ')}. Cada regalo tarda unos minutos.</p>` : ''}
       <div>${total ? groups : '<p class="kpw-note">Nada pendiente. Lanzá una búsqueda para sumar negocios nuevos.</p>'}</div>
-      ${d.engineReady ? '' : '<p class="kpw-note">Falta instalar el motor de video en esta PC: corré «npm install» en la carpeta «fabrica de reels» y reiniciá el puente.</p>'}
-      <label class="kpw-name">Tu nombre en los mensajes <input data-kw-sender maxlength="40" value="${esc(d.senderName)}" placeholder="Ej.: Ana" autocomplete="off"></label></div>`;
+      ${!GIFT_ON || d.engineReady ? '' : '<p class="kpw-note">Falta instalar el motor de video en esta PC: corré «npm install» en la carpeta «fabrica de reels» y reiniciá el puente.</p>'}
+      ${GIFT_ON ? `<label class="kpw-name">Tu nombre en los mensajes <input data-kw-sender maxlength="40" value="${esc(d.senderName)}" placeholder="Ej.: Ana" autocomplete="off"></label>` : ''}</div>`;
   }
 
   // ── Estadísticas ──
   function funnelHtml(s) {
     const max = Math.max(1, s.funnel[0].n), contacted = s.total.sent;
-    return `<div class="ksx-card"><h2 class="ksx-h2">Tu embudo</h2><div class="kpw-funnel">${s.funnel.map((f, i) => `<div class="kpw-frow"><span>${f.label}</span><div class="kpw-track"><i style="width:${f.n ? Math.max(1, f.n / max * 100) : 0}%"></i></div><span><b>${f.n}</b>${i > 1 && contacted ? ` · ${pctTxt(Math.round(f.n / contacted * 1000) / 10)}` : ''}</span></div>`).join('')}</div>
+    return `<div class="ksx-card"><h2 class="ksx-h2">Tu embudo</h2><div class="kpw-funnel">${s.funnel.filter(f => GIFT_ON || f.id !== 'delivered').map((f, i) => `<div class="kpw-frow"><span>${f.label}</span><div class="kpw-track"><i style="width:${f.n ? Math.max(1, f.n / max * 100) : 0}%"></i></div><span><b>${f.n}</b>${i > 1 && contacted ? ` · ${pctTxt(Math.round(f.n / contacted * 1000) / 10)}` : ''}</span></div>`).join('')}</div>
       <p class="kpw-note">Los porcentajes son sobre los contactados.${s.medianReplyHours != null ? ` Cuando responden, la mitad lo hace en menos de ${s.medianReplyHours < 48 ? plural(Math.max(1, Math.round(s.medianReplyHours)), 'hora', 'horas') : plural(Math.round(s.medianReplyHours / 24), 'día', 'días')}.` : ''}</p>
       <p class="kpw-note"><b>${contacted < s.minSample ? `Llevás ${plural(contacted, 'contacto', 'contactos')}: con menos de ${s.minSample} todavía no hay conclusiones, solo hay que seguir escribiendo.` : `Respuesta: ${pctTxt(s.total.replyPct)} · Cierre: ${pctTxt(s.total.closePct)}.`}</b></p></div>`;
   }
@@ -91,19 +93,27 @@
       <div class="kpw-xl">${s.byWeek.map(w => `<span>${w.label}</span>`).join('')}</div></div>
       <p class="kpw-note">Cada respuesta se cuenta en la semana en que escribiste, no en la que contestaron.</p></div>`;
   }
-  const TABS = [['niche', 'Por rubro', 'byNiche'], ['gift', 'Con o sin regalo', 'gift'], ['country', 'Por país', 'byCountry'], ['channel', 'Por canal', 'byChannel'], ['week', 'Por semana', 'byWeek']];
+  const TABS = [['niche', 'Por rubro', 'byNiche'], ['approach', 'Por enfoque', 'approach'], ...(GIFT_ON ? [['gift', 'Con o sin regalo', 'gift']] : []), ['country', 'Por país', 'byCountry'], ['channel', 'Por canal', 'byChannel'], ['week', 'Por semana', 'byWeek']];
   function tableHtml(s) {
-    const rows = s[TABS.find(t => t[0] === W.tab)[2]];
+    const rows = W.tab === 'approach' ? (W.setter?.byApproach || []).map(r => ({ ...r, replyPct: r.replyRatePct, enough: r.sent >= s.minSample })) : s[TABS.find(t => t[0] === W.tab)[2]];
     return `<div class="ksx-card"><div class="ksx-between" style="flex-wrap:wrap"><h2 class="ksx-h2">Qué está funcionando</h2><div class="ksx-tools" style="gap:4px;flex-wrap:wrap">${TABS.map(([k, l]) => `<button type="button" class="ksx-chip${W.tab === k ? ' on' : ''}" style="padding:4px 8px" data-kw="tab" data-k="${k}" aria-pressed="${W.tab === k}">${l}</button>`).join('')}</div></div>
       ${rows.some(r => r.sent) ? `<div style="overflow-x:auto"><table><thead><tr><th scope="col">Grupo</th><th scope="col">Escritos</th><th scope="col">Respuestas</th><th scope="col">%</th><th scope="col">Clientes</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${r.sent}</td><td>${r.replied}</td><td>${r.sent ? pctTxt(r.replyPct) + (r.enough ? '' : ' *') : '—'}</td><td>${r.clients}</td></tr>`).join('')}</tbody></table></div>
       ${rows.some(r => r.sent && !r.enough) ? `<p class="kpw-note">* Menos de ${s.minSample} contactos: el porcentaje puede ser casualidad.</p>` : ''}` : '<p class="kpw-note">Todavía no escribiste a nadie. Esta tabla se llena sola con cada mensaje.</p>'}</div>`;
+  }
+  // Lo que ya medía «Rendimiento Setter»: enfoque ganador, DMs respondidos por la API y la guía de venta
+  function setterHtml() {
+    const x = W.setter; if (!x) return '';
+    const m = x.summary || {}, w = x.winner, guide = x.advisoryGuide || [];
+    return `<div class="ksx-card"><h2 class="ksx-h2">Setter y guía de venta</h2>
+      <p class="kpw-note">DMs respondidos solos: <b>${m.apiAutoReplied || 0} de ${m.apiIncoming || 0}</b> · Interesados detectados: <b>${m.apiHotLeads || 0}</b>${w && w.sent ? ` · Enfoque que más respuestas trae: <b>${esc(w.label)}</b> (${w.replied} de ${w.sent})` : ''}</p>
+      ${guide.length ? `<details><summary style="cursor:pointer;font-weight:600">Cómo responder y vender por DM</summary><ul style="margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.5">${guide.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}</div>`;
   }
   function render() {
     const el = document.getElementById('ksProspectWork');
     if (!el) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('[data-kw-sender]')) return; // no pisar lo que se está escribiendo
     const d = W.data;
-    el.innerHTML = d ? `<div class="kpw">${`<div class="kpw-cols">${agendaHtml(d)}<div class="kpw-side">${funnelHtml(d.stats)}${weeksHtml(d.stats)}</div></div>${tableHtml(d.stats)}`}</div>` : '';
+    el.innerHTML = d ? `<div class="kpw">${`<div class="kpw-cols">${agendaHtml(d)}<div class="kpw-side">${funnelHtml(d.stats)}${weeksHtml(d.stats)}</div></div>${tableHtml(d.stats)}${setterHtml()}`}</div>` : '';
   }
 
   async function load() {
@@ -111,7 +121,7 @@
     W.loading = true;
     try {
       const before = Object.keys(W.data?.jobs || {}).filter(u => W.data.jobs[u].state !== 'error');
-      W.data = await call('agency-prospects-work');
+      [W.data, W.setter] = await Promise.all([call('agency-prospects-work'), call('setter-stats').catch(() => W.setter || null)]);
       const finished = before.filter(u => !W.data.jobs[u] || W.data.jobs[u].state === 'error');
       render();
       refreshCard();
@@ -156,7 +166,7 @@
       ${reels.length ? `<div class="kpw-reels">${reels.map((r, i) => { const v = W.videos[`${u}/${r.file}`]; return `<div class="kpw-reel">${v ? `<video controls playsinline preload="metadata" src="${v}"></video><a class="kpw-btn" href="${v}" download="${esc(u)}-reel-${i + 1}.mp4">${ic('download')}Bajar</a>` : `<button type="button" class="kpw-ph" data-kw="video" data-file="${esc(r.file)}">${ic('play_circle', 'lg')}<br>Ver reel ${i + 1}</button>`}<button type="button" class="kpw-btn" data-kw="copy" data-text="${esc(r.caption)}">Copiar texto</button></div>`; }).join('')}</div><p class="kpw-note">Miralos antes de mandarlos. No llevan música: se la agregan en Instagram al subirlos.</p>` : ''}
       ${maker}${steps}${['new', 'approved'].includes(p.status) ? wa : ''}`;
   }
-  const giftCard = (p) => { ensureCss(); if (!W.scripts[p.username]) loadScripts(p.username); return `<section class="pfx-card pri kpw-gift" data-gift="${esc(p.username)}">${giftInner(p)}</section>`; };
+  const giftCard = (p) => { if (!GIFT_ON) return ''; ensureCss(); if (!W.scripts[p.username]) loadScripts(p.username); return `<section class="pfx-card pri kpw-gift" data-gift="${esc(p.username)}">${giftInner(p)}</section>`; };
   function refreshCard() {
     const el = document.querySelector('[data-gift]');
     const p = el && list().find(x => x.username === el.dataset.gift);

@@ -187,5 +187,5 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 
 ## 2026-12-30 — Prospectos: mesa de trabajo, regalo de 3 reels y estadísticas
 - `prospect-gift.mjs` arma 3 reels por negocio (15 rubros, ES/PT, sin datos inventados) y los textos de cada paso; `prospect-pipeline.mjs` tiene etapas con fecha, agenda del día y estadísticas; `routes/prospect-gift-routes.mjs` las rutas. Los videos quedan en `.agent/prospect-gifts/` (solo en esta PC).
-- Pantalla: `agency-assets/admin-prospects-work.js` (arriba en Prospectos + tarjeta «Regalo» en cada carpeta).
+- Pantalla: `agency-assets/admin-prospects-work.js` (reemplaza a «Rendimiento Setter & Guía Consultiva»). La tarjeta «Regalo» está apagada (`GIFT_ON`) hasta usar la línea real de la Fábrica (`fabrica-auto-render.mjs`).
 - La ronda de DMs manda textual el mensaje escrito a mano o el del regalo (antes la IA lo reescribía siempre). La tasa de respuesta ahora cuenta a los descartados después de escribirles.
