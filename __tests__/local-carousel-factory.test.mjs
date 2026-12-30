@@ -8,11 +8,14 @@ const base = { autoContentConfig: { autoChatgptCarousels: true, productionMode: 
 
 test('la IA de navegador está agotada solo si los dos proveedores llegaron al tope o están bloqueados', () => {
   const c = (counts, extra = {}) => ({ autoContentConfig: { ...base.autoContentConfig, dailyAiCarouselCounts: { date: today, ...counts }, ...extra } });
-  assert.equal(aiCarouselsDoneToday(c({ chatgpt: 3, meta: 10 }), { today, target: 10 }), false);
+  assert.equal(aiCarouselsDoneToday(c({ chatgpt: 3, meta: 10 }), { today, target: 10, chatgptAuto: true }), false);
+  // ChatGPT apagado en automático: alcanza con que Meta AI termine
+  assert.equal(aiCarouselsDoneToday(c({ chatgpt: 0, meta: 10 }), { today, target: 10 }), true);
+  assert.equal(aiCarouselsDoneToday(c({ chatgpt: 0, meta: 4 }), { today, target: 10 }), false);
   assert.equal(aiCarouselsDoneToday(c({ chatgpt: 10, meta: 2, metaBlockedDate: today }), { today, target: 10 }), true);
   assert.equal(aiCarouselsDoneToday(c({ chatgptBlockedDate: today }, { metaBlockedUntil: '2026-12-30T03:00:00Z' }), { today, target: 10, now: Date.parse('2026-12-29T15:00:00Z') }), true);
   // De otro día no cuenta
-  assert.equal(aiCarouselsDoneToday({ autoContentConfig: { ...base.autoContentConfig, dailyAiCarouselCounts: { date: '2026-12-28', chatgpt: 10, meta: 10 } } }, { today, target: 10 }), false);
+  assert.equal(aiCarouselsDoneToday({ autoContentConfig: { ...base.autoContentConfig, dailyAiCarouselCounts: { date: '2026-12-28', chatgpt: 10, meta: 10 } } }, { today, target: 10, chatgptAuto: true }), false);
 });
 
 test('carrusel local: respeta el tope diario y solo cuentas en modo fábrica', () => {

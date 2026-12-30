@@ -28,12 +28,13 @@ export function usedStockIds(client = {}) {
 }
 
 /** ¿Ya se agotó la IA de navegador hoy? (los dos proveedores llegaron a su tope, están bloqueados o apagados) */
-export function aiCarouselsDoneToday(client = {}, { today, target = 10, now = Date.now() } = {}) {
+export function aiCarouselsDoneToday(client = {}, { today, target = 10, now = Date.now(), chatgptAuto = false } = {}) {
   const cfg = client.autoContentConfig || {};
   if (cfg.autoChatgptCarousels !== true) return true;
   const cnt = cfg.dailyAiCarouselCounts?.date === today ? cfg.dailyAiCarouselCounts : {};
   const metaBlockedUntil = Date.parse(cfg.metaBlockedUntil || '') || 0;
-  const chatgptDone = (Number(cnt.chatgpt) || 0) >= target || cnt.chatgptBlockedDate === today;
+  // ChatGPT apagado en automático: no se espera por él
+  const chatgptDone = !chatgptAuto || (Number(cnt.chatgpt) || 0) >= target || cnt.chatgptBlockedDate === today;
   const metaDone = (Number(cnt.meta) || 0) >= target || cnt.metaBlockedDate === today || metaBlockedUntil > now;
   return chatgptDone && metaDone;
 }
@@ -45,14 +46,14 @@ export function localCarouselsToday(client = {}, today) {
 }
 
 /** ¿Le toca un carrusel local a esta cuenta ahora? */
-export function wantsLocalCarousel(client = {}, { today, perDay = 4, aiTarget = 10, now = Date.now() } = {}) {
+export function wantsLocalCarousel(client = {}, { today, perDay = 4, aiTarget = 10, now = Date.now(), chatgptAuto = false } = {}) {
   if (!client || client.archived) return false;
   if (['inactive', 'cancelled', 'paused', 'archived'].includes(String(client.status || '').toLowerCase())) return false;
   const cfg = client.autoContentConfig || {};
   const factory = cfg.productionMode === 'factory_full' || cfg.autoFactoryReels === true || cfg.autoChatgptCarousels === true;
   if (!factory) return false;
   if (localCarouselsToday(client, today) >= perDay) return false;
-  return aiCarouselsDoneToday(client, { today, target: aiTarget, now });
+  return aiCarouselsDoneToday(client, { today, target: aiTarget, now, chatgptAuto });
 }
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));

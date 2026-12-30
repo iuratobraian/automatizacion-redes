@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { Readable } from 'stream';
 import { disabledLookIds } from '../avatar-looks.mjs';
+import { requestMirrorSoon } from '../cloud-media-mirror.mjs';
 import { findCloserByPhrase } from '../avatar-scenes.mjs';
 import { readAgencyDB, saveRawClientUploadFile, CLIENT_UPLOADS_DIR, saveAgencyDbChanges } from '../agency-manager.mjs';
 import { isGooglePhotosVideoUrl, readGooglePhotosAlbum } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
@@ -54,6 +55,8 @@ export function mountAdminMediaRoutes(app, deps) {
         sizeBytes: saved.sizeBytes,
         provider: 'local-lossless'
       });
+      // Que la copia liviana suba ya: si no, el panel en la nube no puede mostrar el video en Programados
+      requestMirrorSoon();
       res.json({ success: true, ...result });
     } catch (err) {
       console.error('[AGENCY] Error en admin upload-raw:', err);

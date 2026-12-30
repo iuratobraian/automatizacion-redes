@@ -8380,8 +8380,11 @@
       }
       const videoUrl = prevSlideVideos[prevSlideIdx] || '';
       const slideThumb = prevSlides[prevSlideIdx] || '';
+      const isMirror = /\/api\/agency\/media-mirror\?/i.test(videoUrl || slideThumb);
       const isLocal = /\/(media|agency-uploads)\//i.test(videoUrl || slideThumb);
-      const errHint = isLocal
+      const errHint = isMirror
+        ? 'La copia en la nube de este archivo todavía se está subiendo desde la PC. Probá de nuevo en unos minutos.'
+        : isLocal
         ? 'No se encontró el archivo local o la PC no está conectada en este momento.'
         : 'El archivo no respondió o el enlace expiró.';
       if (videoUrl && video) {
@@ -13622,7 +13625,7 @@
     }
   </script>
   <script src="/agency-assets/direct-upload.js"></script>
-<script src="/agency-assets/pwa.js?v=20261223a"></script>
+<script src="/agency-assets/pwa.js?v=20261229a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
 <script src="/agency-assets/admin-design.js?v=20261229e"></script>
