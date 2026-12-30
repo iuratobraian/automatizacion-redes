@@ -56,7 +56,7 @@
   const toast = (m) => g('showToast')?.(m);
 
   // ── Estado de la pantalla ─────────────────────────────────────────────────
-  const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['sala', 'Sala de Trabajo'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
+  const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['sala', 'Sala de Trabajo'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia'], ['config', 'Configuración']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
     search: '', matFilter: 'available', matFolder: '', avatarLook: '', avatarLocsOpen: false, matLimit: 14, feedLooseLimit: 14, storyLimit: 14, reelLimit: 14, folderItemsLimit: 14, phoneTab: 'feed', selectMode: false,
@@ -156,7 +156,7 @@
       <header class="ksd-hdr ksx-hdr"><div class="ksx-hdr-in">
         <a href="#" data-a="nav" data-k="inicio" class="ksx-brand"><img src="/agency-assets/karen-ks-logo.webp" alt="KS" class="ksx-logo"><span><small>CENTRO DE MANDO</small><strong>Karen Studio</strong></span></a>
         <nav class="ksd-nav ksx-nav" aria-label="Navegación principal">
-          ${SECTIONS.filter(([k]) => k !== 'publicidad' || active === 'publicidad').map(([k, l]) => `<a href="#" data-a="nav" data-k="${k}" class="${k === active ? 'on' : ''}"${k === active ? ' aria-current="page"' : ''}>${l}${k === 'bots' && n ? ` <span class="ksx-count">${n}</span>` : ''}</a>`).join('')}
+          ${SECTIONS.filter(([k]) => !['publicidad', 'config'].includes(k) || active === k).map(([k, l]) => `<a href="#" data-a="nav" data-k="${k}" class="${k === active ? 'on' : ''}"${k === active ? ' aria-current="page"' : ''}>${l}${k === 'bots' && n ? ` <span class="ksx-count">${n}</span>` : ''}</a>`).join('')}
         </nav>
         <div class="ksd-hdr-right ksx-right">
           ${(() => { const cur = S.clientId ? clientById(S.clientId) : null; const lbl = cur ? `Abrir Fábrica de Reels con ${esc(nameOf(cur))}` : 'Abrir Fábrica de Reels'; return `<button type="button" data-a="openFabrica" title="${lbl}" class="ksx-btn"><span class="material-symbols-outlined ksx-ic pri" aria-hidden="true">movie_edit</span>Fábrica de Reels</button>`; })()}
@@ -168,7 +168,8 @@
             <button type="button" data-a="theme">${light ? '☾ Tema oscuro' : '☀ Tema claro'}</button>
             <button type="button" data-a="nav" data-k="publicidad">📣 Publicidad</button>
             ${S.clientId ? `<button type="button" data-a="tab" data-k="ajustes">🛠️ Ajustes del cliente</button>` : ''}
-            ${[['click', 'openGlobalConfigBtn', '⚙️ Configuración'], ['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', portalHref(), '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
+            <button type="button" data-a="nav" data-k="config">⚙️ Configuración</button>
+            ${[['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', portalHref(), '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
               ? `<button type="button" data-a="click" data-id="${v}">${l}</button>`
               : `<a href="${v}">${l}</a>`).join('')}
             <button type="button" data-a="click" data-id="adminLogoutBtn" style="color:var(--md-error)">🚪 Salir</button>
@@ -3248,6 +3249,7 @@
     if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div><div id="ksSetterStatsMount"></div></main>`;
     if (k === 'sala') return `<main class="ksd-main ksx-main"><div id="ksSalaMount"></div></main>`;
     if (k === 'publicidad') return `<main class="ksd-main ksx-main"><div id="ksAdsMount"></div></main>`;
+    if (k === 'config') return `<main class="ksd-main ksx-main"><div id="ksSettingsMount"></div></main>`;
     if (k === 'agencia') {
       const icons = { newClientDialog: 'person_add', openGlobalConfigBtn: 'language', portalMusicDialog: 'music_note', quickNotesDialog: 'edit_note', '': 'visibility' };
       return `<main class="ksd-main ksx-main">
@@ -3257,7 +3259,6 @@
         <span class="ksx-label" style="margin-right:6px">Atajos</span>
         ${p.tiles.map(([t, v, title, desc]) => `<a href="#" data-a="${t}" data-id="${v}" title="${esc(desc)}" class="ksx-act ghost" style="gap:4px">${ic(icons[v] || 'arrow_forward', 'c-sec')}${esc(title.replace(/^\S+\s/, ''))}</a>`).join('')}
       </section>
-      <div id="ksSystemControlsMount"></div>
       <div id="ksCatalogMount"></div></main>`;
     }
     if (k === 'contenido') {
@@ -3446,8 +3447,9 @@
     if (S.clientId && S.tab === 'whatsapp') window.KSWhatsapp?.mount($id('ksWhatsappMount'), c);
     window.KSAdminOpenTab = tabId => { S.tab = tabId; renderScreen(); applyViews(); };
     if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
+    if (!S.clientId && S.section === 'config') window.KSSettings?.mount($id('ksSettingsMount'));
     if (!S.clientId && S.section === 'prospectos') { window.KSSetterStats?.mount($id('ksSetterStatsMount')); }
-    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); mountAgencyDriveCard($id('ksAgencyDriveMount')); window.KSControlCenter?.mount($id('ksSystemControlsMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
+    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); mountAgencyDriveCard($id('ksAgencyDriveMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
 
@@ -3492,6 +3494,7 @@
     renderAll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+  window.KSAdminGo = section => go(section);
   function openClient(id, tab) {
     const rawTab = mapTab(tab);
     S.menuOpen = false;
