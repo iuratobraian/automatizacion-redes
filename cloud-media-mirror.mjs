@@ -16,7 +16,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { readAgencyDB, updateAgencyDB, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from './agency-manager.mjs';
-import { uploadToCloudinaryWithFailover, getCloudinaryAccounts, deleteCloudinaryAssetIfConfigured } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { uploadToCloudinaryWithFailover, getCloudinaryAccounts, deleteCloudinaryAssetIfConfigured, markCloudinaryAccountExhausted, isCloudinaryDisabled } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 
 const PROJECT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VIDEO_RE = /\.(mp4|mov|m4v|webm)$/i;
@@ -119,14 +119,50 @@ export function upcomingPostPaths(db) {
   return out;
 }
 
+/** Nombre de la cuenta de Cloudinary de un link (res.cloudinary.com/<cuenta>/...). */
+export function cloudNameOf(url) {
+  return String(url || '').match(/^https:\/\/res\.cloudinary\.com\/([^/]+)\//i)?.[1] || '';
+}
+
+// Cuentas que dejaron de entregar archivos (401 "ACL deny": cuenta bloqueada o sin cupo). Se revisa cada 30 min.
+const DENIED_CHECK_MS = 30 * 60_000;
+const deniedCache = new Map(); // cuenta → { denied, at }
+
+/** Cuentas del espejo que hoy no entregan sus archivos: se prueba el link más nuevo de cada una. */
+export async function deniedMirrorClouds(mirror, fetchImpl = globalThis.fetch) {
+  const newest = new Map();
+  for (const v of Object.values(mirror || {})) {
+    const cloud = cloudNameOf(v?.url);
+    if (cloud && (!newest.has(cloud) || String(v.at || '') > String(newest.get(cloud).at || ''))) newest.set(cloud, v);
+  }
+  const denied = new Set();
+  for (const [cloud, v] of newest) {
+    let hit = deniedCache.get(cloud);
+    if (!hit || Date.now() - hit.at > DENIED_CHECK_MS) {
+      let status = 0;
+      try {
+        status = (await fetchImpl(v.url, { method: 'HEAD', signal: AbortSignal.timeout(15_000) })).status;
+      } catch {}
+      const isDenied = status === 401 || status === 403;
+      hit = { denied: isDenied, at: Date.now() };
+      // Solo se recuerda una respuesta clara; un 404 o un corte se vuelve a probar en la próxima vuelta
+      if (isDenied || (status >= 200 && status < 300)) deniedCache.set(cloud, hit);
+      if (isDenied) markCloudinaryAccountExhausted(cloud, 'no entrega los archivos (401 ACL deny)', DENIED_CHECK_MS);
+    }
+    if (hit.denied) denied.add(cloud);
+  }
+  return denied;
+}
+
 /** Lo que falta subir de este disco: primero lo de publicaciones por salir (así se ven en Programados),
- *  después fotos antes que videos; lo más nuevo primero. */
-export function pendingUploads(db, fileFor = localFileFor) {
+ *  después fotos antes que videos; lo más nuevo primero. Lo que quedó en una cuenta bloqueada se vuelve a subir. */
+export function pendingUploads(db, fileFor = localFileFor, deniedClouds = new Set()) {
   const mirror = db?.mediaMirror || {};
   const upcoming = upcomingPostPaths(db);
   const todo = [];
   for (const [key, at] of referencedLocalPaths(db)) {
-    if (mirror[key]?.preview) continue; // las copias completas viejas se cambian por una liviana
+    // las copias completas viejas se cambian por una liviana; las de una cuenta bloqueada, por una nueva
+    if (mirror[key]?.preview && !deniedClouds.has(cloudNameOf(mirror[key].url))) continue;
     const file = fileFor(key);
     if (!file) continue;
     todo.push({ key, file, at, video: VIDEO_RE.test(file), urgent: upcoming.has(key) });
@@ -137,13 +173,21 @@ export function pendingUploads(db, fileFor = localFileFor) {
 let busy = false;
 /** Sube hasta FILES_PER_ROUND copias livianas por vuelta (una a la vez) y las anota todas juntas al final. */
 export async function mirrorLocalMediaRound({ logger = console } = {}) {
+  if (isCloudinaryDisabled(process.env)) return { skipped: true, disabled: true };
   if (busy) return { skipped: true };
   busy = true;
   const done = {};
   let bytes = 0;
   let todoCount = 0;
   try {
-    const todo = pendingUploads(readAgencyDB());
+    const db = readAgencyDB();
+    const denied = await deniedMirrorClouds(db.mediaMirror).catch(() => new Set());
+    const usable = getCloudinaryAccounts(process.env).filter(a => !denied.has(a.cloudName));
+    if (!usable.length) {
+      logger.warn?.('[ESPEJO-NUBE] ninguna cuenta de Cloudinary entrega archivos; no se sube nada hasta que haya una.');
+      return { sent: 0, bytes: 0, pending: 0 };
+    }
+    const todo = pendingUploads(db, localFileFor, denied);
     todoCount = todo.length;
     for (const item of todo.slice(0, FILES_PER_ROUND)) {
       try { if (fs.statSync(item.file).size > MAX_SOURCE_BYTES) continue; } catch { continue; }
@@ -155,6 +199,11 @@ export async function mirrorLocalMediaRound({ logger = console } = {}) {
           file: new Blob([buf]), filename: path.basename(preview), resourceType: item.video ? 'video' : 'image',
           folder: 'karen-studio/espejo-liviano', logger
         });
+        if (up?.url && denied.has(cloudNameOf(up.url))) {
+          // Solo quedó la cuenta bloqueada: no sirve subir más hasta que haya otra
+          logger.warn?.(`[ESPEJO-NUBE] la única cuenta de Cloudinary disponible (${cloudNameOf(up.url)}) no entrega archivos; se reintenta más tarde.`);
+          break;
+        }
         if (up?.url) { done[item.key] = { url: up.url, at: new Date().toISOString(), preview: true }; bytes += buf.length; }
         else logger.warn?.(`[ESPEJO-NUBE] no se pudo subir ${path.basename(item.file)}: ${up?.error || 'sin link'}`);
       } catch (e) {

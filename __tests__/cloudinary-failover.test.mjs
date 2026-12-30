@@ -65,7 +65,37 @@ test('primary upload succeeds without calling backup', async () => {
   assert.equal(res.url, 'https://res.cloudinary.com/primary-cloud/image/upload/v1/ok.jpg');
   assert.equal(res.accountId, 'primary');
   assert.equal(res.usedBackup, false);
-  assert.equal(calls.length, 1);
+  // 1 subida + 1 comprobación de que se puede ver (hay respaldo)
+  assert.equal(calls.filter(c => c.body).length, 1);
+});
+
+test('upload accepted but delivery denied (ACL deny) fails over to backup', async () => {
+  resetCloudinaryCooldowns();
+  const env = {
+    CLOUDINARY_CLOUD_NAME: 'primary-cloud',
+    CLOUDINARY_UPLOAD_PRESET: 'preset_a',
+    CLOUDINARY_BACKUP_CLOUD_NAME: 'backup-cloud',
+    CLOUDINARY_BACKUP_API_KEY: '999',
+    CLOUDINARY_BACKUP_API_SECRET: 'topsecret'
+  };
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, method: init.method || 'GET' });
+    if (init.method === 'HEAD') {
+      const denied = url.includes('/primary-cloud/');
+      return { ok: !denied, status: denied ? 401 : 200, headers: { get: k => (denied && k === 'x-cld-error' ? 'ACL deny' : null) } };
+    }
+    const cloud = url.includes('/primary-cloud/') ? 'primary-cloud' : 'backup-cloud';
+    return jsonRes({ secure_url: `https://res.cloudinary.com/${cloud}/image/upload/v1/x.jpg`, public_id: 'x' });
+  };
+  const res = await uploadToCloudinaryWithFailover({ file: 'data:image/jpeg;base64,AAA', env, fetchImpl, logger: { warn: () => {} } });
+  assert.equal(res.accountId, 'backup');
+  assert.equal(res.url.includes('backup-cloud'), true);
+  assert.equal(getOrderedCloudinaryAccounts(env)[0].id, 'backup');
+
+  // Con solo la cuenta bloqueada como opción, se usa igual (no hay a dónde pasar).
+  const second = await uploadToCloudinaryWithFailover({ file: 'data:image/jpeg;base64,BBB', env, fetchImpl, logger: { warn: () => {} } });
+  assert.equal(second.accountId, 'backup');
 });
 
 test('quota error fails over to signed backup and puts primary on cooldown', async () => {
@@ -119,7 +149,7 @@ test('quota error fails over to signed backup and puts primary on cooldown', asy
     logger: { warn: () => {} }
   });
   assert.equal(second.accountId, 'backup');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.filter(c => c.fd).length, 3);
 });
 
 test('per-file size error does not trigger failover or cooldown', async () => {

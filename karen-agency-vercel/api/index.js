@@ -62,7 +62,9 @@ import {
   ensureAgencyDriveClientFolders,
   resolveTargetFolderKey,
   createResumableDriveUploadSession,
-  cleanupExpiredAgencyDriveFiles
+  cleanupExpiredAgencyDriveFiles,
+  ensurePublicPublishFolder,
+  cleanupPublicPublishFolder
 } from './_shared/agency-drive.mjs';
 import { parseAvatarPhrasesHeader, cleanAvatarPhrases } from './_shared/content-performance.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
@@ -5416,6 +5418,42 @@ app.post('/api/agency/admin/drive/upload-session', async (req, res) => {
     res.json({ success: true, ...out, folderKey: clientId ? folderKey : 'shared_reutilizable' });
   } catch (error) {
     res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida al Google Drive de la agencia.' });
+  }
+});
+
+// Subida a la carpeta pública de Drive: el puente local sube ahí lo que va a publicar y le pasa el link a Instagram
+// (reemplaza a Cloudinary cuando está bloqueado). Devuelve una sesión de subida directa a Google.
+let publicDriveCleanupAt = 0;
+app.post('/api/agency/admin/drive/public-upload-session', async (req, res) => {
+  try {
+    const mimeType = String(req.body?.mimeType || '').trim().toLowerCase();
+    if (!/^(image|video)\/[a-z0-9.+-]+$/.test(mimeType)) {
+      return res.status(400).json({ success: false, error: 'Solo se pueden subir fotos o videos.' });
+    }
+    const db = await readDB();
+    const accessToken = await getAgencyDriveAccessToken(db);
+    if (!accessToken) {
+      return res.status(409).json({ success: false, error: 'Todavía no conectaste el Google Drive de la agencia.' });
+    }
+    const hadFolder = db.settings?.agencyDrive?.publicFolderId;
+    const hadShared = db.settings?.agencyDrive?.publicFolderShared;
+    const folderId = await ensurePublicPublishFolder(accessToken, db);
+    if (folderId !== hadFolder || !hadShared) await saveDB(db);
+    // Limpieza de lo viejo como mucho cada 30 min (no demora cada subida)
+    let cleaned = 0;
+    if (Date.now() - publicDriveCleanupAt > 30 * 60 * 1000) {
+      publicDriveCleanupAt = Date.now();
+      try { cleaned = (await cleanupPublicPublishFolder(accessToken, folderId, { maxFiles: 20 })).deleted; } catch {}
+    }
+    const out = await createResumableDriveUploadSession(accessToken, {
+      folderId,
+      name: String(req.body?.name || 'archivo').replace(/[\\/]+/g, '_'),
+      mimeType,
+      fileSize: Number(req.body?.size || 0)
+    });
+    res.json({ success: true, ...out, cleaned });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida pública a Google Drive.' });
   }
 });
 

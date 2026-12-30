@@ -23,6 +23,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { geminiTextModels, shouldTryNextModel } from './gemini-models.mjs';
+import { rulesText, momentRanges, shapeEpisode } from './cartoon-script-rules.mjs';
 
 const execFileAsync = promisify(execFile);
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -65,14 +66,22 @@ export function normalizeStory(raw) {
     idioma: String(s.idioma || 'español latino neutro'),
     formato: s.formato === '16:9' ? '16:9' : '9:16',
     resolucion,
+    ...(s.logline ? { logline: String(s.logline).trim().slice(0, 300) } : {}),
     personajes: (Array.isArray(s.personajes) ? s.personajes : []).slice(0, 4).map(p => ({
+      ...(p?.id ? { id: String(p.id).slice(0, 80) } : {}),
       nombre: String(p?.nombre || '').trim(),
       descripcion: String(p?.descripcion || '').trim(),
+      ...(p?.filename ? { filename: path.basename(String(p.filename)) } : {}),
       imagenes: (Array.isArray(p?.imagenes) ? p.imagenes : []).map(String).slice(0, 3)
     })).filter(p => p.nombre),
     escenas: escenas.map((e, i) => {
       if (!String(e?.accion || '').trim()) throw new Error(`La escena ${i + 1} no tiene "accion".`);
+      const enEscena = (Array.isArray(e?.enEscena) ? e.enEscena : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 4);
       return {
+        ...(e?.lugar ? { lugar: String(e.lugar).trim().slice(0, 300) } : {}),
+        ...(enEscena.length ? { enEscena } : {}),
+        ...(e?.causa ? { causa: String(e.causa).trim().slice(0, 240) } : {}),
+        ...(e?.fin ? { fin: String(e.fin).trim().slice(0, 300) } : {}),
         accion: String(e.accion).trim(),
         narracion: String(e?.narracion || '').trim(),
         dialogo: String(e?.dialogo || '').trim(),
@@ -96,18 +105,26 @@ export function estimateCost(story) {
 /** Texto de la escena k: biblia fija (estilo + personajes) + lo que pasa + audio. */
 export function scenePrompt(story, k, { hasPrevFrame = false, refNames = [] } = {}) {
   const e = story.escenas[k];
-  const cast = story.personajes.map(p => `${p.nombre}: ${p.descripcion}`).join(' | ');
+  // Solo los que están en esta escena: si se nombra a todos, el generador los mete a todos en cuadro.
+  const presentes = new Set((e.enEscena || []).map(x => x.toLowerCase()));
+  const enCuadro = story.personajes.filter(p => presentes.has(p.nombre.toLowerCase()));
+  const elenco = enCuadro.length ? enCuadro : story.personajes;
+  const cast = elenco.map(p => `${p.nombre}: ${p.descripcion.replace(/\.\s*$/, '')}`).join(' | ');
+  const antes = k > 0 ? story.escenas[k - 1].fin : '';
   const lines = [
     `Estilo visual (igual en todo el video): ${story.estilo}. ${story.formato === '16:9' ? 'Video horizontal' : 'Video vertical'} de dibujos animados.`,
-    cast ? `Personajes (mismo diseño, colores y ropa en todas las escenas): ${cast}.` : '',
+    cast ? `Personajes (mismo diseño, colores y ropa en todas las escenas): ${cast}.${enCuadro.length ? ' Nadie más en cuadro.' : ''}` : '',
+    e.lugar ? `Lugar (el mismo decorado durante toda la escena): ${e.lugar}.` : '',
     refNames.length ? `Las imágenes de referencia muestran a: ${refNames.join(', ')}. Mantené exactamente ese diseño.` : '',
-    hasPrevFrame ? 'La última imagen es el cuadro final de la escena anterior: arrancá desde ahí, manteniendo exactamente el MISMO encuadre, distancia de cámara, tamaño de los personajes, posición, ropa y luz (prohibido saltar de primer plano a plano general o cambiar de ángulo de golpe).' : '',
+    hasPrevFrame ? 'La última imagen es el cuadro final de la escena anterior: arrancá desde ahí con el MISMO encuadre, posición, ropa y luz. Si la cámara cambia, que se mueva de forma continua desde ese cuadro (prohibido cortar o cambiar de ángulo de golpe).' : '',
+    antes ? `Cómo venía: ${antes}` : '',
     `Escena ${k + 1} de ${story.escenas.length}: ${e.accion}`,
+    e.fin ? `Último cuadro de esta escena: ${e.fin}` : '',
     e.plano ? `Plano: ${e.plano}.` : '',
     e.camara ? `Cámara: ${e.camara}.` : '',
     e.iluminacion ? `Iluminación: ${e.iluminacion}.` : '',
     e.narracion ? `Voz en off de narrador cálido, en ${story.idioma}, dice: "${e.narracion}"` : '',
-    e.dialogo ? `Diálogo en ${story.idioma}, con labios sincronizados: ${e.dialogo}` : '',
+    e.dialogo ? `Diálogo en ${story.idioma}, con labios sincronizados (cada frase la dice SOLO el personaje nombrado): ${e.dialogo}` : '',
     !e.narracion && !e.dialogo ? 'Sin voces: solo música y efectos de sonido.' : 'Música de fondo suave y efectos de sonido acordes.',
     e.sonido ? `Sonidos: ${e.sonido}.` : '',
     'Sin textos, subtítulos, logos ni marcas de agua en pantalla.'
@@ -314,7 +331,7 @@ export const STORY_HOOKS = [
   'pregunta: arranca con una pregunta que el espectador responde mentalmente',
   'contraintuitivo: el personaje hace lo contrario de lo esperado',
   'micro-historia: empieza en el medio de la acción, en el peor momento',
-  'antes y después: muestra el final sorprendente primero y vuelve atrás'
+  'desafío: alguien promete en voz alta algo difícil y empieza a hacerlo'
 ];
 
 export function storyWriterPrompt(idea, { escenas = 6, gancho, duracion = 0 } = {}) {
@@ -334,18 +351,20 @@ Respondé SOLO JSON con esta forma:
 
 /** Reel corto: 2-3 clips de duración fija que, unidos, cuentan una historia completa (para Google Flow). */
 function reelWriterPrompt(idea, { escenas, hook, duracion }) {
+  const r = momentRanges(duracion);
   return `Sos guionista de dibujos animados virales para Reels/TikTok/Shorts. Escribí una micro-historia muy llamativa.
 Idea: ${idea}
-Reglas:
+Reglas del guion (obligatorias):
+${rulesText()}
+Formato:
 - Exactamente ${escenas} escenas de ${duracion} segundos cada una (total ${escenas * duracion} s). Cada escena se genera por separado con IA de video y después se unen en un solo reel.
 - Escena 1: gancho visual en los primeros 2 segundos (${hook}). ${escenas > 2 ? 'Escena 2: complicación o giro sorpresa. ' : ''}Última escena: remate emotivo, gracioso o con moraleja que invite a comentar o compartir.
-- Cada escena tiene que entenderse sola y avanzar la historia: una sola acción clara, sin saltos de lugar dentro de la escena.
 - Máximo 2 personajes con diseño MUY concreto y fácil de repetir (especie, colores, ropa, un rasgo único). Nada de marcas ni personajes con copyright.
-- "accion": lo que se VE (lugar, movimiento, expresión). "plano": tipo de plano. "camara": movimiento de cámara. "iluminacion": luz y clima. "sonido": efectos y música.
+- "logline": la historia en una frase. "momentos": 3 textos, lo que se VE en ${r[0]} s, ${r[1]} s y ${r[2]} s. "lugar": el mismo texto en todas las escenas. "enEscena": quiénes se ven. "fin": cómo queda el último cuadro. "plano": tipo de plano. "camara": movimiento de cámara. "iluminacion": luz y clima. "sonido": efectos y música.
 - "narracion": máximo ${Math.round(duracion * 2)} palabras (se tiene que poder decir en ${duracion} s). "dialogo": opcional, "Nombre: frase" cortita.
 - Español latino neutro, apto para todo público.
 Respondé SOLO JSON con esta forma:
-{"titulo":"","estilo":"","personajes":[{"nombre":"","descripcion":""}],"escenas":[{"accion":"","plano":"","camara":"","iluminacion":"","sonido":"","narracion":"","dialogo":"","duracion":${duracion}}],"caption":"","hashtags":[]}`;
+{"titulo":"","logline":"","estilo":"","personajes":[{"nombre":"","descripcion":""}],"escenas":[{"lugar":"","enEscena":[""],"momentos":["","",""],"fin":"","plano":"","camara":"","iluminacion":"","sonido":"","narracion":"","dialogo":"","duracion":${duracion}}],"caption":"","hashtags":[]}`;
 }
 
 /** Pide a Gemini (texto) un JSON y lo devuelve ya parseado; prueba los modelos disponibles en orden. */
@@ -378,7 +397,7 @@ export async function askGeminiJson(prompt, { apiKey, temperature = 0.9, systemI
 
 /** Ajusta lo que devolvió el guionista: cantidad de escenas y duración fija. */
 export function fitStory(raw, { escenas, duracion }) {
-  const story = normalizeStory(raw);
+  const story = normalizeStory(duracion ? shapeEpisode(raw, clampDuration(duracion)) : raw);
   if (duracion) story.escenas = story.escenas.slice(0, escenas).map(e => ({ ...e, duracion: clampDuration(duracion) }));
   return story;
 }

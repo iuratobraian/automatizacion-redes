@@ -187,7 +187,7 @@ export function mountCartoonStudio(app, ctx) {
     if (!personaje) return res.status(409).json({ success: false, error: 'Primero elegí el personaje del cliente.' });
     const apiKey = needKey(res); if (!apiKey) return;
     try {
-      const ideas = await suggestSeries({ nicho: str(nicheOf(client), 120), personaje, elenco: castFor(personaje) }, { apiKey });
+      const ideas = await suggestSeries({ client, nicho: str(nicheOf(client), 120), personaje, elenco: castFor(personaje) }, { apiKey });
       // Se guardan las biblias propuestas: al elegir una serie, se le pega su biblia aunque el panel mande solo título y premisa
       store.update(d => { entry(d, client.id).sugerenciasSerie = ideas.map(i => ({ titulo: i.titulo, biblia: i.biblia })).slice(0, 5); });
       res.json({ success: true, ideas });
@@ -238,7 +238,7 @@ export function mountCartoonStudio(app, ctx) {
     const serie = (c.series || []).find(s => s.id === req.body?.serieId) || null;
     const apiKey = needKey(res); if (!apiKey) return;
     const anteriores = (c.historias || []).filter(h => !serie || h.serieId === serie.id).map(h => ({ titulo: h.story?.titulo }));
-    try { res.json({ success: true, ideas: await suggestStories({ nicho: str(nicheOf(client), 120), personaje: c.personaje.elegido, serie, anteriores }, { apiKey }) }); }
+    try { res.json({ success: true, ideas: await suggestStories({ client, nicho: str(nicheOf(client), 120), personaje: c.personaje.elegido, serie, anteriores }, { apiKey }) }); }
     catch (err) { res.status(502).json({ success: false, error: err.message }); }
   });
 
@@ -259,7 +259,7 @@ export function mountCartoonStudio(app, ctx) {
     // Series viejas sin biblia: se completa una sola vez (deseo, defecto, obstáculo, muletilla, arco de temporada)
     if (serie && !hasBible(serie)) {
       try {
-        const biblia = await writeSeriesBible({ nicho: str(nicheOf(client), 120), personaje, serie, elenco }, { apiKey });
+        const biblia = await writeSeriesBible({ client, nicho: str(nicheOf(client), 120), personaje, serie, elenco }, { apiKey });
         if (biblia.deseo || biblia.obstaculo) {
           serie.biblia = biblia;
           store.update(d => { const s = (entry(d, clientId).series || []).find(x => x.id === serie.id); if (s) s.biblia = biblia; });
@@ -268,9 +268,9 @@ export function mountCartoonStudio(app, ctx) {
       } catch (err) { log(`🎬 Showrunner: no pude completar la biblia de "${serie.titulo}": ${err.message}`); }
     }
     const aprendizaje = cartoonLearningBlock((c.historias || []).filter(h => !serie || h.serieId === serie.id).map(h => withPublication(client, h)));
-    const { story, resumen, conflicto, plan, revision } = await writeEpisode({ nicho: str(nicheOf(client), 120), personaje, serie, anteriores, capitulo, idea, escenas, duracion: 10, elenco, aprendizaje }, { apiKey });
+    const { story, resumen, conflicto, plan, revision, calidad } = await writeEpisode({ client, nicho: str(nicheOf(client), 120), personaje, serie, anteriores, capitulo, idea, escenas, duracion: 10, elenco, aprendizaje }, { apiKey });
     if (revision?.length) log(`🎬 Guion "${story.titulo}" (${clientId}) quedó con observaciones: ${revision.join(' · ')}`);
-    const historia = { id: newId('h'), idea, creada: new Date().toISOString(), estado: 'borrador', story, resumen, conflicto, plan, revision: revision || [], serieId: serie?.id || '', capitulo, puntos: 0, archivos: { clips: [] } };
+    const historia = { id: newId('h'), idea, creada: new Date().toISOString(), estado: 'borrador', story, resumen, conflicto, plan, revision: revision || [], calidad, serieId: serie?.id || '', capitulo, puntos: 0, archivos: { clips: [] } };
     store.update(d => {
       const e = entry(d, clientId);
       e.historias.unshift(historia);
@@ -448,7 +448,7 @@ export function mountCartoonStudio(app, ctx) {
     const preset = findCartoonPreset(c.personaje?.preseleccionadoId) || recommendPresetForClient(client);
     if (!preset) return null;
     store.update(d => { entry(d, clientId).propuestaIntentoAt = new Date().toISOString(); });
-    const ideas = await suggestSeries({ nicho: str(nicheOf(client), 120), personaje: preset, elenco: castFor(preset), cantidad: 1 }, { apiKey });
+    const ideas = await suggestSeries({ client, nicho: str(nicheOf(client), 120), personaje: preset, elenco: castFor(preset), cantidad: 1 }, { apiKey });
     const serie = ideas[0] || null;
     const propuesta = { personaje: { id: preset.id, nombre: preset.nombre }, serie, creada: new Date().toISOString(), estado: 'esperando-confirmacion' };
     store.update(d => { const e = entry(d, clientId); if (!e.personaje?.elegido) e.propuesta = propuesta; });
@@ -478,7 +478,7 @@ export function mountCartoonStudio(app, ctx) {
             try {
               // Si el dueño confirmó el personaje propuesto, se usa la serie que venía con la propuesta
               const prop = raw.propuesta?.personaje?.id && raw.propuesta.personaje.id === c.personaje.elegido.id ? raw.propuesta.serie : null;
-              const ideas = prop?.titulo ? [prop] : await suggestSeries({ nicho: str(nicheOf(client), 120), personaje: c.personaje.elegido, elenco: castFor(c.personaje.elegido) }, { apiKey });
+              const ideas = prop?.titulo ? [prop] : await suggestSeries({ client, nicho: str(nicheOf(client), 120), personaje: c.personaje.elegido, elenco: castFor(c.personaje.elegido) }, { apiKey });
               if (ideas.length) {
                 const serie = { id: newId('s'), titulo: ideas[0].titulo, premisa: ideas[0].premisa, tono: str(ideas[0].tono, 80), creada: new Date().toISOString(), activa: true, ...(ideas[0].biblia ? { biblia: ideas[0].biblia } : {}) };
                 store.update(x => {
@@ -504,6 +504,12 @@ export function mountCartoonStudio(app, ctx) {
         if (enMarcha || semana >= c.porSemana || (d.saldo?.puntos != null && d.saldo.puntos < costo)) continue;
         try {
           const h = await writeNextEpisode(clientId, {});
+          if (h.calidad?.aprobado === false) {
+            // No se gastan puntos en un guion que no se entiende: queda como borrador para que el dueño lo corrija, lo genere igual o lo borre.
+            store.update(x => { const hh = entry(x, clientId).historias.find(y => y.id === h.id); if (hh) { hh.auto = true; hh.avisos = ['El automático frenó este guion: editalo, generalo igual o borralo para que siga con otro.']; } });
+            log(`🎨 Auto ${clientId}: "${h.story.titulo}" no pasó la revisión y quedó para revisar (no se gastaron puntos).`);
+            continue;
+          }
           store.update(x => { const hh = entry(x, clientId).historias.find(y => y.id === h.id); if (hh) { hh.estado = 'en-cola'; hh.encolada = new Date().toISOString(); hh.auto = true; } });
           log(`🎨 Auto ${clientId}: escribí "${h.story.titulo}" y lo mandé a Flow.`);
           kick();

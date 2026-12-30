@@ -14,6 +14,29 @@ const RATE_ERROR_RE = /rate.?limit|too many requests|enhance your calm|throttl/i
 // Estado en memoria por cloudName → { until: number, reason: string }
 const exhaustedAccounts = new Map();
 
+// Una cuenta puede seguir ACEPTANDO subidas y negarse a SERVIRLAS (Cloudinary responde 401 "ACL deny" al pedir la
+// imagen). La subida "sale bien", el relevo nunca salta y las piezas quedan con enlaces muertos. Por eso, si hay
+// otra cuenta, se comprueba que lo recién subido se pueda ver; el resultado bueno se recuerda un rato.
+const DELIVERY_OK_TTL_MS = 15 * 60 * 1000;
+const DELIVERY_BLOCK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const deliveryOkUntil = new Map();
+
+async function deliveryBlockReason(cloudName, url, fetchImpl) {
+  if (Date.now() < (deliveryOkUntil.get(cloudName) || 0)) return '';
+  try {
+    const res = await fetchImpl(url, { method: 'HEAD' });
+    const status = Number(res?.status || 0);
+    const cldError = String(res?.headers?.get?.('x-cld-error') || '');
+    if ((status === 401 || status === 403) && (!cldError || /deny|disabled|blocked|suspend/i.test(cldError))) {
+      return `Cloudinary no deja ver lo subido (${status}${cldError ? `: ${cldError}` : ''})`;
+    }
+    if (status >= 200 && status < 400) deliveryOkUntil.set(cloudName, Date.now() + DELIVERY_OK_TTL_MS);
+  } catch {
+    // Sin red para comprobar: no castigamos la cuenta.
+  }
+  return '';
+}
+
 function clean(v) {
   return String(v || '').trim();
 }
@@ -64,6 +87,12 @@ export function isCloudinaryAccountExhausted(cloudName) {
 
 export function resetCloudinaryCooldowns() {
   exhaustedAccounts.clear();
+  deliveryOkUntil.clear();
+}
+
+/** Interruptor general: con CLOUDINARY_DISABLED=1 no se sube nada a Cloudinary (se usa el disco y Google Drive). */
+export function isCloudinaryDisabled(env = process.env) {
+  return /^(1|true|si|sí|yes)$/i.test(String(env?.CLOUDINARY_DISABLED || '').trim());
 }
 
 export function hasPartialBackupConfig(env = process.env) {
@@ -222,6 +251,9 @@ export async function uploadToCloudinaryWithFailover({
   fetchImpl = globalThis.fetch,
   logger = console
 } = {}) {
+  if (isCloudinaryDisabled(env)) {
+    return { url: null, error: 'Cloudinary está apagado (CLOUDINARY_DISABLED=1).', status: 0, attemptedAccounts: [], disabled: true };
+  }
   const ordered = getOrderedCloudinaryAccounts(env);
   if (!ordered.length) {
     return { url: null, error: 'No hay cuentas de Cloudinary configuradas.', status: 0, attemptedAccounts: [] };
@@ -237,6 +269,31 @@ export async function uploadToCloudinaryWithFailover({
     const hasNext = i < ordered.length - 1;
     attemptedAccounts.push(account.id);
 
+    const success = async (data, mode) => {
+      if (hasNext) {
+        const blocked = await deliveryBlockReason(account.cloudName, data.secure_url, fetchImpl);
+        if (blocked) {
+          markCloudinaryAccountExhausted(account.cloudName, blocked, DELIVERY_BLOCK_COOLDOWN_MS);
+          logger?.warn?.(`[Cloudinary] Cuenta "${account.id}" (${account.cloudName}): ${blocked}. Pasando a respaldo...`);
+          lastError = blocked;
+          lastStatus = 401;
+          return null;
+        }
+      }
+      return {
+        url: data.secure_url,
+        publicId: data.public_id || '',
+        bytes: data.bytes || null,
+        duration: data.duration || null,
+        resourceType: rType,
+        cloudName: account.cloudName,
+        accountId: account.id,
+        authMode: mode,
+        provider: 'cloudinary',
+        usedBackup: account.id !== 'primary'
+      };
+    };
+
     try {
       const fd = new FormData();
       if (filename && typeof Blob !== 'undefined' && file instanceof Blob) {
@@ -250,18 +307,9 @@ export async function uploadToCloudinaryWithFailover({
       const res = await fetchImpl(endpoint, { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.secure_url) {
-        return {
-          url: data.secure_url,
-          publicId: data.public_id || '',
-          bytes: data.bytes || null,
-          duration: data.duration || null,
-          resourceType: rType,
-          cloudName: account.cloudName,
-          accountId: account.id,
-          authMode: authMode.mode,
-          provider: 'cloudinary',
-          usedBackup: account.id !== 'primary'
-        };
+        const out = await success(data, authMode.mode);
+        if (out) return out;
+        continue;
       }
 
       const status = Number(res.status || 0);
@@ -285,18 +333,9 @@ export async function uploadToCloudinaryWithFailover({
         const res2 = await fetchImpl(endpoint, { method: 'POST', body: fdSigned });
         const data2 = await res2.json().catch(() => ({}));
         if (res2.ok && data2?.secure_url) {
-          return {
-            url: data2.secure_url,
-            publicId: data2.public_id || '',
-            bytes: data2.bytes || null,
-            duration: data2.duration || null,
-            resourceType: rType,
-            cloudName: account.cloudName,
-            accountId: account.id,
-            authMode: 'signed',
-            provider: 'cloudinary',
-            usedBackup: account.id !== 'primary'
-          };
+          const out = await success(data2, 'signed');
+          if (out) return out;
+          continue;
         }
         lastError = data2?.error?.message || lastError;
         lastStatus = Number(res2.status || lastStatus);

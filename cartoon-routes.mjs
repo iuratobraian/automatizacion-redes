@@ -139,13 +139,14 @@ export function resolveCastImages(story, elegido = null) {
   return { refNames, personajeImgs };
 }
 
-/** Lo que el bot de Flow recibe: un prompt completo por clip (estilo + personajes + escena). */
+/** Lo que el bot de Flow recibe: un prompt completo por clip (estilo + personajes + escena).
+ *  Con continuidad, las fotos del elenco van solo en el clip 1 (los demás parten del último cuadro), así que solo ahí se nombran. */
 export function planFromStory(story, { maxPuntosClip = 40, proyecto = '', personaje = '', personajeImg = '', personajeImgs = [], refNames = [], continuidad = false } = {}) {
   const imgs = [...new Set([personajeImg, ...(Array.isArray(personajeImgs) ? personajeImgs : [])].filter(Boolean))].slice(0, 3);
   const names = Array.isArray(refNames) && refNames.length ? refNames : (personaje ? [personaje] : []);
   return {
     titulo: story.titulo, formato: story.formato, resolucion: story.resolucion === '360p' ? '360p' : '720p',
-    clips: story.escenas.map((e, k) => ({ prompt: scenePrompt(story, k, { hasPrevFrame: continuidad && k > 0, refNames: names }), duracion: e.duracion })),
+    clips: story.escenas.map((e, k) => ({ prompt: scenePrompt(story, k, { hasPrevFrame: continuidad && k > 0, refNames: continuidad && k > 0 ? [] : names }), duracion: e.duracion })),
     unir: true, maxPuntosClip, proyecto, personaje, personajeImg: imgs[0] || '', personajeImgs: imgs, continuidad
   };
 }
@@ -500,6 +501,7 @@ export function mountCartoonRoutes(app, deps) {
         h.proyecto = '';
         if (h.estado === 'listo') h.estado = 'borrador';
       }
+      if (JSON.stringify(h.story) !== JSON.stringify(story)) { delete h.calidad; h.revision = []; } // la revisión era del guion anterior
       h.story = story;
       return h;
     });

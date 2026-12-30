@@ -7,6 +7,7 @@ import path from 'path';
 import { Readable } from 'stream';
 import { disabledLookIds } from '../avatar-looks.mjs';
 import { requestMirrorSoon } from '../cloud-media-mirror.mjs';
+import { localCopyForCloudUrl } from '../cloud-local-copy.mjs';
 import { findCloserByPhrase } from '../avatar-scenes.mjs';
 import { readAgencyDB, saveRawClientUploadFile, CLIENT_UPLOADS_DIR, saveAgencyDbChanges } from '../agency-manager.mjs';
 import { isGooglePhotosVideoUrl, readGooglePhotosAlbum } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
@@ -167,6 +168,11 @@ export function mountAdminMediaRoutes(app, deps) {
       }
       if (!upstream.ok) {
         clearTimeout(timer);
+        const local = /(^|\.)cloudinary\.com$/i.test(parsed.hostname) && /\/image\/upload\//i.test(parsed.pathname) ? localCopyForCloudUrl(parsed.toString(), { kind: 'image' }) : null;
+        if (local) {
+          res.setHeader('Cache-Control', 'private, max-age=300');
+          return res.sendFile(local);
+        }
         return res.status(upstream.status).json({ success: false, error: `Error trayendo archivo (${upstream.status})` });
       }
       const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
