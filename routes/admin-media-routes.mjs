@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { Readable } from 'stream';
 import { disabledLookIds } from '../avatar-looks.mjs';
-import { requestMirrorSoon } from '../cloud-media-mirror.mjs';
+import { requestMirrorSoon, localFileFor } from '../cloud-media-mirror.mjs';
 import { findCloserByPhrase } from '../avatar-scenes.mjs';
 import { readAgencyDB, saveRawClientUploadFile, CLIENT_UPLOADS_DIR, saveAgencyDbChanges } from '../agency-manager.mjs';
 import { isGooglePhotosVideoUrl, readGooglePhotosAlbum } from '../karen-agency-vercel/api/_shared/google-photos-media.mjs';
@@ -121,6 +121,36 @@ export function mountAdminMediaRoutes(app, deps) {
 
   const MEDIA_PROXY_HOSTS = /(^|\.)(googleusercontent\.com|drive\.google\.com|cloudinary\.com|cdninstagram\.com|fbcdn\.net|unsplash\.com|pixabay\.com)$/i;
 
+  // Si Cloudinary deja de entregar (cuenta bloqueada: 401), el panel muestra la copia que quedó en este disco.
+  // El link de Cloudinary no trae el nombre del archivo: se busca por su id (el último tramo, sin extensión).
+  let localCopyIndex = { at: 0, map: new Map() };
+  const cloudIdOf = (url) => String(url || '').match(/^https:\/\/res\.cloudinary\.com\/[^?#]*\/([^/?#]+?)(?:\.[a-z0-9]+)?(?:[?#].*)?$/i)?.[1] || '';
+  function localCopyForCloudUrl(url) {
+    if (!/\/image\/upload\//i.test(url)) return null; // miniaturas de video: no hay foto local que sirva
+    if (Date.now() - localCopyIndex.at > 120_000) {
+      const map = new Map();
+      const db = readAgencyDB();
+      const uploadsRoot = path.resolve(CLIENT_UPLOADS_DIR);
+      for (const c of db.clients || []) {
+        for (const u of c.uploads || []) {
+          if (u?.type === 'video' || !u?.filename) continue;
+          const file = path.resolve(uploadsRoot, String(c.id), path.basename(String(u.filename)));
+          if (!file.startsWith(uploadsRoot + path.sep)) continue;
+          for (const ref of [u.url, u.thumbnailUrl]) { const id = cloudIdOf(ref); if (id) map.set(id, file); }
+        }
+      }
+      for (const [key, v] of Object.entries(db.mediaMirror || {})) {
+        const id = cloudIdOf(v?.url);
+        if (!id || !/\.(jpe?g|png|webp|gif)$/i.test(key)) continue;
+        const file = localFileFor(key);
+        if (file) map.set(id, file);
+      }
+      localCopyIndex = { at: Date.now(), map };
+    }
+    const file = localCopyIndex.map.get(cloudIdOf(url));
+    return file && fs.existsSync(file) ? file : null;
+  }
+
   // Álbum de Google Fotos para la Fábrica: solo lista las fotos (no las guarda en el material del cliente)
   app.get('/api/agency/admin/google-photos/album', async (req, res) => {
     try {
@@ -167,6 +197,11 @@ export function mountAdminMediaRoutes(app, deps) {
       }
       if (!upstream.ok) {
         clearTimeout(timer);
+        const local = /(^|\.)cloudinary\.com$/i.test(parsed.hostname) ? localCopyForCloudUrl(parsed.toString()) : null;
+        if (local) {
+          res.setHeader('Cache-Control', 'private, max-age=300');
+          return res.sendFile(local);
+        }
         return res.status(upstream.status).json({ success: false, error: `Error trayendo archivo (${upstream.status})` });
       }
       const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
