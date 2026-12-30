@@ -17,6 +17,7 @@ import { importSyncedDb } from './bridge-sync-routes.mjs';
 import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache } from '../pc-roles.mjs';
 import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, normalizePcFleet, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
+import { myLanUrl } from '../peer-media.mjs';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
 const SYNC_EVERY_MS = Math.max(60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60_000);
@@ -82,6 +83,9 @@ function writeHeartbeat(patch = {}) {
     const done = nextDone(prev.working, working, prev.done);
     fleet.status[me] = { ...prev, lastSeenAt: new Date().toISOString(), host: myHostName(), working, done, ...patch };
     db.pcFleet = fleet;
+    // Dirección en la red de la casa: la otra PC la usa para traer los archivos que se crearon acá (peer-media.mjs)
+    const lan = myLanUrl();
+    if (lan) db.pcLan = { ...(db.pcLan || {}), [me]: { url: lan, at: new Date().toISOString() } };
   });
   forgetPcFleetCache();
 }

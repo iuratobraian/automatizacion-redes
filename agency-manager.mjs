@@ -12,6 +12,7 @@ import { callFreeLlmApi, extractJsonFromText, checkPromptInjectionWithGuard } fr
 import { classifyPrivateMessage } from './gemini-decisions.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
+import { stampChangedItems } from './db-change-stamps.mjs';
 
 async function callGeminiWithFallback({ apiKey, parts, temperature = 0.65, maxOutputTokens = 500, json = false, timeoutMs = 45_000 }) {
   if (!apiKey) return null;
@@ -1305,6 +1306,15 @@ function guardAgainstMassLoss(nextDb) {
   throw new Error(`Guardado rechazado: se perderían ${loss.lost} publicaciones de golpe (copia vieja de la base). La base actual quedó intacta.`);
 }
 
+/**
+ * Lo que cambió en esta PC lleva la hora actual (ver db-change-stamps.mjs): sin esto, la copia vieja de la otra
+ * PC empataba en fecha y ganaba al sincronizar. Llamarla solo con el candado tomado.
+ */
+function stampChangesAgainstDisk(nextDb) {
+  if (!fs.existsSync(AGENCY_DB_PATH)) return;
+  try { stampChangedItems(JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8')), nextDb); } catch {}
+}
+
 /** Escribe el archivo de forma atómica. Llamarla solo con el candado tomado. */
 function writeAgencyDbFile(serialized) {
   const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
@@ -1330,6 +1340,7 @@ export function saveAgencyDbChanges(base, working) {
     const merged = mergeAgencyDbChanges(base, working, fresh);
     compactAgencyDb(merged);
     guardAgainstMassLoss(merged);
+    stampChangesAgainstDisk(merged);
     writeAgencyDbFile(JSON.stringify(merged, null, 2));
     return merged;
   });
@@ -1338,8 +1349,7 @@ export function saveAgencyDbChanges(base, working) {
 export function saveAgencyDB(db) {
   if (db && db.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
   compactAgencyDb(db);
-  const serialized = JSON.stringify(db, null, 2);
-  withAgencyDbLock(() => { guardAgainstMassLoss(db); writeAgencyDbFile(serialized); });
+  withAgencyDbLock(() => { guardAgainstMassLoss(db); stampChangesAgainstDisk(db); writeAgencyDbFile(JSON.stringify(db, null, 2)); });
 }
 
 /**
@@ -1353,6 +1363,7 @@ export function updateAgencyDB(mutator) {
     const out = mutator(fresh);
     compactAgencyDb(fresh);
     guardAgainstMassLoss(fresh);
+    stampChangesAgainstDisk(fresh);
     writeAgencyDbFile(JSON.stringify(fresh, null, 2));
     return out;
   });

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { mountAgencyRoutes } from './agency-routes.mjs';
 import { DATA_DIR } from './agency-manager.mjs';
 import { pcAllows } from './pc-roles.mjs';
+import { peerMediaFallback } from './peer-media.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -50,11 +51,13 @@ app.use(express.urlencoded({ extended: true, limit: '150mb' }));
 // media/profiles (producciones de cada cliente) queda afuera: lo sirven las rutas con control de token.
 // Antes este estático iba primero y entregaba esos archivos a cualquiera en la red sin pedir sesión.
 const mediaStatic = express.static(path.join(__dirname, 'media'));
+const mediaFromPeer = peerMediaFallback('media');
 app.use('/media', (req, res, next) => {
   let rel;
   try { rel = path.posix.normalize(decodeURIComponent(req.path)); } catch { return res.status(400).end(); }
   if (/^\/*profiles(\/|$)/i.test(rel)) return next();
-  return mediaStatic(req, res, next);
+  // Lo que no está en este disco puede estar en la otra PC (peer-media.mjs)
+  return mediaStatic(req, res, err => (err ? next(err) : mediaFromPeer(req, res, next)));
 });
 
 // Primero se toma el puerto y recién después se montan las rutas y las colas. Antes, un segundo puente abierto por error

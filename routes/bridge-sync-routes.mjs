@@ -24,6 +24,7 @@ import {
   getPublicCloudinaryConfig, getCloudinaryAccounts, getOrderedCloudinaryAccounts, buildSignedUploadParams
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
+import { peerMediaFallback, mergePcLan } from '../peer-media.mjs';
 
 export function mountBridgeSyncRoutes(app, deps) {
   const {
@@ -304,7 +305,7 @@ export function mountBridgeSyncRoutes(app, deps) {
     }
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
-  }, express.static(CLIENT_UPLOADS_DIR));
+  }, express.static(CLIENT_UPLOADS_DIR), peerMediaFallback('uploads'));
   app.use('/media/profiles', (req, res, next) => {
     const token = getClientTokenFromReq(req) || String(req.query?.token || '').trim();
     const slug = path.basename(String(req.path || '').split('/')[1] || '');
@@ -314,7 +315,7 @@ export function mountBridgeSyncRoutes(app, deps) {
     }
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
-  }, express.static(PROFILE_MEDIA_ROOT));
+  }, express.static(PROFILE_MEDIA_ROOT), peerMediaFallback('profiles'));
 }
 
 /**
@@ -462,6 +463,8 @@ export function importSyncedDb(incomingDb) {
   // Qué PC hace cada tarea: gana la elección más nueva y la señal de vida más nueva de cada PC
   const mergedFleet = mergePcFleet(existing.pcFleet, incoming.pcFleet);
   if (mergedFleet) incomingRest.pcFleet = mergedFleet;
+  const mergedLan = mergePcLan(existing.pcLan, incoming.pcLan);
+  if (mergedLan) incomingRest.pcLan = mergedLan;
   saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
   return incoming.clients.length;
 }
