@@ -128,9 +128,43 @@ function fontLinks() {
     'Bebas+Neue',
     'Montserrat:wght@700;800',
     'Outfit:wght@600;800',
-    'Fraunces:ital,wght@0,700;1,700'
+    'Fraunces:ital,wght@0,700;1,700',
+    // Look «moderno»: las mismas familias libres del editor de plantillas
+    'Archivo:ital,wdth,wght@1,125,900',
+    'Anton',
+    'Rubik:ital,wght@1,900',
+    'Russo+One',
+    'Barlow:ital,wght@1,800'
   ];
   return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?${fams.map(f => `family=${f}`).join('&')}&display=swap" rel="stylesheet">`;
+}
+
+/* Look «moderno»: titulares de las fuentes nuevas, elegidos por rubro de la marca y la semilla. */
+const MODERN_HEADS = {
+  archivo: { family: '"Archivo", "Archivo Black", Impact, sans-serif', style: 'italic', weight: 900, stretch: '125%', upper: true },
+  anton: { family: '"Anton", Impact, sans-serif', style: 'normal', weight: 400, stretch: '100%', upper: true },
+  rubik: { family: '"Rubik", "Montserrat", sans-serif', style: 'italic', weight: 900, stretch: '100%', upper: true },
+  russo: { family: '"Russo One", "Montserrat", sans-serif', style: 'normal', weight: 400, stretch: '100%', upper: true },
+  barlow: { family: '"Barlow", "Montserrat", sans-serif', style: 'italic', weight: 800, stretch: '100%', upper: false }
+};
+const MODERN_BY_CATEGORY = {
+  'Pop & Impacto': ['archivo', 'anton', 'rubik'], 'Urbano & Brutalista': ['anton', 'archivo', 'russo'],
+  'Noche & Tech': ['russo', 'archivo', 'rubik'], 'Fintech & Pro': ['archivo', 'barlow', 'russo'],
+  'Océano & Fresco': ['barlow', 'archivo', 'rubik'], 'Belleza & Pastel': ['barlow', 'rubik', 'archivo'],
+  'Gastronomía & Cálido': ['rubik', 'barlow', 'anton'], 'Lujo & Premium': ['archivo', 'barlow', 'anton'],
+  'Cine & Orgánico': ['barlow', 'anton', 'archivo'], Editorial: ['archivo', 'barlow', 'anton']
+};
+export const SUB_STYLES = ['palabra-activa', 'caja-activa', 'de-a-dos', 'clasico'];
+export function modernHeadFor(brand = {}, seed = 0) {
+  const pool = MODERN_BY_CATEGORY[brand.category] || ['archivo', 'anton', 'barlow'];
+  return MODERN_HEADS[pool[Math.abs(Math.floor(Number(seed) || 0)) % pool.length]];
+}
+/** Texto legible sobre el color de acento (negro sobre acentos claros, blanco sobre oscuros). */
+function inkOn(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return '#ffffff';
+  const n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 160 ? '#111111' : '#ffffff';
 }
 
 export function sceneTotalDuration(scenes) {
@@ -167,7 +201,10 @@ export function buildSceneReelHtml(input = {}) {
   // Semilla de transiciones: cambia con «Otra versión» y con el texto, así dos reels no cortan igual
   let seed = Math.abs(Math.floor(Number(input.seed) || 0));
   for (const ch of scenes.map(sc => sc.caption || sc.type).join('|')) seed = (Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0);
-  const cfg = { width, height, duration, brand, scenes, handle, seed, subtitles: input.subtitles !== false, progress: input.progressBar !== false };
+  const look = input.look === 'clasico' ? 'clasico' : 'moderno';
+  const subStyle = SUB_STYLES.includes(input.subStyle) ? input.subStyle : (look === 'moderno' ? 'palabra-activa' : 'clasico');
+  const mh = look === 'moderno' ? modernHeadFor(brand, seed) : null;
+  const cfg = { width, height, duration, brand, scenes, handle, seed, subtitles: input.subtitles !== false, progress: input.progressBar !== false, look, subStyle, grain: look === 'moderno' && input.grain !== false };
 
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=${width}, initial-scale=1">
@@ -210,6 +247,23 @@ html,body{width:var(--w);height:var(--h);overflow:hidden;background:var(--bg);co
 .wm{position:absolute;left:0;right:0;bottom:calc(110px*var(--s));text-align:center;font-weight:800;font-size:calc(34px*var(--s));color:var(--soft);letter-spacing:.04em}
 .pg{position:absolute;left:calc(60px*var(--s));right:calc(60px*var(--s));bottom:calc(60px*var(--s));height:calc(8px*var(--s));border-radius:9px;background:rgba(127,127,127,.25);overflow:hidden}
 .pg i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+${mh ? `/* Look moderno */
+:root{--head:${mh.family};--on-accent:${inkOn(brand.accent)}}
+.ttl,.big,.stamp,.kw,.q-mark{font-style:${mh.style};font-weight:${mh.weight};font-stretch:${mh.stretch}}
+.ttl{letter-spacing:-.01em;line-height:.98;${mh.upper ? 'text-transform:uppercase;' : ''}}
+.ttl em{font-style:${mh.style};color:var(--on-accent);background:var(--accent);padding:0 .14em;border-radius:.1em;display:inline-block;transform:rotate(-2deg);box-shadow:0 calc(10px*var(--s)) calc(30px*var(--s)) rgba(0,0,0,.18)}
+.kw{color:var(--on-accent)}.pill{color:var(--on-accent)}
+.kin{font-family:var(--head);font-style:${mh.style};font-weight:${mh.weight};font-stretch:${mh.stretch};text-transform:uppercase;text-align:center;line-height:.95;letter-spacing:-.01em}
+.kin b{display:inline-block;color:var(--on-accent);background:var(--accent);padding:0 .12em;border-radius:.08em}
+.sub.ms-act span,.sub.ms-duo span{font-family:var(--head);font-style:${mh.style};font-weight:${mh.weight};font-stretch:${mh.stretch};text-transform:uppercase;color:#fff;-webkit-text-stroke:calc(9px*var(--s)) #000;paint-order:stroke fill;text-shadow:0 calc(6px*var(--s)) calc(18px*var(--s)) rgba(0,0,0,.45)}
+.sub.ms-act,.sub.ms-box{font-size:calc(78px*var(--s))}
+.sub.ms-act span.on{color:var(--accent)}
+.sub.ms-duo{font-size:calc(104px*var(--s))}
+.sub.ms-duo span.on{color:var(--accent)}
+.sub.ms-box span{font-family:var(--head);font-style:${mh.style};font-weight:${mh.weight};text-transform:uppercase}
+.sub.ms-box span.on{background:var(--accent);color:var(--on-accent);border-radius:calc(14px*var(--s));padding:0 calc(14px*var(--s))}
+.grain{position:absolute;inset:-20%;pointer-events:none;z-index:6;opacity:${brand.dark ? '.10' : '.07'};mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.leak{position:absolute;inset:0;pointer-events:none;z-index:5;opacity:0;mix-blend-mode:screen;background:linear-gradient(115deg,rgba(255,170,90,0) 20%,rgba(255,170,90,.75) 45%,rgba(255,230,180,.55) 55%,rgba(255,170,90,0) 80%)}` : ''}
 </style></head>
 <body><div id="stage" data-composition-id="reel" data-start="0" data-duration="${duration}" data-width="${width}" data-height="${height}"><div class="dots"></div>
 <div class="blob" id="b1" style="width:calc(620px*var(--s));height:calc(620px*var(--s));left:calc(-200px*var(--s));top:calc(120px*var(--s))"></div>
@@ -249,6 +303,40 @@ const B = {
     return { el, update(lt) {
       rows.forEach((r, i) => pop(r, (lt - 0.12 - i * 0.16) / 0.45, 60));
       if (em) { const p = clamp((lt - 0.3 - rows.length * 0.12) / 0.5, 0, 1); em.style.opacity = String(p); em.style.transform = 'translateY(' + (Math.sin(lt * 3.4) * 14 * S).toFixed(1) + 'px) rotate(' + (Math.sin(lt * 2.2) * 0.12).toFixed(3) + 'rad) scale(' + (0.4 + 0.6 * eb(p)).toFixed(3) + ')'; }
+    } };
+  },
+  // Palabras de impacto: frase corta que entra palabra por palabra, gigante, con la clave resaltada
+  kinetic(d, emoji) {
+    const el = mk('scene'); const z = mk('zone'); el.appendChild(z);
+    const words = String(d.text || (d.lines || []).join(' ') || '').split(/\\s+/).filter(Boolean).slice(0, 9);
+    const acc = String(d.accent || '').toLowerCase().split(/\\s+/).filter(Boolean);
+    const lines = []; let cur = [];
+    words.forEach(w => { cur.push(w); if (cur.join(' ').length > 9 || cur.length >= 2) { lines.push(cur); cur = []; } });
+    if (cur.length) lines.push(cur);
+    const maxC = Math.max(6, ...lines.map(l => l.join(' ').length));
+    const size = Math.min(210, 1500 / maxC);
+    let k = 0;
+    const spans = [];
+    lines.forEach(l => {
+      const row = mk('kin', null, 'font-size:' + px(size));
+      l.forEach((w, i) => {
+        const clean = w.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '');
+        const sp = document.createElement(acc.includes(clean) ? 'b' : 'span');
+        sp.textContent = w; sp.style.display = 'inline-block'; sp.style.opacity = '0'; sp.style.margin = '0 ' + px(10);
+        row.appendChild(sp); spans.push({ sp, i: k++ });
+      });
+      z.appendChild(row);
+    });
+    const em = emoji ? mk('', emoji, 'font-size:' + px(150) + ';opacity:0') : null; if (em) z.appendChild(em);
+    return { el, update(lt, dur) {
+      const step = Math.min(0.32, Math.max(0.16, (dur - 0.9) / Math.max(1, spans.length)));
+      spans.forEach(({ sp, i }) => {
+        const p = clamp((lt - 0.08 - i * step) / 0.22, 0, 1);
+        sp.style.opacity = String(p > 0 ? 1 : 0);
+        sp.style.transform = 'scale(' + (1.9 - 0.9 * eb(p)).toFixed(3) + ') rotate(' + ((1 - p) * (i % 2 ? 6 : -6)).toFixed(1) + 'deg)';
+        sp.style.filter = 'blur(' + ((1 - p) * 14 * S).toFixed(1) + 'px)';
+      });
+      if (em) pop(em, (lt - 0.2 - spans.length * step) / 0.4, 40);
     } };
   },
   counter(d, emoji) {
@@ -417,8 +505,25 @@ const built = CFG.scenes.map(s => {
   const r = { s, start: acc, end: acc + s.dur, o, words: (s.caption || '').split(/\\s+/).filter(Boolean) }; acc += s.dur; return r;
 });
 
+const SUBCLS = { 'palabra-activa': 'ms-act', 'de-a-dos': 'ms-duo', 'caja-activa': 'ms-box' }[CFG.subStyle] || '';
+if (SUBCLS) subEl.classList.add(SUBCLS);
 function drawSub(sc, lt) {
-  if (CFG.subtitles === false || !sc.words.length) { subEl.innerHTML = ''; return; }
+  if (CFG.subtitles === false || !sc.words.length || sc.s.type === 'kinetic') { subEl.innerHTML = ''; return; }
+  if (SUBCLS) {
+    // Estilos del pack de subtítulos: grupos de 3 (o de 2) palabras, la que se dice en color y con un salto
+    const total = Math.max(0.8, sc.s.dur - 0.6), n = sc.words.length;
+    const f = ((lt - 0.2) / total) * n, idx = clamp(Math.floor(f), -1, n - 1);
+    if (idx < 0) { subEl.innerHTML = ''; return; }
+    const g = SUBCLS === 'ms-duo' ? 2 : 3, from = Math.floor(idx / g) * g, to = Math.min(n, from + g);
+    const hop = Math.sin(clamp(f - idx, 0, 1) * Math.PI);
+    let html = '';
+    for (let i = from; i < to; i++) {
+      const on = i === idx;
+      html += '<span' + (on ? ' class="on"' : '') + ' style="opacity:' + (i <= idx ? 1 : 0.0) + ';transform:translateY(' + (on ? (-hop * 10 * S).toFixed(1) : 0) + 'px) scale(' + (on ? (1.08 + hop * 0.06).toFixed(3) : 1) + ')">' + esc(sc.words[i]) + '</span>';
+    }
+    subEl.innerHTML = html;
+    return;
+  }
   const total = Math.max(0.8, sc.s.dur - 0.6);
   const idx = clamp(Math.floor(((lt - 0.2) / total) * sc.words.length), -1, sc.words.length - 1);
   if (idx < 0) { subEl.innerHTML = ''; return; }
@@ -445,6 +550,8 @@ const TXS = (() => {
 const HARD_TX = { 'zoom-through': 1, spin: 1, glitch: 1, 'whip-blur': 1, 'push-zoom': 1 };
 const OV = 0.5;
 const flashEl = (() => { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.9),rgba(255,255,255,0) 65%);mix-blend-mode:screen;z-index:5'; document.getElementById('stage').appendChild(f); return f; })();
+const grainEl = CFG.grain ? (() => { const g = document.createElement('div'); g.className = 'grain'; document.getElementById('stage').appendChild(g); return g; })() : null;
+const leakEl = CFG.look === 'moderno' ? (() => { const g = document.createElement('div'); g.className = 'leak'; document.getElementById('stage').appendChild(g); return g; })() : null;
 const eio = x => { x = clamp(x, 0, 1); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 function txStyle(kind, p, role) {
   // role: 'out' (escena que se va) o 'in' (escena que entra); p = progreso 0..1 ya suavizado
@@ -509,6 +616,20 @@ function seekTo(t) {
     const settle = ai > 0 ? Math.exp(-(lt - OV) / 0.12) * Math.sin((lt - OV) * 26) * 0.012 : 0;
     active.o.el.style.transform = drift.trim() + (settle ? ' scale(' + (1 + settle).toFixed(4) + ')' : '');
     flashEl.style.opacity = '0';
+  }
+  if (grainEl) { const fr = Math.floor(t * 24); grainEl.style.transform = 'translate(' + (((fr * 37) % 100) - 50) * 0.3 * S + 'px,' + (((fr * 61) % 100) - 50) * 0.3 * S + 'px)'; }
+  if (leakEl) {
+    // Destello de luz cálida que cruza en cada corte (y al empezar)
+    const q = ai > 0 ? clamp(lt / (OV + 0.35), 0, 1) : clamp(lt / 0.9, 0, 1);
+    leakEl.style.opacity = (Math.sin(q * Math.PI) * (ai > 0 ? 0.55 : 0.35)).toFixed(3);
+    leakEl.style.transform = 'translateX(' + ((q * 2 - 1) * CFG.width * 0.9).toFixed(1) + 'px)';
+  }
+  if (CFG.look === 'moderno' && !inTx) {
+    // Cámara: golpe de zoom en el gancho y temblor cuando cae el sello
+    let extra = '';
+    if (ai === 0) extra = ' scale(' + (1 + 0.16 * Math.exp(-lt / 0.22)).toFixed(4) + ')';
+    if (active.s.type === 'stamp' && lt > 0.4) { const q = Math.exp(-7 * (lt - 0.4)); extra += ' translate(' + (Math.sin(lt * 100) * 16 * S * q).toFixed(1) + 'px,' + (Math.cos(lt * 83) * 11 * S * q).toFixed(1) + 'px)'; }
+    if (extra) active.o.el.style.transform += extra;
   }
   drawSub(active, lt);
   if (pgEl) pgEl.style.transform = 'scaleX(' + clamp(t / CFG.duration, 0, 1).toFixed(4) + ')';

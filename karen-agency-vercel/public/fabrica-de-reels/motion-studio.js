@@ -38,32 +38,55 @@
   ];
 
   const css = `
-  #motionStudio{width:min(1180px,calc(100% - 28px));max-height:calc(100vh - 28px);overflow:auto;padding:18px}
-  #motionStudio .ms-grid{display:grid;grid-template-columns:330px 1fr;gap:18px;margin-top:10px}
-  #motionStudio .ms-col{display:flex;flex-direction:column;gap:10px}
-  #motionStudio label.ms-l{font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.04em;text-transform:uppercase;display:block;margin-bottom:4px}
-  #motionStudio select,#motionStudio input[type=text],#motionStudio textarea{width:100%;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);border-radius:9px;padding:8px 10px;font:inherit;font-size:12.5px}
-  #motionStudio textarea{min-height:62px;resize:vertical}
-  #motionStudio .ms-fmt{display:flex;gap:6px;flex-wrap:wrap}
-  #motionStudio .ms-fmt button{flex:1 1 45%;padding:8px 6px;border-radius:9px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-  #motionStudio .ms-fmt button.on{background:var(--pink-soft);border-color:var(--pink);color:#fff}
+  #motionStudio{width:min(1240px,calc(100% - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:0;border:1px solid rgba(255,255,255,.08);border-radius:22px;background:radial-gradient(1200px 500px at 0% -10%,rgba(232,116,59,.16),transparent 60%),radial-gradient(900px 500px at 100% 0%,rgba(139,92,246,.16),transparent 55%),#111117;box-shadow:0 40px 120px rgba(0,0,0,.55);color-scheme:dark;--ink:#f4f4f5;--muted:#a1a1aa;--surface:#17171f;--surface-2:#1d1d27;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.14);color:#f4f4f5}
+  #motionStudio .secondary-btn{background:rgba(255,255,255,.06);color:#f4f4f5;border:1px solid rgba(255,255,255,.12);border-radius:11px}
+  #motionStudio .icon-btn{background:rgba(255,255,255,.08);color:#fff;border:0;border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer}
+  #motionStudio::backdrop{background:rgba(6,6,10,.62);backdrop-filter:blur(4px)}
+  #motionStudio .ms-top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:14px;padding:16px 20px;background:rgba(14,14,20,.72);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.07)}
+  #motionStudio .ms-top h3{margin:0;font-size:19px;letter-spacing:-.01em;font-weight:800;background:linear-gradient(90deg,#fff,#ffd3b8 60%,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #motionStudio .ms-tabs{display:flex;gap:6px;margin-left:auto;background:rgba(255,255,255,.05);padding:4px;border-radius:12px}
+  #motionStudio .ms-tabs button{border:0;background:none;color:var(--muted,#a1a1aa);font:inherit;font-size:12.5px;font-weight:700;padding:7px 14px;border-radius:9px;cursor:pointer}
+  #motionStudio .ms-tabs button.on{background:linear-gradient(135deg,#ff7a45,#e8743b 45%,#a855f7);color:#fff;box-shadow:0 6px 18px rgba(232,116,59,.35)}
+  #motionStudio .ms-body{padding:16px 20px 22px}
+  #motionStudio .ms-grid{display:grid;grid-template-columns:340px 1fr;gap:18px}
+  #motionStudio .ms-col{display:flex;flex-direction:column;gap:11px}
+  #motionStudio .ms-card{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:13px}
+  #motionStudio label.ms-l{font-size:10.5px;color:var(--muted);font-weight:800;letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:5px}
+  #motionStudio select,#motionStudio input[type=text],#motionStudio input[type=number],#motionStudio textarea{width:100%;background:rgba(0,0,0,.28);color:var(--ink);border:1px solid rgba(255,255,255,.1);border-radius:11px;padding:9px 11px;font:inherit;font-size:12.5px;transition:border-color .15s,box-shadow .15s}
+  #motionStudio select:focus,#motionStudio input:focus,#motionStudio textarea:focus{outline:0;border-color:#e8743b;box-shadow:0 0 0 3px rgba(232,116,59,.18)}
+  #motionStudio textarea{min-height:58px;resize:vertical}
+  #motionStudio .ms-fmt,#motionStudio .ms-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #motionStudio .ms-seg{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}
+  #motionStudio .ms-fmt button,#motionStudio .ms-seg button{padding:9px 6px;border-radius:11px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:transform .12s,background .15s}
+  #motionStudio .ms-fmt button:hover,#motionStudio .ms-seg button:hover{transform:translateY(-1px);background:rgba(255,255,255,.08)}
+  #motionStudio .ms-fmt button.on,#motionStudio .ms-seg button.on{background:linear-gradient(135deg,rgba(255,122,69,.9),rgba(168,85,247,.85));border-color:transparent;color:#fff;box-shadow:0 8px 22px rgba(232,116,59,.28)}
   #motionStudio .ms-row{display:flex;gap:8px;align-items:center}
+  #motionStudio .ms-go{flex:2;border:0;border-radius:13px;padding:12px;font:inherit;font-weight:800;font-size:14px;color:#fff;cursor:pointer;background:linear-gradient(135deg,#ff7a45,#e8743b 40%,#a855f7);background-size:200% 100%;box-shadow:0 12px 30px rgba(232,116,59,.35);transition:background-position .4s,transform .12s}
+  #motionStudio .ms-go:hover{background-position:100% 0;transform:translateY(-1px)}
   #motionStudio .ms-out{display:flex;flex-direction:column;gap:14px;min-width:0}
-  #motionStudio .ms-sec{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
-  #motionStudio .ms-sec h4{margin:0 0 8px;font-size:13px}
+  #motionStudio .ms-sec{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:14px;animation:msIn .35s ease both}
+  #motionStudio .ms-sec h4{margin:0 0 10px;font-size:13.5px;font-weight:800}
+  @keyframes msIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   #motionStudio .ms-reel{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
-  #motionStudio .ms-phone{width:270px;height:480px;border-radius:18px;overflow:hidden;border:1px solid var(--line-strong);background:#000;position:relative;flex:0 0 auto}
-  #motionStudio .ms-phone iframe{position:absolute;left:0;top:0;width:1080px;height:1920px;border:0;transform:scale(.25);transform-origin:0 0}
+  #motionStudio .ms-phone{width:270px;height:480px;border-radius:28px;overflow:hidden;border:6px solid #0b0b0f;outline:1px solid rgba(255,255,255,.14);background:#000;position:relative;flex:0 0 auto;box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.04)}
+  #motionStudio .ms-phone iframe{position:absolute;left:0;top:0;width:1080px;height:1920px;border:0;transform:scale(.2444);transform-origin:0 0}
+  #motionStudio .ms-phone.sm{width:150px;height:267px;border-width:4px;border-radius:18px}
+  #motionStudio .ms-phone.sm iframe{transform:scale(.1315)}
+  #motionStudio .ms-stories{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px}
+  #motionStudio .ms-stories .ms-slide{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:center;font-size:11px;color:var(--muted)}
   #motionStudio .ms-strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
   #motionStudio .ms-strip .ms-slide{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:center}
-  #motionStudio .ms-strip canvas{height:300px;width:auto;border-radius:10px;border:1px solid var(--line-strong);background:#fff}
+  #motionStudio .ms-strip canvas{height:300px;width:auto;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#fff;box-shadow:0 12px 30px rgba(0,0,0,.35)}
   #motionStudio .ms-story canvas{height:380px}
-  #motionStudio .ms-note{font-size:11.5px;color:var(--muted);line-height:1.5}
-  #motionStudio .ms-status{font-size:12px;color:var(--gold-light);min-height:16px}
+  #motionStudio .ms-note{font-size:11.5px;color:var(--muted);line-height:1.55}
+  #motionStudio .ms-status{font-size:12px;color:var(--gold-light,#ffd3b8);min-height:16px}
+  #motionStudio .ms-empty{display:grid;place-items:center;min-height:420px;border:1px dashed rgba(255,255,255,.12);border-radius:18px;text-align:center;padding:30px}
+  #motionStudio .ms-empty b{display:block;font-size:22px;margin-bottom:6px;background:linear-gradient(90deg,#fff,#ffd3b8);-webkit-background-clip:text;background-clip:text;color:transparent}
   @media(max-width:900px){#motionStudio .ms-grid{grid-template-columns:1fr}}
   `;
 
-  const state = { format: 'stories', seed: 1, plan: null, hfBase: null, scenesMod: null, busy: false, canvases: { carousel: [], stories: [] }, lastMp4: null, voiceoverAudio: null, recentBrands: loadRecentBrands(), customAccent: false, lastBrand: null };
+
+  const state = { format: 'stories', seed: 1, plan: null, hfBase: null, scenesMod: null, busy: false, canvases: { carousel: [], stories: [] }, lastMp4: null, voiceoverAudio: null, recentBrands: loadRecentBrands(), customAccent: false, lastBrand: null, look: 'moderno', subStyle: 'palabra-activa', sheets: 'plantillas', storyVideos: [] };
 
   const adminToken = () => { try { return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || ''; } catch { return ''; } };
   const api = (p, i = {}) => (window.__reelsLocalApiFetch ? window.__reelsLocalApiFetch(p, i) : fetch(p, i).then(res => ({ res, baseUrl: '' })));
@@ -172,23 +195,34 @@
     const dlg = document.createElement('dialog');
     dlg.id = 'motionStudio'; dlg.className = 'modal';
     dlg.innerHTML = `
-      <div class="modal-head"><h3>📱 Motion Studio · historias, feed y reels animados</h3><button id="msClose" type="button" class="icon-btn" aria-label="Cerrar">×</button></div>
-      <p class="ms-note" style="margin:0">Elegí un tema (o escribí el problema y la solución) y la Fábrica arma la historia <b>problema → solución</b> con gancho, datos, pasos y llamado a comentar una palabra. Reels con HyperFrames, carruseles 4:5 e historias 9:16.</p>
+      <div class="ms-top"><h3>🎞 Motion Studio</h3><span class="ms-note">historias, feed y reels animados</span>
+        <div class="ms-tabs" id="msTabs"><button type="button" data-t="crear" class="on">✨ Crear</button><button type="button" data-t="auto">🤖 Motion automático</button></div>
+        <button id="msClose" type="button" class="icon-btn" aria-label="Cerrar">×</button></div>
+      <div class="ms-body" id="msCrear">
       <div class="ms-grid">
         <div class="ms-col">
-          <div><label class="ms-l">Qué crear</label><div class="ms-fmt" id="msFmt">${FORMATS.map(f => `<button type="button" data-f="${f.id}">${f.label}</button>`).join('')}</div></div>
-          <div><label class="ms-l" for="msTopic">Tema</label><select id="msTopic">${topicOptions()}</select></div>
-          <div><label class="ms-l" for="msProblem">Problema (opcional · uno por línea)</label><textarea id="msProblem" placeholder="Ej.: Respondés tarde&#10;Perdés turnos"></textarea></div>
-          <div><label class="ms-l" for="msSolution">Solución (opcional · una por línea)</label><textarea id="msSolution" placeholder="Ej.: Confirmá 24 h antes&#10;Usá respuestas rápidas"></textarea></div>
-          <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msKw">Palabra clave</label><input id="msKw" type="text" maxlength="14" placeholder="Auto (GUIA, PLAN…)"></div>
-            <div style="flex:1"><label class="ms-l" for="msBrand">Estilo (50 disponibles)</label><div class="ms-row" style="gap:4px"><select id="msBrand" style="flex:1">${buildBrandOptionsHtml()}</select><button id="msRotateBrand" type="button" class="secondary-btn" title="Elegir otro estilo al azar" style="padding:7px 9px">🎲</button></div></div></div>
-          <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msHandle">@usuario</label><input id="msHandle" type="text" maxlength="40" placeholder="@tumarca"></div>
-            <div><label class="ms-l" for="msAccent">Color</label><input id="msAccent" type="color" value="#e8743b" style="width:44px;height:34px;border:0;background:none;padding:0"></div></div>
-          <div class="ms-row"><button id="msGen" type="button" class="primary-btn" style="flex:2">✨ Generar</button><button id="msAnother" type="button" class="secondary-btn" style="flex:1" title="Otra versión con la misma idea">🎲 Otra</button></div>
+          <div class="ms-card"><label class="ms-l">Qué crear</label><div class="ms-fmt" id="msFmt">${FORMATS.map(f => `<button type="button" data-f="${f.id}">${f.label}</button>`).join('')}</div></div>
+          <div class="ms-card ms-col">
+            <div><label class="ms-l" for="msScript">📄 Guion (el mismo de reels e historias)</label><select id="msScript"></select></div>
+            <div><label class="ms-l" for="msTopic">Tema</label><select id="msTopic">${topicOptions()}</select></div>
+            <div><label class="ms-l" for="msProblem">Problema (opcional · uno por línea)</label><textarea id="msProblem" placeholder="Ej.: Respondés tarde&#10;Perdés turnos"></textarea></div>
+            <div><label class="ms-l" for="msSolution">Solución (opcional · una por línea)</label><textarea id="msSolution" placeholder="Ej.: Confirmá 24 h antes&#10;Usá respuestas rápidas"></textarea></div>
+            <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msKw">Palabra clave</label><input id="msKw" type="text" maxlength="14" placeholder="Auto (GUIA, PLAN…)"></div>
+              <div style="flex:1"><label class="ms-l" for="msHandle">@usuario</label><input id="msHandle" type="text" maxlength="40" placeholder="@tumarca"></div></div>
+          </div>
+          <div class="ms-card ms-col">
+            <div><label class="ms-l">Look</label><div class="ms-seg" id="msLook"><button type="button" data-v="moderno">⚡ Moderno</button><button type="button" data-v="clasico">📰 Clásico</button></div></div>
+            <div><label class="ms-l">Subtítulos del reel</label><div class="ms-seg" id="msSubStyle"><button type="button" data-v="palabra-activa">Palabra activa</button><button type="button" data-v="caja-activa">Caja</button><button type="button" data-v="de-a-dos">De a dos</button><button type="button" data-v="clasico">Píldora</button></div></div>
+            <div><label class="ms-l">Láminas de feed e historias</label><div class="ms-seg" id="msSheets"><button type="button" data-v="plantillas">🖼 Plantillas modernas</button><button type="button" data-v="marca">🎨 Estilo de marca</button></div></div>
+            <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msBrand">Estilo (50)</label><div class="ms-row" style="gap:4px"><select id="msBrand" style="flex:1">${buildBrandOptionsHtml()}</select><button id="msRotateBrand" type="button" class="secondary-btn" title="Elegir otro estilo al azar" style="padding:7px 9px">🎲</button></div></div>
+              <div><label class="ms-l" for="msAccent">Color</label><input id="msAccent" type="color" value="#e8743b" style="width:44px;height:36px;border:0;background:none;padding:0"></div></div>
+          </div>
+          <div class="ms-row"><button id="msGen" type="button" class="ms-go">✨ Generar</button><button id="msAnother" type="button" class="secondary-btn" style="flex:1" title="Otra versión con la misma idea">🎲 Otra</button></div>
           <div class="ms-status" id="msStatus"></div>
         </div>
-        <div class="ms-out" id="msOut"><div class="ms-note">Pulsá <b>Generar</b> para ver el resultado.</div></div>
-      </div>`;
+        <div class="ms-out" id="msOut"><div class="ms-empty"><div><b>Tu contenido aparece acá</b><span class="ms-note">Elegí qué crear y pulsá <b style="display:inline;font-size:inherit">Generar</b>: reel con escenas animadas, historias animadas y carrusel con plantillas.</span></div></div></div>
+      </div></div>
+      <div class="ms-body" id="msAuto" style="display:none"></div>`;
     document.body.appendChild(dlg);
 
     const btn = document.createElement('button');
@@ -211,6 +245,20 @@
       if (!dlg.open) dlg.showModal();
     };
     $('msClose').onclick = () => dlg.close();
+    $('msTabs').onclick = e => {
+      const b = e.target.closest('button[data-t]'); if (!b) return;
+      document.querySelectorAll('#msTabs button').forEach(x => x.classList.toggle('on', x === b));
+      $('msCrear').style.display = b.dataset.t === 'crear' ? '' : 'none';
+      $('msAuto').style.display = b.dataset.t === 'auto' ? '' : 'none';
+      if (b.dataset.t === 'auto') window.MotionAutoPanel?.mount($('msAuto'));
+    };
+    $('msTopic').addEventListener('change', fillScripts);
+    $('msScript').onchange = () => {
+      const on = Boolean($('msScript').value);
+      ['msProblem', 'msSolution'].forEach(id => { $(id).disabled = on; $(id).style.opacity = on ? '.45' : ''; });
+    };
+    const seg = (id, key) => { $(id).onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; state[key] = b.dataset.v; syncSeg(); }; };
+    seg('msLook', 'look'); seg('msSubStyle', 'subStyle'); seg('msSheets', 'sheets');
     $('msFmt').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return; state.format = b.dataset.f; syncFmt(); };
     $('msGen').onclick = () => generate(false);
     $('msAnother').onclick = () => { state.seed += 1; generate(true); };
@@ -229,7 +277,32 @@
     syncFmt();
   }
 
-  function syncFmt() { document.querySelectorAll('#msFmt button').forEach(b => b.classList.toggle('on', b.dataset.f === state.format)); }
+  function syncFmt() { document.querySelectorAll('#msFmt button').forEach(b => b.classList.toggle('on', b.dataset.f === state.format)); syncSeg(); }
+  function syncSeg() {
+    [['msLook', 'look'], ['msSubStyle', 'subStyle'], ['msSheets', 'sheets']].forEach(([id, key]) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === state[key])));
+  }
+
+  /* Guiones: los reels abiertos en la Fábrica y los guardados en la biblioteca para el tema elegido. */
+  function scriptCandidates() {
+    const rows = (window.ReelsFactory?.getRows?.() || []).map((r, i) => ({ key: `row:${i}`, label: r.hook, script: r })).filter(x => String(x.label || '').trim());
+    const topic = $('msTopic')?.value;
+    const lib = (window.ReelsIdeaLibrary?.all?.() || []).filter(x => x.hook && (x.problem || x.solution || x.development));
+    const mine = lib.filter(x => x.topicId === topic || String(x.id || '').startsWith(`${topic}-`)).slice(0, 80)
+      .map(x => ({ key: `lib:${x.id}`, label: x.hook, script: x }));
+    return { rows, mine };
+  }
+  function fillScripts() {
+    const sel = $('msScript'); if (!sel) return;
+    const prev = sel.value;
+    const { rows, mine } = scriptCandidates();
+    state.scriptPool = new Map([...rows, ...mine].map(x => [x.key, x.script]));
+    const opt = x => `<option value="${x.key}">${String(x.label).replace(/[<&"]/g, '').slice(0, 70)}</option>`;
+    sel.innerHTML = '<option value="">🎲 Sin guion: armar desde el tema</option>'
+      + (rows.length ? `<optgroup label="🎬 Reels abiertos en la Fábrica (${rows.length})">${rows.map(opt).join('')}</optgroup>` : '')
+      + (mine.length ? `<optgroup label="📚 Guiones guardados de este tema (${mine.length})">${mine.map(opt).join('')}</optgroup>` : '');
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    sel.onchange?.();
+  }
 
   function prefill() {
     const h = $('handle')?.value || '';
@@ -237,6 +310,7 @@
     const ctxTopic = window.ReelsFactory?.getProject?.()?.clientContext?.topic;
     const t = ctxTopic || window.__reelsClientTopic;
     if (t && [...$('msTopic').options].some(o => o.value === t)) $('msTopic').value = t;
+    fillScripts();
   }
 
   const status = m => { const e = $('msStatus'); if (e) e.textContent = m || ''; };
@@ -287,7 +361,11 @@
       brandLabel: brandObj.label,
       brandCategory: brandObj.category,
       brand: state.customAccent ? { accent: $('msAccent').value } : {},
-      seed: state.seed
+      seed: state.seed,
+      script: state.scriptPool?.get($('msScript')?.value) || null,
+      look: state.look,
+      subStyle: state.subStyle,
+      sheets: state.sheets
     };
   }
 
@@ -303,8 +381,10 @@
       const want = f => state.format === f || state.format === 'pack';
 
       if (want('reel')) await renderReelSection(out, plan, o);
-      if (want('carousel')) renderStrip(out, 'carousel', '🖼 Carrusel de feed (1080×1350)', plan.carousel.slides, { format: 'feed' }, o);
-      if (want('stories')) renderStrip(out, 'stories', '📱 Historias en cadena (1080×1920)', plan.stories.frames, { format: 'story' }, o);
+      state.storyVideos = [];
+      if (want('stories')) await renderStoryMotion(out, plan, o);
+      if (want('carousel')) await renderStrip(out, 'carousel', '🖼 Carrusel de feed (1080×1350)', plan.carousel.slides, { format: 'feed' }, o);
+      if (want('stories')) await renderStrip(out, 'stories', '📱 Historias quietas (1080×1920)', plan.stories.frames, { format: 'story' }, o);
       renderCaption(out, plan);
       renderSchedulePanel(out, plan);
       const idx = (window.PostDesigner?.BRAND_IDS || []).indexOf(o.brandId);
@@ -321,7 +401,7 @@
     out.appendChild(sec);
     try {
       const mod = await loadScenesModule();
-      const html = mod.buildSceneReelHtml({ scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed, subtitles: subsOn(), width: 1080, height: 1920, isPreview: true });
+      const html = mod.buildSceneReelHtml({ scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed, look: o.look, subStyle: o.subStyle, subtitles: subsOn(), width: 1080, height: 1920, isPreview: true });
       const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.srcdoc = html;
       $('msPhone').appendChild(f);
     } catch (err) { $('msPhone').innerHTML = `<div class="ms-note" style="padding:14px">${err.message}</div>`; }
@@ -416,7 +496,7 @@
       const api = window.__reelsLocalApiFetch || ((p, i) => fetch(p, i).then(res => ({ res, baseUrl: '' })));
       const { res, baseUrl } = await api('/api/hyperframes/render', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ engine: 'scenes', scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed, subtitles: subsOn(), quality: '1080x1920@30', filename: `motion-${slug(plan.title.lines.join(' '))}` })
+        body: JSON.stringify({ engine: 'scenes', scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed, look: o.look, subStyle: o.subStyle, subtitles: subsOn(), quality: '1080x1920@30', filename: `motion-${slug(plan.title.lines.join(' '))}` })
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 202 && data.jobId) {
@@ -447,7 +527,55 @@
     if ($('msSchedPanel')) refreshSchedulePanelAvailability();
   }
 
-  function renderStrip(out, key, title, items, fmt, o) {
+  /* Plantillas del editor por rol (portada, lista, pasos, cierre…): se precargan fondo y fuente antes de dibujar. */
+  async function withTemplates(items, o) {
+    const EP = window.EditorPlantillas;
+    if (o.sheets !== 'plantillas' || !EP?.planCarouselTemplates) return items;
+    const toText = it => ({ ...it, headline: it.title || '', kicker: it.kind === 'step' ? `Paso ${it.n}` : '' });
+    const presetId = o.seed % 2 ? 'oscuro-dorado' : '';
+    const plan = EP.planCarouselTemplates(items.map(toText), { seed: o.seed, presetId });
+    await Promise.all(plan.map(p => Promise.all([EP.preload(p.templateId), EP.loadFont?.(EP.styleFor(p.templateId, { presetId }).font.id)])));
+    return items.map((it, i) => ({ ...it, templateId: plan[i].templateId, presetId }));
+  }
+
+  /* Historias animadas: cada historia es una escena corta del motor del reel (poll, lista, impacto, CTA). */
+  async function renderStoryMotion(out, plan, o) {
+    const frames = (plan.stories.frames || []).filter(f => f.scene);
+    if (!frames.length) return;
+    const sec = document.createElement('div'); sec.className = 'ms-sec';
+    sec.innerHTML = `<h4>🎞 Historias animadas · ${frames.length} en cadena</h4><div class="ms-stories" id="msStoryMotion"></div><div class="ms-row" style="margin-top:8px;flex-wrap:wrap"><button id="msStoryRender" type="button" class="secondary-btn accent">🎬 Renderizar historias en video</button><span class="ms-status" id="msStoryStatus"></span></div>`;
+    out.appendChild(sec);
+    let mod = null;
+    try { mod = await loadScenesModule(); } catch (err) { $('msStoryMotion').innerHTML = `<div class="ms-note">${err.message}</div>`; return; }
+    frames.forEach((f, i) => {
+      const w = document.createElement('div'); w.className = 'ms-slide';
+      const ph = document.createElement('div'); ph.className = 'ms-phone sm';
+      const fr = document.createElement('iframe'); fr.setAttribute('sandbox', 'allow-scripts');
+      fr.srcdoc = mod.buildSceneReelHtml({ scenes: [f.scene], brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed + i, look: o.look, subStyle: o.subStyle, subtitles: false, progressBar: false, width: 1080, height: 1920, isPreview: true });
+      ph.appendChild(fr); w.appendChild(ph);
+      const lab = document.createElement('span'); lab.textContent = `${i + 1}. ${f.scene.type}`; w.appendChild(lab);
+      $('msStoryMotion').appendChild(w);
+    });
+    $('msStoryRender').onclick = async () => {
+      const st = $('msStoryStatus'); const btn = $('msStoryRender'); btn.disabled = true;
+      state.storyVideos = [];
+      try {
+        for (let i = 0; i < frames.length; i++) {
+          st.textContent = `Renderizando historia ${i + 1}/${frames.length}…`;
+          const { res, baseUrl } = await api('/api/hyperframes/render', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ engine: 'scenes', scenes: [frames[i].scene], brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed + i, look: o.look, subStyle: o.subStyle, subtitles: false, progressBar: false, quality: '1080x1920@30', filename: `historia-${String(i + 1).padStart(2, '0')}-${slug(plan.title.lines.join(' '))}` }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.downloadUrl) throw new Error(data.error || 'No se pudo renderizar. ¿Está el puente local (5680)?');
+          state.storyVideos.push({ ...data, baseUrl: baseUrl || '' });
+          const a = document.createElement('a'); a.className = 'secondary-btn'; a.style.textDecoration = 'none'; a.href = `${baseUrl || ''}${data.downloadUrl}`; a.textContent = `⬇ ${i + 1}`;
+          $('msStoryMotion').children[i]?.appendChild(a);
+        }
+        st.textContent = `Listas ${frames.length} historias en video. «Programar las historias» ahora sube los videos.`;
+      } catch (err) { st.textContent = err.message; } finally { btn.disabled = false; }
+    };
+  }
+
+  async function renderStrip(out, key, title, items, fmt, o) {
+    items = await withTemplates(items, o);
     const sec = document.createElement('div'); sec.className = 'ms-sec' + (key === 'stories' ? ' ms-story' : '');
     sec.innerHTML = `<h4>${title}</h4><div class="ms-strip"></div><div class="ms-row" style="margin-top:8px"><button type="button" class="secondary-btn accent" data-zip>⬇ Descargar todo (.zip)</button><span class="ms-note">Cada lámina también se descarga con su botón.</span></div>`;
     out.appendChild(sec);
@@ -570,17 +698,21 @@
       const frames = plan.stories.frames || [];
       if (!canvases.length) throw new Error('Primero generá las historias.');
       s.textContent = `Subiendo y encadenando ${canvases.length} historia(s)…`;
-      for (let i = 0; i < canvases.length; i++) {
-        const blob = await canvasBlob(canvases[i]);
-        const up = await uploadMediaToClient(clientId, { filename: `historia-${String(i + 1).padStart(2, '0')}.png`, blob, type: 'image', targetFormat: 'story', notes: frames[i]?.title || '' });
+      const vids = state.storyVideos || [];
+      const useVideo = vids.length > 0;
+      const total = useVideo ? vids.length : canvases.length;
+      const motionFrames = useVideo ? frames.filter(f => f.scene) : frames;
+      for (let i = 0; i < total; i++) {
+        const blob = useVideo ? await (await api(vids[i].downloadUrl)).res.blob() : await canvasBlob(canvases[i]);
+        const up = await uploadMediaToClient(clientId, { filename: `historia-${String(i + 1).padStart(2, '0')}.${useVideo ? 'mp4' : 'png'}`, blob, type: useVideo ? 'video' : 'image', targetFormat: 'story', notes: motionFrames[i]?.title || '' });
         const whenIso = new Date(new Date(scheduledAt).getTime() + i * gapSec * 1000).toISOString();
         const post = await createClientPost(clientId, {
           type: 'story', caption: '', mediaUrl: up.upload.url, scheduledAt: whenIso, autoPublish: true, status: 'scheduled',
-          storyText: frames[i]?.title ? String(frames[i].title).slice(0, 140) : ''
+          storyText: motionFrames[i]?.title ? String(motionFrames[i].title).slice(0, 140) : ''
         });
         await approveClientPost(clientId, post.id);
       }
-      s.textContent = `${canvases.length} historia(s) programadas en cadena, separadas por ${gapSec}s, desde ${new Date(scheduledAt).toLocaleString()}.`;
+      s.textContent = `${total} historia(s) ${useVideo ? 'animadas ' : ''}programadas en cadena, separadas por ${gapSec}s, desde ${new Date(scheduledAt).toLocaleString()}.`;
       toast('Historias programadas en cadena');
     } catch (err) { s.textContent = err.message; }
   }
@@ -590,6 +722,7 @@
     const keyword = (String(row.cta || '').match(/["“']([A-ZÁÉÍÓÚÑ0-9]{3,16})["”']/i) || [])[1] || 'GUIA';
     const plan = window.MotionPlanner.plan({
       topicId,
+      script: row.hook ? row : null, // el guion del reel manda (gancho, problema, solución, pregunta, CTA)
       problem: [row.problem, row.development].filter(Boolean).join('\n') || row.reveal || row.hook || '',
       solution: [row.value, row.solution].filter(Boolean).join('\n') || row.reveal || '',
       keyword,

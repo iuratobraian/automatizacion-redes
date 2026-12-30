@@ -56,6 +56,20 @@
     ['manrope', 'Manrope (Sans Minimal)', 'Manrope,"Plus Jakarta Sans",sans-serif']
   ].map(([id, label, stack, extra = {}]) => ({ id, label, stack, ...extra }));
 
+  /* Fuentes del editor servidas localmente (editor-plantillas.js → assets/editor/fuentes). Las que ya estaban
+   * (Great Vibes, Allura, Dancing Script, Yellowtail, Kaushan Script, Caveat) no se repiten. */
+  const EP = window.EditorPlantillas;
+  if (EP?.FONTS) {
+    const have = new Set(fonts.map(f => f.id));
+    EP.FONTS.forEach(f => {
+      if (have.has(f.id)) return;
+      fonts.push({
+        id: f.id, label: `${f.label} (${f.script ? 'Cursiva' : 'Impacto'} · editor)`, stack: EP.fontStack(f.id),
+        weight: f.svgWeight >= 700 ? f.svgWeight : 400, ...(f.script ? { script: true, sizeBoost: 1.15 } : {})
+      });
+    });
+  }
+
   const LEGACY_FONT_ALIASES = {
     'satisfy': 'dancing-script',
     'mr-de-haviland': 'dancing-script',
@@ -138,7 +152,12 @@
     { id: 'float-handheld', label: 'Cámara en mano orgánica' },
     { id: 'pulse-zoom', label: 'Zoom rítmico al pulso' },
     { id: 'dutch-drift', label: 'Deriva inclinada editorial' },
-    { id: 'whip-enter', label: 'Impulso rápido de entrada' }
+    { id: 'whip-enter', label: 'Impulso rápido de entrada' },
+    { id: 'punch-in', label: '👊 Golpe de zoom (gancho)' },
+    { id: 'temblor', label: '💥 Temblor de impacto' },
+    { id: 'ken-burns-diag', label: '🎞️ Ken Burns diagonal' },
+    { id: 'zoom-borroso', label: '🌀 Zoom con desenfoque' },
+    { id: 'barrido', label: '💨 Barrido con desenfoque' }
   ];
 
   const sceneTransitions = [
@@ -176,6 +195,8 @@
     { id: 'slide-down', label: 'Deslizamiento abajo' },
     { id: 'spin-zoom', label: '🌀 Giro con zoom' },
     { id: 'light-leak', label: '🌅 Destello de luz cálida (Light Leak)' },
+    { id: 'tx-destello', label: '💥 Destello real (video, pack 05)' },
+    { id: 'tx-quemado', label: '🎞️ Quemado de película (video, pack 05)' },
     // Ya dibujadas por reel-renderer.js (antes quedaban ocultas como alias)
     { id: 'slide-right', label: 'Deslizamiento derecha' },
     { id: 'glitch-cut', label: '📺 Corte glitch' },
@@ -273,7 +294,11 @@
     { id: 'prism-flare', label: 'Destello prismático arcoíris' },
     { id: 'dust-scratches', label: 'Polvo y rayas vintage 16mm' },
     { id: 'aura-glow', label: 'Aura degradada en bordes' },
-    { id: 'grid-pulse', label: 'Retícula geométrica pulsante' }
+    { id: 'grid-pulse', label: 'Retícula geométrica pulsante' },
+    { id: 'tex-luz', label: '🌅 Luz cálida real (video)' },
+    { id: 'tex-destello', label: '✨ Destellos reales (video)' },
+    { id: 'tex-polvo', label: '🌫️ Polvo en el aire (video)' },
+    { id: 'tex-lente', label: '🔆 Reflejo de lente (video)' }
   ];
 
   const colorGrades = [

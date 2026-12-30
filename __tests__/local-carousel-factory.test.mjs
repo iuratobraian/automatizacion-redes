@@ -37,7 +37,7 @@ test('arma una carpeta de stock sin repetir fotos y la reconoce el director de c
     { id: 'pexels-5', url: 'https://img/5.jpg', width: 1080, height: 1920, tags: 'workspace' }
   ] });
   const client = { niche: 'marketing', uploads: [{ id: 'u', stockId: 'pexels-4' }], posts: [] };
-  const { items, groupId } = await buildStockCarouselFolder(client, { count: 5, env: { PEXELS_API_KEY: 'x' }, searchStockFn: fake, cloudflareFn: null, now: 1 });
+  const { items, groupId } = await buildStockCarouselFolder(client, { style: 'fotos', count: 5, env: { PEXELS_API_KEY: 'x' }, searchStockFn: fake, cloudflareFn: null, now: 1 });
   const ids = items.map(i => i.stockId);
   assert.ok(!ids.includes('pexels-2'));
   assert.ok(!ids.includes('pexels-4'));
@@ -51,7 +51,7 @@ test('arma una carpeta de stock sin repetir fotos y la reconoce el director de c
 test('usa Cloudflare primero: 4 imágenes, una por ángulo', async () => {
   const prompts = [];
   const cf = async ({ prompt, format }) => { prompts.push(prompt); assert.equal(format, 'carousel'); return { ok: true, item: { id: String(prompts.length), url: `/media/generated/cloudflare/x${prompts.length}.jpg`, model: 'flux' } }; };
-  const { items, source } = await buildStockCarouselFolder({ id: 'c', niche: 'marketing' }, { env: { CLOUDFLARE_ACCOUNT_ID: 'a', CLOUDFLARE_API_TOKEN: 'b' }, cloudflareFn: cf, now: 2 });
+  const { items, source } = await buildStockCarouselFolder({ id: 'c', niche: 'marketing' }, { style: 'fotos', env: { CLOUDFLARE_ACCOUNT_ID: 'a', CLOUDFLARE_API_TOKEN: 'b' }, cloudflareFn: cf, now: 2 });
   assert.equal(source, 'cloudflare');
   assert.equal(items.length, 4);
   assert.equal(new Set(prompts).size, 4);
@@ -60,12 +60,12 @@ test('usa Cloudflare primero: 4 imágenes, una por ángulo', async () => {
 
 test('si Cloudflare falla, cae al stock', async () => {
   const fake = async () => ({ ok: true, items: [1, 2, 3, 4].map(n => ({ id: `pexels-${n}`, url: `https://img/${n}.jpg`, width: 1080, height: 1920, tags: 'workspace' })) });
-  const { source, items } = await buildStockCarouselFolder({ niche: 'marketing' }, { env: { CLOUDFLARE_ACCOUNT_ID: 'a', CLOUDFLARE_API_TOKEN: 'b', PEXELS_API_KEY: 'x' }, cloudflareFn: async () => ({ ok: false }), searchStockFn: fake, now: 3 });
+  const { source, items } = await buildStockCarouselFolder({ niche: 'marketing' }, { style: 'fotos', env: { CLOUDFLARE_ACCOUNT_ID: 'a', CLOUDFLARE_API_TOKEN: 'b', PEXELS_API_KEY: 'x' }, cloudflareFn: async () => ({ ok: false }), searchStockFn: fake, now: 3 });
   assert.equal(source, 'stock');
   assert.ok(items.length >= 3);
 });
 
 test('sin claves de stock no arma nada', async () => {
-  const { items } = await buildStockCarouselFolder({ niche: 'x' }, { env: {}, cloudflareFn: null, searchStockFn: async () => ({ ok: true, items: [] }) });
+  const { items } = await buildStockCarouselFolder({ niche: 'x' }, { style: 'fotos', env: {}, cloudflareFn: null, searchStockFn: async () => ({ ok: true, items: [] }) });
   assert.equal(items.length, 0);
 });

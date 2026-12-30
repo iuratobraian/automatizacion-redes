@@ -12,6 +12,7 @@
  *     y numeración discreta (01 / 04 .. 04 / 04).
  */
 import sharp from 'sharp';
+import { renderTemplateSlide } from './editor-template-renderer.mjs';
 
 const SOBER_ACCENTS = new Set(['#C6E832', '#D8C39E', '#C96A4B', '#E4E4E7', '#94A3B8']);
 
@@ -85,8 +86,21 @@ export async function renderEditorialCarouselSlide({
   accentColor = '#D8C39E',
   textPosition = 'bottom',
   targetWidth = 1080,
-  targetHeight = 1350
+  targetHeight = 1350,
+  // Plantilla de fondo del editor (fabrica de reels/editor-plantillas.js): reemplaza a la foto
+  templateId = '',
+  fontId = '',
+  presetId = '',
+  role = '',
+  items = [],
+  cta = ''
 } = {}) {
+  if (templateId) {
+    return renderTemplateSlide({
+      templateId, fontId, presetId, role, items, cta, kicker, headline, subtext, highlightWord,
+      slideIndex, totalSlides, width: targetWidth, height: targetHeight
+    });
+  }
   if (!imageBuffer || !Buffer.isBuffer(imageBuffer) || imageBuffer.length < 100) {
     throw new Error('Falta la imagen base para diseñar la placa editorial.');
   }

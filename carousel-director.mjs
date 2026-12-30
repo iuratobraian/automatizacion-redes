@@ -9,6 +9,7 @@ import { callFreeLlmApi } from './llm-router.mjs';
 import { evaluateContentQuality } from './gemini-decisions.mjs';
 import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bible.mjs';
 import { renderEditorialCarouselSlide } from './carousel-slide-renderer.mjs';
+import { EditorPlantillas } from './editor-template-renderer.mjs';
 import { recordContentOutcome } from './content-learning-loop.mjs';
 
 const SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
@@ -239,8 +240,37 @@ export async function generateAutoCarouselsForClient(client = {}, {
 
     let finalUrls = rawUrls;
     let editorialRendered = false;
+    let templatesUsed = null;
     const isAi = isAiGeneratedCarouselFolder(folder.items, folder.groupId);
-    if (renderOverlays && !isAi && typeof uploadImageFn === 'function') {
+    // Carrusel sobre plantillas del editor: cada lámina toma el fondo de su rol (portada, lista, cierre…)
+    if (folder.items.every(u => u.templateSet)) {
+      if (typeof uploadImageFn !== 'function') continue; // sin subir no hay lámina: nunca publicar el fondo vacío
+      const first = folder.items[0];
+      const n = folder.items.length;
+      const slides = Array.from({ length: n }, (_, i) => plan.slides[i] || { kicker: '', headline: plan.title, subtext: '', highlightWord: '' });
+      const tpl = EditorPlantillas.planCarouselTemplates(slides, { set: first.templateSet, seed: Number(first.templateSeed) || 0, presetId: first.templatePreset || '' });
+      const cta = String(plan.cta || '').length <= 28 && plan.cta ? plan.cta : 'Guardá este carrusel';
+      const rendered = [];
+      for (let i = 0; i < n; i++) {
+        const sp = slides[i];
+        try {
+          const out = await renderEditorialCarouselSlide({
+            templateId: tpl[i].templateId, presetId: first.templatePreset || '', role: tpl[i].role,
+            kicker: sp.kicker || '', headline: sp.headline || '', subtext: sp.subtext || '', highlightWord: sp.highlightWord || '',
+            cta: i === n - 1 ? cta : '', slideIndex: i + 1, totalSlides: n
+          });
+          const fname = `tpl-${folder.groupId}-${String(i + 1).padStart(2, '0')}-${Date.now().toString(36)}.png`;
+          const url = await uploadImageFn(out.buffer, fname);
+          if (url) rendered.push(url);
+        } catch (e) {
+          console.warn('[carrusel-plantillas] lámina', i + 1, e.message);
+        }
+      }
+      if (rendered.length !== n) continue;
+      finalUrls = rendered;
+      editorialRendered = true;
+      templatesUsed = tpl.map(t => t.templateId);
+    } else if (renderOverlays && !isAi && typeof uploadImageFn === 'function') {
       const rendered = [];
       for (let i = 0; i < folder.items.length; i++) {
         const up = folder.items[i];
@@ -295,6 +325,7 @@ export async function generateAutoCarouselsForClient(client = {}, {
       carouselSlides: plan.slides,
       archetype: plan.archetype || 'editorial_magazine',
       editorialRendered,
+      ...(templatesUsed ? { templateIds: templatesUsed, templateSet: folder.items[0].templateSet } : {}),
       groupId: folder.groupId,
       groupName: folder.groupName,
       status: approvalStatus,

@@ -301,15 +301,49 @@
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
     const b = brandFor(opts);
-    background(ctx, b, H, (opts.index || 0) + 1);
-    if (typeof opts.underlay === 'function') opts.underlay(ctx, W, H, b); // foto de fondo (Editor de lámina)
-    handlePill(ctx, b, opts.handle);
-    footer(ctx, b, H, opts, isStory);
-
     const top = isStory ? 230 : 190;
     const bottom = H - (isStory ? 220 : 150);
     const pad = 80, inner = W - pad * 2;
     const midY = (top + bottom) / 2;
+
+    /* Plantilla de fondo del editor (editor-plantillas.js): el fondo es la imagen, los colores y la fuente salen
+     * de la plantilla (o de la elección manual) y todo el contenido se encaja en su ZONA SEGURA. */
+    const EP = window.EditorPlantillas;
+    const tplId = opts.templateId && EP?.TEMPLATE_BY_ID?.[opts.templateId] ? opts.templateId : '';
+    let zoneTx = null;
+    if (tplId) {
+      const hex = v => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : '');
+      const st = EP.styleFor(tplId, { presetId: opts.presetId, fontId: opts.fontId, text: hex(opts.brand?.ink), accent: hex(opts.brand?.accent) });
+      Object.assign(b, {
+        ink: st.text, soft: st.text, accent: st.accent, good: st.accent, dark: st.template.dark,
+        card: st.template.dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.72)', cardStyle: 'glass',
+        head: EP.fontStack(st.font.id)
+      });
+      EP.loadFont(st.font.id);
+      const mode = opts.bgMode === 'cover' ? 'cover' : 'extend';
+      EP.drawBackground(ctx, tplId, W, H, mode);
+      const z = EP.mapZone(tplId, W, H, mode);
+      if (st.template.panel) { ctx.save(); ctx.fillStyle = st.template.panelColor; rr(ctx, z.x - 30, z.y - 30, z.w + 60, z.h + 60, 28); ctx.fill(); ctx.restore(); }
+      if (!opts._measure) {
+        // Primera pasada sin mover nada para medir el contenido real; después se encaja (centrado) en la zona
+        const tmp = {};
+        render(item, { ...opts, _measure: true, boxes: tmp, blockTx: {}, overlay: null });
+        const list = Object.values(tmp).filter(bx => bx && bx.w > 0 && bx.h > 0);
+        const oy0 = isStory ? 140 : 0;
+        const u = list.length
+          ? list.reduce((a, bx) => ({ x1: Math.min(a.x1, bx.x), y1: Math.min(a.y1, bx.y), x2: Math.max(a.x2, bx.x + bx.w), y2: Math.max(a.y2, bx.y + bx.h) }), { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity })
+          : { x1: pad, y1: top + oy0, x2: W - pad, y2: bottom + oy0 };
+        const uw = Math.max(1, u.x2 - u.x1), uh = Math.max(1, u.y2 - u.y1);
+        const zs = Math.min(z.w / uw, z.h / uh, 1.5);
+        zoneTx = { s: zs, x: z.x + (z.w - uw * zs) / 2 - u.x1 * zs, y: z.y + (z.h - uh * zs) / 2 - u.y1 * zs };
+      }
+    } else {
+      background(ctx, b, H, (opts.index || 0) + 1);
+      if (typeof opts.underlay === 'function') opts.underlay(ctx, W, H, b); // foto de fondo (Editor de lámina)
+      handlePill(ctx, b, opts.handle);
+      footer(ctx, b, H, opts, isStory);
+    }
+    const zoneScale = zoneTx ? zoneTx.s : 1;
 
     /* Bloques editables desde la vista previa: cada texto se dibuja con su propio desplazamiento/escala/color
      * (opts.blockTx[ruta] = { dx, dy, scale, color, hidden }) y su caja queda en opts.boxes[ruta].
@@ -320,7 +354,8 @@
     const blk = (key, ax, ay, fn) => {
       const t = tx[key] || {};
       if (t.hidden) return null;
-      const s = Number(t.scale) > 0 ? Number(t.scale) : 1, dx = Number(t.dx) || 0, dy = Number(t.dy) || 0;
+      // En plantilla el contenido va escalado a la zona: el arrastre se compensa para que siga al puntero
+      const s = Number(t.scale) > 0 ? Number(t.scale) : 1, dx = (Number(t.dx) || 0) / zoneScale, dy = (Number(t.dy) || 0) / zoneScale;
       const bb = t.color ? { ...b, ink: t.color, soft: t.color, accent: t.color, bad: t.color, good: t.color } : b;
       ctx.save();
       ctx.translate(ax + dx, ay + dy); if (s !== 1) ctx.scale(s, s); ctx.translate(-ax, -ay);
@@ -349,6 +384,7 @@
     };
 
     ctx.save();
+    if (zoneTx) { ctx.translate(zoneTx.x, zoneTx.y); ctx.scale(zoneTx.s, zoneTx.s); }
     if (isStory) ctx.translate(0, 140);
     switch (item.kind) {
       case 'cover': {
@@ -495,13 +531,17 @@
       }
     }
     ctx.restore();
+    if (zoneTx && boxes) {
+      Object.values(boxes).forEach(bx => { bx.x = zoneTx.x + bx.x * zoneTx.s; bx.y = zoneTx.y + bx.y * zoneTx.s; bx.w *= zoneTx.s; bx.h *= zoneTx.s; });
+    }
     if (typeof opts.overlay === 'function') opts.overlay(ctx, W, H, b); // logo / sello (Editor de lámina)
     return c;
   }
 
   function renderAll(items, opts = {}) {
     const list = Array.isArray(items) ? items : [];
-    return list.map((it, i) => render(it, { ...opts, index: i, total: list.length }));
+    // Cada lámina puede traer su propia plantilla de fondo (Motion Studio elige una por rol: portada, lista, cierre…)
+    return list.map((it, i) => render(it, { ...opts, ...(it && it.templateId ? { templateId: it.templateId } : {}), ...(it && it.presetId ? { presetId: it.presetId } : {}), index: i, total: list.length }));
   }
 
   /* ZIP "store" (sin compresión) para descargar todas las láminas juntas */

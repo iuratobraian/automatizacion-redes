@@ -107,7 +107,9 @@
       item: deepFill(rawItem(row, tpl.id)),
       opts: {
         brandId: ed.brandId || tpl.brandId, brand: ed.colors || {}, handle: fill(ed.handle ?? window.ReelStudio?.state?.handle ?? ''), index: rowIndex(row),
-        blockTx: own ? blockTx(row) : {}, underlay: own ? underlayFor(row, media) : null, overlay: own ? overlayFor(row) : null
+        blockTx: own ? blockTx(row) : {}, underlay: own ? underlayFor(row, media) : null, overlay: own ? overlayFor(row) : null,
+        // Plantilla de fondo + fuente del editor (editor-plantillas.js); vale para todas las miniaturas de la fila
+        templateId: row?.cfg?.feedEdit?.bgTemplate || '', fontId: row?.cfg?.feedEdit?.fontId || '', presetId: row?.cfg?.feedEdit?.presetId || ''
       }
     };
   }
@@ -130,7 +132,7 @@
     if (!r) return false;
     const ed = row.cfg.feedEdit || {};
     const mediaKey = ed.bgMedia && media ? (media.currentSrc || media.src || 'm') : '';
-    const key = JSON.stringify([tpl.id, r.opts.index, Boolean(readyImg(ed.photo)), Boolean(readyImg(ed.logo)), document.fonts?.status, r.item, r.opts.brandId, r.opts.brand, r.opts.handle, r.opts.blockTx, mediaKey, ed.dim, ed.photo?.length, ed.logo?.length, row.cfg.layoutOverrides?.['feed:@fondo']]);
+    const key = JSON.stringify([tpl.id, r.opts.index, Boolean(readyImg(ed.photo)), Boolean(readyImg(ed.logo)), document.fonts?.status, r.item, r.opts.brandId, r.opts.brand, r.opts.handle, r.opts.blockTx, mediaKey, r.opts.templateId, r.opts.fontId, r.opts.presetId, Boolean(r.opts.templateId && window.EditorPlantillas?.image?.(r.opts.templateId)), ed.dim, ed.photo?.length, ed.logo?.length, row.cfg.layoutOverrides?.['feed:@fondo']]);
     if (cache.key !== key || !cache.canvas) {
       const boxes = {};
       cache = { key, canvas: PD().render(r.item, { ...r.opts, format: 'feed', boxes }), boxes };

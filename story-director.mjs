@@ -2,9 +2,11 @@
  * story-director.mjs — Director automático de Historias diarias por rubro (1080×1920).
  * ──────────────────────────────────────────────────────────────────────────────────────
  * Crea placas editoriales diarias listas para publicar por API oficial de Instagram:
- *   - Solo 2 modos visuales, alternando automáticamente:
+ *   - 3 modos visuales que rotan automáticamente (clean → stock_photo → template → clean…):
  *       1. 'clean': frase limpia sobre plantilla editorial (sin foto)
  *       2. 'stock_photo': frase sobre foto vertical de Pexels/Pixabay
+ *       3. 'template': frase sobre una de las 40 plantillas de fondo del editor (fondo 4:5 extendido a 9:16).
+ *          autoContentConfig.storyTemplates === false lo apaga (vuelve a alternar solo los dos primeros).
  *   - Rota entre las 12 plantillas editoriales modernas y las 16 paletas sobrias.
  *   - Memoria anti-repetición por cliente (frases, plantillas, paletas y fotos stock).
  *   - Registra `storyMeta` en cada historia para que el equipo analice qué rinde más.
@@ -22,6 +24,7 @@ import {
   STORY_LAYOUT_IDS,
   STORY_THEMES
 } from './story-slide-renderer.mjs';
+import { EditorPlantillas } from './editor-template-renderer.mjs';
 
 export const DEFAULT_STORY_BLOCK_SIZE = 4;
 export const MAX_STORY_HORIZON_DAYS = 90; // Tope máximo: 3 meses de material adelantado
@@ -211,7 +214,7 @@ export function getStoryMemory(client = {}) {
     layouts: Array.isArray(mem.layouts) ? mem.layouts : [],
     themes: Array.isArray(mem.themes) ? mem.themes : [],
     stockIds: Array.isArray(mem.stockIds) ? mem.stockIds : [],
-    lastVisualMode: mem.lastVisualMode === 'stock_photo' ? 'stock_photo' : (mem.lastVisualMode === 'clean' ? 'clean' : '')
+    lastVisualMode: ['stock_photo', 'clean', 'template'].includes(mem.lastVisualMode) ? mem.lastVisualMode : ''
   };
 }
 
@@ -219,11 +222,27 @@ export function getStoryMemory(client = {}) {
  * Elige visualMode alternando estrictamente ('clean' ↔ 'stock_photo'),
  * y rota layout + paleta evitando repetir los usados recientemente.
  */
-export function pickStoryVisualRecipe(memory = {}, idx = 0) {
+const STORY_TEMPLATE_ROLES = ['frase', 'storytelling', 'portada', 'educativo', 'gancho'];
+
+/** Fondo de plantilla para una historia: rol según la frase, set distinto al último y sin repetir fondos recientes. */
+export function pickStoryTemplate(memory = {}, phrase = {}, rnd = Math.random) {
+  const recent = (memory.layouts || []).filter(l => String(l).startsWith('tpl:')).map(l => String(l).slice(4));
+  const lastSet = EditorPlantillas.TEMPLATE_BY_ID[recent[0]]?.set || '';
+  const sets = EditorPlantillas.SET_IDS.filter(x => x !== lastSet);
+  const set = sets[Math.floor(rnd() * sets.length) % sets.length];
+  const role = /\?/.test(String(phrase.headline || '')) ? 'gancho' : STORY_TEMPLATE_ROLES[Math.floor(rnd() * STORY_TEMPLATE_ROLES.length) % STORY_TEMPLATE_ROLES.length];
+  // Preset recomendado (oscuro + Archivo Expanded Black Italic blanco, palabra en dorado) en los sets oscuros, a veces
+  const presetId = (set === 'dorado' || set === 'impacto') && rnd() < 0.5 ? 'oscuro-dorado' : '';
+  const t = EditorPlantillas.pickTemplateForRole(role, { set, onlyDark: Boolean(presetId), exclude: recent.slice(0, 8), seed: Math.floor(rnd() * 1000) });
+  return { templateId: t.id, presetId, role };
+}
+
+export function pickStoryVisualRecipe(memory = {}, idx = 0, { templates = true } = {}) {
   const prevMode = memory.lastVisualMode;
-  const visualMode = prevMode
-    ? (prevMode === 'clean' ? 'stock_photo' : 'clean')
-    : (idx % 2 === 0 ? 'clean' : 'stock_photo');
+  const cycle = templates ? ['clean', 'stock_photo', 'template'] : ['clean', 'stock_photo'];
+  const visualMode = prevMode && cycle.includes(prevMode)
+    ? cycle[(cycle.indexOf(prevMode) + 1) % cycle.length]
+    : prevMode === 'template' ? 'clean' : cycle[idx % cycle.length];
 
   const blockedLayouts = new Set((memory.layouts || []).slice(0, 6));
   // Evitar diseños que lucen mejor con foto cuando el modo es limpio (y al revés no hay problema)
@@ -434,7 +453,8 @@ export async function generateDailyStoriesForClient(client = {}, {
 
   for (let i = 0; i < phrases.length; i++) {
     const phrase = phrases[i];
-    const recipe = pickStoryVisualRecipe(workingMemory, i);
+    const recipe = pickStoryVisualRecipe(workingMemory, i, { templates: client?.autoContentConfig?.storyTemplates !== false });
+    const tpl = recipe.visualMode === 'template' ? pickStoryTemplate(workingMemory, phrase) : null;
     let stockPhoto = null;
     if (recipe.visualMode === 'stock_photo') {
       // 1) Si no es un mock de prueba, intentar primero fondo vertical editorial con Cloudflare gratis
@@ -469,8 +489,9 @@ export async function generateDailyStoriesForClient(client = {}, {
       }
     }
 
-    const effectiveMode = stockPhoto ? 'stock_photo' : 'clean';
+    const effectiveMode = tpl ? 'template' : stockPhoto ? 'stock_photo' : 'clean';
     const rendered = await renderEditorialStorySlide({
+      ...(tpl ? { templateId: tpl.templateId, presetId: tpl.presetId } : {}),
       imageBuffer: stockPhoto?.buffer || null,
       layout: recipe.layout,
       themeId: recipe.themeId,
@@ -527,6 +548,7 @@ export async function generateDailyStoriesForClient(client = {}, {
         category: phrase.kicker,
         stockSource: stockPhoto?.stockSource || '',
         stockId: stockPhoto?.stockId || '',
+        ...(tpl ? { templateId: tpl.templateId, templatePreset: tpl.presetId, templateRole: tpl.role } : {}),
         phraseKey: pKey,
         createdDay: dayKey(now)
       },

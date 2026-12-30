@@ -45,12 +45,12 @@
     educativo: {
       id: 'educativo',
       label: 'Educativo',
-      fonts: ['outfit', 'plus-jakarta'],
+      fonts: ['outfit', 'plus-jakarta', 'barlow-extrabold-italic'],
       bodyFont: 'plus-jakarta',
       palettes: ['minimal-milk', 'arctic-ice', 'ocean-mint'],
       colorGrades: ['f-mejorada', 'natural'],
       bgEffects: ['none', 'vignette'],
-      cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left'],
+      cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left', 'ken-burns-diag'],
       transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'editorial-clean',
       musicTracks: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
@@ -67,8 +67,8 @@
       bodyFont: 'plus-jakarta',
       palettes: ['champagne-noir', 'ivory-espresso', 'sunset-amber'],
       colorGrades: ['warm-cine', 'f-calido'],
-      bgEffects: ['vignette', 'light-leak'],
-      cameraPool: ['zoom-in-slow', 'zoom-out-slow', 'pan-up', 'pan-left'],
+      bgEffects: ['vignette', 'light-leak', 'tex-destello', 'tex-lente'],
+      cameraPool: ['zoom-in-slow', 'zoom-out-slow', 'pan-up', 'pan-left', 'ken-burns-diag'],
       transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'cinema-minimal',
       musicTracks: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
@@ -85,8 +85,8 @@
       bodyFont: 'plus-jakarta',
       palettes: ['rose-cream', 'sage-terracotta', 'espresso-slate'],
       colorGrades: ['f-cine', 'f-suave'],
-      bgEffects: ['bokeh-warm', 'vignette'],
-      cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow'],
+      bgEffects: ['bokeh-warm', 'vignette', 'tex-luz', 'tex-polvo'],
+      cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow', 'ken-burns-diag'],
       transitions: ['none', 'crossfade', 'fade-black', 'slide-up'],
       subtitleStyle: 'organic-story',
       musicTracks: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
@@ -99,12 +99,13 @@
     polemico: {
       id: 'polemico',
       label: 'Polémico',
-      fonts: ['anton', 'syne'],
+      fonts: ['anton', 'syne', 'archivo-expanded-black', 'rubik-black-italic'],
       bodyFont: 'plus-jakarta',
       palettes: ['coral-dark', 'cyber-cyan', 'violet-pop'],
       colorGrades: ['vivid', 'cool-tech', 'duotone'],
       bgEffects: ['vignette', 'scanlines'],
-      cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow'],
+      cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow', 'temblor', 'zoom-borroso'],
+      hookCamera: 'punch-in',
       transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'contrast-strip',
       musicTracks: ['cinematic-rise', 'trap-motivacional'],
@@ -117,14 +118,15 @@
     entretenimiento: {
       id: 'entretenimiento',
       label: 'Entretenimiento',
-      fonts: ['syne', 'archivo-black'],
+      fonts: ['syne', 'archivo-black', 'fugaz-one', 'racing-sans-one'],
       bodyFont: 'outfit',
       palettes: ['summer-fiesta', 'lime-studio', 'violet-pop'],
       colorGrades: ['f-vivido', 'vivid'],
-      bgEffects: ['none', 'prism-flare'],
-      cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow'],
+      bgEffects: ['none', 'prism-flare', 'tex-destello'],
+      cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow', 'barrido', 'zoom-borroso'],
+      hookCamera: 'punch-in',
       transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
-      subtitleStyle: 'word-pop',
+      subtitleStyle: 'rebote-emoji',
       musicTracks: ['upbeat-pop', 'house-energia'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'glass-headline'],
       speedRamp: 'accelerate-out',
@@ -135,12 +137,12 @@
     autoridad: {
       id: 'autoridad',
       label: 'Autoridad',
-      fonts: ['montserrat', 'cinzel'],
+      fonts: ['montserrat', 'cinzel', 'russo-one'],
       bodyFont: 'plus-jakarta',
       palettes: ['emerald-gold', 'champagne-noir', 'arctic-ice'],
       colorGrades: ['f-cine', 'cool-tech'],
       bgEffects: ['vignette', 'none'],
-      cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow'],
+      cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow', 'ken-burns-diag'],
       transitions: ['none', 'crossfade', 'slide-up', 'fade-black'],
       subtitleStyle: 'authority-pill',
       musicTracks: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech'],
@@ -756,7 +758,10 @@
 
     shots.forEach((st, idx) => {
       const camPool = arch.cameraPool.filter(c => c !== prevCam);
-      const cameraMotion = camPool[(idx + (lastCamSeq.includes(camPool[0]) ? 1 : 0)) % camPool.length] || arch.cameraPool[0];
+      // Arquetipos enérgicos: el primer plano del gancho entra con golpe de zoom (pack Motion 03)
+      const cameraMotion = (idx === 0 && st.stage === 'HOOK' && arch.hookCamera)
+        ? arch.hookCamera
+        : camPool[(idx + (lastCamSeq.includes(camPool[0]) ? 1 : 0)) % camPool.length] || arch.cameraPool[0];
       prevCam = cameraMotion;
 
       let transition = 'none';
@@ -886,7 +891,7 @@
       const dur = Math.max(1.2, st.dur - 0.15);
       const displayHeadline = cleanDisplayHeadline(st.headline, 7) || shortLine(st.headline, 7);
       if (st.stage === 'HOOK') {
-        sfx.push({ id: `pm-sfx-hook-${idx}`, preset: arch.id === 'polemico' ? 'dramatic-hit' : 'whoosh-deep', time: 0.03, auto: true, autoDirector: true });
+        sfx.push({ id: `pm-sfx-hook-${idx}`, preset: arch.hookCamera ? 'pack-impacto' : (arch.id === 'polemico' ? 'dramatic-hit' : 'whoosh-deep'), time: 0.03, auto: true, autoDirector: true });
         return;
       }
 
@@ -1250,7 +1255,7 @@
             ...(state.row?.cfg || {}),
             archetype: altArch,
             palette: pickAvoiding(arch.palettes, [last.palette], pass + 1),
-            subtitleStyle: pickAvoiding(['editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story', 'karaoke-pill', 'highlight-box', 'word-pop'], [last.subtitleStyle], pass + 1)
+            subtitleStyle: pickAvoiding(['editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story', 'karaoke-pill', 'highlight-box', 'word-pop', 'palabra-activa', 'caja-activa', 'de-a-dos', 'palabra-clave', 'rebote-emoji'], [last.subtitleStyle], pass + 1)
           }
         };
         repairsApplied.push(`Rotada dirección creativa a arquetipo "${altArch}"`);
@@ -1680,7 +1685,7 @@
     const bgEffect = pickAvoiding(arch.bgEffects, [], seed);
     const hookLayout = pickLearned('hookLayout', arch.hookLayouts, avoidLayouts, seed);
     const subtitleStyle = (vp?.subtitleStyle) ? vp.subtitleStyle : pickLearned('subtitleStyle',
-      [arch.subtitleStyle, 'karaoke-pill', 'highlight-box', 'word-pop', 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
+      [arch.subtitleStyle, 'karaoke-pill', 'highlight-box', 'word-pop', 'palabra-activa', 'caja-activa', 'de-a-dos', 'palabra-clave', 'rebote-emoji', 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
       avoidSubStyles,
       seed
     );

@@ -11,6 +11,7 @@ import { buildSceneReelHtml } from '../fabrica de reels/hyperframes-scenes.mjs';
 import { DATA_DIR } from '../agency-manager.mjs';
 import { PersistentJobQueue } from '../persistent-job-queue.mjs';
 import { ensureInstagramMp4 } from '../video-compat.mjs';
+import { mountMotionAutoRoutes } from './motion-auto-routes.mjs';
 
 export function mountFabricaRenderRoutes(app, deps) {
   const {
@@ -67,7 +68,8 @@ export function mountFabricaRenderRoutes(app, deps) {
       const { width, height, fps } = parseHfQuality(input.quality);
       cleanupOldRenders();
       // Carpeta propia por trabajo: con el nombre base compartido, dos renders de "reel-001" a la vez se pisaban el HTML.
-      const jobDir = path.join(hfRendersDir, `.job-${uniqueName.replace(/\.mp4$/i, '')}`);
+      // Sin punto adelante: HyperFrames 0.10 rechaza las carpetas ocultas («private project file») y el render fallaba.
+      const jobDir = path.join(hfRendersDir, `job-${uniqueName.replace(/\.mp4$/i, '')}`);
       const htmlPath = path.join(jobDir, 'index.html');
       const mp4Path = path.join(hfRendersDir, uniqueName);
       fs.mkdirSync(jobDir, { recursive: true });
@@ -374,6 +376,17 @@ export function mountFabricaRenderRoutes(app, deps) {
       }
     });
     renderQueue.start();
+
+    // Render de escenas para el «Motion automático» (misma cola y mismos límites que el botón del panel)
+    const renderSceneReelMp4 = async (input = {}) => {
+      if (!getHfBin()) throw new Error('HyperFrames no está instalado.');
+      const safeBase = String(input.filename || 'motion-auto').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'motion-auto';
+      const uniqueName = `${safeBase}-${Date.now().toString(36)}.mp4`;
+      const job = renderQueue.enqueue('render_hyperframes', { input: { ...input, engine: 'scenes' }, safeBase, uniqueName }, { idempotencyKey: `render:${uniqueName}`, maxAttempts: 1 });
+      const result = await renderQueue.waitFor(job.id, 30 * 60_000);
+      return { ...result, filePath: path.join(hfRendersDir, result.storedFilename) };
+    };
+    mountMotionAutoRoutes(app, { renderSceneReelMp4 });
   }
 
   // Rutas HTML limpias

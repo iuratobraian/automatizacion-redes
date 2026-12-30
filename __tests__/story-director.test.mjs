@@ -11,6 +11,7 @@ import {
 } from '../story-slide-renderer.mjs';
 import {
   pickStoryVisualRecipe,
+  pickStoryTemplate,
   pickStoryBlockSlots,
   storyDailyLimitFor,
   generateDailyStoriesForClient,
@@ -66,7 +67,7 @@ test('renderEditorialStorySlide genera PNG 1080×1920 válidos en las 12 plantil
   }
 });
 
-test('pickStoryVisualRecipe alterna estrictamente entre limpia y foto stock y evita repetir plantillas', () => {
+test('pickStoryVisualRecipe rota limpia → foto stock → plantilla del editor y evita repetir diseños', () => {
   const mem = { phrases: [], layouts: ['editorial-quote', 'minimal-luxury'], themes: ['obsidian_gold'], stockIds: [], lastVisualMode: 'clean' };
   const r1 = pickStoryVisualRecipe(mem, 0);
   assert.equal(r1.visualMode, 'stock_photo');
@@ -75,7 +76,20 @@ test('pickStoryVisualRecipe alterna estrictamente entre limpia y foto stock y ev
   assert.notEqual(r1.themeId, 'obsidian_gold');
 
   const r2 = pickStoryVisualRecipe({ ...mem, lastVisualMode: r1.visualMode }, 1);
-  assert.equal(r2.visualMode, 'clean');
+  assert.equal(r2.visualMode, 'template');
+  assert.equal(pickStoryVisualRecipe({ ...mem, lastVisualMode: 'template' }, 2).visualMode, 'clean');
+  // Con las plantillas apagadas en la cuenta vuelve a alternar solo limpia ↔ foto
+  assert.equal(pickStoryVisualRecipe({ ...mem, lastVisualMode: 'stock_photo' }, 1, { templates: false }).visualMode, 'clean');
+  assert.equal(pickStoryVisualRecipe({ ...mem, lastVisualMode: 'template' }, 1, { templates: false }).visualMode, 'clean');
+});
+
+test('pickStoryTemplate: no repite el set anterior ni los fondos recientes', () => {
+  const mem = { layouts: ['tpl:dorado-04', 'tpl:dorado-03'] };
+  for (let k = 0; k < 20; k++) {
+    const t = pickStoryTemplate(mem, { headline: '¿Te pasa esto?' });
+    assert.ok(!t.templateId.startsWith('dorado-'));
+    assert.ok(t.templateId.endsWith('-02') || t.presetId); // pregunta → gancho (02), salvo el preset oscuro
+  }
 });
 
 test('generateDailyStoriesForClient alterna modos, guarda storyMeta para estadísticas y agenda por API oficial', async () => {
@@ -99,7 +113,7 @@ test('generateDailyStoriesForClient alterna modos, guarda storyMeta para estadí
   const fakeFetch = async () => { throw new Error('sin red en test'); };
 
   const { createdPosts, nextMemory } = await generateDailyStoriesForClient(client, {
-    count: 3,
+    count: 4,
     approvalStatus: 'scheduled',
     fetchImpl: fakeFetch,
     stockFetcher: async () => {
@@ -114,11 +128,11 @@ test('generateDailyStoriesForClient alterna modos, guarda storyMeta para estadí
     }
   });
 
-  assert.equal(createdPosts.length, 3);
-  assert.equal(uploadCalls, 3);
-  assert.equal(createdPosts[0].storyMeta.visualMode, 'clean');
-  assert.equal(createdPosts[1].storyMeta.visualMode, 'stock_photo');
-  assert.equal(createdPosts[2].storyMeta.visualMode, 'clean');
+  assert.equal(createdPosts.length, 4);
+  assert.equal(uploadCalls, 4);
+  assert.deepEqual(createdPosts.map(p => p.storyMeta.visualMode), ['clean', 'stock_photo', 'template', 'clean']);
+  assert.ok(createdPosts[2].storyMeta.templateId);
+  assert.match(createdPosts[2].storyMeta.layoutId, /^tpl:/);
 
   for (const p of createdPosts) {
     assert.equal(p.type, 'story');
@@ -131,7 +145,7 @@ test('generateDailyStoriesForClient alterna modos, guarda storyMeta para estadí
     assert.ok(!/desliz[aá]|guard[aá] este carrusel/i.test(p.title));
   }
 
-  assert.equal(nextMemory.phrases.length, 3);
+  assert.equal(nextMemory.phrases.length, 4);
   assert.equal(nextMemory.stockIds.length, 1);
   assert.equal(nextMemory.lastVisualMode, 'clean');
   assert.equal(normalizePhraseKey('¡Paciencia, foco y plan!'), 'paciencia foco y plan');

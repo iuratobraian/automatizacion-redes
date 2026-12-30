@@ -13,6 +13,7 @@ import { searchStock, pixabayKey, pexelsKey } from './karen-agency-vercel/api/_s
 import { generateCloudflareImage } from './cloudflare-image-studio.mjs';
 import { isRelevantStockItem, sanitizeStockQuery } from './stock-curator.mjs';
 import { stockQueriesForNiche } from './story-director.mjs';
+import { EditorPlantillas } from './editor-template-renderer.mjs';
 
 export const LOCAL_GROUP_PREFIX = 'local_';
 
@@ -68,6 +69,48 @@ export function loadLocalGeneratedImage(up = {}) {
   return fs.readFileSync(abs);
 }
 
+/* Estilos que rotan entre carruseles locales: set de plantillas (+ preset recomendado: oscuro, Archivo Expanded
+ * Black Italic blanco con la palabra destacada en dorado). autoContentConfig.localCarouselTemplateSet lo fija. */
+export const TEMPLATE_STYLE_ROTATION = [
+  { set: 'dorado', presetId: 'oscuro-dorado' }, { set: 'editorial' }, { set: 'impacto' }, { set: 'pastel' }, { set: 'dorado' },
+  { set: 'impacto', presetId: 'oscuro-dorado' }
+];
+
+/** Próximo estilo de plantillas para la cuenta (el siguiente al último usado). */
+export function nextTemplateStyle(client = {}) {
+  const cfg = client.autoContentConfig || {};
+  const forced = EditorPlantillas.SETS[cfg.localCarouselTemplateSet];
+  if (forced) return { set: forced.id, presetId: cfg.localCarouselPreset || '' };
+  const last = (cfg.localCarouselStockIds || []).find(id => String(id).startsWith('tpl-'));
+  const m = String(last || '').match(/^tpl-(\d+)-/);
+  const idx = m ? (Number(m[1]) + 1) % TEMPLATE_STYLE_ROTATION.length : 0;
+  return { ...TEMPLATE_STYLE_ROTATION[idx], rotation: idx };
+}
+
+/** Carpeta "virtual" de un carrusel sobre plantillas: el director elige el fondo de cada lámina según su rol. */
+export function buildTemplateCarouselItems(client = {}, { count = 5, now = Date.now(), groupId, stamp = now.toString(36) } = {}) {
+  const st = nextTemplateStyle(client);
+  const n = Math.max(3, Math.min(10, Number(count) || 5));
+  const plan = EditorPlantillas.planCarouselTemplates(Array.from({ length: n }, () => ({})), { set: st.set, seed: now % 997, presetId: st.presetId });
+  return plan.map((p, i) => ({
+    id: `up_lc_${stamp}_${i + 1}`,
+    url: `/fabrica-de-reels/assets/editor/${EditorPlantillas.TEMPLATE_BY_ID[p.templateId].file}`,
+    type: 'image',
+    status: 'pending',
+    groupId: groupId || `${LOCAL_GROUP_PREFIX}${stamp}`,
+    groupName: 'Carrusel local',
+    slideOrder: i + 1,
+    targetFormat: 'carousel',
+    provider: 'plantillas-editor',
+    templateSet: st.set,
+    templatePreset: st.presetId || '',
+    templateSeed: now % 997,
+    stockId: `tpl-${st.rotation ?? 0}-${p.templateId}-${stamp}-${i + 1}`,
+    filename: `local-${stamp}-${i + 1}.png`,
+    createdAt: new Date(now).toISOString()
+  }));
+}
+
 // Ángulos distintos para que las 4 láminas no sean la misma foto
 const SLIDE_ANGLES = [
   'hero opening shot, strong focal subject',
@@ -82,11 +125,15 @@ const SLIDE_ANGLES = [
  * subida por el cliente, lista para el director de carruseles.
  */
 export async function buildStockCarouselFolder(client = {}, {
-  count = 4, env = process.env, searchStockFn = searchStock, cloudflareFn = generateCloudflareImage, now = Date.now()
+  count = 4, env = process.env, searchStockFn = searchStock, cloudflareFn = generateCloudflareImage, now = Date.now(),
+  style = ''
 } = {}) {
   const niche = nicheOf(client);
   const stamp = now.toString(36);
   const groupId = `${LOCAL_GROUP_PREFIX}${stamp}`;
+  // Por defecto: láminas sobre las plantillas del editor (sin gastar Cloudflare ni stock). 'fotos' = como antes.
+  const wantStyle = style || client?.autoContentConfig?.localCarouselStyle || 'plantillas';
+  if (wantStyle !== 'fotos') return { items: buildTemplateCarouselItems(client, { count, now, groupId, stamp }), groupId, source: 'plantillas' };
   const mk = (list) => list.map((p, i) => ({
     id: `up_lc_${stamp}_${i + 1}`,
     url: p.url,

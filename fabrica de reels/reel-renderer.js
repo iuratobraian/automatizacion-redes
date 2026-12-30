@@ -126,6 +126,7 @@
     let panX = 0;
     let panY = 0;
     let rot = 0;
+    let blur = 0;
 
     switch (resolved) {
       case 'static':
@@ -183,11 +184,33 @@
         rot = lerp(-0.04, 0, enter);
         break;
       }
+      // Pack Fábrica Motion 03 (valores del pack en 1080 px, acá a la mitad porque el lienzo es 540)
+      case 'punch-in': // golpe de zoom al arrancar el clip (gancho)
+        zoom = 1 + 0.25 * easeOutCubic(clamp(t / 0.2, 0, 1)) - 0.06 * easeOutCubic(clamp((t - 0.2) / 1.2, 0, 1));
+        break;
+      case 'temblor': { // sacudida de impacto que se apaga sola
+        const q = Math.exp(-7 * t);
+        zoom = 1.06; panX = Math.sin(t * 100) * 12.5 * q; panY = Math.cos(t * 83) * 9 * q; rot = Math.sin(t * 70) * 0.01 * q;
+        break;
+      }
+      case 'ken-burns-diag':
+        zoom = 1 + 0.2 * prog; panX = 22 * prog; panY = -17 * prog;
+        break;
+      case 'zoom-borroso': { // zoom rápido con desenfoque al entrar
+        const q = Math.sin(Math.PI * clamp(t / 0.55, 0, 1));
+        zoom = 1.03 + 0.35 * q; blur = 10 * q;
+        break;
+      }
+      case 'barrido': { // barrido lateral con desenfoque al entrar
+        const q = Math.sin(Math.PI * clamp(t / 0.5, 0, 1));
+        zoom = 1.08; panX = 75 * q; blur = 12 * q;
+        break;
+      }
       default:
         zoom = framing === 'ken-burns' ? lerp(1.0, 1.12, prog) : 1.0;
         break;
     }
-    return { zoom, panX, panY, rot };
+    return { zoom, panX, panY, rot, blur };
   }
 
   function isMediaReady(src) {
@@ -496,6 +519,27 @@
         if (p < 0.5) withBlur(8 * pa, () => pane2(prev, 0, 0, 1 + 0.45 * pa * pa, 0, 0, 0.22 * pa * pa));
         else withBlur(8 * (1 - pb), () => pane2(cur, 0, 0, 1.45 - 0.45 * pb, 0, 0, -0.22 * (1 - pb)));
         glow(Math.max(0, 1 - Math.abs(p - 0.5) / 0.12) * 0.3);
+        break;
+      }
+
+      // Transiciones en video del pack Motion 05 (fondo negro → 'screen'): corte en el pico de luz
+      case 'tx-destello':
+      case 'tx-quemado': {
+        pane2(p < 0.5 ? prev : cur, 0, 0, 1 + 0.05 * Math.sin(p * Math.PI));
+        const v = transitionVideo(tx === 'tx-destello' ? 'destello' : 'quemado');
+        if (v && v.readyState >= 2 && v.videoWidth) {
+          const len = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
+          const want = clamp(p, 0, 1) * (len - 0.04);
+          if (Math.abs(v.currentTime - want) > 0.03) { try { v.currentTime = want; } catch {} }
+          ctx.save(); ctx.globalCompositeOperation = 'screen';
+          const sc = Math.max(rw / v.videoWidth, rh / v.videoHeight);
+          ctx.drawImage(v, rx + (rw - v.videoWidth * sc) / 2, ry + (rh - v.videoHeight * sc) / 2, v.videoWidth * sc, v.videoHeight * sc);
+          ctx.restore();
+        } else {
+          // Todavía cargando: destello dibujado para no cortar en seco
+          const peak = Math.sin(p * Math.PI);
+          ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = `rgba(255,170,90,${(peak * 0.7).toFixed(3)})`; ctx.fillRect(rx, ry, rw, rh); ctx.restore();
+        }
         break;
       }
 
@@ -1118,7 +1162,9 @@
     }
     if (Number.isFinite(Number(mediaState.clipPanBiasX))) cam.panX += Number(mediaState.clipPanBiasX);
     if (Number.isFinite(Number(mediaState.clipPanBiasY))) cam.panY += Number(mediaState.clipPanBiasY);
-    const gradeFilter = videoFilterString(mediaState.clipColorGrade || o.colorGrade);
+    const baseGrade = videoFilterString(mediaState.clipColorGrade || o.colorGrade);
+    // Desenfoque de movimiento de la cámara (zoom borroso / barrido)
+    const gradeFilter = cam.blur > 0.4 ? `${baseGrade === 'none' ? '' : baseGrade} blur(${cam.blur.toFixed(1)}px)`.trim() : baseGrade;
 
     drawProceduralBackground(ctx, t, preset, colors);
 
@@ -2709,9 +2755,58 @@
     return { badgeHandled: false };
   }
 
+  // Texturas en video del pack Fábrica Motion 03 (fondo negro → se suman con 'screen', el negro desaparece)
+  const TEXTURE_VIDEOS = { 'tex-luz': 'light_leak', 'tex-destello': 'destello', 'tex-polvo': 'polvo', 'tex-lente': 'lente' };
+  const TEXTURE_BASE = (() => { try { return new URL('assets/motion/texturas/', document.currentScript?.src || location.href).href; } catch { return 'assets/motion/texturas/'; } })();
+  const textureCache = new Map();
+  function textureVideo(name) {
+    if (typeof document === 'undefined') return null;
+    let v = textureCache.get(name);
+    if (!v) {
+      v = document.createElement('video');
+      v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+      v.src = `${TEXTURE_BASE}${name}.mp4`;
+      textureCache.set(name, v);
+      v.play?.().catch(() => {});
+    }
+    return v;
+  }
+  const TRANSITION_BASE = (() => { try { return new URL('assets/motion/transiciones/', document.currentScript?.src || location.href).href; } catch { return 'assets/motion/transiciones/'; } })();
+  const transitionCache = new Map();
+  function transitionVideo(name) {
+    if (typeof document === 'undefined') return null;
+    let v = transitionCache.get(name);
+    if (!v) {
+      v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+      v.src = `${TRANSITION_BASE}${name}.mp4`;
+      transitionCache.set(name, v);
+    }
+    return v;
+  }
+  // Se bajan apenas carga el editor (pesan 13 y 28 KB)
+  if (typeof document !== 'undefined') setTimeout(() => { transitionVideo('destello'); transitionVideo('quemado'); }, 0);
+
+  function drawTextureVideo(ctx, t, name, alpha) {
+    const v = textureVideo(name);
+    if (!v || v.readyState < 2 || !v.videoWidth) return;
+    const len = v.duration && Number.isFinite(v.duration) ? v.duration : 4;
+    const want = ((t % len) + len) % len;
+    // Sigue el tiempo del reel (vista previa y exportación iguales); si está pausado lo mueve a mano
+    if (Math.abs(v.currentTime - want) > 0.25 && Math.abs(v.currentTime - want) < len - 0.25) { try { v.currentTime = want; } catch {} }
+    if (v.paused) v.play?.().catch(() => {});
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = alpha;
+    const s = Math.max(W / v.videoWidth, H / v.videoHeight);
+    ctx.drawImage(v, (W - v.videoWidth * s) / 2, (H - v.videoHeight * s) / 2, v.videoWidth * s, v.videoHeight * s);
+    ctx.restore();
+  }
+
   function drawAmbientEffects(ctx, t, o, colors) {
     const eff = o.bgEffect || 'none';
     if (eff === 'none') return;
+    if (TEXTURE_VIDEOS[eff]) { drawTextureVideo(ctx, t, TEXTURE_VIDEOS[eff], eff === 'tex-polvo' ? 0.7 : 0.85); return; }
 
     if (eff === 'particles') {
       ctx.save();
