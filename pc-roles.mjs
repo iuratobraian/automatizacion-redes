@@ -33,7 +33,14 @@ export const forgetPcFleetCache = () => { cache = { at: 0, fleet: null, share: n
  * ¿Este puente corre `task`? (clave de PC_TASKS o 'principal' para publicar, DMs, estadísticas, etc.)
  * Con `clientId`: si la tarea la hacen las dos PCs, ¿este cliente le toca a esta PC?
  */
+// Hay código nuevo esperando: no se empieza producción nueva hasta reiniciar (routes/pc-fleet-routes.mjs).
+// Publicar, DMs y lo demás de la principal siguen normales.
+let draining = false;
+export const setDrainingForUpdate = on => { draining = Boolean(on); };
+export const isDrainingForUpdate = () => draining;
+
 export function pcAllows(task, clientId = null) {
+  if (draining && task !== 'principal') return false;
   const { fleet, share, clients } = refresh();
   return pcRunsTaskFor(fleet, share, task, myPcId(), { clientId, clients });
 }

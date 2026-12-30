@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 import { readAgencyDB, updateAgencyDB, DATA_DIR, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from '../agency-manager.mjs';
 import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { importSyncedDb } from './bridge-sync-routes.mjs';
-import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache } from '../pc-roles.mjs';
+import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache, setDrainingForUpdate, isDrainingForUpdate } from '../pc-roles.mjs';
 import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, SPLIT_TASKS, normalizePcFleet, normalizePcShare, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
 import { myLanUrl } from '../peer-media.mjs';
@@ -188,6 +188,7 @@ export async function syncBridgeWithCloud() {
 // Sin systemd (la notebook lo abre a mano) deja lanzado start-agency-bridge.sh, que espera a que se libere el puerto,
 // hace git pull y vuelve a abrir el puente. KS_AUTO_UPDATE=0 lo apaga.
 const AUTO_UPDATE_MS = 10 * 60_000;
+let drainingSince = 0;
 function relaunchAfterExit() {
   if (process.env.INVOCATION_ID || process.platform === 'win32') return; // systemd ya lo vuelve a abrir
   const log = fs.openSync(path.join(DATA_DIR, 'puente-autoactualizacion.log'), 'a');
@@ -200,7 +201,16 @@ function checkForCodeUpdate() {
     if (err) return;
     execFile('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd: PROJECT_DIR, timeout: 15_000 }, (e, out) => {
       if (e || !(Number(String(out).trim()) > 0)) return;
-      if (readWorkingNow(readAgencyDB()).length) return; // está creando algo: se prueba en la próxima vuelta
+      // Tope: si algo no termina nunca (por ejemplo una ronda de DMs larga), a los 45 min se reinicia igual
+      if (!drainingSince) drainingSince = Date.now();
+      if (readWorkingNow(readAgencyDB()).length && Date.now() - drainingSince < 45 * 60_000) {
+        // Está creando algo: no empieza nada nuevo y se reinicia apenas termine (antes, con producción sin parar,
+        // nunca quedaba libre y la PC seguía con el código viejo)
+        if (!isDrainingForUpdate()) console.log('🔄 Hay código nuevo: termino lo que está en curso y me actualizo.');
+        setDrainingForUpdate(true);
+        setTimeout(checkForCodeUpdate, 60_000).unref();
+        return;
+      }
       console.log(`🔄 GitHub tiene ${String(out).trim()} cambio(s) nuevo(s): el puente se reinicia para actualizarse.`);
       try { relaunchAfterExit(); } catch (err) { console.warn('[AUTO-UPDATE] no se pudo relanzar:', err.message); return; }
       setTimeout(() => process.exit(0), 500);
