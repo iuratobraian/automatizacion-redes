@@ -604,6 +604,9 @@
     try {
       const host = String(window.location?.hostname || '');
       const onLocal = /^(localhost|127\.0\.0\.1)$/i.test(host);
+      // En la nube el archivo no está y el puente (http) no se puede pedir desde https: se usa la copia liviana
+      // que cada PC sube a Cloudinary (cloud-media-mirror.mjs → mediaMirror)
+      if (/\.vercel\.app$/i.test(host)) return `/api/agency/media-mirror?p=${encodeURIComponent(s.split('#')[0].split('?')[0])}`;
       if (!onLocal) {
         const rawBridge = (typeof window.karenGetBridgeUrl === 'function' ? window.karenGetBridgeUrl() : '')
           || localStorage.getItem('karen_bridge_url')

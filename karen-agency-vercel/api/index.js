@@ -1339,6 +1339,20 @@ function getEffectiveLandingContent(db = null) {
 }
 
 // ── ROUTES ────────────────────────────────────────────────────────────────
+// Archivos que solo están en el disco de una PC (/agency-uploads/…, /media/…): la nube manda a su copia liviana
+// en Cloudinary (cada puente la sube y la anota en mediaMirror; ver cloud-media-mirror.mjs). Un <img> no manda
+// token y las copias ya son públicas, así que no pide sesión.
+app.get('/api/agency/media-mirror', async (req, res) => {
+  let key = String(req.query.p || '').split('?')[0].split('#')[0];
+  try { key = decodeURIComponent(key); } catch {}
+  if (!/^\/(agency-uploads|media)\//.test(key) || key.includes('..')) return res.status(400).end();
+  const db = await readDB();
+  const url = db?.mediaMirror?.[key]?.url;
+  if (!url || !/^https:\/\/res\.cloudinary\.com\//i.test(url)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=600');
+  return res.redirect(302, url);
+});
+
 app.get('/api/health', (req, res) => {
   const persistentStorageConfigured = hasPersistentStorage();
   const storageProvider = getSupabaseConfig()
