@@ -3,19 +3,40 @@
  *
  * La base viaja por la nube, pero los videos y fotos que produce cada PC quedaban en su disco
  * (/agency-uploads/…, /media/profiles/…, /media/…): la otra PC veía la publicación con "Imagen no disponible".
- * Cada puente sube a Cloudinary lo que creó (fotos primero, después videos) y anota en la base compartida
- * `mediaMirror[rutaLocal] = { url, at }`. Las rutas guardadas en las publicaciones NO cambian (la Fábrica y los bots
+ * Cada puente sube a Cloudinary una COPIA LIVIANA de lo que creó (foto de 720 px, video 480p comprimido: solo para
+ * VER desde cualquier PC) y anota en la base compartida `mediaMirror[rutaLocal] = { url, at, preview: true }`.
+ * El original completo no se sube: para publicar, la segunda PC ya sube el archivo entero de lo que va a salir
+ * (pushLocalMediaToCloud en routes/pc-fleet-routes.mjs) y la principal publica desde su disco. Las rutas guardadas en las publicaciones NO cambian (la Fábrica y los bots
  * siguen usando el archivo local); la PC que no tiene el archivo lo manda a buscar a la nube (peer-media.mjs).
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { readAgencyDB, updateAgencyDB, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from './agency-manager.mjs';
 import { uploadToCloudinaryWithFailover } from './karen-agency-vercel/api/_shared/cloudinary.mjs';
 
 const PROJECT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VIDEO_RE = /\.(mp4|mov|m4v|webm)$/i;
-const MAX_FILE_BYTES = 95 * 1024 * 1024; // tope de Cloudinary gratis: 100 MB por video
+const MAX_SOURCE_BYTES = 400 * 1024 * 1024; // más grande que esto no se procesa
+const FILES_PER_ROUND = 30;
+const run = promisify(execFile);
+const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
+
+/** Copia liviana para ver: foto JPG de hasta 720 px; video H.264 480p, 90 s como mucho, audio 48 kbps. */
+export function previewArgs(input, output, video) {
+  return video
+    ? ['-y', '-i', input, '-t', '90', '-vf', "scale=-2:'min(480,ih)'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '32',
+      '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', output]
+    : ['-y', '-i', input, '-frames:v', '1', '-vf', "scale='min(720,iw)':-2", '-q:v', '5', output];
+}
+async function makePreview(file, video) {
+  const out = path.join(os.tmpdir(), `ks-espejo-${process.pid}-${Date.now()}${video ? '.mp4' : '.jpg'}`);
+  await run(FFMPEG, previewArgs(file, out, video), { timeout: video ? 180_000 : 30_000 });
+  return out;
+}
 const CLOUD_URL_RE = /^https:\/\/res\.cloudinary\.com\//i;
 
 /** Clave estable de una ruta local: sin "?token=…" y sin codificar. */
@@ -77,7 +98,8 @@ export function mergeMediaMirror(a, b, referenced = null) {
   for (const src of [a, b]) {
     for (const [k, v] of Object.entries(src && typeof src === 'object' ? src : {})) {
       if (!v || !CLOUD_URL_RE.test(String(v.url || ''))) continue;
-      if (!out[k] || String(v.at || '') > String(out[k].at || '')) out[k] = { url: v.url, at: String(v.at || '') };
+      const better = !out[k] || (v.preview && !out[k].preview) || (Boolean(v.preview) === Boolean(out[k].preview) && String(v.at || '') > String(out[k].at || ''));
+      if (better) out[k] = { url: v.url, at: String(v.at || ''), ...(v.preview ? { preview: true } : {}) };
     }
   }
   if (referenced) for (const k of Object.keys(out)) if (!referenced.has(k)) delete out[k];
@@ -89,7 +111,7 @@ export function pendingUploads(db, fileFor = localFileFor) {
   const mirror = db?.mediaMirror || {};
   const todo = [];
   for (const [key, at] of referencedLocalPaths(db)) {
-    if (mirror[key]) continue;
+    if (mirror[key]?.preview) continue; // las copias completas viejas se cambian por una liviana
     const file = fileFor(key);
     if (!file) continue;
     todo.push({ key, file, at, video: VIDEO_RE.test(file) });
@@ -98,35 +120,40 @@ export function pendingUploads(db, fileFor = localFileFor) {
 }
 
 let busy = false;
-/** Sube hasta `maxBytes` por vuelta (una a la vez) y anota cada link apenas sube. */
-export async function mirrorLocalMediaRound({ maxBytes = 250 * 1024 * 1024, logger = console } = {}) {
+/** Sube hasta FILES_PER_ROUND copias livianas por vuelta (una a la vez) y las anota todas juntas al final. */
+export async function mirrorLocalMediaRound({ logger = console } = {}) {
   if (busy) return { skipped: true };
   busy = true;
-  let sent = 0;
+  const done = {};
   let bytes = 0;
+  let todoCount = 0;
   try {
     const todo = pendingUploads(readAgencyDB());
-    for (const item of todo) {
-      let size = 0;
-      try { size = fs.statSync(item.file).size; } catch { continue; }
-      if (size > MAX_FILE_BYTES) continue;
-      if (bytes + size > maxBytes && sent > 0) break;
-      const up = await uploadToCloudinaryWithFailover({
-        file: new Blob([fs.readFileSync(item.file)]),
-        filename: path.basename(item.file),
-        resourceType: item.video ? 'video' : 'image',
-        folder: 'karen-studio/espejo',
-        logger
-      }).catch(e => ({ url: null, error: e.message }));
-      if (!up?.url) { logger.warn?.(`[ESPEJO-NUBE] no se pudo subir ${path.basename(item.file)}: ${up?.error || 'sin link'}`); continue; }
-      updateAgencyDB(db => {
-        db.mediaMirror = { ...(db.mediaMirror || {}), [item.key]: { url: up.url, at: new Date().toISOString() } };
-      });
-      sent++;
-      bytes += size;
+    todoCount = todo.length;
+    for (const item of todo.slice(0, FILES_PER_ROUND)) {
+      try { if (fs.statSync(item.file).size > MAX_SOURCE_BYTES) continue; } catch { continue; }
+      let preview = '';
+      try {
+        preview = await makePreview(item.file, item.video);
+        const buf = fs.readFileSync(preview);
+        const up = await uploadToCloudinaryWithFailover({
+          file: new Blob([buf]), filename: path.basename(preview), resourceType: item.video ? 'video' : 'image',
+          folder: 'karen-studio/espejo-liviano', logger
+        });
+        if (up?.url) { done[item.key] = { url: up.url, at: new Date().toISOString(), preview: true }; bytes += buf.length; }
+        else logger.warn?.(`[ESPEJO-NUBE] no se pudo subir ${path.basename(item.file)}: ${up?.error || 'sin link'}`);
+      } catch (e) {
+        logger.warn?.(`[ESPEJO-NUBE] no se pudo preparar ${path.basename(item.file)}: ${String(e.message || e).slice(0, 120)}`);
+      } finally {
+        if (preview) fs.rm(preview, { force: true }, () => {});
+      }
     }
-    if (sent) logger.log?.(`☁️  [ESPEJO-NUBE] ${sent} archivo(s) subidos (${(bytes / 1e6).toFixed(1)} MB). Faltan ${Math.max(0, todo.length - sent)}.`);
-    return { sent, bytes, pending: Math.max(0, todo.length - sent) };
+    const sent = Object.keys(done).length;
+    if (sent) {
+      updateAgencyDB(db => { db.mediaMirror = { ...(db.mediaMirror || {}), ...done }; });
+      logger.log?.(`☁️  [ESPEJO-NUBE] ${sent} copia(s) livianas subidas (${(bytes / 1e6).toFixed(1)} MB). Faltan ${Math.max(0, todoCount - sent)}.`);
+    }
+    return { sent, bytes, pending: Math.max(0, todoCount - sent) };
   } finally {
     busy = false;
   }

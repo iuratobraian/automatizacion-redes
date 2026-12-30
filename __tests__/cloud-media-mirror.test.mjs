@@ -27,11 +27,17 @@ test('mergeMediaMirror une, gana lo más nuevo, descarta links que no son de Clo
 });
 
 test('pendingUploads: fotos antes que videos y salta lo que ya está en la nube o no está en este disco', () => {
-  const db = { mediaMirror: { '/media/listo.jpg': { url: CLD('l') } }, clients: [{ posts: [
+  const db = { mediaMirror: { '/media/listo.jpg': { url: CLD('l'), preview: true }, '/media/f.jpg': { url: CLD('vieja-completa') } }, clients: [{ posts: [
     { status: 'scheduled', mediaUrl: '/media/v.mp4', thumbnailUrl: '/media/f.jpg', createdAt: '2026-12-29' },
     { status: 'scheduled', mediaUrl: '/media/listo.jpg' },
     { status: 'scheduled', mediaUrl: '/media/otra-pc.jpg' }
   ] }] };
   const todo = pendingUploads(db, k => (k.includes('otra-pc') ? null : `/disco${k}`));
   assert.deepEqual(todo.map(t => t.key), ['/media/f.jpg', '/media/v.mp4']);
+});
+
+test('mergeMediaMirror: la copia liviana le gana a la completa vieja aunque sea más vieja', () => {
+  const a = { '/media/a.mp4': { url: CLD('completa'), at: '2026-12-30T02:00:00Z' } };
+  const b = { '/media/a.mp4': { url: CLD('liviana'), at: '2026-12-30T01:00:00Z', preview: true } };
+  assert.equal(mergeMediaMirror(a, b)['/media/a.mp4'].url, CLD('liviana'));
 });
