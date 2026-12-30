@@ -56,6 +56,20 @@
     ['manrope', 'Manrope (Sans Minimal)', 'Manrope,"Plus Jakarta Sans",sans-serif']
   ].map(([id, label, stack, extra = {}]) => ({ id, label, stack, ...extra }));
 
+  /* Fuentes del editor servidas localmente (editor-plantillas.js → assets/editor/fuentes). Las que ya estaban
+   * (Great Vibes, Allura, Dancing Script, Yellowtail, Kaushan Script, Caveat) no se repiten. */
+  const EP = window.EditorPlantillas;
+  if (EP?.FONTS) {
+    const have = new Set(fonts.map(f => f.id));
+    EP.FONTS.forEach(f => {
+      if (have.has(f.id)) return;
+      fonts.push({
+        id: f.id, label: `${f.label} (${f.script ? 'Cursiva' : 'Impacto'} · editor)`, stack: EP.fontStack(f.id),
+        weight: f.svgWeight >= 700 ? f.svgWeight : 400, ...(f.script ? { script: true, sizeBoost: 1.15 } : {})
+      });
+    });
+  }
+
   const LEGACY_FONT_ALIASES = {
     'satisfy': 'dancing-script',
     'mr-de-haviland': 'dancing-script',

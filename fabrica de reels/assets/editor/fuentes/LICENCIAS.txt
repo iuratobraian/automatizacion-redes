@@ -1,0 +1,10 @@
+Fuentes del editor — todas libres para uso comercial, bajadas de Google Fonts (fonts.google.com).
+
+SIL Open Font License 1.1 (https://openfontlicense.org): Archivo, Racing Sans One, Rubik Mono One, Changa One,
+Russo One, Rubik, Rammetto One, Fugaz One, Barlow, Allura, Pacifico, Great Vibes, Dancing Script, Lobster,
+Mr Dafoe, Kaushan Script, Caveat.
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): Satisfy, Yellowtail.
+
+Reemplazos (las originales no son libres):
+  Playlist Script -> Mr Dafoe · Brush Script MT -> Yellowtail · Segoe Script -> Caveat
+Los archivos no fueron modificados (instancias estáticas que entrega la API de Google Fonts).

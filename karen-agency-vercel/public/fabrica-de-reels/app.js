@@ -1048,6 +1048,12 @@
   /* Sector «Feed 4:5»: láminas estáticas nativas 1080×1350 (PostDesigner) con el texto del reel */
   const feedThumbCache = new Map();
   const feedPreloaded = new Set();
+  // Cuando llega un fondo de plantilla o una fuente del editor, se rehacen miniaturas y vista previa
+  let epReadyTimer = 0;
+  window.EditorPlantillas?.onReady?.(() => {
+    clearTimeout(epReadyTimer);
+    epReadyTimer = setTimeout(() => { feedThumbCache.clear(); try { renderTemplateGrid(); drawCurrent(state.scrubT || 0); } catch {} }, 120);
+  });
   function feedThumb(row, tplId, index, maxW = 300) {
     const key = `${tplId}|${index}|${row.hook || ''}|${row.reveal || ''}|${row.cta || ''}|${row.badge || ''}|${row.emoji || ''}|${tplId === row.cfg?.feedTemplate ? JSON.stringify([row.cfg?.feedEdit || {}, Object.entries(row.cfg?.layoutOverrides || {}).filter(([k]) => k.startsWith('feed:'))]) : ''}|${maxW}`;
     if (feedThumbCache.has(key)) return feedThumbCache.get(key);
@@ -1120,6 +1126,46 @@
     pal.value = ed.brandId || tpl.brandId;
     pal.onchange = () => { ed.brandId = pal.value; delete ed.colors; redraw(); renderTemplateGrid(); };
     box.append(lbl('Paleta', pal));
+    // Plantillas de fondo (40) y fuentes (20) del editor: editor-plantillas.js
+    const EP = window.EditorPlantillas;
+    if (EP) {
+      const tplSel = document.createElement('select');
+      tplSel.title = 'Fondo de plantilla (el número es el uso recomendado: 01 portada … 10 cierre)';
+      tplSel.append(new Option('Sin plantilla (paleta)', ''));
+      EP.SET_IDS.forEach(setId => {
+        const g = document.createElement('optgroup');
+        g.label = EP.SETS[setId].label;
+        EP.TEMPLATES.filter(t => t.set === setId).forEach(t => g.append(new Option(`${String(t.num).padStart(2, '0')} ${t.name} — ${t.roleLabel}`, t.id)));
+        tplSel.append(g);
+      });
+      tplSel.value = ed.bgTemplate || '';
+      tplSel.onchange = () => { ed.bgTemplate = tplSel.value; if (tplSel.value) { delete ed.colors; EP.preload(tplSel.value).then(redraw); } redraw(); renderTemplateGrid(); };
+      const fontSel = document.createElement('select');
+      fontSel.title = 'Fuente del título';
+      fontSel.append(new Option('Fuente de la plantilla', ''));
+      [['impacto', 'Impacto'], ['cursiva', 'Cursivas']].forEach(([kind, name]) => {
+        const g = document.createElement('optgroup');
+        g.label = name;
+        EP.FONTS.filter(f => f.kind === kind).forEach(f => { const o = new Option(f.label, f.id); o.style.fontFamily = `"${f.family}"`; g.append(o); });
+        fontSel.append(g);
+      });
+      fontSel.value = ed.fontId || '';
+      fontSel.onchange = () => { ed.fontId = fontSel.value; if (fontSel.value) EP.loadFont(fontSel.value).then(redraw); redraw(); renderTemplateGrid(); };
+      const preset = document.createElement('button');
+      preset.type = 'button';
+      preset.className = 'seg-btn' + (ed.presetId ? ' accent-seg' : '');
+      preset.textContent = '★ Oscuro + dorado';
+      preset.title = EP.PRESETS[0].label;
+      preset.onclick = () => {
+        if (ed.presetId) { delete ed.presetId; } else {
+          ed.presetId = EP.PRESETS[0].id; delete ed.fontId; delete ed.colors;
+          if (!EP.TEMPLATE_BY_ID[ed.bgTemplate]?.dark) ed.bgTemplate = EP.pickTemplateForRole(EP.TEMPLATE_BY_ID[ed.bgTemplate]?.role || 'portada', { set: 'dorado', onlyDark: true }).id;
+          EP.preload(ed.bgTemplate).then(redraw); EP.loadFont(EP.PRESETS[0].fontId).then(redraw);
+        }
+        redraw(); renderTemplateGrid();
+      };
+      box.append(lbl('Fondo', tplSel), lbl('Fuente', fontSel), preset);
+    }
     [['bg', 'Fondo'], ['ink', 'Texto'], ['accent', 'Acento'], ['card', 'Tarjeta']].forEach(([k, name]) => {
       const inp = document.createElement('input');
       inp.type = 'color';

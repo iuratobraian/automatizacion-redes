@@ -16,6 +16,7 @@
  */
 import sharp from 'sharp';
 import { createRequire } from 'module';
+import { renderTemplateSlide } from './editor-template-renderer.mjs';
 
 const require = createRequire(import.meta.url);
 const ECS = require('./fabrica de reels/editorial-carousel-style.js');
@@ -421,8 +422,20 @@ export async function renderEditorialStorySlide({
   cta = '',
   brandName = '',
   handle = '',
-  ruleNumber = 1
+  ruleNumber = 1,
+  // Plantilla de fondo del editor (4:5 extendida a 9:16 sin deformar); con ella no hace falta foto
+  templateId = '',
+  fontId = '',
+  presetId = '',
+  backgroundMode = 'extend'
 } = {}) {
+  if (templateId) {
+    const out = await renderTemplateSlide({
+      templateId, fontId, presetId, mode: backgroundMode, kicker, headline, subtext: subline, highlightWord, cta,
+      width: STORY_WIDTH, height: STORY_HEIGHT, slideIndex: 1, totalSlides: 1
+    });
+    return { ...out, visualMode: 'template', layout: 'template', themeId: out.templateId };
+  }
   const hasPhoto = Boolean(imageBuffer && Buffer.isBuffer(imageBuffer) && imageBuffer.length >= 100);
   const svg = buildStorySvg({
     layout,

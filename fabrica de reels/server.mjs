@@ -680,7 +680,10 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.mp4': 'video/mp4'
+  '.mp4': 'video/mp4',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.ttf': 'font/ttf'
 };
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 function hostnameOf(hostHeader) {
