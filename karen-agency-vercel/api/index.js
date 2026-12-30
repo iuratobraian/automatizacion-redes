@@ -291,8 +291,30 @@ export const PRICING_CONFIG = {
     dmAutomation: 75,
     growthOutreach: 60
   },
-  extraPlatformUSD: 40
+  extraPlatformUSD: 40,
+  // Planes armados de la portada: el doble de contenido a precio fijo (mismos valores en agency-manager.mjs).
+  // Se aplican solo si el pedido coincide exacto con el paquete; cualquier ajuste vuelve a la fórmula.
+  packages: {
+    esencial: { label: 'Esencial', postsPerMonth: 16, reelsPerMonth: 8, storiesPerDay: 0, communityManagement: false, dmAutomation: false, priceUSD: 252 },
+    crecimiento: { label: 'Crecimiento', postsPerMonth: 24, reelsPerMonth: 16, storiesPerDay: 2, communityManagement: true, dmAutomation: false, priceUSD: 426 },
+    full: { label: 'Marca completa', postsPerMonth: 40, reelsPerMonth: 24, storiesPerDay: 4, communityManagement: true, dmAutomation: true, priceUSD: 597 }
+  }
 };
+
+// Devuelve el paquete armado si el pedido coincide exacto con uno (cantidades, extras, 1 red, creación híbrida).
+export function matchPlanPackage(params = {}, packages = PRICING_CONFIG.packages) {
+  if (params.growthOutreach || params.includeWebBundle) return null;
+  if ((params.contentCreation ?? 'hybrid') !== 'hybrid') return null;
+  if (Array.isArray(params.platforms) && params.platforms.length > 1) return null;
+  for (const [id, p] of Object.entries(packages || {})) {
+    if (Number(params.postsPerMonth) === p.postsPerMonth && Number(params.reelsPerMonth) === p.reelsPerMonth
+      && Number(params.storiesPerDay) === p.storiesPerDay
+      && Boolean(params.communityManagement) === p.communityManagement && Boolean(params.dmAutomation) === p.dmAutomation) {
+      return { id, ...p };
+    }
+  }
+  return null;
+}
 
 export function getEffectivePricingConfig(db = null) {
   const overrides = db?.settings?.pricingConfig || {};
@@ -466,11 +488,13 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
 
   const subtotalUSD = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
   const activeServicesCount = [params.communityManagement, params.dmAutomation, params.growthOutreach, params.includeWebBundle].filter(Boolean).length;
-  const bundleDiscountUSD = activeServicesCount >= 2 ? Math.round(subtotalUSD * 0.1) : 0;
-  const totalUSD = Math.max(0, subtotalUSD - bundleDiscountUSD);
+  const pkg = matchPlanPackage(params, cfg.packages || PRICING_CONFIG.packages);
+  const bundleDiscountUSD = !pkg && activeServicesCount >= 2 ? Math.round(subtotalUSD * 0.1) : 0;
+  const totalUSD = pkg ? Math.min(subtotalUSD, Number(pkg.priceUSD)) : Math.max(0, subtotalUSD - bundleDiscountUSD);
   return {
     subtotalUSD,
     bundleDiscountUSD,
+    ...(pkg ? { packageId: pkg.id, packageLabel: pkg.label, packageSavingsUSD: subtotalUSD - totalUSD } : {}),
     totalUSD,
     totalARS: Math.round(totalUSD * Number(cfg.currencies?.ARS?.rate || 1180)),
     totalBRL: Math.round(totalUSD * Number(cfg.currencies?.BRL?.rate || 5.75)),
@@ -6274,7 +6298,7 @@ const VERCEL_ONE_TIME_SERVICES = [
   { id: 'srv_store_management', category: 'management', billingType: 'monthly', title: 'Administración Integral de Tienda Online & Web', badge: 'GESTIÓN MENSUAL · E-COMMERCE & WEB', description: 'Mantenemos tu tienda online o página web al día: productos, precios, stock, banners, SEO técnico y soporte continuo.', priceUSD: 140, deliveryDays: 'Inicio inmediato (24-48 hs)' },
   { id: 'srv_google_maps', category: 'local', billingType: 'monthly', title: 'Posicionamiento en Google Maps (negocios con local)', badge: 'GESTIÓN MENSUAL · LOCAL FÍSICO', description: 'Optimizamos y mantenemos tu perfil de Google Business: datos, categorías, fotos, horarios, publicaciones semanales y respuesta a reseñas, para que te encuentren cuando buscan cerca. Requisito: local con dirección abierta al público.', priceUSD: 70, deliveryDays: 'Inicio en 48 hs' },
   { id: 'srv_custom_automation', category: 'automation', billingType: 'one_time', title: 'Sistema o Herramienta a Medida', badge: 'DESARROLLO A MEDIDA', description: 'Nuestro equipo desarrolla la herramienta que tu negocio necesita: atención de consultas, stock, contactos o reportes.', priceUSD: 120, deliveryDays: 'Según alcance' },
-  { id: 'saas_solo', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Personal (1 cuenta)', badge: 'PANEL MENSUAL · 1 CUENTA', description: 'Cargás tus fotos en el panel y nuestro equipo las ordena y programa para que no se pierda contenido.', priceUSD: 49, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_solo', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Personal (1 cuenta)', badge: 'PANEL MENSUAL · 1 CUENTA', description: 'Tu marca personal activa sin perder horas: subís lo que tengas desde el celular y te armamos el contenido del mes (reels, posts, textos y hashtags) listo y programado en tu cuenta.', priceUSD: 49, deliveryDays: 'Activación inmediata' },
   { id: 'saas_creator', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Creador (hasta 3 cuentas)', badge: 'PANEL MENSUAL · 3 CUENTAS', description: 'Panel centralizado para hasta 3 cuentas: calendario, publicaciones programadas y mensajes ordenados.', priceUSD: 129, deliveryDays: 'Activación inmediata' },
   { id: 'saas_studio', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Estudio / CM (hasta 5 cuentas)', badge: 'PANEL MENSUAL · 5 CUENTAS', description: 'Para community managers y negocios multi-marca: calendario, métricas y soporte prioritario.', priceUSD: 219, deliveryDays: 'Activación inmediata' },
   { id: 'saas_agency', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Agencia (hasta 10 cuentas)', badge: 'PANEL MENSUAL · 10 CUENTAS', description: 'Para escalar a varias marcas con calendario, mensajes y reportes en un solo lugar.', priceUSD: 429, deliveryDays: 'Activación inmediata' }

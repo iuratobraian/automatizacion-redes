@@ -16,7 +16,12 @@ fi
 # Actualizar el repo automáticamente al iniciar (seguro si no hay red o hay cambios locales)
 if [ -d .git ] && command -v git >/dev/null 2>&1; then
   echo "🔄 Actualizando cambios desde GitHub..."
-  git pull --rebase --autostash origin main 2>/dev/null || echo "⚠️  No se pudo actualizar desde GitHub (arranco con la versión local)."
+  # Si el pull choca (conflicto), se deshace: antes quedaba el rebase a medias, con el trabajo sin commit
+  # escondido en el autostash y archivos con marcas <<<<<<< que tiraban el puente (y systemd lo relanzaba en bucle).
+  if ! git pull --rebase --autostash origin main 2>/dev/null; then
+    git rebase --abort 2>/dev/null || true
+    echo "⚠️  No se pudo actualizar desde GitHub (arranco con la versión local)."
+  fi
 fi
 
 # Si se sumó una librería nueva (por ejemplo la voz gratis msedge-tts), se instala sola antes de arrancar

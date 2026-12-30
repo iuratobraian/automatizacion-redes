@@ -223,7 +223,7 @@ export const ONE_TIME_SERVICES_CATALOG = [
     billingType: 'monthly',
     title: 'Panel de Publicación — Plan Personal (1 cuenta)',
     badge: 'SUSCRIPCIÓN MENSUAL · 1 CUENTA',
-    description: 'Cargás las fotos que sacás con el celular y nuestro equipo las ordena y programa para que no se pierda contenido.',
+    description: 'Tu marca personal activa sin perder horas: subís lo que tengas desde el celular y te armamos el contenido del mes (reels, posts, textos y hashtags) listo y programado en tu cuenta.',
     priceUSD: 49,
     deliveryDays: 'Activación inmediata'
   },
@@ -280,8 +280,30 @@ export const PRICING_CONFIG = {
     dmAutomation: 75,
     growthOutreach: 60
   },
-  extraPlatformUSD: 40
+  extraPlatformUSD: 40,
+  // Planes armados de la portada: el doble de contenido a precio fijo. Se aplican solo si el pedido
+  // coincide exacto con el paquete; cualquier ajuste vuelve a la fórmula. Mismos valores en karen-agency-vercel/api/index.js.
+  packages: {
+    esencial: { label: 'Esencial', postsPerMonth: 16, reelsPerMonth: 8, storiesPerDay: 0, communityManagement: false, dmAutomation: false, priceUSD: 252 },
+    crecimiento: { label: 'Crecimiento', postsPerMonth: 24, reelsPerMonth: 16, storiesPerDay: 2, communityManagement: true, dmAutomation: false, priceUSD: 426 },
+    full: { label: 'Marca completa', postsPerMonth: 40, reelsPerMonth: 24, storiesPerDay: 4, communityManagement: true, dmAutomation: true, priceUSD: 597 }
+  }
 };
+
+// Devuelve el paquete armado si el pedido coincide exacto con uno (cantidades, extras, 1 red, creación híbrida).
+export function matchPlanPackage(params = {}, packages = PRICING_CONFIG.packages) {
+  if (params.growthOutreach || params.includeWebBundle) return null;
+  if ((params.contentCreation ?? 'hybrid') !== 'hybrid') return null;
+  if (Array.isArray(params.platforms) && params.platforms.length > 1) return null;
+  for (const [id, p] of Object.entries(packages || {})) {
+    if (Number(params.postsPerMonth) === p.postsPerMonth && Number(params.reelsPerMonth) === p.reelsPerMonth
+      && Number(params.storiesPerDay) === p.storiesPerDay
+      && Boolean(params.communityManagement) === p.communityManagement && Boolean(params.dmAutomation) === p.dmAutomation) {
+      return { id, ...p };
+    }
+  }
+  return null;
+}
 
 export function getEffectivePricingConfig(db = null) {
   const overrides = db?.settings?.pricingConfig || {};
@@ -456,12 +478,14 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
     params.growthOutreach,
     params.includeWebBundle
   ].filter(Boolean).length;
-  const bundleDiscountUSD = activeServicesCount >= 2 ? Math.round(subtotalUSD * 0.1) : 0;
-  const totalUSD = Math.max(0, subtotalUSD - bundleDiscountUSD);
+  const pkg = matchPlanPackage(params, cfg.packages || PRICING_CONFIG.packages);
+  const bundleDiscountUSD = !pkg && activeServicesCount >= 2 ? Math.round(subtotalUSD * 0.1) : 0;
+  const totalUSD = pkg ? Math.min(subtotalUSD, Number(pkg.priceUSD)) : Math.max(0, subtotalUSD - bundleDiscountUSD);
 
   return {
     subtotalUSD,
     bundleDiscountUSD,
+    ...(pkg ? { packageId: pkg.id, packageLabel: pkg.label, packageSavingsUSD: subtotalUSD - totalUSD } : {}),
     totalUSD,
     totalARS: Math.round(totalUSD * Number(cfg.currencies?.ARS?.rate || 1180)),
     totalBRL: Math.round(totalUSD * Number(cfg.currencies?.BRL?.rate || 5.75)),

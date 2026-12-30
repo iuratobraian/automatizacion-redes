@@ -19,10 +19,20 @@
   ];
   const GOALS = ['Generar ventas y consultas diarias', 'Llenar agenda de turnos y reservas', 'Elevar la imagen y autoridad de marca', 'Delegar todo para recuperar mi tiempo'];
   const CHEAPEST = { postsPerMonth: 4, reelsPerMonth: 0, storiesPerDay: 0, communityManagement: false, dmAutomation: false };
+  // Planes armados: los mismos que muestran las tarjetas de la portada (mountCards) y los botones del paso 2.
   const PRESETS = {
-    esencial: { label: 'Esencial · el más económico', ...CHEAPEST },
-    crecimiento: { label: 'Crecimiento', postsPerMonth: 12, reelsPerMonth: 4, storiesPerDay: 1, communityManagement: true, dmAutomation: false },
-    full: { label: 'Dedicación plena', postsPerMonth: 20, reelsPerMonth: 8, storiesPerDay: 3, communityManagement: true, dmAutomation: true }
+    // Doble de contenido a precio fijo: deben coincidir con PRICING_CONFIG.packages del servidor.
+    esencial: { label: 'Esencial', postsPerMonth: 16, reelsPerMonth: 8, storiesPerDay: 0, communityManagement: false, dmAutomation: false },
+    crecimiento: { label: 'Crecimiento', postsPerMonth: 24, reelsPerMonth: 16, storiesPerDay: 2, communityManagement: true, dmAutomation: false },
+    full: { label: 'Marca completa', postsPerMonth: 40, reelsPerMonth: 24, storiesPerDay: 4, communityManagement: true, dmAutomation: true }
+  };
+  const CARDS = {
+    esencial: { tag: 'Para empezar', pitch: 'Tus redes activas todo el mes sin que tengas que pensar qué subir.',
+      items: ['16 publicaciones de feed', '8 reels editados', 'Textos y hashtags listos', 'Todo el mes planificado y programado'] },
+    crecimiento: { tag: 'El más elegido', pitch: 'Más presencia todos los días y alguien cuidando lo que te comentan.',
+      items: ['24 publicaciones de feed', '16 reels editados', '2 historias por día', 'Respuesta de comentarios y cuidado del perfil'] },
+    full: { tag: 'Delegás todo', pitch: 'Te olvidás de las redes: publicamos, respondemos y te contamos cómo va.',
+      items: ['40 publicaciones de feed', '24 reels editados', '4 historias por día', 'Comentarios y mensajes privados atendidos'] }
   };
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,11 +55,11 @@
         ${domainHtml('tienda')}`;
       case 'cm': return `
         <div class="kb-wide kb-presets" role="group" aria-label="Planes sugeridos">
-          ${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="kb-preset${k === 'esencial' ? ' is-on' : ''}" data-preset="${k}">${esc(p.label)}</button>`).join('')}
+          ${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="kb-preset" data-preset="${k}">${esc(p.label)}</button>`).join('')}
         </div>
         <div class="kb-wide kb-sliders">
-          <label>Publicaciones de feed <b data-out="posts"></b><input type="range" class="luxury-range" data-plan="postsPerMonth" min="4" max="30" step="2" value="4" /></label>
-          <label>Reels producidos <b data-out="reels"></b><input type="range" class="luxury-range" data-plan="reelsPerMonth" min="0" max="20" step="1" value="0" /></label>
+          <label>Publicaciones de feed <b data-out="posts"></b><input type="range" class="luxury-range" data-plan="postsPerMonth" min="4" max="40" step="2" value="4" /></label>
+          <label>Reels producidos <b data-out="reels"></b><input type="range" class="luxury-range" data-plan="reelsPerMonth" min="0" max="24" step="1" value="0" /></label>
           <label>Historias por día <b data-out="stories"></b><input type="range" class="luxury-range" data-plan="storiesPerDay" min="0" max="5" step="1" value="0" /></label>
         </div>
         <label class="kb-check"><input type="checkbox" data-plan="communityManagement" /> 💬 Gestión de comunidad (comentarios y perfil)</label>
@@ -388,7 +398,48 @@
     });
     renderNeeds();
     $$('.kb-tabs .wtab')[0].classList.add('active');
+
+    // Elegir un plan armado desde afuera (tarjetas de la portada): suma redes, aplica el plan y va a Detalles.
+    root._ksChoosePlan = key => {
+      if (!PRESETS[key]) return;
+      const { label, ...p } = PRESETS[key];
+      st.picked.add('cm');
+      Object.assign(st.plan, p);
+      renderNeeds();
+      go(2);
+    };
   }
 
-  window.KSPlanBuilder = { mount, NEEDS };
+  // Tarjetas de planes armados. El precio lo calcula el servidor con la misma fórmula del armador.
+  function mountCards(el, builderRoot) {
+    if (!el || !window.KSCheckout) return;
+    const C = window.KSCheckout;
+    el.innerHTML = Object.entries(PRESETS).map(([k, p]) => {
+      const c = CARDS[k];
+      return `<article class="ks-pack${k === 'crecimiento' ? ' is-featured' : ''}">
+        <span class="ks-pack-tag">${esc(c.tag)}</span>
+        <h3 class="font-serif ks-pack-name">${esc(p.label)}</h3>
+        <p class="ks-pack-pitch">${esc(c.pitch)}</p>
+        <div class="ks-pack-price"><strong class="font-serif tabular" data-pack-price="${k}">…</strong><span>/mes</span></div>
+        <p class="ks-pack-save" data-pack-save="${k}" hidden></p>
+        <ul class="ks-pack-list">${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+        <button type="button" class="btn ${k === 'crecimiento' ? 'btn-primary' : 'btn-outline'} ks-pack-btn" data-pack="${k}">Quiero este plan →</button>
+      </article>`;
+    }).join('');
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-pack]');
+      if (b && builderRoot?._ksChoosePlan) builderRoot._ksChoosePlan(b.dataset.pack);
+    });
+    Object.entries(PRESETS).forEach(async ([k, { label, ...p }]) => {
+      const box = el.querySelector(`[data-pack-price="${k}"]`);
+      try {
+        const q = await C.quotePlan({ ...p, contentCreation: 'hybrid', platforms: ['instagram'] });
+        box.textContent = C.money(q.totalUSD);
+        const save = el.querySelector(`[data-pack-save="${k}"]`);
+        if (q.packageSavingsUSD > 0 && save) { save.textContent = `Doble de contenido: por separado costaría ${C.money(q.subtotalUSD)}`; save.hidden = false; }
+      } catch { box.textContent = 'Consultar'; }
+    });
+  }
+
+  window.KSPlanBuilder = { mount, mountCards, NEEDS, PRESETS };
 })();
