@@ -9,6 +9,8 @@
 #   - Fábrica de Reels: "fabrica de reels/"  → se copia a
 #     karen-agency-vercel/public/fabrica-de-reels/
 #   - Guías: GUIAS/ → karen-agency-vercel/public/fabrica-de-reels/guias/
+#   - APK Android: scripts/apk-android.sh la recompila (y sube la versión) solo si
+#     cambió lo nativo de android-app/; deja downloads/version.json para el aviso.
 #
 # Uso:  ./preparar-deploy-vercel.sh
 # Después:  commit + push a main (Vercel despliega solo)
@@ -38,5 +40,7 @@ for f in app.js studio-theme.js reel-layouts-extra.js voice-edit.js reel-rendere
   node --check "$DESTINO/$f"
 done
 node --check agency-routes.mjs
+echo "Revisando la APK de Android..."
+bash scripts/apk-android.sh
 echo "✅ Listo. Se publica solo al hacer push a main (Vercel despliega desde GitHub)."
 echo "   Y acordate de subir los cambios a GitHub:  git add -A && git commit && git push"

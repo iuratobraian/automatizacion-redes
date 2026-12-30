@@ -113,5 +113,67 @@
     else alert('Para instalarla: abrí el menú del navegador (⋮) y elegí "Instalar app" o "Agregar a la pantalla principal".');
   });
 
-  document.addEventListener('DOMContentLoaded', () => show(!isStandalone() && isIOS));
+  // ── App Android: versión instalada y aviso de versión nueva ──
+  // La APK abre la web con ?ksApk=<versionCode>&ksApkName=<versionName> (LauncherActivity).
+  // Se guarda, se limpia de la URL y se compara con /downloads/version.json
+  // (lo genera scripts/apk-android.sh en cada APK nueva).
+  const APK_KEY = 'ks_apk_version';
+  function apkInstalada() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const code = parseInt(q.get('ksApk') || '', 10);
+      if (code > 0) {
+        const info = { code, name: String(q.get('ksApkName') || '').slice(0, 20), fresh: true };
+        localStorage.setItem(APK_KEY, JSON.stringify({ code: info.code, name: info.name }));
+        q.delete('ksApk'); q.delete('ksApkName');
+        const s = q.toString();
+        history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '') + location.hash);
+        return info;
+      }
+      const saved = JSON.parse(localStorage.getItem(APK_KEY) || 'null');
+      return saved && saved.code > 0 ? saved : null;
+    } catch (_) { return null; }
+  }
+  const apk = apkInstalada();
+  window.ksAndroidApp = apk ? { versionCode: apk.code, versionName: apk.name } : null;
+
+  async function avisoApkNueva() {
+    // Solo dentro de la app (la guardada en localStorage también la ve Chrome común).
+    if (!apk || !(apk.fresh || isStandalone())) return;
+    let latest = null;
+    try {
+      const r = await fetch('/downloads/version.json', { cache: 'no-store' });
+      if (r.ok) latest = await r.json();
+    } catch (_) {}
+    if (!latest || !(Number(latest.versionCode) > apk.code)) return;
+    const cerradoKey = 'ks_apk_aviso_cerrado_' + latest.versionCode;
+    try { if (sessionStorage.getItem(cerradoKey)) return; } catch (_) {}
+    if (document.getElementById('ksApkUpdate')) return;
+    const href = /^\/downloads\/[\w.-]+\.apk(\?v=\d+)?$/.test(String(latest.url || '')) ? latest.url : '/downloads/karen-studio.apk';
+    const bar = document.createElement('div');
+    bar.id = 'ksApkUpdate';
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:#0b1124;color:#eef0f8;border:1px solid rgba(225,29,137,.55);box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:13.5px;line-height:1.35;';
+    const txt = document.createElement('div');
+    txt.style.flex = '1';
+    txt.innerHTML = '<b>Hay una versión nueva, actualizá.</b><br><span style="color:#aeb7d1;font-size:12px;"></span>';
+    txt.querySelector('span').textContent = 'Tenés la ' + (apk.name || apk.code) + ', la nueva es la ' + (latest.versionName || latest.versionCode) + '.';
+    const a = document.createElement('a');
+    a.href = href;
+    a.setAttribute('download', 'karen-studio.apk');
+    a.textContent = 'Actualizar';
+    a.style.cssText = 'padding:9px 14px;border-radius:12px;background:#e11d89;color:#fff;font-weight:700;text-decoration:none;white-space:nowrap;';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Cerrar aviso');
+    x.textContent = '✕';
+    x.style.cssText = 'background:rgba(255,255,255,.08);color:#eef0f8;border:0;border-radius:999px;width:30px;height:30px;cursor:pointer;flex:none;';
+    x.addEventListener('click', () => { try { sessionStorage.setItem(cerradoKey, '1'); } catch (_) {} bar.remove(); });
+    bar.append(txt, a, x);
+    document.body.appendChild(bar);
+  }
+
+  const alCargar = () => { show(!isStandalone() && isIOS); avisoApkNueva(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', alCargar);
+  else alCargar();
 })();

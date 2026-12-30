@@ -46,9 +46,20 @@ public class LauncherActivity
     protected Uri getLaunchingUrl() {
         // Get the original launch Url.
         Uri uri = super.getLaunchingUrl();
+        if (uri == null) return null;
 
-        
-
-        return uri;
+        // Le dice a la web qué versión de la app está instalada (pwa.js la guarda y
+        // la compara con /downloads/version.json para avisar si hay una más nueva).
+        try {
+            android.content.pm.PackageInfo info =
+                    getPackageManager().getPackageInfo(getPackageName(), 0);
+            long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            return uri.buildUpon()
+                    .appendQueryParameter("ksApk", String.valueOf(code))
+                    .appendQueryParameter("ksApkName", String.valueOf(info.versionName))
+                    .build();
+        } catch (Exception e) {
+            return uri;
+        }
     }
 }
