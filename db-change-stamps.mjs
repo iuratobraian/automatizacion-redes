@@ -1,0 +1,51 @@
+/**
+ * db-change-stamps.mjs — Sella `updatedAt` en cada publicación, material o reel que cambió en esta PC.
+ *
+ * Las dos PCs y la nube se mezclan por id (unionByIdKeepNewest): gana la copia con la fecha más nueva y, si
+ * empatan, la de la PC que recibe. Muchos cambios no tocaban ninguna fecha (mandar a la papelera, mover de
+ * carpeta, agrupar en carrusel, editar el texto…), así que la copia vieja de la otra PC empataba y ganaba:
+ * lo hecho en una PC nunca llegaba a la otra. Al guardar la base se compara cada elemento con la versión
+ * que estaba en el disco y, si cambió sin mover `updatedAt`, se le pone la hora actual.
+ */
+export const STAMPED_LISTS = ['posts', 'uploads', 'producedReels'];
+
+/** JSON con las claves ordenadas: el mismo contenido en otro orden no cuenta como cambio. */
+export function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(v => (v === undefined ? 'null' : stableStringify(v))).join(',')}]`;
+  const keys = Object.keys(value).filter(k => value[k] !== undefined).sort();
+  return `{${keys.map(k => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
+}
+
+const fingerprint = item => {
+  const { updatedAt, ...rest } = item;
+  return stableStringify(rest);
+};
+
+/**
+ * Pone `updatedAt = nowIso` en los elementos de `nextDb` que ya estaban en `prevDb` con otro contenido
+ * y la misma `updatedAt`. Los nuevos no se tocan (llegan con su propia fecha). Devuelve cuántos selló.
+ */
+export function stampChangedItems(prevDb, nextDb, nowIso = new Date().toISOString()) {
+  if (!prevDb || !nextDb) return 0;
+  const prevClients = new Map((prevDb.clients || []).filter(c => c?.id).map(c => [c.id, c]));
+  let stamped = 0;
+  for (const client of nextDb.clients || []) {
+    const prevClient = prevClients.get(client?.id);
+    if (!prevClient) continue;
+    for (const key of STAMPED_LISTS) {
+      if (!Array.isArray(client[key]) || !Array.isArray(prevClient[key])) continue;
+      const prevById = new Map(prevClient[key].filter(x => x?.id).map(x => [x.id, x]));
+      for (const item of client[key]) {
+        if (!item || typeof item !== 'object' || !item.id) continue;
+        const before = prevById.get(item.id);
+        if (!before || before === item) continue;
+        if ((item.updatedAt || '') !== (before.updatedAt || '')) continue; // ya trae su fecha
+        if (fingerprint(item) === fingerprint(before)) continue;
+        item.updatedAt = nowIso;
+        stamped++;
+      }
+    }
+  }
+  return stamped;
+}

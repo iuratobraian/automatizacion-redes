@@ -67,11 +67,11 @@ test('señal de vida: lleva lo que está haciendo y lo que terminó, limpio', as
   ] }));
   const db = { clients: [{ id: 'cli_abc_1', name: 'Karen' }] };
   const w = readWorkingNow(db, { file, now });
-  assert.deepEqual(w.map(j => j.detalle), ['Karen · Fábrica renderizando', 'Karen · content factory']);
+  assert.deepEqual(w.map(j => j.detalle), ['Karen · Fábrica renderizando'], 'sin el proceso repetido de la misma tanda');
   assert.deepEqual(readWorkingNow(db, { file, now: now + 5 * 60_000 }), [], 'registro viejo = nada en curso');
-  const done = nextDone(w, [w[1]], [], 'T');
+  const done = nextDone(w, [], [], 'T');
   assert.deepEqual(done, [{ tipo: 'cola-contenido', detalle: 'Karen · Fábrica renderizando', hasta: 'T' }]);
   const f = normalizePcFleet({ status: { segunda: { lastSeenAt: 'a', working: [...w, null, { tipo: 'x' }], done } } });
-  assert.equal(f.status.segunda.working.length, 2);
+  assert.equal(f.status.segunda.working.length, 1);
   assert.equal(f.status.segunda.done[0].hasta, 'T');
 });

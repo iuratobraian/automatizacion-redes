@@ -61,7 +61,9 @@ export function readWorkingNow(db, { file = BUSY_FILE, now = Date.now() } = {}) 
     seen.add(jobKey(job));
     out.push(job);
   }
-  return out.slice(0, MAX_WORKING);
+  // La tanda de la Fábrica aparece dos veces (la cola y su proceso de Chrome): queda la que dice qué hace
+  const described = out.filter(j => j.tipo !== 'proceso').map(j => j.detalle.split(' · ')[0]);
+  return out.filter(j => j.tipo !== 'proceso' || !described.includes(j.detalle.split(' · ')[0])).slice(0, MAX_WORKING);
 }
 
 /** Lo que estaba en curso y ya no está pasa a "terminado" (lo más nuevo primero). */
