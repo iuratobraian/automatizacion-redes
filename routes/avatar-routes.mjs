@@ -22,7 +22,7 @@ import {
 } from '../avatar-hooks.mjs';
 import { avatarPhraseFunction } from '../avatar-phrase-kit.mjs';
 import { pickBalancedBatch, formatTakeSummary, roleEsToAvatarRole, classifyAvatarPhraseRole } from '../avatar-balance.mjs';
-import { ensureClientAvatarPhoto, loadImageBufferFromRef } from '../default-avatar.mjs';
+import { ensureClientAvatarPhoto, loadImageBufferFromRef, DEFAULT_AVATARS_DIR } from '../default-avatar.mjs';
 
 export function mountAvatarRoutes(app, deps) {
   const {
@@ -286,10 +286,13 @@ export function mountAvatarRoutes(app, deps) {
     }
     activeBrowsers.set(account.ownerId, { status: 'gemini_avatar', startedAt: new Date().toISOString() });
     try {
-      const loaded = await loadImageBufferFromRef(photoUrl, {
-        clientUploadsDir: CLIENT_UPLOADS_DIR,
-        mediaDir: path.join(__dirname, 'media')
-      });
+      const refOpts = { clientUploadsDir: CLIENT_UPLOADS_DIR, mediaDir: path.join(__dirname, 'media') };
+      let loaded = await loadImageBufferFromRef(photoUrl, refOpts);
+      // Cloudinary bloqueado (401 «ACL deny», 31-dic): el avatar predeterminado también quedó guardado en esta PC
+      if (!loaded.ok && client.avatarConfig?.isDefaultAvatar && photoUrl === client.avatarConfig.photoUrl) {
+        const local = (() => { try { return fs.readdirSync(DEFAULT_AVATARS_DIR).find(f => f.startsWith(`default-avatar-${client.id}.`)); } catch { return ''; } })();
+        if (local) loaded = await loadImageBufferFromRef(`/media/generated/default-avatars/${local}`, refOpts);
+      }
       if (!loaded.ok) throw new Error(loaded.error || 'No se pudo leer la foto');
       fs.writeFileSync(photoPath, loaded.buffer);
     } catch (err) {
