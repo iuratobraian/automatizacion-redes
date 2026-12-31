@@ -87,14 +87,15 @@ test('generateAutoCarouselsForClient genera posts de carrusel completos', async 
     ],
     posts: []
   };
-  const created = await generateAutoCarouselsForClient(client, {
-    apiKey: 'k',
-    fetchImpl: async () => {
-      const err = new TypeError('fetch failed');
-      err.cause = { code: 'ECONNREFUSED' };
-      throw err;
-    }
-  });
+  const failing = async () => {
+    const err = new TypeError('fetch failed');
+    err.cause = { code: 'ECONNREFUSED' };
+    throw err;
+  };
+  // Sin IA no se arma nada: antes salía «Punto 1 / Punto 2» de relleno y llegó a publicarse (30-dic)
+  assert.deepEqual(await generateAutoCarouselsForClient(client, { apiKey: 'k', fetchImpl: failing }), []);
+  // El armado en sí (solo para probar la mecánica) con el texto fijo pedido a propósito
+  const created = await generateAutoCarouselsForClient(client, { apiKey: 'k', fetchImpl: failing, requireAiPlan: false, aiRetries: 0 });
   assert.equal(created.length, 1);
   assert.equal(created[0].type, 'carousel');
   assert.equal(created[0].groupId, 'car_9');

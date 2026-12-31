@@ -229,8 +229,9 @@ export async function generateAutoCarouselsForClient(client = {}, {
   uploadImageFn = null,
   fetchImpl = fetch,
   apiKey,
-  // true = si la IA no escribe el texto, no se arma el carrusel (sin «Punto 1 / Punto 2» de relleno)
-  requireAiPlan = false,
+  // Si la IA no escribe el texto, el carrusel NO se arma (nunca «Carrusel local» / «Punto 1» de relleno). La carpeta
+  // queda pendiente y se reintenta en la próxima vuelta. Solo un test puede pedir el texto fijo (requireAiPlan:false).
+  requireAiPlan = true,
   aiRetries = 2
 } = {}) {
   const folders = findPendingCarouselFolders(client, { onlyGroupId: groupId, excludeAiFolders })

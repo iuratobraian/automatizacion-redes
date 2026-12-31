@@ -43,7 +43,7 @@ export function mountPublisherQueue(app, deps) {
       const db = readAgencyDB();
       const client = (db.clients || []).find(item => item.id === job.payload?.clientId);
       const post = client?.posts?.find(item => item.id === job.payload?.postId);
-      if (!client || !post || post.publishState === 'published') return;
+      if (!client || !post || post.publishState === 'published' || post.status === 'discarded') return;
       // Job de un lanzamiento anterior (el post se reprogramó o se relanzó después): no publicar fuera de horario.
       if (job.payload?.launchedAt && post.autoLaunchedAt !== job.payload.launchedAt) return;
       if (!spawnPublisherBotForPost(client, post)) throw new Error('Ya existe un publicador activo o el script no está disponible.');

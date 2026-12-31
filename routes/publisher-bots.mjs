@@ -8,6 +8,7 @@ import { watchChild } from '../child-watchdog.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { resolveComposioApiKey, publishInstagramViaApi } from '../composio-instagram.mjs';
 import { resolveMetaConfig, isVideoMediaUrl, ensureMetaCompatibleVideoUrl, publishToInstagram } from '../meta-instagram-api.mjs';
+import { fillerReason } from '../content-filler-guard.mjs';
 
 export function mountPublisherBots(app, deps) {
   const {
@@ -176,6 +177,26 @@ export function mountPublisherBots(app, deps) {
   }
 
   function spawnPublisherBotForPost(client, post) {
+    // Barrera final: nada con texto de relleno sale a Instagram (30-dic salió un «Carrusel local / Punto 1»)
+    const filler = fillerReason(post);
+    if (filler) {
+      try {
+        const freshDb = readAgencyDB();
+        const fc = freshDb.clients.find(c => c.id === client.id);
+        const fp = fc?.posts?.find(x => x.id === post.id);
+        if (fp) {
+          Object.assign(fp, { status: 'discarded', publishState: 'blocked', discardReason: `Frenado antes de publicar: ${filler}`, updatedAt: new Date().toISOString() });
+          addAdminNotification(freshDb, {
+            clientId: client.id, clientName: client.businessName || client.igHandle, type: 'post_blocked_filler',
+            message: `No se publicó "${String(post.title || post.id).slice(0, 50)}": ${filler}. Quedó descartado; la Fábrica hace otro.`
+          });
+          saveAgencyDB(freshDb);
+        }
+      } catch {}
+      post.status = 'discarded';
+      console.warn(`[PUBLICADOR] ${client.businessName}: frenado "${String(post.title || post.id).slice(0, 40)}" — ${filler}`);
+      return null;
+    }
     const absScript = path.join(__dirname, 'ig-publisher.mjs');
     if (!fs.existsSync(absScript)) return null;
     const postType = ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed';

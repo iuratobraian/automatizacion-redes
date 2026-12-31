@@ -108,6 +108,8 @@ test('generateAutoCarouselsForClient con renderOverlays renderiza y sube cada pl
   };
   const created = await generateAutoCarouselsForClient(client, {
     maxPerRun: 1,
+    requireAiPlan: false, // prueba la mecánica de render (sin IA en el test)
+    aiRetries: 0,
     renderOverlays: true,
     loadImageFn: async () => sampleBuf,
     uploadImageFn: async (buf, fname) => {

@@ -19,6 +19,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { coverageFor } from '../queue-organizer.mjs';
+import { fillerReason } from '../content-filler-guard.mjs';
 import { postTeamMessage } from '../team-chat-bus.mjs';
 import { avatarDailyReport } from '../avatar-daily-runner.mjs';
 
@@ -68,7 +69,7 @@ for (const c of db.clients || []) {
     if (p.type === 'carousel' && media.length < 2) bad.push(`carrusel sin láminas (${p.id})`);
     else if (!one) bad.push(`${p.type} sin archivo (${p.id})`);
     if (p.type !== 'story' && !String(p.caption || p.description || '').trim()) bad.push(`${p.type} sin texto (${p.id})`);
-    else if (/Importado desde [áa]lbum|^Publicación$/i.test(String(p.caption || '').trim())) bad.push(`${p.type} con texto de relleno (${p.id})`);
+    else if (fillerReason(p)) bad.push(`${p.type} con relleno: ${fillerReason(p)} (${p.id})`);
     if (!p.scheduledAt) { reserve++; continue; } // material de avatar/clon que la Fábrica guarda sin programar: reserva
     const cap = String(p.caption || '').slice(0, 80).toLowerCase();
     // Las historias no muestran texto en Instagram y salen del mismo video que su reel: no cuentan como repetidas
