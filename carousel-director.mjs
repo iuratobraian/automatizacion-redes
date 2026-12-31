@@ -145,7 +145,9 @@ export async function buildCarouselPlanWithAI({
     maxTokens: 900,
     timeoutMs: 25_000,
     fetchImpl,
-    apiKey
+    apiKey,
+    // Respuesta incompleta (sin texto o sin láminas) → otro modelo, en vez de caer al texto de relleno
+    validate: j => typeof j?.caption === 'string' && j.caption.trim().length > 20 && Array.isArray(j.slides) && j.slides.length >= 2
   });
 
   if (res?.json && typeof res.json.caption === 'string' && Array.isArray(res.json.slides) && res.json.slides.length >= 2) {

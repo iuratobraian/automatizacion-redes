@@ -24,35 +24,37 @@ export const OPENCODE_FREE_MODELS = [
 ];
 
 export const LLM_PROFILES = {
+  // 31-dic: qwen3.8-27b (Groq) primero en todos: es el que responde (1-3 s) mientras Groq gpt-oss y Gemini quedan sin
+  // cupo y gemma / nemotron-super fallan. Si qwen se queda sin cupo, el relevo (orderByHealth) pasa solo al siguiente.
   // Perfiles balanceados y verificados en vivo (latencia real 260ms–1.3s, costo $0):
   // Reparten la carga real entre Groq (13.500+/día), Google Gemma 4 (7.000+/día),
   // OpenRouter (1.800+/día) y cuidan Gemini Flash (140/día/modelo).
   fast: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-lightning', 'gemma-4-31b-it', 'auto'],
-  quality: ['gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'qwen3.8-27b', 'gemini-3.5-flash-lite', 'auto'],
+  quality: ['qwen3.8-27b', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'nemotron-3.5-lightning', 'auto'],
   // Sofía Mendoza · Dirección creativa y revisión ejecutiva (OpenRouter 120B + Gemma 4 + Groq 120B)
-  creative: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'auto'],
+  creative: ['qwen3.8-27b', 'nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'nemotron-3.5-lightning', 'auto'],
   // Valentina Ríos · Guiones de reels (Gemma 4 7.450/día primero → cuida Gemini Flash)
-  script: ['gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'auto'],
+  script: ['qwen3.8-27b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gpt-oss-120b', 'gemini-3.5-flash-lite', 'nemotron-3.5-lightning', 'auto'],
   // Camila Duarte · Textos editoriales de carruseles
-  design_copy: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'gemma-4-31b-it', 'gpt-oss-120b', 'auto'],
+  design_copy: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-lightning', 'auto'],
   // Agente Arquitecto de Prompts (carruseles ChatGPT y Meta: frases + prompt armado único por corrida)
-  prompt_architect: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'auto'],
+  prompt_architect: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'nemotron-3.5-lightning', 'auto'],
   // Martín Pereyra · Tendencias, virales y dolores del público
-  viral: ['nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-lightning', 'auto'],
+  viral: ['qwen3.8-27b', 'nemotron-3.5-super-vl', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-lightning', 'auto'],
   // Nicolás Vega · Primer contacto e investigación de prospectos
-  prospects: ['nemotron-3.5-lightning', 'gpt-oss-20b', 'gemma-4-31b-it', 'qwen3.8-27b', 'auto'],
+  prospects: ['qwen3.8-27b', 'nemotron-3.5-lightning', 'gpt-oss-20b', 'gemma-4-31b-it', 'auto'],
   // Lucía Navarro · Consultora de marketing comercial (Groq 120B rápido 0.45s)
-  marketing: ['gpt-oss-120b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'qwen3.8-27b', 'auto'],
+  marketing: ['qwen3.8-27b', 'gpt-oss-120b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'nemotron-3.5-lightning', 'auto'],
   // Mateo Álvarez · Estrategia y guiones para anuncios Meta
-  ads: ['gpt-oss-120b', 'nemotron-3.5-super-vl', 'gemma-4-31b-it', 'auto'],
+  ads: ['qwen3.8-27b', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'gemma-4-31b-it', 'nemotron-3.5-lightning', 'auto'],
   // Julieta Morales · Atención al cliente / DMs humanos (Groq Qwen 0.26s)
   support: ['qwen3.8-27b', 'gpt-oss-20b', 'nemotron-3.5-lightning', 'gemma-4-31b-it', 'auto'],
   // Bruno Acosta · Juez de calidad y análisis de métricas
-  quality_judge: ['gpt-oss-120b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'auto'],
+  quality_judge: ['qwen3.8-27b', 'gpt-oss-120b', 'gemma-4-31b-it', 'nemotron-3.5-super-vl', 'gemini-3.5-flash-lite', 'nemotron-3.5-lightning', 'auto'],
   // Renata Silva · Curaduría visual de stock (Groq rápido + Gemma 4)
   visual_curator: ['qwen3.8-27b', 'gemma-4-31b-it', 'nemotron-3.5-lightning', 'auto'],
   // Lucas Cabrera · Auditoría diaria y mejoras del sistema
-  auditor: ['gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'auto'],
+  auditor: ['qwen3.8-27b', 'gemma-4-31b-it', 'gpt-oss-120b', 'nemotron-3.5-super-vl', 'nemotron-3.5-lightning', 'auto'],
   // Escudo anti-inyección / seguridad de mensajes entrantes (86.400/día gratis en Groq)
   security_guard: ['llama-prompt-guard-2-86m', 'gpt-oss-safeguard-20b', 'qwen3.8-27b']
 };
@@ -212,7 +214,9 @@ export async function callFreeLlmApi({
   fetchImpl = fetch,
   env = process.env,
   baseUrl,
-  apiKey
+  apiKey,
+  // (json) => true si la respuesta trae lo necesario; si no, se prueba el próximo modelo (qwen a veces corta el JSON)
+  validate = null
 } = {}) {
   if (String(env?.DISABLE_FREELLMAPI || '') === '1') return null;
 
@@ -264,7 +268,8 @@ export async function callFreeLlmApi({
       continue;
     }
 
-    if (!res || !res.ok) { markModelResult(model, { ok: false, status: res?.status || 0 }); continue; }
+    // 413 = ESTE pedido es grande para el cupo por minuto del modelo (Groq gratis): no está caído, no se pausa
+    if (!res || !res.ok) { if (res?.status !== 413) markModelResult(model, { ok: false, status: res?.status || 0 }); continue; }
 
     const data = await res.json().catch(() => null);
     const content = data?.choices?.[0]?.message?.content;
@@ -284,6 +289,11 @@ export async function callFreeLlmApi({
       } catch {
         markModelResult(model, { ok: false, error: 'JSON inválido' });
         continue;
+      }
+      if (typeof validate === 'function') {
+        let good = false;
+        try { good = Boolean(validate(parsedJson)); } catch {}
+        if (!good) continue; // respuesta incompleta: no es una caída del modelo, se prueba el siguiente
       }
     }
     markModelResult(model, { ok: true });

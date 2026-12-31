@@ -177,3 +177,17 @@ test('callFreeLlmApi saltea los modelos caídos y no publica texto de un modelo 
   assert.equal(await callFreeLlmApi({ ...opts, models: ['auto'] }), null);
   resetModelHealthForTests();
 });
+
+test('callFreeLlmApi: un 413 (pedido grande) no pone al modelo en pausa', async () => {
+  const { callFreeLlmApi, resetModelHealthForTests, freeLlmHealth } = await import('../llm-router.mjs');
+  resetModelHealthForTests();
+  const fetchImpl = async (url, opts) => {
+    const m = JSON.parse(opts.body).model;
+    if (m === 'grande') return { ok: false, status: 413, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ model: 'qwen/qwen3.8-27b', choices: [{ message: { content: '{"a":1}' } }] }) };
+  };
+  const r = await callFreeLlmApi({ userPrompt: 'u', json: true, apiKey: 'k', fetchImpl, models: ['grande', 'otro'] });
+  assert.equal(r.requestedModel, 'otro');
+  assert.equal(freeLlmHealth().some(h => h.model === 'grande'), false);
+  resetModelHealthForTests();
+});
