@@ -522,9 +522,9 @@ export async function buildChatgptCarouselPlan({
   });
 }
 
-const COMPOSER_SEL = '#prompt-textarea, div[contenteditable="true"][id="prompt-textarea"], div[contenteditable="true"][data-composer-markdown], div[contenteditable="true"][role="textbox"], div[contenteditable="true"][aria-label*="Pregunta" i], div[contenteditable="true"][aria-label*="Ask" i], textarea[placeholder*="Message" i], textarea[placeholder*="Pregunta" i], textarea[placeholder*="Mensaje" i], textarea';
+export const COMPOSER_SEL = '#prompt-textarea, div[contenteditable="true"][id="prompt-textarea"], div[contenteditable="true"][data-composer-markdown], div[contenteditable="true"][role="textbox"], div[contenteditable="true"][aria-label*="Pregunta" i], div[contenteditable="true"][aria-label*="Ask" i], textarea[placeholder*="Message" i], textarea[placeholder*="Pregunta" i], textarea[placeholder*="Mensaje" i], textarea';
 
-async function findComposer(page, timeoutMs = 20_000) {
+export async function findComposer(page, timeoutMs = 20_000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const loc = page.locator(COMPOSER_SEL);
@@ -538,7 +538,7 @@ async function findComposer(page, timeoutMs = 20_000) {
   return null;
 }
 
-async function detectAuthOrChallenge(page) {
+export async function detectAuthOrChallenge(page) {
   try {
     const url = String(page.url() || '');
     if (/auth\.openai\.com|\/auth\/login|login/i.test(url)) return 'login';
@@ -672,7 +672,7 @@ async function listLargeImageUrls(page, anchorText = '') {
   }, anchorText).catch(() => []);
 }
 
-async function detectLimitText(page, { includeAssistantTurns = true } = {}) {
+export async function detectLimitText(page, { includeAssistantTurns = true } = {}) {
   try {
     const candidates = await page.evaluate((includeTurns) => {
       const out = [];
@@ -715,7 +715,7 @@ async function detectLimitText(page, { includeAssistantTurns = true } = {}) {
   }
 }
 
-async function sendPromptToChatgpt(page, promptText) {
+export async function sendPromptToChatgpt(page, promptText) {
   const box = await findComposer(page, 20_000);
   if (!box) throw new Error('No encontré el cuadro de texto en chatgpt.com.');
   await box.click({ timeout: 5000 }).catch(() => {});

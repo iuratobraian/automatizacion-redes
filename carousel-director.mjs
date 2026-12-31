@@ -11,6 +11,7 @@ import { buildTrainedSystemPrompt, pickEditorialArchetype } from './agency-ai-bi
 import { renderEditorialCarouselSlide } from './carousel-slide-renderer.mjs';
 import { EditorPlantillas } from './editor-template-renderer.mjs';
 import { recordContentOutcome } from './content-learning-loop.mjs';
+import { repeatedCarouselTitle } from './content-filler-guard.mjs';
 
 const SPECIAL_FOLDERS = new Set(['folder_avatar', 'folder_mi_clon', 'folder_feed', 'folder_story', 'folder_reel']);
 
@@ -234,16 +235,31 @@ export async function generateAutoCarouselsForClient(client = {}, {
   // Si la IA no escribe el texto, el carrusel NO se arma (nunca «Carrusel local» / «Punto 1» de relleno). La carpeta
   // queda pendiente y se reintenta en la próxima vuelta. Solo un test puede pedir el texto fijo (requireAiPlan:false).
   requireAiPlan = true,
-  aiRetries = 2
+  aiRetries = 2,
+  // Banco de guiones de ChatGPT (script-bank.mjs → takeCarouselPlan): si da un plan, no se llama a la IA gratuita
+  planFromBank = null
 } = {}) {
   const folders = findPendingCarouselFolders(client, { onlyGroupId: groupId, excludeAiFolders })
     .slice(0, Math.max(1, Math.min(6, Number(maxPerRun) || 3)));
   const created = [];
   for (const folder of folders) {
-    let plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
-    // El texto de relleno (engine 'local') sale cuando la IA gratuita falla: se reintenta antes de aceptarlo
-    for (let i = 0; plan.engine === 'local' && i < aiRetries; i++) plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
+    let plan = null;
+    if (typeof planFromBank === 'function') {
+      try { plan = await planFromBank(client, { slides: folder.items.length, folder }); } catch { plan = null; }
+      if (plan && (!Array.isArray(plan.slides) || plan.slides.length < 2)) plan = null;
+    }
+    if (!plan) plan = await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
+    // El texto de relleno (engine 'local') sale cuando la IA gratuita falla: se reintenta antes de aceptarlo.
+    // Un tema que la cuenta ya tiene en cola también se vuelve a pedir (antes salían 5 iguales en la misma cuenta).
+    for (let i = 0; (plan.engine === 'local' || repeatedCarouselTitle(client, plan.title)) && i < aiRetries; i++) {
+      let next = null;
+      if (typeof planFromBank === 'function') {
+        try { next = await planFromBank(client, { slides: folder.items.length, folder }); } catch { next = null; }
+      }
+      plan = next && Array.isArray(next.slides) && next.slides.length >= 2 ? next : await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
+    }
     if (plan.engine === 'local' && requireAiPlan) continue;
+    if (requireAiPlan && repeatedCarouselTitle(client, plan.title)) continue;
     const rawUrls = folder.items.map(u => u.url).filter(Boolean);
     if (rawUrls.length < 2) continue;
 
@@ -336,7 +352,8 @@ export async function generateAutoCarouselsForClient(client = {}, {
       editorialRendered,
       ...(templatesUsed ? { templateIds: templatesUsed, templateSet: folder.items[0].templateSet } : {}),
       groupId: folder.groupId,
-      groupName: folder.groupName,
+      // Las carpetas que arma la Fábrica tienen un nombre genérico («Claves de…»): en el panel se ve el título real
+      groupName: String(folder.groupId || '').startsWith('local_') ? plan.title : folder.groupName,
       status: approvalStatus,
       scheduledAt: null,
       source: 'carousel_director',

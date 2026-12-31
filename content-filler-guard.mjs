@@ -40,3 +40,28 @@ export function hasRenderedFiller(post = {}) {
   return Boolean(post.carouselSlides?.length) && media.some(u => /(tpl|ed)-local/.test(String(u || '')))
     || post.editorialRendered === true;
 }
+
+const normTitle = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const titleWords = s => new Set(normTitle(s).split(' ').filter(w => w.length > 3));
+
+/** Parecido entre dos títulos (0..1): palabras largas en común sobre el título más corto. */
+export function titleSimilarity(a, b) {
+  if (normTitle(a) && normTitle(a) === normTitle(b)) return 1;
+  const A = titleWords(a);
+  const B = titleWords(b);
+  if (!A.size || !B.size) return 0;
+  let common = 0;
+  for (const w of A) if (B.has(w)) common++;
+  return common / Math.min(A.size, B.size);
+}
+
+/**
+ * Título de carrusel que la cuenta ya tiene en cola o publicó hace poco (30-dic: «Errores al elegir agencia de
+ * marketing» ×5 en AgenciaKS). Devuelve el título parecido o ''.
+ */
+export function repeatedCarouselTitle(client = {}, title = '', { threshold = 0.75, recent = 60 } = {}) {
+  const posts = (client.posts || []).filter(p => p?.type === 'carousel' && p.status !== 'discarded' && p.title).slice(-recent);
+  const hit = posts.find(p => titleSimilarity(p.title, title) >= threshold);
+  return hit ? hit.title : '';
+}

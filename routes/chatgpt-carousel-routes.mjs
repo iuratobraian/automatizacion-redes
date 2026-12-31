@@ -17,6 +17,8 @@ import { extractClientCarouselHistory, isTooSimilarText, recordCarouselPromptMem
 import { buildStockCarouselFolder, loadLocalGeneratedImage } from '../local-carousel-factory.mjs';
 import { nextSlots as regimeNextSlots } from '../publishing-regimes.mjs';
 import { markBusy, clearBusy } from '../bridge-busy.mjs';
+import { takeCarouselPlan } from '../script-bank.mjs';
+import { isPrincipalPc } from '../pc-roles.mjs';
 
 export function mountChatgptCarouselRoutes(app, deps) {
   const {
@@ -624,6 +626,8 @@ export function mountChatgptCarouselRoutes(app, deps) {
     const hooks = carouselMediaHooks(clientId);
     const created = await generateAutoCarouselsForClient({ ...client, uploads: [...(client.uploads || []), ...items] }, {
       groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, ...hooks,
+      // Primero el banco de guiones de ChatGPT del nicho; si está vacío, la IA gratuita (y se pide otra tanda)
+      planFromBank: (cl, { slides: n }) => takeCarouselPlan(cl, { slides: n, pick: isPrincipalPc() ? 'first' : 'last' }),
       loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
     });
     const stockIds = items.map(i => i.stockId);

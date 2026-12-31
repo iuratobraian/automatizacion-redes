@@ -53,7 +53,7 @@ test('carrusel local sobre plantillas: rota estilos y el director sube una lámi
   assert.equal(nextTemplateStyle({ autoContentConfig: { localCarouselStockIds: [items[0].stockId] } }).set, 'editorial');
   const uploaded = [];
   const created = await generateAutoCarouselsForClient({ id: 'c1', niche: 'cafe', businessName: 'Café', uploads: items, posts: [] }, {
-    groupId, renderOverlays: true, maxPerRun: 1, fetchImpl: async () => { throw new Error('sin red'); },
+    groupId, renderOverlays: true, maxPerRun: 1, requireAiPlan: false, aiRetries: 0, fetchImpl: async () => { throw new Error('sin red'); },
     uploadImageFn: async (buf, name) => { uploaded.push(name); return `https://x/${name}`; }
   });
   assert.equal(created.length, 1);

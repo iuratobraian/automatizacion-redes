@@ -507,6 +507,10 @@ export function importSyncedDb(incomingDb) {
   // Links en la nube de los archivos de cada PC: se unen y se olvida lo que ya nadie usa
   const mergedMirror = mergeMediaMirror(existing.mediaMirror, incoming.mediaMirror, referencedLocalPaths({ clients: incoming.clients }));
   if (mergedMirror) incomingRest.mediaMirror = mergedMirror; else delete incomingRest.mediaMirror;
+  // Banco de guiones por nicho (script-bank.mjs): se une por id y gana lo más nuevo (un guion usado en una PC queda usado)
+  if (Array.isArray(existing.scriptBank) || Array.isArray(incoming.scriptBank)) {
+    incomingRest.scriptBank = unionByIdKeepNewest(existing.scriptBank || [], incoming.scriptBank || []);
+  }
   withoutPcStamp(() => saveAgencyDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib }));
   return incoming.clients.length;
 }
