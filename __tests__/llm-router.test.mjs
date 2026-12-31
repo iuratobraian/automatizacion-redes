@@ -149,3 +149,31 @@ test('resolveFreeLlmApiKey no cachea null permanentemente y detecta cambios en D
     resetLlmRouterCache();
   }
 });
+
+test('callFreeLlmApi saltea los modelos caídos y no publica texto de un modelo chico', async () => {
+  const { callFreeLlmApi, resetModelHealthForTests, freeLlmHealth } = await import('../llm-router.mjs');
+  resetModelHealthForTests();
+  const calls = [];
+  const reply = (status, model, content = '{"ok":true}') => ({ ok: status === 200, status, json: async () => ({ model, choices: [{ message: { content } }] }) });
+  const fetchImpl = async (url, opts) => {
+    const m = JSON.parse(opts.body).model;
+    calls.push(m);
+    if (m === 'caido-429') return reply(429, m);
+    if (m === 'caido-502') return reply(502, m);
+    if (m === 'auto') return reply(200, 'allam-2-7b');
+    return reply(200, 'qwen/qwen3.8-27b');
+  };
+  const opts = { systemPrompt: 's', userPrompt: 'u', json: true, apiKey: 'k', fetchImpl, profile: 'creative' };
+  const r1 = await callFreeLlmApi({ ...opts, models: ['caido-429', 'caido-502', 'vivo'] });
+  assert.equal(r1.requestedModel, 'vivo');
+  assert.deepEqual(calls, ['caido-429', 'caido-502', 'vivo']);
+  calls.length = 0;
+  const r2 = await callFreeLlmApi({ ...opts, models: ['caido-429', 'caido-502', 'vivo'] });
+  assert.equal(r2.requestedModel, 'vivo');
+  assert.equal(calls[0], 'vivo', 'la segunda vez va directo al que anda');
+  assert.ok(freeLlmHealth().some(h => h.model === 'caido-502' && h.enPausa));
+  // 'auto' que cae en un modelo de 7B no sirve para escribir carruseles
+  resetModelHealthForTests();
+  assert.equal(await callFreeLlmApi({ ...opts, models: ['auto'] }), null);
+  resetModelHealthForTests();
+});

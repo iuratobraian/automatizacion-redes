@@ -163,6 +163,42 @@ function buildMessages({ messages, systemPrompt, userPrompt }) {
   return out;
 }
 
+// ── Salud de cada modelo ────────────────────────────────────────────────────────────────────────────────────────
+// 30-dic: los carruseles salían con texto de relleno porque el perfil probaba primero modelos caídos (Groq y Gemini
+// con las claves en pausa → 429; nemotron-super y gemma → 502 tras 6-27 s) y se acababa el tiempo antes de llegar al
+// que andaba (qwen, 1 s). Ahora cada falla deja al modelo en pausa un rato y la próxima llamada va directo a los vivos.
+const modelHealth = new Map(); // modelo → { fails, downUntil, lastError, okAt, warnedAt }
+const HEALTH_PAUSE_MS = { rate: 2 * 60_000, broken: 5 * 60_000, max: 30 * 60_000 };
+// Perfiles que escriben para publicar: un modelo chico (ej. allam-2-7b que devuelve 'auto') escribe mal en español
+const WRITING_PROFILES = new Set(['creative', 'script', 'design_copy', 'quality', 'marketing', 'ads', 'viral']);
+const TINY_MODEL_RE = /(^|[^0-9.])(1|2|3|4|7|8|9)b(\b|-|$)/i;
+
+export function markModelResult(model, { ok, status = 0, error = '' } = {}, now = Date.now()) {
+  const h = modelHealth.get(model) || { fails: 0, downUntil: 0 };
+  if (ok) { modelHealth.set(model, { ...h, fails: 0, downUntil: 0, okAt: now }); return; }
+  const fails = h.fails + 1;
+  const base = status === 429 ? HEALTH_PAUSE_MS.rate : HEALTH_PAUSE_MS.broken;
+  const downUntil = now + Math.min(HEALTH_PAUSE_MS.max, base * fails);
+  modelHealth.set(model, { ...h, fails, downUntil, lastError: String(error || status || 'falla').slice(0, 120), failAt: now });
+  if (!h.warnedAt || now - h.warnedAt > 10 * 60_000) {
+    modelHealth.get(model).warnedAt = now;
+    console.warn(`[IA-GRATIS] ${model} falló (${status || error || 'sin respuesta'}); en pausa ${Math.round((downUntil - now) / 60_000)} min, sigue el próximo modelo.`);
+  }
+}
+
+/** Modelos vivos primero (en el orden del perfil); los que están en pausa, al final por si todos fallan. */
+export function orderByHealth(models, now = Date.now()) {
+  const up = models.filter(m => (modelHealth.get(m)?.downUntil || 0) <= now);
+  const down = models.filter(m => (modelHealth.get(m)?.downUntil || 0) > now)
+    .sort((a, b) => modelHealth.get(a).downUntil - modelHealth.get(b).downUntil);
+  return [...up, ...down];
+}
+
+export function freeLlmHealth(now = Date.now()) {
+  return [...modelHealth].map(([model, h]) => ({ model, enPausa: h.downUntil > now, minutos: Math.max(0, Math.round((h.downUntil - now) / 60_000)), fallas: h.fails, ultimoError: h.lastError || '' }));
+}
+export const resetModelHealthForTests = () => modelHealth.clear();
+
 export async function callFreeLlmApi({
   messages,
   systemPrompt = '',
@@ -188,9 +224,10 @@ export async function callFreeLlmApi({
   const payloadMessages = buildMessages({ messages, systemPrompt, userPrompt });
   if (!payloadMessages.length) return null;
 
-  const modelList = Array.isArray(models) && models.length
+  const modelList = orderByHealth(Array.isArray(models) && models.length
     ? models
-    : (LLM_PROFILES[profile] || LLM_PROFILES.quality);
+    : (LLM_PROFILES[profile] || LLM_PROFILES.quality));
+  const rejectTiny = WRITING_PROFILES.has(profile);
 
   const rootUrl = String(baseUrl || env?.FREELLMAPI_BASE_URL || FREELLMAPI_BASE_URL).replace(/\/+$/, '');
   const endpoint = `${rootUrl}/chat/completions`;
@@ -223,10 +260,11 @@ export async function callFreeLlmApi({
       });
     } catch (err) {
       if (isConnectionRefusedError(err)) return null;
+      markModelResult(model, { ok: false, error: err?.name === 'TimeoutError' ? 'tardó demasiado' : (err?.message || 'error de red') });
       continue;
     }
 
-    if (!res || !res.ok) continue;
+    if (!res || !res.ok) { markModelResult(model, { ok: false, status: res?.status || 0 }); continue; }
 
     const data = await res.json().catch(() => null);
     const content = data?.choices?.[0]?.message?.content;
@@ -235,16 +273,20 @@ export async function callFreeLlmApi({
       : Array.isArray(content)
         ? content.map((c) => (typeof c === 'string' ? c : (c?.text || ''))).join('').trim()
         : '';
-    if (!text) continue;
+    if (!text) { markModelResult(model, { ok: false, error: 'respuesta vacía' }); continue; }
+    // 'auto' puede caer en un modelo chico: para textos que se publican no sirve (español flojo)
+    if (rejectTiny && TINY_MODEL_RE.test(String(data?.model || ''))) continue;
 
     let parsedJson = null;
     if (json) {
       try {
         parsedJson = extractJsonFromText(text);
       } catch {
+        markModelResult(model, { ok: false, error: 'JSON inválido' });
         continue;
       }
     }
+    markModelResult(model, { ok: true });
 
     return {
       text,
