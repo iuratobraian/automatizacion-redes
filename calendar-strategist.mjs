@@ -3,7 +3,8 @@
  * ──────────────────────────────────────────────────────────────────────────────────────────
  * Maneja TODO el calendario de cada cuenta (Feed de fotos y carruseles, Reels e Historias):
  *   - Audita choques de horario, días sobrecargados, piezas sin fecha y temas repetidos.
- *   - NUNCA programa contenido movible o nuevo para el día actual (siempre desde mañana en adelante).
+ *   - NUNCA programa contenido movible o nuevo para el día actual (siempre desde mañana en adelante),
+ *     salvo `fillTodayGaps`: repone huecos de hoy (por descartes) con piezas listas del final del banco.
  *   - Separa horarios para evitar encimamientos:
  *       · Entre Feed / Reel y otro Feed / Reel: ≥ 90 minutos.
  *       · Entre dos Historias: ≥ 90 minutos (≥ 45 min solo si el plan pide > 8 por día).
@@ -623,6 +624,8 @@ export function optimizeClientCalendar(client, {
     if (CAL_LOCKED_STATUSES.has(p.status)) return false;
     if (!includePendingApproval && p.status === 'pending_approval') return false;
     if (onlyCarousels && p.type !== 'carousel') return false;
+    // Lo que ya está programado para HOY se queda en hoy: si se reordena desde mañana, el día actual quedaba vacío
+    if (startTomorrow && p.scheduledAt && dayKey(Date.parse(p.scheduledAt)) === today) return false;
     return true;
   };
 
@@ -832,6 +835,73 @@ export function optimizeClientCalendar(client, {
 /**
  * Audita y optimiza los calendarios de todos los clientes activos de la base.
  */
+/**
+ * Relleno de huecos del DÍA ACTUAL (excepción acotada a la regla "nunca hoy"):
+ * cuando el control de calidad descarta piezas de hoy, el día queda vacío y el estratega no lo repone.
+ * Esto trae piezas YA LISTAS (status 'scheduled', con medio, autoPublish no apagado) desde el final del banco
+ * (la fecha más lejana, nunca de mañana) a los horarios de hoy que siguen libres, con margen de `leadMs`
+ * y respetando el plan del día, los topes seguros y la separación mínima. No toca publicadas ni pendientes de OK.
+ */
+export function fillTodayGaps(client, { now = new Date(), leadMs = 45 * 60_000, apply = true } = {}) {
+  const nowMs = new Date(now).getTime();
+  const today = dayKey(nowMs);
+  const tomorrow = addLocalDays(today, 1);
+  const plan = dailyGrowthPlanFor(today, client);
+  const storyLimit = storyCapFor(client);
+  const posts = Array.isArray(client?.posts) ? client.posts : [];
+  const ACTIVE_TODAY = new Set(['scheduled', 'pending_publish', 'publishing', 'published', 'pending_approval']);
+
+  const placed = [];
+  const count = { feed: 0, reel: 0, story: 0 };
+  for (const p of posts) {
+    if (!p || !ACTIVE_TODAY.has(p.status)) continue;
+    const ts = postTimeMs(p);
+    if (!Number.isFinite(ts) || dayKey(ts) !== today) continue;
+    const k = slotKind(p);
+    count[k]++;
+    placed.push({ kind: k, ts });
+  }
+
+  const target = {
+    feed: Math.min(plan.feedTarget, SAFE_DAILY_CAPS.maxFeedReel),
+    reel: Math.min(plan.reelTarget, SAFE_DAILY_CAPS.maxFeedReel),
+    story: Math.min(plan.storyTarget, SAFE_DAILY_CAPS.maxStories)
+  };
+  const hasMedia = (p) => !!(p.mediaUrl || p.localFilePath || (Array.isArray(p.mediaUrls) && p.mediaUrls.length));
+  const donorsFor = (kind) => posts
+    .filter(p => p && p.status === 'scheduled' && p.autoPublish !== false && slotKind(p) === kind && hasMedia(p)
+      && Number.isFinite(Date.parse(p.scheduledAt || '')) && dayKey(Date.parse(p.scheduledAt)) > tomorrow)
+    .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
+
+  const moved = [];
+  const minStart = nowMs + leadMs;
+  for (const kind of ['reel', 'feed', 'story']) {
+    let missing = target[kind] - count[kind];
+    if (missing <= 0) continue;
+    const donors = donorsFor(kind);
+    const hours = kind === 'reel' ? plan.reelHours : kind === 'feed' ? plan.feedHours : plan.storyHours;
+    const slots = [...new Set(hours)].map(h => Date.parse(isoAt(today, h))).filter(ts => ts >= minStart).sort((a, b) => a - b);
+    for (const ts of slots) {
+      if (missing <= 0 || !donors.length) break;
+      if (placed.length >= SAFE_DAILY_CAPS.maxTotal) break;
+      const free = placed.every(o => Math.abs(o.ts - ts) >= pairMinGapMs(kind, o.kind, storyLimit));
+      if (!free) continue;
+      const donor = donors.shift();
+      const iso = new Date(ts).toISOString();
+      moved.push({ id: donor.id, kind, from: donor.scheduledAt, to: iso });
+      if (apply) {
+        donor.scheduledAt = iso;
+        donor.calendarOrganizedBy = 'calendar-strategist:relleno-hoy';
+        donor.calendarOrganizedAt = new Date(nowMs).toISOString();
+      }
+      placed.push({ kind, ts });
+      count[kind]++;
+      missing--;
+    }
+  }
+  return { clientId: client?.id, today, target, count, moved };
+}
+
 export function optimizeAllClientsCalendars(db, { now = new Date(), apply = true, onlyIfNeeded = true } = {}) {
   const results = [];
   let totalMoved = 0;

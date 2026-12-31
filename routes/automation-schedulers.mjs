@@ -27,7 +27,7 @@ import { buildDailyExecutiveSummary, recordEvolutionEvent } from '../evolution-m
 import { planDailyCloudflareBatch, generateClientImagePack } from '../cloudflare-image-studio.mjs';
 import { findPendingCarouselFolders, generateAutoCarouselsForClient } from '../carousel-director.mjs';
 import { storiesNeededForToday, generateDailyStoriesForClient } from '../story-director.mjs';
-import { auditClientCalendar, optimizeClientCalendar } from '../calendar-strategist.mjs';
+import { auditClientCalendar, optimizeClientCalendar, fillTodayGaps } from '../calendar-strategist.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
 import { pcAllows, isPrincipalPc } from '../pc-roles.mjs';
 import { contentGapsFor, rankByGap } from '../karen-agency-vercel/api/_shared/content-gaps.mjs';
@@ -1080,5 +1080,27 @@ export function mountAutomationSchedulers(app, deps) {
     };
     setTimeout(() => runCalendarStrategistTick(), 2 * 60_000).unref();
     setInterval(() => runCalendarStrategistTick(), 2 * 60 * 60_000).unref();
+
+    // Relleno de huecos de HOY: los descartes del control de calidad dejaban el día vacío (nada publicado).
+    // Cada 30 min trae piezas listas del final del banco a los horarios libres de hoy.
+    const runTodayGapFillTick = () => {
+      if (!pcAllows('principal')) return;
+      try {
+        updateAgencyDB((db) => {
+          for (const c of db.clients || []) {
+            if (!c || c.archived || ['inactive', 'cancelled', 'paused', 'archived'].includes(String(c.status || '').toLowerCase())) continue;
+            const r = fillTodayGaps(c);
+            if (r.moved.length) {
+              const by = r.moved.reduce((a, m) => ({ ...a, [m.kind]: (a[m.kind] || 0) + 1 }), {});
+              console.log(`📅 [RELLENO HOY] ${c.businessName || c.igHandle}: ${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(', ')}`);
+            }
+          }
+        });
+      } catch (e) {
+        console.warn('[RELLENO HOY]', e.message);
+      }
+    };
+    setTimeout(() => runTodayGapFillTick(), 4 * 60_000).unref();
+    setInterval(() => runTodayGapFillTick(), 30 * 60_000).unref();
   }
 }

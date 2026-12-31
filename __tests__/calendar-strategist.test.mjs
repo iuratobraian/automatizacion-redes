@@ -177,3 +177,34 @@ test('dailyGrowthPlanFor rota horarios y cantidades entre días y prioriza bestH
   assert.ok(week.every(p => p.reelTarget === 1 && p.feedTarget === 1));
   assert.equal(d4.storyTarget, d1.storyTarget);
 });
+
+test('fillTodayGaps repone los huecos de hoy con piezas listas del final del banco (nunca de mañana)', async () => {
+  const { fillTodayGaps } = await import('../calendar-strategist.mjs');
+  const now = new Date('2026-12-29T07:00:00-03:00');
+  const mk = (id, type, iso, extra = {}) => ({ id, type, status: 'scheduled', scheduledAt: iso, mediaUrl: 'x.png', title: id, ...extra });
+  const client = {
+    id: 'c_fill', igHandle: 'relleno', regime: 'agresivo',
+    plan: { postsPerMonth: 30, reelsPerMonth: 30, storiesPerDay: 4 },
+    posts: [
+      mk('manana_reel', 'reel', '2026-12-30T22:30:00.000Z'),
+      mk('lejos_reel', 'reel', '2027-02-10T22:30:00.000Z'),
+      mk('lejos_feed', 'carousel', '2027-02-11T15:00:00.000Z'),
+      mk('sin_ok', 'carousel', '2027-02-12T15:00:00.000Z', { autoPublish: false }),
+      mk('pendiente', 'story', '2027-02-12T15:00:00.000Z', { status: 'pending_approval' }),
+      ...Array.from({ length: 6 }, (_, i) => mk(`st_${i}`, 'story', `2027-02-${String(10 + i).padStart(2, '0')}T13:00:00.000Z`))
+    ]
+  };
+  const r = fillTodayGaps(client, { now });
+  const ids = r.moved.map(m => m.id);
+  assert.ok(ids.includes('lejos_reel'));
+  assert.ok(ids.includes('lejos_feed'));
+  assert.ok(!ids.includes('manana_reel'), 'no vacía mañana');
+  assert.ok(!ids.includes('sin_ok') && !ids.includes('pendiente'), 'no mueve piezas sin OK');
+  assert.ok(r.moved.length <= 6);
+  for (const m of r.moved) {
+    assert.equal(dayKey(m.to), '2026-12-29');
+    assert.ok(Date.parse(m.to) >= now.getTime() + 45 * 60_000, 'deja margen antes de publicar');
+  }
+  // segunda pasada: ya no hay huecos
+  assert.equal(fillTodayGaps(client, { now }).moved.length, 0);
+});
