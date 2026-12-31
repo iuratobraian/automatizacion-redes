@@ -33,7 +33,15 @@ const profileDir = arg('profile-dir') || path.join(__dirname, '.agent', 'factory
 const headed = process.env.FACTORY_HEADED === '1';
 const TIMEOUT_MS = Number(process.env.FACTORY_TIMEOUT_MS) || 30 * 60_000;
 
-const absUrl = u => (/^https?:\/\//i.test(u) ? u : `${job.baseUrl}${String(u).startsWith('/') ? '' : '/'}${u}`);
+// /agency-uploads y /media/profiles piden token. Sin Cloudinary, el video de stock solo existe en la PC: la Fábrica lo
+// pedía sin token (401 «No se pudo descargar el video») y la cola caía al método rápido de ffmpeg (30-dic, TradeShare).
+const absUrl = u => {
+  const s = String(u || '');
+  if (/^https?:\/\//i.test(s)) return s;
+  const full = `${job.baseUrl}${s.startsWith('/') ? '' : '/'}${s}`;
+  if (!token || !/^\/?(agency-uploads|media\/profiles)\//.test(s) || /[?&]token=/.test(s)) return full;
+  return `${full}${full.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+};
 
 async function launch() {
   fs.mkdirSync(profileDir, { recursive: true });

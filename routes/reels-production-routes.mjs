@@ -61,7 +61,7 @@ export function mountReelsProductionRoutes(app, deps) {
     res.json({ success: true, day, regimes: REGIME_IDS.map(id => REGIMES[id]), clients: (db.clients || []).filter(metaEligible).map(c => ({ clientId: c.id, name: c.businessName, regime: regimeFor(c).id, status: dayStatus(c, day) })) });
   });
 
-  async function triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId }) {
+  async function triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId, reviewFirst = false }) {
     try {
       const db0 = readAgencyDB();
       const c0 = db0.clients.find(c => c.id === clientId);
@@ -194,6 +194,8 @@ export function mountReelsProductionRoutes(app, deps) {
       post.producedReelId = prodItem.id;
       post.sourceUploadId = uploadId;
       post.status = post.scheduledAt ? approvalStatus(client) : 'pending_approval';
+      // Reemplazo de la Fábrica que falló: no pasó la revisión de calidad, así que no se programa solo
+      if (reviewFirst) { post.status = 'pending_approval'; post.autoPublish = false; }
       post.createdByAgent = 'Bot Fábrica de Reels + Aurora AI';
       prodItem.postId = post.id;
 

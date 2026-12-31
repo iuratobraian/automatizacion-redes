@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import { readAgencyDB, getClientProfileMediaDirs, saveAgencyDB, DATA_DIR, addAdminNotification } from '../agency-manager.mjs';
+import { readAgencyDB, getClientProfileMediaDirs, saveAgencyDB, updateAgencyDB, DATA_DIR, addAdminNotification } from '../agency-manager.mjs';
 import { resolveReelTopic } from '../reel-scripts.mjs';
 import { DEFAULT_QUEUE_SETTINGS } from '../content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, isUsableIdea, recordQualityLessons } from '../gemini-growth.mjs';
@@ -61,6 +61,17 @@ export function mountContentJobs(app, deps) {
       const cachedIdea = [it.idea, allowReuseAvatar ? null : up.geminiIdea].find(isUsableIdea) || null;
       videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : (up.groupId || ''), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
       items.push(it);
+    }
+    // Un video guardado en la PC que no está en el disco (lo bajó la otra PC) hacía fallar la tanda ENTERA en la Fábrica
+    // («No se pudo descargar el video …», 31-dic: 16 reels de Modo Vida por un solo archivo). Se saca solo ese.
+    for (const v of [...videos]) {
+      if (/^https?:\/\//i.test(String(v.url || ''))) continue;
+      const copy = await localCopyOfMedia(v.url, getClientProfileMediaDirs(client).uploadsDir).catch(() => null);
+      if (copy?.file) continue;
+      const it = items.find(i => i.uploadId === v.id);
+      if (it) contentQueue.finish([it.id], { status: 'failed', error: 'El video no está en esta PC (falta el archivo).' });
+      videos.splice(videos.indexOf(v), 1);
+      if (it) items.splice(items.indexOf(it), 1);
     }
     if (!videos.length) { deps.contentJobRunning = null; return; }
 
@@ -386,9 +397,19 @@ export function mountContentJobs(app, deps) {
           contentQueue.finish([it.id], { status: 'failed', error: `${lastError || 'Falló'} (creación automática apagada: no se usa el método rápido)` });
           continue;
         }
+        // Reel de la Fábrica (stock o avatar con guion propio): el método rápido no lo sabe hacer y sale un video de stock
+        // con texto encima, sin revisión de calidad. Se deja fallado y se avisa (30-dic: 30 reels feos en TradeShare).
+        if (it.isFactoryAvatarReel) {
+          contentQueue.finish([it.id], { status: 'failed', error: `Fábrica: ${lastError || 'falló dos veces'} (no se usa el método rápido)` });
+          try {
+            updateAgencyDB(fdb => addAdminNotification(fdb, { clientId, type: 'factory_reel_failed', message: `⚠️ La Fábrica no pudo crear un reel (${String(lastError || 'falló dos veces').slice(0, 140)}). No se hizo con el método rápido.` }));
+          } catch {}
+          continue;
+        }
         contentQueue.finish([it.id], { status: 'fallback', error: lastError });
-        console.warn(`[COLA] La Fábrica falló dos veces con ${it.uploadId}; se usa el método rápido (ffmpeg).`);
-        triggerAutoReelFromUploadedVideo({ clientId, uploadId: it.uploadId, postId: it.postId }).catch(() => {});
+        console.warn(`[COLA] La Fábrica falló dos veces con ${it.uploadId}; se usa el método rápido (ffmpeg), queda para revisar.`);
+        // Sin la revisión de calidad de la Fábrica: no se programa solo, espera aprobación
+        triggerAutoReelFromUploadedVideo({ clientId, uploadId: it.uploadId, postId: it.postId, reviewFirst: true }).catch(() => {});
       } else {
         contentQueue.retryLater([it.id], { error: lastError, delayMs: 5 * 60_000 });
       }
