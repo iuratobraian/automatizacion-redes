@@ -794,7 +794,8 @@ export function mountAutomationSchedulers(app, deps) {
       let acc = null;
       for (const n of ordered) {
         // La cuenta: la del nicho con menos feed por delante, con @usuario, sin navegador abierto y sin pausa
-        acc = rankByGap(n.clients, 'feed').concat(n.clients)
+        // (el banco es del nicho: si sus cuentas no pueden, cualquier otro perfil con ChatGPT sirve para escribirlo)
+        acc = rankByGap(n.clients, 'feed').concat(n.clients, (db.clients || []).filter(c => c && !c.archived && c.status !== 'cancelled'))
           .find(c => String(c.igHandle || '').replace(/^@/, '').trim() && !activeBrowsers.has(c.id)
             && (bankAccountPause.get(String(c.igHandle).replace(/^@/, '').trim()) || 0) < Date.now());
         if (acc) { pickN = n; break; }
