@@ -24,51 +24,61 @@ test('buildDefaultAvatarPrompt produces deterministic niche-adapted photorealist
   assert.match(p1, /zero logos, zero text/i);
 });
 
-test('ensureClientAvatarPhoto generates and saves default avatar when profilePicUrl is a logo', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'default-avatar-test-'));
-  try {
-    const client = {
-      id: 'cli_test_logo',
-      businessName: 'Modo Vida',
-      niche: 'comunidad digital de bienestar',
-      profilePicUrl: 'https://example.com/logo.jpg',
-      avatarConfig: {}
-    };
-    let generatedCalls = 0;
-    const fakeBuffer = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
-    const res = await ensureClientAvatarPhoto({
-      client,
-      loadImageFn: async () => ({ ok: true, buffer: fakeBuffer, mimeType: 'image/jpeg' }),
-      classifyFn: async () => ({ checked: true, hasPerson: false, isLogoOrGraphic: true, reason: 'Es un logotipo comercial' }),
-      generateImageFn: async () => {
-        generatedCalls++;
-        return { ok: true, buffer: fakeBuffer, item: { filename: 'cf_test.jpg', model: 'phoenix-1.0', r2Stored: false } };
-      },
-      uploadFn: async () => ({ url: 'https://cdn.example.com/default-avatar-cli_test_logo.jpg' }),
-      env: {}
-    });
+test('ensureClientAvatarPhoto NUNCA pone una persona de reemplazo: si la foto de perfil es un logo, no se hace', async () => {
+  const client = {
+    id: 'cli_test_logo',
+    businessName: 'Modo Vida',
+    niche: 'comunidad digital de bienestar',
+    profilePicUrl: 'https://example.com/logo.jpg',
+    avatarConfig: {}
+  };
+  const fakeBuffer = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  const res = await ensureClientAvatarPhoto({
+    client,
+    loadImageFn: async () => ({ ok: true, buffer: fakeBuffer, mimeType: 'image/jpeg' }),
+    classifyFn: async () => ({ checked: true, hasPerson: false, isLogoOrGraphic: true, reason: 'Es un logotipo comercial' }),
+    env: {}
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /no se hace/i);
+  assert.equal(client.avatarConfig.photoUrl, undefined);
+  assert.notEqual(client.avatarConfig.isDefaultAvatar, true);
+});
 
-    assert.equal(res.ok, true);
-    assert.equal(res.isDefaultAvatar, true);
-    assert.equal(res.generated, true);
-    assert.equal(generatedCalls, 1);
-    assert.equal(client.avatarConfig.isDefaultAvatar, true);
-    assert.equal(client.avatarConfig.photoUrl, 'https://cdn.example.com/default-avatar-cli_test_logo.jpg');
-    assert.equal(client.avatarConfig.profilePicCheck.isLogoOrGraphic, true);
+test('ensureClientAvatarPhoto: si la foto del cliente no se puede abrir (Cloudinary bloqueado), frena y no la cambia', async () => {
+  const configured = 'https://res.cloudinary.com/x/image/upload/v1/foto.jpg';
+  const client = {
+    id: 'cli_bloqueado',
+    profilePicUrl: 'https://example.com/perfil.jpg',
+    avatarConfig: { photoUrl: configured, currentLookId: 'look_a' }
+  };
+  let classified = 0;
+  const res = await ensureClientAvatarPhoto({
+    client,
+    loadImageFn: async (url) => (url === configured ? { ok: false, error: 'HTTP 401' } : { ok: true, buffer: Buffer.from([1]), mimeType: 'image/jpeg' }),
+    classifyFn: async () => { classified++; return { checked: true, hasPerson: true }; },
+    env: {}
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /No se pudo abrir la foto/);
+  assert.equal(classified, 0, 'no debe probar otra foto en su lugar');
+  assert.equal(client.avatarConfig.photoUrl, configured);
+  assert.equal(client.avatarConfig.currentLookId, 'look_a');
+});
 
-    // Segunda llamada: usa el avatar predeterminado ya guardado sin volver a generar
-    const res2 = await ensureClientAvatarPhoto({
-      client,
-      loadImageFn: async () => { throw new Error('No debería volver a descargar'); },
-      classifyFn: async () => { throw new Error('No debería volver a clasificar'); },
-      generateImageFn: async () => { throw new Error('No debería volver a generar'); }
-    });
-    assert.equal(res2.ok, true);
-    assert.equal(res2.generated, false);
-    assert.equal(res2.isDefaultAvatar, true);
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
+test('ensureClientAvatarPhoto rechaza una foto de reemplazo aunque esté guardada como la del Avatar', async () => {
+  const client = {
+    id: 'cli_chica',
+    avatarConfig: { photoUrl: '/media/generated/default-avatars/default-avatar-cli_chica.jpg', isDefaultAvatar: true }
+  };
+  const res = await ensureClientAvatarPhoto({
+    client,
+    loadImageFn: async () => { throw new Error('no debe leerla'); },
+    classifyFn: async () => { throw new Error('no debe clasificarla'); },
+    env: {}
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /reemplazo/);
 });
 
 test('ensureClientAvatarPhoto keeps profilePicUrl when Vision confirms it is a real person', async () => {

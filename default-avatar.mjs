@@ -10,6 +10,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { generateCloudflareImage } from './cloudflare-image-studio.mjs';
+import { isReplacementAvatarUrl } from './avatar-looks.mjs';
 import { geminiTextModels, isRetiredModelError, markModelRetired, shouldTryNextModel } from './gemini-models.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -117,6 +118,19 @@ function parseJsonObject(text = '') {
   try { return JSON.parse(m[0]); } catch { return null; }
 }
 
+async function localCopyOfCloudPhoto(url) {
+  if (!/res\.cloudinary\.com/i.test(url)) return null;
+  try {
+    const { localCopyForCloudUrl } = await import('./cloud-local-copy.mjs');
+    const file = localCopyForCloudUrl(url, { kind: 'image' });
+    if (!file) return null;
+    const buffer = fs.readFileSync(file);
+    return buffer.length ? { ok: true, buffer, mimeType: guessMimeType(buffer, file), localFile: file } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Descarga o lee desde disco una referencia de imagen (`data:`, `http(s):`, `/uploads/`, `/agency-uploads/`, `/media/`).
  */
@@ -138,8 +152,13 @@ export async function loadImageBufferFromRef(photoUrl = '', {
   }
 
   if (/^https?:\/\//i.test(ref)) {
-    const res = await fetchImpl(ref, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const res = await fetchImpl(ref, { signal: AbortSignal.timeout(timeoutMs) }).catch(err => ({ ok: false, status: 0, fetchError: err }));
+    if (!res.ok) {
+      // Cloudinary bloqueado (401 «ACL deny»): si la foto quedó guardada en esta PC, se usa esa copia.
+      const local = await localCopyOfCloudPhoto(ref);
+      if (local) return local;
+      return { ok: false, error: res.fetchError ? res.fetchError.message : `HTTP ${res.status}` };
+    }
     const ctype = String(res.headers?.get?.('content-type') || '').toLowerCase();
     if (ctype && !ctype.startsWith('image/')) return { ok: false, error: `Tipo inválido (${ctype})` };
     const buffer = Buffer.from(await res.arrayBuffer());
@@ -334,25 +353,22 @@ export async function generateAndSaveDefaultAvatar({
 }
 
 /**
- * Garantiza que un cliente tenga siempre una imagen de persona válida antes de enviar a Gemini.
- * - Si tiene foto personal (`avatarConfig.photoUrl`) y es persona (o es un avatar predeterminado ya creado), la usa.
- * - Si NO tiene foto personal, revisa `profilePicUrl`: si es una persona real, la usa;
- *   si es un logo/gráfico o no existe, genera y guarda un avatar predeterminado automático.
+ * Devuelve la foto REAL del cliente para enviar a Gemini: la pedida (look), la del Avatar o, si no cargó ninguna,
+ * su foto de perfil cuando se confirma que muestra a una persona. Nunca inventa ni elige otra persona:
+ * si no hay foto real que se pueda leer, devuelve { ok: false } y el video no se hace.
  */
 export async function ensureClientAvatarPhoto({
   client,
   explicitPhotoUrl = '',
-  forceRegenerate = false,
-  allowGenerate = true,
   clientUploadsDir = '',
   mediaDir = path.join(__dirname, 'media'),
-  generateImageFn = generateCloudflareImage,
   classifyFn = classifyReferenceImageHasPerson,
   loadImageFn = loadImageBufferFromRef,
-  uploadFn = null,
   env = process.env,
   fetchImpl = fetch
 } = {}) {
+  // Regla del dueño (31-dic): NUNCA se pone una persona de reemplazo ni se cambia la foto del cliente sin que la pida.
+  // Si no hay una foto real del cliente que se pueda leer, el video de avatar no se hace y se avisa.
   if (!client) return { ok: false, error: 'Cliente no encontrado' };
   client.avatarConfig = client.avatarConfig || {};
   const cfg = client.avatarConfig;
@@ -360,118 +376,51 @@ export async function ensureClientAvatarPhoto({
   const explicit = String(explicitPhotoUrl || '').trim();
   const configured = String(cfg.photoUrl || '').trim();
   const profilePic = String(client.profilePicUrl || '').trim();
-
-  // 1) Si pidieron un look/foto explícita y no es regeneración forzada
-  if (!forceRegenerate && explicit) {
-    if (cfg.isDefaultAvatar && explicit === configured) {
-      return { ok: true, photoUrl: explicit, isDefaultAvatar: true, generated: false, clientChanged: false };
-    }
-    if (cfg.photoCheck?.url === explicit && cfg.photoCheck?.checked) {
-      if (cfg.photoCheck.hasPerson) {
-        return { ok: true, photoUrl: explicit, isDefaultAvatar: false, generated: false, clientChanged: false };
-      }
-      // Si la foto explícita ya estaba marcada como logo, seguimos al respaldo predeterminado.
-    } else {
-      const loaded = await loadImageFn(explicit, { clientUploadsDir, mediaDir, fetchImpl });
-      if (loaded?.ok) {
-        const verdict = await classifyFn({ imageBuffer: loaded.buffer, mimeType: loaded.mimeType, env, fetchImpl });
-        if (!verdict.checked || verdict.hasPerson) {
-          return { ok: true, photoUrl: explicit, isDefaultAvatar: false, generated: false, clientChanged: false, check: verdict };
-        }
-        // Es un logo/gráfico → continuamos abajo para crear avatar predeterminado
-      }
-    }
-  }
-
-  // 2) Foto configurada en avatarConfig
+  const isReplacement = url => isReplacementAvatarUrl(url, cfg.replacementPhotoUrls);
+  const noPhoto = 'El cliente no tiene una foto suya cargada en el Avatar: no se hace el video. Subí su foto (📷) y probá de nuevo.';
   let clientChanged = false;
-  if (!forceRegenerate && configured) {
-    if (cfg.isDefaultAvatar) {
-      return { ok: true, photoUrl: configured, isDefaultAvatar: true, generated: false, clientChanged: false };
+
+  async function checkPhoto(url, cacheKey) {
+    if (isReplacement(url)) return { ok: false, error: 'Esa foto es un avatar de reemplazo, no del cliente: no se usa. Subí su foto real.' };
+    const cached = cfg[cacheKey];
+    if (cached?.url === url && cached?.checked) {
+      return cached.hasPerson ? { ok: true } : { ok: false, error: 'La foto del Avatar no muestra a una persona (parece un logo). Subí una foto real del cliente.' };
     }
-    if (cfg.photoCheck?.url === configured && cfg.photoCheck?.checked) {
-      if (cfg.photoCheck.hasPerson) {
-        return { ok: true, photoUrl: configured, isDefaultAvatar: false, generated: false, clientChanged: false };
-      }
-    } else {
-      const loaded = await loadImageFn(configured, { clientUploadsDir, mediaDir, fetchImpl });
-      if (loaded?.ok) {
-        const verdict = await classifyFn({ imageBuffer: loaded.buffer, mimeType: loaded.mimeType, env, fetchImpl });
-        if (verdict.checked) {
-          cfg.photoCheck = { url: configured, ...verdict, checkedAt: new Date().toISOString() };
-          clientChanged = true;
-        }
-        if (!verdict.checked || verdict.hasPerson) {
-          return { ok: true, photoUrl: configured, isDefaultAvatar: false, generated: false, clientChanged, check: verdict };
-        }
-      } else if (!allowGenerate) {
-        return { ok: false, error: loaded?.error || 'No se pudo leer la foto del avatar.' };
-      }
+    const loaded = await loadImageFn(url, { clientUploadsDir, mediaDir, fetchImpl }).catch(err => ({ ok: false, error: err.message }));
+    if (!loaded?.ok) return { ok: false, unreadable: true, error: `No se pudo abrir la foto del Avatar (${loaded?.error || 'sin respuesta'}). No se hace el video hasta que la foto vuelva a cargar o subas otra.` };
+    const verdict = await classifyFn({ imageBuffer: loaded.buffer, mimeType: loaded.mimeType, env, fetchImpl });
+    if (verdict.checked) {
+      cfg[cacheKey] = { url, ...verdict, checkedAt: new Date().toISOString() };
+      clientChanged = true;
     }
+    if (!verdict.checked || verdict.hasPerson) return { ok: true, check: verdict };
+    return { ok: false, error: 'La foto del Avatar no muestra a una persona (parece un logo). Subí una foto real del cliente.' };
   }
 
-  // 3) Si no tiene avatar personal (o el configurado resultó ser logo), revisamos profilePicUrl antes de generar
-  if (!forceRegenerate && profilePic && profilePic !== configured) {
-    if (cfg.profilePicCheck?.url === profilePic && cfg.profilePicCheck?.checked) {
-      if (cfg.profilePicCheck.hasPerson) {
-        return { ok: true, photoUrl: profilePic, isDefaultAvatar: false, generated: false, clientChanged };
-      }
-    } else {
-      const loaded = await loadImageFn(profilePic, { clientUploadsDir, mediaDir, fetchImpl });
-      if (loaded?.ok) {
-        const verdict = await classifyFn({ imageBuffer: loaded.buffer, mimeType: loaded.mimeType, env, fetchImpl });
-        if (verdict.checked) {
-          cfg.profilePicCheck = { url: profilePic, ...verdict, checkedAt: new Date().toISOString() };
-          clientChanged = true;
-        }
-        // Solo usamos profilePicUrl si Vision confirmó positivamente que muestra una persona.
-        // Si no se pudo verificar o es un logo, preferimos crear un avatar predeterminado seguro.
-        if (verdict.checked && verdict.hasPerson) {
-          return { ok: true, photoUrl: profilePic, isDefaultAvatar: false, generated: false, clientChanged, check: verdict };
-        }
-      }
+  // 1) Foto pedida para este video (por ejemplo, la de un look). Si no sirve, se frena: no se cambia por otra.
+  if (explicit) {
+    const r = await checkPhoto(explicit, 'photoCheck');
+    return r.ok
+      ? { ok: true, photoUrl: explicit, isDefaultAvatar: false, generated: false, clientChanged, check: r.check }
+      : { ok: false, error: r.error, clientChanged };
+  }
+
+  // 2) Foto del Avatar que cargó el cliente. Si no se puede abrir, se frena (no es lo mismo que no tener foto).
+  if (configured) {
+    const r = await checkPhoto(configured, 'photoCheck');
+    return r.ok
+      ? { ok: true, photoUrl: configured, isDefaultAvatar: false, generated: false, clientChanged, check: r.check }
+      : { ok: false, error: r.error, clientChanged };
+  }
+
+  // 3) Sin foto en el Avatar: solo su propia foto de perfil, y solo si se confirma que muestra a una persona.
+  if (profilePic) {
+    const r = await checkPhoto(profilePic, 'profilePicCheck');
+    if (r.ok && r.check?.checked) {
+      return { ok: true, photoUrl: profilePic, isDefaultAvatar: false, generated: false, clientChanged, check: r.check };
     }
   }
 
-  // 4) No hay persona válida → generamos y guardamos avatar predeterminado
-  if (!allowGenerate) {
-    return { ok: false, error: 'El cliente no tiene una foto personal válida y la generación automática está desactivada.', clientChanged };
-  }
-
-  const created = await generateAndSaveDefaultAvatar({
-    client,
-    generateImageFn,
-    uploadFn,
-    env,
-    fetchImpl
-  });
-
-  if (!created.ok) {
-    return { ok: false, error: created.error, clientChanged };
-  }
-
-  cfg.photoUrl = created.photoUrl;
-  cfg.isDefaultAvatar = true;
-  cfg.defaultAvatarGeneratedAt = created.generatedAt;
-  cfg.defaultAvatarModel = created.model;
-  cfg.photoCheck = {
-    url: created.photoUrl,
-    checked: true,
-    hasPerson: true,
-    isLogoOrGraphic: false,
-    reason: 'Avatar predeterminado fotorrealista generado automáticamente',
-    checkedAt: created.generatedAt
-  };
-  cfg.updatedAt = created.generatedAt;
-
-  return {
-    ok: true,
-    photoUrl: created.photoUrl,
-    localUrl: created.localUrl,
-    localPath: created.localPath,
-    isDefaultAvatar: true,
-    generated: true,
-    clientChanged: true,
-    model: created.model
-  };
+  // 4) Sin foto real → no se hace.
+  return { ok: false, error: noPhoto, clientChanged };
 }

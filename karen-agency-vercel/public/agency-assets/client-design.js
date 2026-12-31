@@ -614,8 +614,13 @@
     try {
       let photoUrl = '';
       if (window.KSDirectUpload) {
-        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio/avatars' });
-        photoUrl = up.url;
+        // Si Cloudinary rechaza (cuenta bloqueada: «action is disabled»), la foto va directo al servidor.
+        try {
+          const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio/avatars' });
+          photoUrl = up.url;
+        } catch (upErr) {
+          console.warn('[Avatar] Subida directa falló, se manda al servidor:', upErr?.message || upErr);
+        }
       }
       const body = photoUrl ? { photoUrl, enabled: true, requested: true } : {
         enabled: true,

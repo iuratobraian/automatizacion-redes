@@ -35,12 +35,21 @@ export const WHITE_LOOK_ID = 'look_remera_blanca';
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 const newLookId = () => `look_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function normalizeLooks(list) {
+/** Foto de una persona de reemplazo (no es el cliente). Regla del dueño: nunca se usa ni se muestra como look. */
+export function isReplacementAvatarUrl(url, blocked = []) {
+  const u = String(url || '').trim();
+  if (!u) return false;
+  if (/\/default-avatars\//.test(u)) return true;
+  return Array.isArray(blocked) && blocked.includes(u);
+}
+
+export function normalizeLooks(list, blocked = []) {
   const seen = new Set();
   const out = [];
   for (const l of Array.isArray(list) ? list : []) {
     const id = String(l?.id || '').replace(/[^\w-]/g, '').slice(0, 40);
     if (!id || seen.has(id)) continue;
+    if (isReplacementAvatarUrl(l?.photoUrl, blocked)) continue;
     seen.add(id);
     out.push({
       id,
@@ -56,7 +65,7 @@ export function normalizeLooks(list) {
 
 function looksOf(client) {
   client.avatarConfig = client.avatarConfig || {};
-  client.avatarConfig.looks = normalizeLooks(client.avatarConfig.looks);
+  client.avatarConfig.looks = normalizeLooks(client.avatarConfig.looks, client.avatarConfig.replacementPhotoUrls);
   return client.avatarConfig.looks;
 }
 
@@ -303,8 +312,15 @@ export function groupByLook(items = []) {
 export function mergeAvatarConfigs(local, incoming) {
   if (!local || typeof local !== 'object') return incoming;
   if (!incoming || typeof incoming !== 'object') return local;
-  const looks = normalizeLooks([...(Array.isArray(local.looks) ? local.looks : []), ...(Array.isArray(incoming.looks) ? incoming.looks : [])]);
+  // Fotos de reemplazo sacadas a mano: se recuerdan en las dos PCs para que no vuelvan al mezclar.
+  const blocked = [...new Set([...(local.replacementPhotoUrls || []), ...(incoming.replacementPhotoUrls || [])].map(String))].slice(-50);
+  const looks = normalizeLooks([...(Array.isArray(local.looks) ? local.looks : []), ...(Array.isArray(incoming.looks) ? incoming.looks : [])], blocked);
   const out = { ...local, ...incoming, looks };
+  if (blocked.length) out.replacementPhotoUrls = blocked;
+  if (isReplacementAvatarUrl(out.photoUrl, blocked)) {
+    const keep = [incoming.photoUrl, local.photoUrl].find(u => u && !isReplacementAvatarUrl(u, blocked)) || '';
+    Object.assign(out, { photoUrl: keep, isDefaultAvatar: false });
+  }
   const ids = new Set(looks.map(l => l.id));
   // El look actual de la PC manda si el que llega no existe o es el genérico.
   if (local.currentLookId && ids.has(local.currentLookId) && (!incoming.currentLookId || !ids.has(incoming.currentLookId))) {

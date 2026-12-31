@@ -2068,12 +2068,17 @@
         const toggleBtn = real
           ? `<button type="button" data-a="avatarLookToggle" data-id="${esc(l.id)}" data-disabled="${l.disabled ? '1' : '0'}" title="${l.disabled ? 'Volver a usar este look en los reels' : 'Restringir este look para que el Director no lo use'}" style="height:26px;border-radius:8px;border:1px solid ${l.disabled ? 'rgba(52,211,153,0.45)' : 'rgba(244,63,94,0.45)'};background:transparent;color:${l.disabled ? 'var(--ks-green-text)' : 'var(--ks-rose-text)'};font-size:11px;font-weight:700;cursor:pointer">${l.disabled ? '✅ Activar en reels' : '🚫 No usar en reels'}</button>`
           : '';
+        // Graba una tanda nueva de videos del Avatar con la foto y la ropa de este look.
+        const createBtn = real
+          ? `<button type="button" data-a="avatarLookGenerate" data-id="${esc(l.id)}" title="Grabar videos nuevos del Avatar con este look" style="${T.btnGrad};height:28px;padding:0 8px;font-size:11px">🎬 Crear con este look</button>`
+          : '';
         return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid ${l.id === '_none' ? 'rgba(var(--ks-ink-rgb),0.2)' : l.disabled ? 'rgba(244,63,94,0.38)' : 'rgba(245,185,66,0.38)'};${l.disabled ? 'opacity:.68;' : ''}">
           <div data-a="avatarLookOpen" data-id="${esc(l.id)}" title="Abrir este look" style="cursor:pointer;display:flex;flex-direction:column;gap:6px">
             <div style="position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--ks-raised)">${cover}${real ? `<span style="position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(4,7,18,0.78);color:${l.disabled ? '#fb7185' : '#34d399'}">${l.disabled ? '🚫 Pausado' : '✅ Activo'}</span>` : ''}</div>
             <div style="font-size:13px;font-weight:700;color:var(--ks-text)">${l.id === '_none' ? '❔ ' : '👕 '}${esc(l.name)}</div>
             <div style="font-size:11px;color:var(--ks-text-muted)">${l.items.length} clip${l.items.length === 1 ? '' : 's'}</div>
           </div>
+          ${createBtn}
           ${toggleBtn}
         </div>`;
       };
@@ -5171,8 +5176,13 @@
           toast('⏳ Subiendo foto para el Avatar...');
           let photoUrl = '';
           if (window.KSDirectUpload) {
-            const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio/avatars' });
-            photoUrl = up.url;
+            // Si Cloudinary rechaza (cuenta bloqueada: «action is disabled»), la foto va directo al servidor.
+            try {
+              const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio/avatars' });
+              photoUrl = up.url;
+            } catch (upErr) {
+              console.warn('[Avatar] Subida directa falló, se manda al servidor:', upErr?.message || upErr);
+            }
           }
           const body = photoUrl ? { photoUrl, enabled: true } : {
             enabled: true,

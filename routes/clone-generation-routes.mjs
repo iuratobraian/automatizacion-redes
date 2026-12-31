@@ -152,26 +152,17 @@ export function mountCloneGenerationRoutes(app, deps) {
       forceWhiteShirt = b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(client.avatarConfig?.forceWhiteShirt);
       // Prenda fija del cliente (vacía = remera blanca); una charla la manda fija para todas sus tomas.
       fixedOutfit = b.fixedOutfit !== undefined ? String(b.fixedOutfit || '') : String(client.avatarConfig?.fixedOutfit || '');
-      // Usa siempre la foto real del Avatar; si no tiene o es un logo, crea un avatar predeterminado automático.
+      // Usa siempre la foto real del Avatar; si no tiene una que se pueda leer, MI clon no se hace (nunca otra persona).
       const ensured = await ensureClientAvatarPhoto({
         client,
         clientUploadsDir: CLIENT_UPLOADS_DIR,
-        mediaDir: path.join(__dirname, 'media'),
-        uploadFn: uploadBase64ToCloudinary
+        mediaDir: path.join(__dirname, 'media')
       });
       if (!ensured.ok || !ensured.photoUrl) {
         releaseEarly();
-        return { status: 400, body: { success: false, error: ensured.error || 'No se pudo obtener ni crear una foto de Avatar para usar en MI clon.' } };
+        return { status: 400, body: { success: false, error: ensured.error || 'El cliente no tiene una foto suya en el Avatar: MI clon no se hace.' } };
       }
       photoUrl = ensured.photoUrl;
-      if (ensured.generated) {
-        addAdminNotification(db, {
-          clientId: client.id,
-          clientName: client.businessName,
-          type: 'mi_clon',
-          message: `🧑 Se creó automáticamente un avatar predeterminado para ${client.businessName} (@${client.igHandle}) porque no tenía una foto personal real.`
-        });
-      }
       // Sin lista propia, MI clon graba las próximas palabras del banco que todavía no grabó.
       const candidates = Array.isArray(b.phrases) && b.phrases.length
         ? b.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean)

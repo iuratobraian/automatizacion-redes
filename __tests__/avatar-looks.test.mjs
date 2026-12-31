@@ -123,3 +123,16 @@ test('mergeAvatarConfigs: la copia que llega por sync no borra los looks creados
   assert.equal(out.currentLookId, 'look_pc');
   assert.deepEqual(out.usedHooks.sort(), ['dos', 'uno']);
 });
+
+test('una persona de reemplazo no vuelve como look al mezclar las bases de las dos PCs', async () => {
+  const { mergeAvatarConfigs, normalizeLooks } = await import('../avatar-looks.mjs');
+  const chica = '/media/generated/default-avatars/default-avatar-cli_x.jpg';
+  const nube = 'https://res.cloudinary.com/y/image/upload/v1/chica.jpg';
+  const local = { photoUrl: 'https://res.cloudinary.com/y/image/upload/v1/real.jpg', replacementPhotoUrls: [nube], looks: [{ id: 'look_real', name: 'Real', photoUrl: 'https://res.cloudinary.com/y/image/upload/v1/real.jpg' }] };
+  const incoming = { photoUrl: chica, isDefaultAvatar: true, looks: [{ id: 'look_chica', name: 'Look 9', photoUrl: chica }, { id: 'look_nube', name: 'Look 1', photoUrl: nube }] };
+  const out = mergeAvatarConfigs(local, incoming);
+  assert.deepEqual(out.looks.map(l => l.id), ['look_real']);
+  assert.equal(out.photoUrl, local.photoUrl);
+  assert.equal(out.isDefaultAvatar, false);
+  assert.deepEqual(normalizeLooks([{ id: 'a', photoUrl: chica }]), []);
+});

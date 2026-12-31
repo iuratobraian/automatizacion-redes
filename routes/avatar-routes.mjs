@@ -11,7 +11,7 @@ import {
 } from '../avatar-scenes.mjs';
 import {
   readAgencyDB, uploadBase64ToCloudinary, addAdminNotification, saveAgencyDB, sanitizeClientForPublic,
-  CLIENT_UPLOADS_DIR, DATA_DIR, saveRawClientUploadFile
+  CLIENT_UPLOADS_DIR, DATA_DIR, saveRawClientUploadFile, saveClientUploadFile
 } from '../agency-manager.mjs';
 import * as avatarDaily from '../avatar-daily-runner.mjs';
 import * as avatarPhrases from '../avatar-phrase-memory.mjs';
@@ -22,7 +22,7 @@ import {
 } from '../avatar-hooks.mjs';
 import { avatarPhraseFunction } from '../avatar-phrase-kit.mjs';
 import { pickBalancedBatch, formatTakeSummary, roleEsToAvatarRole, classifyAvatarPhraseRole } from '../avatar-balance.mjs';
-import { ensureClientAvatarPhoto, loadImageBufferFromRef, DEFAULT_AVATARS_DIR } from '../default-avatar.mjs';
+import { ensureClientAvatarPhoto, loadImageBufferFromRef } from '../default-avatar.mjs';
 
 export function mountAvatarRoutes(app, deps) {
   const {
@@ -47,6 +47,19 @@ export function mountAvatarRoutes(app, deps) {
       languages: Object.fromEntries(Object.entries(AVATAR_LANGUAGES).map(([k, v]) => [k, v.label]))
     });
   });
+
+  // Foto nueva del Avatar: a Cloudinary si anda; si la cuenta está bloqueada («action is disabled»), queda en esta PC.
+  async function storeAvatarPhoto(client, dataUrl) {
+    const up = await uploadBase64ToCloudinary(dataUrl, `avatar-${client.id}.jpg`, 'image');
+    if (up?.url) return up.url;
+    try {
+      const ext = /^data:image\/png/i.test(dataUrl) ? 'png' : /^data:image\/webp/i.test(dataUrl) ? 'webp' : 'jpg';
+      return saveClientUploadFile(client.id, `avatar-${Date.now()}.${ext}`, dataUrl).url;
+    } catch (err) {
+      console.warn('[Avatar] No se pudo guardar la foto en disco:', err.message);
+      return '';
+    }
+  }
 
   function applyAvatarConfigPatch(client, body = {}) {
     const cur = client.avatarConfig || {};
@@ -80,7 +93,8 @@ export function mountAvatarRoutes(app, deps) {
         ? markAvatarHooksUsed([], body.usedHooks)
         : (Array.isArray(cur.usedHooks) ? cur.usedHooks : []),
       // Looks (vestuarios): se conservan siempre al cambiar la config.
-      looks: normalizeLooks(cur.looks),
+      looks: normalizeLooks(cur.looks, cur.replacementPhotoUrls),
+      ...(Array.isArray(cur.replacementPhotoUrls) ? { replacementPhotoUrls: cur.replacementPhotoUrls } : {}),
       currentLookId: String(cur.currentLookId || ''),
       updatedAt: new Date().toISOString()
     };
@@ -95,8 +109,8 @@ export function mountAvatarRoutes(app, deps) {
     const body = { ...(req.body || {}) };
     const prevPhoto = String(client.avatarConfig?.photoUrl || '').trim();
     if (body.photoDataUrl && String(body.photoDataUrl).startsWith('data:image/')) {
-      const up = await uploadBase64ToCloudinary(body.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
-      if (up?.url) body.photoUrl = up.url;
+      body.photoUrl = await storeAvatarPhoto(client, body.photoDataUrl);
+      if (!body.photoUrl) return res.status(500).json({ success: false, error: 'No se pudo guardar la foto. Probá de nuevo.' });
     }
     const nextPhoto = body.photoUrl !== undefined ? String(body.photoUrl || '').trim() : prevPhoto;
     const photoChanged = Boolean(nextPhoto && nextPhoto !== prevPhoto);
@@ -132,8 +146,8 @@ export function mountAvatarRoutes(app, deps) {
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const body = { ...(req.body || {}) };
     if (body.photoDataUrl && String(body.photoDataUrl).startsWith('data:image/')) {
-      const up = await uploadBase64ToCloudinary(body.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
-      if (up?.url) body.photoUrl = up.url;
+      body.photoUrl = await storeAvatarPhoto(client, body.photoDataUrl);
+      if (!body.photoUrl) return res.status(500).json({ success: false, error: 'No se pudo guardar la foto. Probá de nuevo.' });
     }
     const avatarConfig = applyAvatarConfigPatch(client, body);
     saveAgencyDB(db);
@@ -169,20 +183,12 @@ export function mountAvatarRoutes(app, deps) {
       explicitPhotoUrl: askedKeepOutfit ? askedLook.photoUrl : (b.photoUrl || ''),
       clientUploadsDir: CLIENT_UPLOADS_DIR,
       mediaDir: path.join(__dirname, 'media'),
-      uploadFn: uploadBase64ToCloudinary
     });
+    if (ensured.clientChanged) saveAgencyDB(db);
     if (!ensured.ok || !ensured.photoUrl) {
-      return res.status(400).json({ success: false, error: ensured.error || 'No se pudo obtener ni crear una foto de avatar para este cliente.' });
+      return res.status(400).json({ success: false, error: ensured.error || 'El cliente no tiene una foto suya para el Avatar: no se hace el video.' });
     }
     const photoUrl = ensured.photoUrl;
-    if (ensured.generated) {
-      addAdminNotification(db, {
-        clientId: client.id,
-        clientName: client.businessName,
-        type: 'avatar_updated',
-        message: `🧑 Se creó automáticamente un avatar predeterminado para ${client.businessName} (@${client.igHandle}) porque no tenía una foto personal real (evita rechazos por logo en Gemini).`
-      });
-    }
     const lookId = askedKeepOutfit ? askedLook.id : (forceWhiteShirt ? ensureFixedLook(client, fixedOutfit) : ensureLookForPhoto(client, photoUrl));
     saveAgencyDB(db);
     // Gemini corre siempre en el perfil real de Chrome del propio cliente (KS-<usuario>), nunca en el navegador bot:
@@ -288,11 +294,6 @@ export function mountAvatarRoutes(app, deps) {
     try {
       const refOpts = { clientUploadsDir: CLIENT_UPLOADS_DIR, mediaDir: path.join(__dirname, 'media') };
       let loaded = await loadImageBufferFromRef(photoUrl, refOpts);
-      // Cloudinary bloqueado (401 «ACL deny», 31-dic): el avatar predeterminado también quedó guardado en esta PC
-      if (!loaded.ok && client.avatarConfig?.isDefaultAvatar && photoUrl === client.avatarConfig.photoUrl) {
-        const local = (() => { try { return fs.readdirSync(DEFAULT_AVATARS_DIR).find(f => f.startsWith(`default-avatar-${client.id}.`)); } catch { return ''; } })();
-        if (local) loaded = await loadImageBufferFromRef(`/media/generated/default-avatars/${local}`, refOpts);
-      }
       if (!loaded.ok) throw new Error(loaded.error || 'No se pudo leer la foto');
       fs.writeFileSync(photoPath, loaded.buffer);
     } catch (err) {

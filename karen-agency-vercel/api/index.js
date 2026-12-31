@@ -3339,6 +3339,8 @@ app.put('/api/agency/client/avatar-config', async (req, res) => {
     ...(photoChanged && b.requested === undefined ? { requested: true } : {}),
     // Conservar los looks y el look actual para no dejar clips huérfanos ni dividir el mismo vestuario.
     looks: Array.isArray(cur.looks) ? cur.looks : [],
+    // Fotos de una persona de reemplazo que se sacaron: no deben volver al mezclar las bases.
+    ...(Array.isArray(cur.replacementPhotoUrls) ? { replacementPhotoUrls: cur.replacementPhotoUrls } : {}),
     currentLookId: String(cur.currentLookId || ''),
     updatedAt: new Date().toISOString()
   };
@@ -3410,6 +3412,8 @@ app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
     ...(Array.isArray(b.usedHooks) ? { usedHooks: b.usedHooks.map(h => String(h || '').replace(/×/g, '').trim()).filter(Boolean).slice(-300) } : {}),
     // Conservar los looks y el look actual para no dejar clips huérfanos ni dividir el mismo vestuario.
     looks: Array.isArray(cur.looks) ? cur.looks : [],
+    // Fotos de una persona de reemplazo que se sacaron: no deben volver al mezclar las bases.
+    ...(Array.isArray(cur.replacementPhotoUrls) ? { replacementPhotoUrls: cur.replacementPhotoUrls } : {}),
     currentLookId: String(cur.currentLookId || ''),
     updatedAt: new Date().toISOString()
   };
