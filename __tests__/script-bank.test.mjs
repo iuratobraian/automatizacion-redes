@@ -94,3 +94,36 @@ test('buildCarouselBankPrompt pide JSON del nicho sin marcas y evita temas conoc
   assert.match(p2, /parte 2 de 4/);
   assert.match(p2, /arreglo JSON de 25/);
 });
+
+test('takeCarouselPlan saltea temas que la cuenta ya tiene y releaseBankItem devuelve el guion', async () => {
+  const { releaseBankItem } = await import('../script-bank.mjs');
+  const db = { clients: [], scriptBank: [] };
+  addToBank('trading', ['Tu stop está mal puesto', 'Cómo leer el volumen'].map(t => normalizeCarouselScript(script(t))), { update: memDb(db) });
+  const client = { id: 'c1', niche: 'trading', posts: [{ type: 'carousel', status: 'scheduled', title: 'Tu stop está mal puesto hoy' }] };
+  const plan = takeCarouselPlan(client, { update: memDb(db) });
+  assert.equal(plan.title, 'Cómo leer el volumen');
+  assert.equal(bankAvailable(db, 'trading').length, 1);
+  assert.equal(releaseBankItem(plan.bankId, { update: memDb(db) }), true);
+  assert.equal(bankAvailable(db, 'trading').length, 2);
+});
+
+test('el director usa el guion del banco y lo devuelve si el carrusel no se arma', async () => {
+  const { generateAutoCarouselsForClient } = await import('../carousel-director.mjs');
+  const released = [];
+  const bankPlan = { ...normalizeCarouselScript(script('Del banco')), engine: 'banco/chatgpt', bankId: 'scr_1' };
+  const client = { businessName: 'T', niche: 'trading', posts: [], uploads: [
+    { id: 'u1', type: 'image', url: 'https://x/1.jpg', targetFormat: 'feed', groupId: 'g1', groupName: 'G' },
+    { id: 'u2', type: 'image', url: 'https://x/2.jpg', targetFormat: 'feed', groupId: 'g1', groupName: 'G' }
+  ] };
+  const failing = async () => { throw new Error('sin red'); };
+  const ok = await generateAutoCarouselsForClient(client, { fetchImpl: failing, planFromBank: () => bankPlan, releasePlan: p => released.push(p.bankId) });
+  assert.equal(ok.length, 1);
+  assert.equal(ok[0].title, 'Del banco');
+  assert.equal(ok[0].bankId, 'scr_1');
+  assert.deepEqual(released, []);
+  // Carpeta de plantillas sin forma de subir: no se arma y el guion vuelve al banco
+  const tplClient = { ...client, uploads: client.uploads.map(u => ({ ...u, templateSet: 'editorial' })) };
+  const none = await generateAutoCarouselsForClient(tplClient, { fetchImpl: failing, planFromBank: () => bankPlan, releasePlan: p => released.push(p.bankId) });
+  assert.equal(none.length, 0);
+  assert.deepEqual(released, ['scr_1']);
+});

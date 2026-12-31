@@ -237,7 +237,9 @@ export async function generateAutoCarouselsForClient(client = {}, {
   requireAiPlan = true,
   aiRetries = 2,
   // Banco de guiones de ChatGPT (script-bank.mjs → takeCarouselPlan): si da un plan, no se llama a la IA gratuita
-  planFromBank = null
+  planFromBank = null,
+  // Devuelve al banco un guion tomado que al final no se usó (script-bank.mjs → releaseBankItem)
+  releasePlan = null
 } = {}) {
   const folders = findPendingCarouselFolders(client, { onlyGroupId: groupId, excludeAiFolders })
     .slice(0, Math.max(1, Math.min(6, Number(maxPerRun) || 3)));
@@ -256,8 +258,11 @@ export async function generateAutoCarouselsForClient(client = {}, {
       if (typeof planFromBank === 'function') {
         try { next = await planFromBank(client, { slides: folder.items.length, folder }); } catch { next = null; }
       }
+      if (plan?.bankId && typeof releasePlan === 'function') { try { releasePlan(plan); } catch {} }
       plan = next && Array.isArray(next.slides) && next.slides.length >= 2 ? next : await buildCarouselPlanWithAI({ client, folder, fetchImpl, apiKey });
     }
+    const createdBefore = created.length;
+    try {
     if (plan.engine === 'local' && requireAiPlan) continue;
     if (requireAiPlan && repeatedCarouselTitle(client, plan.title)) continue;
     const rawUrls = folder.items.map(u => u.url).filter(Boolean);
@@ -358,8 +363,13 @@ export async function generateAutoCarouselsForClient(client = {}, {
       scheduledAt: null,
       source: 'carousel_director',
       aiEngine: plan.engine,
+      ...(plan.bankId ? { bankId: plan.bankId } : {}),
       createdAt: nowIso
     });
+    } finally {
+      // El carrusel no se armó (sin fotos, sin subir, render incompleto…): el guion del banco vuelve a quedar libre
+      if (created.length === createdBefore && plan?.bankId && typeof releasePlan === 'function') { try { releasePlan(plan); } catch {} }
+    }
   }
   return created;
 }

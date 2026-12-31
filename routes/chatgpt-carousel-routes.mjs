@@ -17,7 +17,7 @@ import { extractClientCarouselHistory, isTooSimilarText, recordCarouselPromptMem
 import { buildStockCarouselFolder, loadLocalGeneratedImage } from '../local-carousel-factory.mjs';
 import { nextSlots as regimeNextSlots } from '../publishing-regimes.mjs';
 import { markBusy, clearBusy } from '../bridge-busy.mjs';
-import { takeCarouselPlan } from '../script-bank.mjs';
+import { takeCarouselPlan, releaseBankItem } from '../script-bank.mjs';
 import { isPrincipalPc } from '../pc-roles.mjs';
 
 export function mountChatgptCarouselRoutes(app, deps) {
@@ -628,10 +628,12 @@ export function mountChatgptCarouselRoutes(app, deps) {
       groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, ...hooks,
       // Primero el banco de guiones de ChatGPT del nicho; si está vacío, la IA gratuita (y se pide otra tanda)
       planFromBank: (cl, { slides: n }) => takeCarouselPlan(cl, { slides: n, pick: isPrincipalPc() ? 'first' : 'last' }),
+      releasePlan: (pl) => releaseBankItem(pl.bankId),
       loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
     });
     const stockIds = items.map(i => i.stockId);
     const added = insertNewCarouselsAtomic(clientId, created.map(p => ({ ...p, source: 'local_carousel_factory', stockIds }))) || [];
+    for (const p of created) if (p.bankId && !added.some(x => x.id === p.id)) releaseBankItem(p.bankId);
     if (!added.length) return { error: 'el director no pudo diseñar las láminas' };
     const addedIds = new Set(added.map(p => p.id));
     updateAgencyDB((fresh) => {

@@ -15,7 +15,7 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { readAgencyDB, updateAgencyDB } from './agency-manager.mjs';
-import { fillerReason } from './content-filler-guard.mjs';
+import { fillerReason, repeatedCarouselTitle } from './content-filler-guard.mjs';
 import { resolveReelTopic } from './reel-scripts.mjs';
 
 export const BANK_MIN = 15;
@@ -23,6 +23,7 @@ export const BANK_BATCH = 100;     // guiones por pedido: se piden los 100 de un
 export const BANK_MESSAGES = 1;    // un solo pedido; si ChatGPT corta la respuesta, se le dice «seguí» (BANK_FOLLOW_UPS)
 export const BANK_FOLLOW_UPS = 8;
 export const BANK_KEEP_USED_DAYS = 7;
+export const BANK_REFILL_TIMEOUT_MS = 30 * 60_000;
 const ARCHETYPES = ['editorial_magazine', 'contrast_80_20', 'high_trust_guide', 'pain_to_action'];
 const ACCENTS = ['#D8C39E', '#C6E832', '#C96A4B', '#E4E4E7'];
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -172,7 +173,9 @@ export function takeCarouselPlan(client = {}, { slides = 4, pick = 'first', now 
   let left = 0;
   const niche = nicheKeyOf(client);
   update((db) => {
-    const fit = bankAvailable(db, niche, 'carousel').filter(x => Array.isArray(x.slides) && x.slides.length >= slides);
+    // Sin temas que la cuenta ya tiene en cola o publicó (no se gasta un guion que después se descartaría)
+    const fit = bankAvailable(db, niche, 'carousel').filter(x => Array.isArray(x.slides) && x.slides.length >= slides
+      && !repeatedCarouselTitle(client, x.title));
     const item = pick === 'last' ? fit[fit.length - 1] : fit[0];
     left = Math.max(0, bankAvailable(db, niche, 'carousel').length - (item ? 1 : 0));
     if (!item) return;
@@ -188,6 +191,21 @@ export function takeCarouselPlan(client = {}, { slides = 4, pick = 'first', now 
   return plan;
 }
 
+/** Devuelve al banco un guion tomado que al final no se usó (el carrusel no se armó o no entró a la cola). */
+export function releaseBankItem(bankId, { now = new Date().toISOString(), update = updateAgencyDB } = {}) {
+  if (!bankId) return false;
+  let ok = false;
+  update((db) => {
+    const item = (db.scriptBank || []).find(x => x?.id === bankId);
+    if (!item || !item.usedAt) return;
+    delete item.usedAt;
+    delete item.usedBy;
+    item.updatedAt = now;
+    ok = true;
+  });
+  return ok;
+}
+
 // El puente registra acá cómo pedir otra tanda (routes/automation-schedulers.mjs): así, cada vez que se crea una pieza
 // de un nicho y el banco quedó bajo, ChatGPT lo recarga sin esperar la vuelta programada.
 let refillTrigger = null;
@@ -197,7 +215,7 @@ export function setRefillTrigger(fn) { refillTrigger = typeof fn === 'function' 
  * Pide una tanda a ChatGPT (chatgpt-text-bot.mjs, perfil de Chrome de `account`) y la guarda en el banco del nicho.
  * Devuelve { added, answers, code, limit }.
  */
-export async function refillNicheBank({ niche, account, db = readAgencyDB(), messages = BANK_MESSAGES, count = BANK_BATCH, spawnImpl, log = console.log } = {}) {
+export async function refillNicheBank({ niche, account, db = readAgencyDB(), messages = BANK_MESSAGES, count = BANK_BATCH, spawnImpl, log = console.log, timeoutMs = BANK_REFILL_TIMEOUT_MS } = {}) {
   const avoid = knownTitles(db, niche);
   const prompts = Array.from({ length: messages }, (_, i) => buildCarouselBankPrompt(db, niche, { count, part: i + 1, parts: messages, avoid }));
   const target = count * messages;
@@ -214,19 +232,32 @@ export async function refillNicheBank({ niche, account, db = readAgencyDB(), mes
   const code = await new Promise((resolve) => {
     const child = spawnFn(process.execPath, [script, `--job=${jobFile}`, `--account=${account}`], { cwd: path.dirname(script), env: process.env });
     let buf = '';
+    let done = false;
+    const finish = (c) => { if (done) return; done = true; clearTimeout(timer); resolve(c); };
+    // Si el bot se cuelga, se corta: así la cuenta y el navegador no quedan tomados hasta reiniciar el puente
+    const timer = setTimeout(() => { log(`⏱️ [BANCO] ${niche}: ChatGPT tardó más de ${Math.round(timeoutMs / 60_000)} min, se corta.`); try { child.kill('SIGTERM'); } catch {} finish(1); }, timeoutMs);
+    timer.unref?.();
+    child.stdout?.setEncoding?.('utf8');
     const onLine = (line) => {
       if (line.startsWith('ANSWER:')) {
         try {
           const { text } = JSON.parse(line.slice(7));
           answers++;
-          const items = parseBankAnswer(text).map(r => normalizeCarouselScript(r)).filter(Boolean);
-          const n = addToBank(niche, items);
-          added += n;
-          log(`📚 [BANCO] ${niche}: ChatGPT mandó ${items.length} guiones válidos, ${n} nuevos al banco.`);
-        } catch (e) { log(`⚠️ [BANCO] respuesta ilegible: ${e.message}`); }
+          var items = parseBankAnswer(text).map(r => normalizeCarouselScript(r)).filter(Boolean);
+        } catch (e) { log(`⚠️ [BANCO] respuesta ilegible: ${e.message}`); return; }
+        // Guardar aparte del parseo: si la base está ocupada un momento, se reintenta (no se pierden los guiones)
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const n = addToBank(niche, items);
+            added += n;
+            log(`📚 [BANCO] ${niche}: ChatGPT mandó ${items.length} guiones válidos, ${n} nuevos al banco.`);
+            break;
+          } catch (e) { log(`⚠️ [BANCO] no se pudo guardar (intento ${attempt + 1}): ${e.message}`); }
+        }
       } else if (line.startsWith('LIMIT:')) {
         try { limit = JSON.parse(line.slice(6)); } catch { limit = { message: 'límite' }; }
       }
+      else if (line) log(`[BANCO/ChatGPT] ${line.slice(0, 300)}`);
     };
     child.stdout?.on('data', (d) => {
       buf += d.toString();
@@ -234,8 +265,8 @@ export async function refillNicheBank({ niche, account, db = readAgencyDB(), mes
       while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
     });
     child.stderr?.on('data', (d) => log(`[BANCO] ${String(d).trim().slice(0, 300)}`));
-    child.on('error', () => resolve(1));
-    child.on('close', (c) => { if (buf.trim()) onLine(buf.trim()); resolve(c ?? 1); });
+    child.on('error', () => finish(1));
+    child.on('close', (c) => { if (buf.trim()) onLine(buf.trim()); finish(c ?? 1); });
   });
   try { fs.unlinkSync(jobFile); } catch {}
   return { added, answers, code, limit };

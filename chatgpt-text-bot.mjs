@@ -51,17 +51,18 @@ async function readLastAnswer(page) {
 
 /** Espera a que ChatGPT termine de escribir: sin botón «detener» y el texto quieto 5 s. */
 async function waitForAnswer(page, beforeCount, timeoutMs = ANSWER_TIMEOUT_MS) {
-  const until = Date.now() + timeoutMs;
+  let until = Date.now() + timeoutMs;
   let last = '';
   let stableSince = 0;
   while (Date.now() < until) {
     await sleep(1500);
     const cont = page.locator(CONTINUE_SEL).first();
-    if (await cont.isVisible().catch(() => false)) { await cont.click().catch(() => {}); stableSince = 0; continue; }
+    if (await cont.isVisible().catch(() => false)) { await cont.click().catch(() => {}); stableSince = Date.now(); last = ''; continue; }
     const { count, text } = await readLastAnswer(page);
     if (count <= beforeCount || !text) continue;
     const writing = await page.locator(STOP_SEL).first().isVisible().catch(() => false);
-    if (writing || text !== last) { last = text; stableSince = Date.now(); continue; }
+    // Mientras siga escribiendo, el plazo se corre (un pedido de 100 tarda varios minutos)
+    if (writing || text !== last) { if (text !== last) until = Math.max(until, Date.now() + 90_000); last = text; stableSince = Date.now(); continue; }
     if (Date.now() - stableSince >= 5000) return text;
   }
   return last;
@@ -135,7 +136,7 @@ export async function runChatgptTextBot(opts = {}) {
     const target = Math.max(0, Number(job.target) || 0);
     const followUp = String(job.followUp || '').trim();
     let followUpsLeft = target && followUp ? Math.max(0, Math.min(20, Number(job.maxFollowUps) || 0)) : 0;
-    let got = 0;
+    const seenTitles = new Set();
     for (let i = 0; i < prompts.length; i++) {
       const { count: before } = await readLastAnswer(page);
       await sendPromptToChatgpt(page, prompts[i]);
@@ -150,11 +151,12 @@ export async function runChatgptTextBot(opts = {}) {
       if (!text) { log(`⚠️ El mensaje ${i + 1} quedó sin respuesta.`); break; }
       console.log(`ANSWER:${JSON.stringify({ index: i, text })}`);
       answered++;
-      const fresh = (text.match(/"title"\s*:/g) || []).length;
-      got += fresh;
-      if (!fresh) followUpsLeft = 0; // si un «seguí» no trajo nada, no se insiste
-      if (target) log(`📦 Van ${got}/${target}.`);
-      if (i + 1 === prompts.length && target && got < target && followUpsLeft > 0) {
+      // Se cuentan títulos DISTINTOS (si ChatGPT repite, no suma)
+      const before2 = seenTitles.size;
+      for (const m of text.matchAll(/"title"\s*:\s*"([^"]{3,120})"/g)) seenTitles.add(m[1].toLowerCase().replace(/\s+/g, ' ').trim());
+      if (seenTitles.size === before2) followUpsLeft = 0; // si un «seguí» no trajo nada nuevo, no se insiste
+      if (target) log(`📦 Van ${seenTitles.size}/${target} guiones distintos.`);
+      if (i + 1 === prompts.length && target && seenTitles.size < target && followUpsLeft > 0) {
         followUpsLeft--;
         prompts.push(followUp);
       }

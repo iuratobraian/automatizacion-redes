@@ -32,7 +32,7 @@ import { isControlEnabled } from '../system-controls.mjs';
 import { pcAllows, isPrincipalPc } from '../pc-roles.mjs';
 import { contentGapsFor, rankByGap } from '../karen-agency-vercel/api/_shared/content-gaps.mjs';
 import { mountPcFleetRoutes } from './pc-fleet-routes.mjs';
-import { takeCarouselPlan, setRefillTrigger, refillNicheBank, nichesByNeed, needsRefill } from '../script-bank.mjs';
+import { takeCarouselPlan, releaseBankItem, setRefillTrigger, refillNicheBank, nichesByNeed, needsRefill } from '../script-bank.mjs';
 import { markBusy, clearBusy } from '../bridge-busy.mjs';
 
 export function mountAutomationSchedulers(app, deps) {
@@ -711,10 +711,12 @@ export function mountAutomationSchedulers(app, deps) {
       const created = await generateAutoCarouselsForClient({ ...c, uploads: [...(c.uploads || []), ...items] }, {
         groupId, maxPerRun: 1, approvalStatus: 'scheduled', renderOverlays: true, excludeAiFolders: true, requireAiPlan: true, ...hooks,
         planFromBank: (cl, { slides: n }) => takeCarouselPlan(cl, { slides: n, pick: isPrincipalPc() ? 'first' : 'last' }),
+        releasePlan: (pl) => releaseBankItem(pl.bankId),
         loadImageFn: async (up) => loadLocalGeneratedImage(up) || hooks.loadImageFn(up)
       });
       const added = deps.insertNewCarouselsAtomic(c.id, created.map(p => ({ ...p, source: 'local_carousel_factory', stockIds: items.map(i => i.stockId) })));
       const addedIds = new Set((added || []).map(p => p.id));
+      for (const p of created) if (p.bankId && !addedIds.has(p.id)) releaseBankItem(p.bankId);
       if (!addedIds.size) {
         // Sin carrusel (la IA no escribió el texto): no se gastan las fotos y la cuenta descansa
         localCarouselRestUntil.set(c.id, Date.now() + LOCAL_CAROUSEL_REST_MS);
@@ -786,12 +788,17 @@ export function mountAutomationSchedulers(app, deps) {
       if (activeBrowsers.size >= maxSlots || deps.contentJobRunning) return;
       const db = readAgencyDB();
       const needy = nichesByNeed(db).filter(n => needsRefill(db, n.niche));
-      const pickN = needy.find(n => n.niche === wantedNiche) || needy[0];
-      if (!pickN) return;
-      // La cuenta: la del nicho con menos feed por delante, con @usuario, sin navegador abierto y sin pausa
-      const acc = rankByGap(pickN.clients, 'feed').concat(pickN.clients)
-        .find(c => String(c.igHandle || '').replace(/^@/, '').trim() && !activeBrowsers.has(c.id)
-          && (bankAccountPause.get(String(c.igHandle).replace(/^@/, '').trim()) || 0) < Date.now());
+      // El nicho pedido primero; si ninguna de sus cuentas puede abrir ChatGPT ahora, se prueba el siguiente
+      const ordered = [...needy.filter(n => n.niche === wantedNiche), ...needy.filter(n => n.niche !== wantedNiche)];
+      let pickN = null;
+      let acc = null;
+      for (const n of ordered) {
+        // La cuenta: la del nicho con menos feed por delante, con @usuario, sin navegador abierto y sin pausa
+        acc = rankByGap(n.clients, 'feed').concat(n.clients)
+          .find(c => String(c.igHandle || '').replace(/^@/, '').trim() && !activeBrowsers.has(c.id)
+            && (bankAccountPause.get(String(c.igHandle).replace(/^@/, '').trim()) || 0) < Date.now());
+        if (acc) { pickN = n; break; }
+      }
       if (!acc) return;
       const account = String(acc.igHandle).replace(/^@/, '').trim();
       bankRefillBusy = true;
