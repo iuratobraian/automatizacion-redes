@@ -2050,7 +2050,7 @@
       <div class="ag-actions">
         <button type="button" id="adminLightboxSelectToggle" class="ag-btn ag-btn-select" aria-pressed="false" hidden>☑️ Seleccionar</button>
         <button type="button" id="adminLightboxViewToggle" class="ag-btn" aria-label="Cambiar entre vista única y grilla" hidden>⊞ Grilla</button>
-        <a id="adminLightboxOpenLink" class="ag-btn ag-btn-icon" href="#" target="_blank" rel="noopener noreferrer" title="Abrir archivo original" aria-label="Abrir archivo original" hidden>↗</a>
+        <a id="adminLightboxOpenLink" class="ag-btn ag-btn-icon" href="#" target="_blank" rel="noopener noreferrer" title="Abrir en Google Drive" aria-label="Abrir en Google Drive" hidden>↗</a>
         <button type="button" id="adminLightboxFullscreenBtn" class="ag-btn ag-btn-icon" title="Pantalla completa del navegador" aria-label="Pantalla completa del navegador" hidden>⛶</button>
         <button type="button" id="adminLightboxCloseBtn" class="ag-btn ag-btn-close" aria-label="Cerrar galería">✕ Cerrar</button>
       </div>
@@ -2537,7 +2537,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js?v=20261230a"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261230dd"></script>
   <script src="https://accounts.google.com/gsi/client" async></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -5691,9 +5691,10 @@
         toggleBtn.setAttribute('aria-label', isGrid ? 'Ver elemento ampliado' : 'Ver todos en grilla');
       }
       if (openLink) {
-        const showOpen = !isGrid && cur && /^https?:\/\//i.test(cur.url);
+        const showOpen = !isGrid && cur && /^(https?:\/\/|\/(agency-uploads|media|api\/agency\/media-mirror)\b)/i.test(cur.url);
         openLink.hidden = !showOpen;
-        if (showOpen) openLink.href = cur.url;
+        // Abre el respaldo en Google Drive (link directo de Google); sin respaldo todavía, el archivo original
+        if (showOpen) openLink.href = window.karenDriveViewUrl ? window.karenDriveViewUrl(cur.url) : cur.url;
       }
       if (prevBtn) prevBtn.hidden = isGrid || total <= 1;
       if (nextBtn) nextBtn.hidden = isGrid || total <= 1;
@@ -13597,7 +13598,7 @@
 <script src="/agency-assets/pwa.js?v=20261230b"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261230c"></script>
+<script src="/agency-assets/admin-design.js?v=20261230d"></script>
 <script src="/agency-assets/admin-prospects-work.js?v=20261230c"></script>
 <script src="/agency-assets/admin-ad-reels.js?v=20261230a"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261230a"></script>

@@ -26,6 +26,19 @@
     crecimiento: { label: 'Crecimiento', postsPerMonth: 24, reelsPerMonth: 16, storiesPerDay: 2, communityManagement: true, dmAutomation: false },
     full: { label: 'Marca completa', postsPerMonth: 40, reelsPerMonth: 24, storiesPerDay: 4, communityManagement: true, dmAutomation: true }
   };
+  // Respaldo si el cálculo del servidor falla: precios de lista por paquete y el desde más barato.
+  const FALLBACK_PRICES = { esencial: 252, crecimiento: 426, full: 597 };
+  const FALLBACK_PRICES_BY_LABEL = { Esencial: 252, Crecimiento: 426, 'Marca completa': 597 };
+  const FALLBACK_CHEAPEST_PRICE = 168;
+  function fallbackPlanPrice(plan) {
+    for (const [key, preset] of Object.entries(PRESETS)) {
+      if (Object.keys(CHEAPEST).every(k => preset[k] === plan?.[k])) return FALLBACK_PRICES[key] ?? FALLBACK_PRICES_BY_LABEL[preset.label] ?? FALLBACK_CHEAPEST_PRICE;
+    }
+    if (Object.keys(CHEAPEST).every(k => CHEAPEST[k] === plan?.[k])) return FALLBACK_CHEAPEST_PRICE;
+    const p = plan || CHEAPEST;
+    return 95 + Number(p.postsPerMonth || 0) * 7 + Number(p.reelsPerMonth || 0) * 14 + Number(p.storiesPerDay || 0) * 25 + 45
+      + (p.communityManagement ? 65 : 0) + (p.dmAutomation ? 75 : 0);
+  }
   const CARDS = {
     esencial: { tag: 'Para empezar', pitch: 'Tus redes activas todo el mes sin que tengas que pensar qué subir.',
       items: ['16 publicaciones de feed', '8 reels editados', 'Textos y hashtags listos', 'Todo el mes planificado y programado'] },
@@ -87,7 +100,7 @@
     const C = window.KSCheckout;
     const st = {
       step: 1, picked: new Set(options.preselect || []), services: {}, plan: { ...CHEAPEST }, planPrice: null,
-      cheapestPrice: null, receipt: { image: '', filename: '' }, busy: false, months: 1, giftShownFor: ''
+      cheapestPrice: FALLBACK_CHEAPEST_PRICE, receipt: { image: '', filename: '' }, busy: false, months: 1, giftShownFor: ''
     };
     const O = window.KSOffers || null;
 
@@ -222,7 +235,7 @@
     async function refreshPrices() {
       const seq = ++quoteSeq;
       if (st.picked.has('cm')) {
-        try { const p = await C.quotePlan(planParams()); if (seq === quoteSeq) st.planPrice = p; } catch { /* sin precio en vivo */ }
+        try { const p = await C.quotePlan(planParams()); if (seq === quoteSeq) st.planPrice = p; } catch { if (seq === quoteSeq) st.planPrice = { totalUSD: fallbackPlanPrice(st.plan) }; }
       } else st.planPrice = null;
       if (seq !== quoteSeq) return;
       const srv = pickedServices();
@@ -392,7 +405,7 @@
 
     C.loadCatalog().then(async cat => {
       catalog = cat;
-      try { st.cheapestPrice = (await C.quotePlan({ ...CHEAPEST, contentCreation: 'hybrid', platforms: ['instagram'] })).totalUSD; } catch { /* sin precio */ }
+      try { st.cheapestPrice = (await C.quotePlan({ ...CHEAPEST, contentCreation: 'hybrid', platforms: ['instagram'] })).totalUSD; } catch { st.cheapestPrice = FALLBACK_CHEAPEST_PRICE; }
       renderNeeds();
       go(st.picked.size && options.startAtDetails ? 2 : 1, false);
     });
@@ -437,7 +450,7 @@
         box.textContent = C.money(q.totalUSD);
         const save = el.querySelector(`[data-pack-save="${k}"]`);
         if (q.packageSavingsUSD > 0 && save) { save.textContent = `Doble de contenido: por separado costaría ${C.money(q.subtotalUSD)}`; save.hidden = false; }
-      } catch { box.textContent = 'Consultar'; }
+      } catch { box.textContent = C.money(FALLBACK_PRICES[k] ?? FALLBACK_PRICES_BY_LABEL[label] ?? FALLBACK_CHEAPEST_PRICE); }
     });
   }
 

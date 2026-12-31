@@ -9,6 +9,8 @@
  * Regla de oro: solo números que están en los datos. Si no hay datos, no se dice nada.
  */
 
+import { classifyHookFormula, hookFormulaName } from './reel-copy.mjs';
+
 const DAY = 86_400_000;
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = v => (v === null || v === undefined || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
@@ -135,6 +137,20 @@ export function summarizeClientLearning(client = {}, { now = Date.now(), days = 
     .map(([f, arr]) => ({ format: f, n: arr.length, avg: arr.reduce((a, b) => a + b, 0) / arr.length }))
     .sort((a, b) => b.avg - a.avg);
 
+  // Tipo de gancho que mejor rinde (fórmula reconocida en el gancho; solo con ≥ 2 piezas medidas por fórmula)
+  const byFormula = new Map();
+  for (const x of measured) {
+    const f = x.p.hookFormula || classifyHookFormula(postHookText(x.p));
+    if (!f) continue;
+    const arr = byFormula.get(f) || [];
+    arr.push(x.score);
+    byFormula.set(f, arr);
+  }
+  const formulaRanking = [...byFormula.entries()]
+    .filter(([, arr]) => arr.length >= 2)
+    .map(([f, arr]) => ({ formula: f, name: hookFormulaName(f) || f, n: arr.length, avg: arr.reduce((a, b) => a + b, 0) / arr.length }))
+    .sort((a, b) => b.avg - a.avg);
+
   // Retención medida: mejores y peores
   const withRetention = posts.filter(p => inFormat(p) && retentionOf(p) != null && postHookText(p))
     .map(p => ({ hook: postHookText(p), ret: retentionOf(p), dur: metricsOf(p).durationSec }))
@@ -191,6 +207,7 @@ export function summarizeClientLearning(client = {}, { now = Date.now(), days = 
     winners,
     losers,
     formatRanking,
+    formulaRanking,
     bestRetention: withRetention.slice(0, 2),
     worstRetention: withRetention.length >= 4 ? withRetention.slice(-1) : [],
     reviewedCount: reviewed.length,
@@ -218,6 +235,10 @@ export function formatLearningBlock(summary, { maxChars = 1500, title = 'LO QUE 
   for (const l of summary.losers || []) lines.push(`Rindió flojo: «${l.hook}»${l.detail ? ` (${l.detail})` : ''}. No repitas ese enfoque.`);
   if ((summary.formatRanking || []).length >= 2) {
     lines.push(`En esta cuenta rinde más: ${summary.formatRanking.map(f => `${FORMAT_LABEL[f.format] || f.format} (${f.n} medidos)`).join(' > ')}.`);
+  }
+  if ((summary.formulaRanking || []).length >= 2) {
+    const fr = summary.formulaRanking;
+    lines.push(`Tipo de gancho que más rinde en esta cuenta: ${fr.slice(0, 3).map(f => `«${f.name}» (${f.n} medidos)`).join(' > ')}. Usalo más; «${fr.at(-1).name}» es el que menos rinde.`);
   }
   for (const r of summary.bestRetention || []) lines.push(`Mejor retención medida: «${r.hook}» (${Math.round(r.ret * 100)}% visto${r.dur ? ` de ${Math.round(r.dur)} s` : ''}).`);
   for (const r of summary.worstRetention || []) lines.push(`Peor retención medida: «${r.hook}» (${Math.round(r.ret * 100)}% visto): la gente se fue antes; revisá gancho y ritmo de ese tipo de pieza.`);

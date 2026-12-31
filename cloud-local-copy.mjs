@@ -50,3 +50,35 @@ export function localCopyForCloudUrl(url, { kind = '' } = {}) {
   if (kind === 'video' && !isVideoFile) return null;
   return file;
 }
+
+/**
+ * Archivo para entregar en lugar de un link de Cloudinary que ya no carga (la cuenta devuelve 401 «ACL deny»).
+ * Si el link pide una imagen (miniatura .jpg de un video, /image/upload/, f_jpg) y la copia local es un video,
+ * saca un cuadro con ffmpeg (queda en caché). Devuelve { file, contentType } o null.
+ */
+export async function cloudCopyForRequest(url, { cacheDir = path.join(path.dirname(CLIENT_UPLOADS_DIR), 'tmp-media', 'cloud-frames'), ffmpeg = 'ffmpeg' } = {}) {
+  const file = localCopyForCloudUrl(url);
+  if (!file) return null;
+  let pathname = '';
+  try { pathname = new URL(url).pathname; } catch { return null; }
+  const wantImage = /\.(jpe?g|png|webp|avif|gif)$/i.test(pathname) || /\/image\/upload\//i.test(pathname) || /[,/]f_(jpg|png|webp|auto)[,/]/i.test(pathname);
+  const isVideoFile = /\.(mp4|mov|m4v|webm)$/i.test(file);
+  if (!(wantImage && isVideoFile)) {
+    const ext = path.extname(file).toLowerCase();
+    const type = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' }[ext] || 'image/jpeg';
+    return { file, contentType: type };
+  }
+  const { createHash } = await import('crypto');
+  const st = fs.statSync(file);
+  const out = path.join(cacheDir, `${createHash('sha1').update(`${file}:${st.mtimeMs}`).digest('hex')}.jpg`);
+  if (!fs.existsSync(out)) {
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const { execFile } = await import('child_process');
+    const tmp = `${out}.${process.pid}.tmp.jpg`;
+    const ok = await new Promise(resolve => execFile(ffmpeg, ['-y', '-loglevel', 'error', '-ss', '0.5', '-i', file, '-frames:v', '1', '-vf', 'scale=480:-2', tmp],
+      { timeout: 20_000 }, err => resolve(!err)));
+    if (!ok || !fs.existsSync(tmp)) { try { fs.rmSync(tmp, { force: true }); } catch {} return null; }
+    fs.renameSync(tmp, out);
+  }
+  return { file: out, contentType: 'image/jpeg' };
+}

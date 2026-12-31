@@ -235,9 +235,10 @@
             Planificamos, creamos y publicamos el contenido de todo tu mes: reels, posts, historias, textos y hashtags, listos y programados. Vos recuperás tu tiempo para lo que importa: tu negocio.
           </p>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <a id="heroPrimaryCta" data-site-copy="heroPrimaryCta" href="#planes" class="btn btn-primary">Ver planes ↓</a>
-            <a id="heroSecondaryCta" data-site-copy="heroSecondaryCta" href="#contratar" class="btn btn-outline">Diseñar mi plan</a>
+            <button type="button" id="heroPrimaryCta" class="btn btn-primary" onclick="openMuestraModal()">Pedí tu muestra gratis</button>
+            <a id="heroSecondaryCta" href="#planes" class="btn btn-outline">Ver planes ↓</a>
           </div>
+          <p style="margin:10px 0 0; font-size:13px;"><a href="#contratar" style="color:var(--gold-light); text-decoration:underline;">Diseñar mi plan →</a></p>
         </div>
 
         <div class="hero-video-card">
@@ -680,7 +681,7 @@
           <h2 data-site-copy="testimonialsTitle" class="font-serif" style="font-size:clamp(1.75rem,3vw,2.5rem); margin:0 0 12px;">Estamos sumando las primeras marcas</h2>
           <p style="color:var(--text-soft); margin:0 0 20px; max-width:56ch;">Somos un estudio nuevo y preferimos decirlo de frente: en vez de mostrarte testimonios, te mostramos el trabajo. Antes de pagar, te armamos contenido de muestra para tu marca y decidís con eso en la mano.</p>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" onclick="openSupportModal()">Quiero mi muestra gratis →</button>
+            <button type="button" class="btn btn-primary" onclick="openMuestraModal()">Quiero mi muestra gratis →</button>
             <a href="#planes" class="btn btn-outline">Ver planes</a>
           </div>
         </div>
@@ -781,6 +782,23 @@
       <div style="display:flex; gap:10px; margin-top:4px;">
         <button type="button" onclick="$('supportDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
         <button type="submit" class="btn btn-primary" style="flex:1;">Enviar a Soporte →</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL MUESTRA GRATIS -->
+  <dialog id="muestraDialog" class="premium-dialog">
+    <span class="badge badge-gold">MUESTRA GRATIS</span>
+    <h2 class="font-serif" style="margin:8px 0 4px;">Pedí tu muestra gratis</h2>
+    <p style="font-size:13px; color:var(--text-soft); margin:0 0 14px;">Te armamos contenido con tu marca antes de que pagues nada.</p>
+    <form id="muestraForm" onsubmit="submitMuestraGratis(event)" style="display:flex; flex-direction:column; gap:10px;">
+      <input type="text" id="muestraIg" required placeholder="Instagram (@usuario)" autocomplete="off" />
+      <input type="email" id="muestraEmail" required placeholder="Email" autocomplete="email" />
+      <input type="text" id="muestraRubro" placeholder="Rubro (opcional)" autocomplete="off" />
+      <div id="muestraResult" class="hidden" style="padding:12px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px;"></div>
+      <div style="display:flex; gap:10px; margin-top:4px;">
+        <button type="button" onclick="$('muestraDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Pedí mi muestra gratis →</button>
       </div>
     </form>
   </dialog>
@@ -1026,7 +1044,7 @@
       heroBadge: '01 · MÁS CONTENIDO, MENOS TIEMPO TUYO',
       heroTitle: 'Más contenido del que te daría cualquier agencia, sin que muevas un dedo',
       heroDescription: 'Planificamos, creamos y publicamos el contenido de todo tu mes: reels, posts, historias, textos y hashtags, listos y programados. Vos recuperás tu tiempo para lo que importa: tu negocio.',
-      heroPrimaryCta: 'Ver planes ↓', heroSecondaryCta: 'Diseñar mi plan',
+      heroPrimaryCta: 'Pedí tu muestra gratis', heroSecondaryCta: 'Ver planes ↓',
       heroCaptionTitle: 'Karen · Dirección Creativa', heroCaptionText: 'Estrategia, estética y acompañamiento real para tu marca', heroMetric: 'Tu mes resuelto',
       teamEyebrow: '02 · TU TIEMPO LIBRE', teamTitle: 'Recuperá tus horas mientras nosotros cuidamos tus redes', teamDescription: 'Sabemos lo agotador que es dirigir un negocio y además pensar qué subir cada día. Por una inversión mensual mínima frente al valor de tu tiempo, delegás toda la producción, orden y seguimiento en un equipo creativo completo.',
       comparisonEyebrow: '03 · ORDEN VISUAL & RESULTADOS', comparisonTitle: 'La diferencia entre improvisar y tener un equipo dedicado', comparisonDescription: 'Ejemplo ilustrativo: así cambia un perfil cuando pasa de publicarse sin rumbo a tener un plan todos los días.',
@@ -1356,6 +1374,52 @@
       } catch (err) { showToast(err.message); }
     };
 
+    // ── MUESTRA GRATIS ─────────────────────────────────────────────────────
+    window.openMuestraModal = () => {
+      $('muestraResult').classList.add('hidden');
+      const dlg = $('muestraDialog');
+      if (dlg && !dlg.open) dlg.showModal();
+    };
+    window.submitMuestraGratis = async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('[type="submit"]');
+      if (btn?.disabled) return;
+      const usuario = $('muestraIg').value.trim().replace(/^@+/, '');
+      const email = $('muestraEmail').value.trim();
+      const rubro = $('muestraRubro').value.trim();
+      const box = $('muestraResult');
+      const mostrar = (msg, ok) => {
+        box.classList.remove('hidden');
+        box.style.background = ok ? 'rgba(16,185,129,.12)' : 'rgba(225,29,72,.12)';
+        box.style.borderColor = ok ? 'rgba(16,185,129,.35)' : 'rgba(225,29,72,.4)';
+        box.textContent = msg;
+      };
+      if (!usuario) return mostrar('Escribinos tu Instagram para armarte la muestra.', false);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return mostrar('Ingresá un email válido para escribirte.', false);
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/agency/support/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: '@' + usuario,
+            email,
+            category: 'muestra_gratis',
+            subject: 'Muestra gratis',
+            message: `Quiero la muestra gratis para @${usuario}. Rubro: ${rubro || '—'}.`
+          })
+        }).then(r => r.json());
+        if (!res?.success) throw new Error(res?.error || 'No pudimos enviar tu pedido. Intentá nuevamente en unos minutos.');
+        mostrar('¡Listo! Te escribimos por Instagram o por email.', true);
+        showToast('¡Listo! Te escribimos por Instagram o por email.');
+        e.target.reset();
+      } catch (err) {
+        const msg = err?.message || 'No pudimos enviar tu pedido. Intentá nuevamente en unos minutos.';
+        mostrar(msg, false);
+        showToast(msg);
+      } finally { if (btn) btn.disabled = false; }
+    };
+
     // ── TRANSICIÓN LOADER KS PARA /client Y /admin ─────────────────────────
     document.addEventListener('click', (ev) => {
       const link = ev.target.closest('a[href="/client"], a[href="/admin"]');
@@ -1367,7 +1431,7 @@
     });
 
   </script>
-  <script src="/agency-assets/portal-shared.js?v=20261230a"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261230dd"></script>
   <script src="/agency-assets/ks-offers.js?v=20261223b"></script>
   <script src="/agency-assets/ks-checkout.js?v=20261223b"></script>
   <script src="/agency-assets/ks-plan-builder.js?v=20261230a"></script>

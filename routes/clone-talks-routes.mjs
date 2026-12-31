@@ -8,7 +8,8 @@ import {
 import {
   CLONE_WORDS_PER_TAKE, recordedCloneUnits, cloneActiveWords, planCloneSpeech, speechTokens
 } from '../clone-words.mjs';
-import { WHITE_LOOK_ID, resolveClientLookId } from '../avatar-looks.mjs';
+import { fixedLookIdFor, resolveClientLookId, disabledLookIds } from '../avatar-looks.mjs';
+import { markBusy, clearBusy } from '../bridge-busy.mjs';
 import { angleForSeed } from '../avatar-scenes.mjs';
 import {
   normalizeAutoTalks, reviewAutoTalk, localDayKey, pendingAutoTalk, pickAutoTalkTopic, bankAutoTalk,
@@ -28,7 +29,7 @@ export function mountCloneTalksRoutes(app, deps) {
   const clientAvatarTalkLookId = (client) => resolveClientLookId(client);
 
   function talkView(client, talk) {
-    const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look, kind: talk.kind, lookId: clientAvatarTalkLookId(client) });
+    const coverage = talkCoverage(talk.phrases, client.uploads || [], { look: talk.look, kind: talk.kind, lookId: clientAvatarTalkLookId(client), disabledLookIds: disabledLookIds(client) });
     const missing = missingTalkPhrases(coverage);
     const done = talk.uploadId ? (client.uploads || []).find(u => u.id === talk.uploadId && u.status !== 'trashed') : null;
     const running = cloneTalkRuns.get(client.id) === talk.id;
@@ -78,7 +79,7 @@ export function mountCloneTalksRoutes(app, deps) {
     // Las charlas nuevas son del Avatar; una vieja de MI clon que se edita sigue con sus clips.
     const look = prev ? normalizeTalkLook(prev.look) : 'avatar';
     if (b.withConnectors) {
-      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look, lookId: clientAvatarTalkLookId(client) }).filter(c => c.uploadId && !c.multi).map(c => c.key));
+      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look, lookId: clientAvatarTalkLookId(client), disabledLookIds: disabledLookIds(client) }).filter(c => c.uploadId && !c.multi).map(c => c.key));
       phrases = buildTalkPhrases({ ideas: parseTalkIdeas(b.script || ''), availableKeys: available, withConnectors: true });
     } else {
       phrases = parseTalkScript(b.script || '');
@@ -109,6 +110,8 @@ export function mountCloneTalksRoutes(app, deps) {
       return res.status(409).json({ success: false, error: 'Esa charla se está generando: esperá a que termine para borrarla.' });
     }
     client.cloneTalks = (client.cloneTalks || []).filter(t => t.id !== req.params.talkId);
+    // Lápida: la sincronización une las charlas por id; sin esto una copia vieja la volvía a traer.
+    client.deletedTalkIds = [...new Set([...(client.deletedTalkIds || []), req.params.talkId])].slice(-300);
     saveAgencyDB(db);
     res.json({ success: true });
   });
@@ -218,10 +221,14 @@ export function mountCloneTalksRoutes(app, deps) {
     if (!talk) return { status: 404, body: { success: false, error: 'Charla no encontrada' } };
     if (cloneTalkRuns.has(clientId)) return { status: 409, body: { success: false, error: 'Ya hay una charla de este cliente generándose.' } };
     const runWhiteShirt = Boolean(client.avatarConfig?.forceWhiteShirt);
-    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id, forceWhiteShirt: runWhiteShirt };
-    const resolveRunLookId = (cl) => (runWhiteShirt ? WHITE_LOOK_ID : resolveClientLookId(cl));
+    // La prenda fija se toma al empezar: todas las tomas de la charla piden la misma ropa (si se cambia a mitad, sigue igual).
+    const runOutfit = String(client.avatarConfig?.fixedOutfit || '');
+    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id, forceWhiteShirt: runWhiteShirt, fixedOutfit: runOutfit };
+    const resolveRunLookId = (cl) => (runWhiteShirt ? fixedLookIdFor(runOutfit) : resolveClientLookId(cl));
     const view = talkView(client, talk);
     cloneTalkRuns.set(clientId, talk.id);
+    // reiniciar-servidor.sh espera la charla entera (entre toma y toma no hay proceso de Chrome que lo frene).
+    markBusy(`charla:${clientId}`, { tipo: 'charla', detalle: `${client.businessName || clientId} · ${talk.title || talk.id}` });
     const words = talk.kind === 'palabras';
     const noun = words ? 'palabras' : 'frases';
     const perTake = talkPerTake(talk);
@@ -237,7 +244,7 @@ export function mountCloneTalksRoutes(app, deps) {
           const ft = (fc?.cloneTalks || []).find(t => t.id === talk.id);
           if (!fc || !ft) throw new Error('La charla ya no existe.');
           const look = normalizeTalkLook(ft.look);
-          const coverage = talkCoverage(ft.phrases, fc.uploads || [], { look, kind: ft.kind, lookId: resolveRunLookId(fc) });
+          const coverage = talkCoverage(ft.phrases, fc.uploads || [], { look, kind: ft.kind, lookId: resolveRunLookId(fc), disabledLookIds: disabledLookIds(fc) });
           const missing = missingTalkPhrases(coverage);
           if (!missing.length) {
             saveTalkPatch(clientId, talk.id, { status: 'composing', progress: `Uniendo ${coverage.length} ${noun} en un video…` });
@@ -266,7 +273,7 @@ export function mountCloneTalksRoutes(app, deps) {
           if (!result.savedClips) throw new Error(result.error || 'La toma no se guardó.');
           // Si la toma salió sin cortar, sus frases quedan cubiertas por la toma entera: igual avanza.
           const afterClient = (readAgencyDB().clients || []).find(c => c.id === clientId);
-          const after = missingTalkPhrases(talkCoverage(ft.phrases, afterClient?.uploads || [], { look, kind: ft.kind, lookId: resolveRunLookId(afterClient) })).length;
+          const after = missingTalkPhrases(talkCoverage(ft.phrases, afterClient?.uploads || [], { look, kind: ft.kind, lookId: resolveRunLookId(afterClient), disabledLookIds: disabledLookIds(afterClient) })).length;
           if (after >= before) throw new Error(`La toma no cubrió ninguna ${words ? 'palabra' : 'frase'} nueva (revisá que el clon las diga tal cual).`);
         }
       } catch (err) {
@@ -274,6 +281,7 @@ export function mountCloneTalksRoutes(app, deps) {
         onFinish?.(err);
       } finally {
         cloneTalkRuns.delete(clientId);
+        clearBusy(`charla:${clientId}`);
       }
     })();
 
@@ -320,7 +328,7 @@ export function mountCloneTalksRoutes(app, deps) {
     if (talk) saveTalkPatch(clientId, talk.id, { autoAttempts: (Number(talk.autoAttempts) || 0) + 1 });
     if (!talk) {
       const topic = customTopic || pickAutoTalkTopic(client, cfg.usedTopics);
-      const knownCoverage = talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look: 'avatar', lookId: clientAvatarTalkLookId(client) }).filter(c => c.uploadId && !c.multi);
+      const knownCoverage = talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || [], { look: 'avatar', lookId: clientAvatarTalkLookId(client), disabledLookIds: disabledLookIds(client) }).filter(c => c.uploadId && !c.multi);
       const knownPhrases = knownCoverage.map(c => c.phrase);
       // El arranque se elige antes y va en el prompt: la IA escribe su primera frase siguiendo desde ahí.
       const opener = bankAutoTalk(topic) ? '' : pickTalkOpener(new Set(knownCoverage.map(c => c.key)));
@@ -348,7 +356,7 @@ export function mountCloneTalksRoutes(app, deps) {
       const d = readAgencyDB();
       const c = (d.clients || []).find(x => x.id === clientId);
       if (!c) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
-      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, c.uploads || [], { look: 'avatar', lookId: clientAvatarTalkLookId(c) }).filter(x => x.uploadId && !x.multi).map(x => x.key));
+      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, c.uploads || [], { look: 'avatar', lookId: clientAvatarTalkLookId(c), disabledLookIds: disabledLookIds(c) }).filter(x => x.uploadId && !x.multi).map(x => x.key));
       // Solo el arranque que la IA ya conoce; el cierre lo escribió ella (pegarle otro lo dejaba colgado).
       // Una frase que la IA escribió larga se parte (por oración o coma) para que entre en ~3 s.
       const phrases = buildTalkPhrases({ ideas: [parsed.phrases.flatMap(p => parseTalkScript(p))], availableKeys: available, withConnectors: true, opener, closer: false });

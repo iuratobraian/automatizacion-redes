@@ -15,6 +15,7 @@ import { avatarHookKey, isConnectorAvatarPhrase, normalizeAvatarNiche } from './
 import { getRolePools } from './avatar-balance.mjs';
 import { accountVoiceFor, HOOK_PATTERNS } from './agent-knowledge-base.mjs';
 import { buildClientLearningBlock } from './content-learning-loop.mjs';
+import { cleanAiText } from './karen-agency-vercel/api/_shared/reel-copy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_CANDIDATE = path.resolve(__dirname, '..');
@@ -205,7 +206,7 @@ export async function ensureFreshAvatarPhrases(client, {
       res = await callLlm({ systemPrompt: buildSystemPrompt(client), userPrompt: openersPrompt({ client, count, avoid: used }), attempt, models: AVATAR_WRITER_MODELS[attempt] || AVATAR_WRITER_MODELS[0] });
     } catch (err) { lastErr = err; continue; }
     const list = Array.isArray(res?.json?.frases) ? res.json.frases : Array.isArray(res?.json) ? res.json : [];
-    added = unionPhrases(added, validateNewOpeners(list, [...existing, ...added]));
+    added = unionPhrases(added, validateNewOpeners(list.map(ph => typeof ph === 'string' ? cleanAiText(ph) : ph), [...existing, ...added]));
   }
   if (!added.length && lastErr) {
     log(`🧑 Frases de avatar: el equipo IA no respondió (${lastErr.message}).`);

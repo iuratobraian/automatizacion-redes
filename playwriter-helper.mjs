@@ -82,6 +82,9 @@ export async function closeBotChromeWindow(browser, context, { extensionId = '',
  * (nunca el que el usuario abrió a mano) para no dejar Instagram abierto.
  */
 export async function closeChromeAfterTask(log = console.log) {
+  // Una charla larga lanza una toma detrás de otra: cerrar Chrome y reabrirlo a los segundos hacía que la toma
+  // siguiente no conectara («Chrome no conectado», sin ventana). La charla pide dejarlo abierto.
+  if (process.env.KS_KEEP_CHROME_OPEN === '1') return;
   try {
     await new Promise(r => setTimeout(r, 1500)); // que Playwriter registre las pestañas recién cerradas
     const { closeIdleBotChrome, listBotChromeProcesses } = await import('./chrome-profiles.mjs');

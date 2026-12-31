@@ -632,6 +632,74 @@
     return s;
   };
 
+  // Cloudinary dejó de entregar los archivos (401 «ACL deny»): cuando una foto o un video de Cloudinary no carga,
+  // se pide la copia que tiene la PC (puente /agency-cloud-copy; si es la miniatura de un video, saca un cuadro).
+  // En la nube (*.vercel.app) no hay puente alcanzable por https: ahí no se toca nada.
+  window.karenCloudCopyUrl = function (url) {
+    const s = String(url || '').trim();
+    if (!/^https:\/\/res\.cloudinary\.com\//i.test(s)) return '';
+    try {
+      const host = String(window.location?.hostname || '');
+      if (/\.vercel\.app$/i.test(host)) return '';
+      const onLocal = /^(localhost|127\.0\.0\.1)$/i.test(host);
+      let base = '';
+      if (!onLocal) {
+        const rawBridge = (typeof window.karenGetBridgeUrl === 'function' ? window.karenGetBridgeUrl() : '') || localStorage.getItem('karen_bridge_url') || '';
+        base = String(rawBridge || '').trim().replace(/\/+$/, '');
+        if (!base) return '';
+      }
+      const token = localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token')
+        || localStorage.getItem('karen_client_token') || new URLSearchParams(window.location?.search || '').get('token') || '';
+      if (!token) return '';
+      return `${base}/agency-cloud-copy?u=${encodeURIComponent(s.split('#')[0])}&token=${encodeURIComponent(token)}`;
+    } catch { return ''; }
+  };
+  // Respaldo en Google Drive de cada material y post (lo suben las PCs): miniatura para cuando ni Cloudinary ni la PC
+  // tienen el archivo, y link para abrirlo en Google Drive. La ruta vive en la nube (también desde el panel local).
+  const KS_DRIVE_MEDIA_ORIGIN = 'https://autredes.vercel.app';
+  const driveMediaBase = () => (/\.vercel\.app$/i.test(String(window.location?.hostname || '')) ? '' : KS_DRIVE_MEDIA_ORIGIN);
+  const isBackedUpRef = (s) => /^https:\/\/res\.cloudinary\.com\//i.test(s) || /\/api\/agency\/media-mirror\?/.test(s)
+    || /^(https?:\/\/[^/]+)?\/(agency-uploads|media)\//i.test(s);
+  window.karenDriveThumbUrl = function (url, size = 480) {
+    const s = String(url || '').trim().split('#')[0];
+    if (!s || !isBackedUpRef(s)) return '';
+    return `${driveMediaBase()}/api/agency/media-drive?u=${encodeURIComponent(s)}&s=${Number(size) || 480}`;
+  };
+  window.karenDriveViewUrl = function (url, fileId = '') {
+    if (fileId) return `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`;
+    const s = String(url || '').trim().split('#')[0];
+    if (!s || !isBackedUpRef(s)) return s;
+    return `${driveMediaBase()}/api/agency/media-drive?v=view&u=${encodeURIComponent(s)}`;
+  };
+  if (!window.__karenCloudCopyWatch) {
+    window.__karenCloudCopyWatch = true;
+    window.addEventListener('error', (ev) => {
+      const el = ev.target;
+      if (!el || !/^(IMG|VIDEO|SOURCE)$/.test(el.tagName || '') || el.dataset?.ksDriveThumb) return;
+      const src = String(el.currentSrc || el.getAttribute('src') || '');
+      const orig = el.dataset?.ksOrigSrc || src;
+      const hash = src.includes('#') ? src.slice(src.indexOf('#')) : '';
+      // 1º la copia que tiene la PC (panel local); 2º la miniatura del respaldo en Google Drive. Una vez cada una:
+      // si tampoco está, el onerror propio de la pantalla sigue con sus respaldos.
+      const copy = el.dataset?.ksCloudCopy ? '' : window.karenCloudCopyUrl(src);
+      if (copy) {
+        el.dataset.ksCloudCopy = '1';
+        el.dataset.ksOrigSrc = orig;
+        ev.stopPropagation();
+        if (el.tagName === 'SOURCE') { el.setAttribute('src', copy + hash); el.parentElement?.load?.(); }
+        else el.setAttribute('src', copy + hash);
+        return;
+      }
+      const thumb = window.karenDriveThumbUrl(orig);
+      if (!thumb) return;
+      el.dataset.ksDriveThumb = '1';
+      ev.stopPropagation();
+      // Un video sin archivo muestra al menos su cuadro como portada
+      if (el.tagName === 'IMG') el.setAttribute('src', thumb);
+      else (el.tagName === 'SOURCE' ? el.parentElement : el)?.setAttribute?.('poster', thumb);
+    }, true);
+  }
+
   window.karenLightThumbUrl = function (url, isVideo = false) {
     const s = String(url || '').trim();
     if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return s;

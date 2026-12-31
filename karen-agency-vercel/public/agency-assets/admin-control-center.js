@@ -449,7 +449,9 @@
         ${ssTable('Por enfoque', SS.data.byApproach)}
         ${ssTable('Por rubro', SS.data.byNiche)}
         ${ssTable('Por país', SS.data.byCountry)}
+        ${ssTable('Por versión del primer mensaje', SS.data.byVariant || [])}
       </div>
+      ${SS.data.followUps ? `<div style="font-size:12px;opacity:.8">Seguimientos: ${SS.data.followUps.first || 0} con 1.º · ${SS.data.followUps.second || 0} con 2.º · ${SS.data.followUps.repliedAfterSecond || 0} respondieron después del 2.º</div>` : ''}
       ${guide.length ? `<details style="border-radius:12px;background:var(--ks-navy);padding:12px 14px;border:1px solid rgba(var(--ks-ink-rgb),.08)">
         <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--ks-text)">💡 Mejores prácticas de asesoramiento y setter (entrenadas en los agentes)</summary>
         <ul style="margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.5;color:var(--ks-text-soft);display:flex;flex-direction:column;gap:5px">${guide.map(t => `<li>${esc(t)}</li>`).join('')}</ul>

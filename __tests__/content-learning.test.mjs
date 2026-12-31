@@ -145,3 +145,28 @@ test('buildClientLearningBlock con role story_director cae al aprendizaje genera
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('summarizeClientLearning cuenta qué tipo de gancho rinde más y lo dice en el bloque', () => {
+  const base = { views: 1000, reach: 1000, likes: 10, comments: 10 };
+  const posts = [
+    publishedPost('Nadie te dice que el primer paso es chico', { ...base, saved: 90, shares: 90 }),
+    publishedPost('Lo que nadie te cuenta de cobrar la seña', { ...base, saved: 70, shares: 70 }),
+    publishedPost('Este error te frena las ventas', { ...base, saved: 5, shares: 5 }),
+    publishedPost('El error que cometen todos al abrir', { ...base, saved: 3, shares: 3 }),
+    publishedPost('Gancho sin fórmula reconocible', { ...base, saved: 50, shares: 50 })
+  ];
+  const s = summarizeClientLearning({ posts }, { now: NOW });
+  assert.deepEqual(s.formulaRanking.map(f => f.formula), ['nadie_te_dice', 'error_caro']);
+  assert.equal(s.formulaRanking[0].n, 2);
+  const block = formatLearningBlock(s);
+  assert.match(block, /Tipo de gancho que más rinde en esta cuenta: «Nadie te lo dice» \(2 medidos\) > «Error caro»/);
+});
+
+test('summarizeClientLearning usa la fórmula guardada en el post si la tiene', () => {
+  const base = { views: 1000, reach: 1000, likes: 10, comments: 10 };
+  const posts = [
+    publishedPost('Uno', { ...base, saved: 9 }, { hookFormula: 'mito_real' }),
+    publishedPost('Dos', { ...base, saved: 8 }, { hookFormula: 'mito_real' })
+  ];
+  assert.deepEqual(summarizeClientLearning({ posts }, { now: NOW }).formulaRanking.map(f => f.formula), ['mito_real']);
+});

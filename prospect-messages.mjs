@@ -7,7 +7,7 @@ import { SERVICES, recommendServices, classifyWebPresence, classifyBusinessModel
 import { callFreeLlmApi } from './llm-router.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { buildSetterCoachingHint } from './setter-analytics.mjs';
-import { giftReady, buildGiftFirstMessage, buildGiftFollowUp } from './prospect-gift.mjs';
+import { giftReady, giftCount, buildGiftFirstMessage, buildGiftFollowUp } from './prospect-gift.mjs';
 
 export const MESSAGE_VERSION = 3;
 
@@ -170,6 +170,14 @@ const TXT = {
         '¿Les interesa que les cuente cómo lo armaríamos en su caso? Sin compromiso.'
       ]
     },
+    shortOpen: {
+      person: ['Hola {n}, vi @{u} y noté que {p}.', 'Hola {n}, en tu perfil @{u} me llamó la atención que {p}.'],
+      business: ['Hola, soy de {ag} y vi @{u}: {p}.', 'Hola gente, soy de {ag}: en @{u} noté que {p}.']
+    },
+    shortClose: {
+      person: ['¿Te paso gratis cómo lo arreglaría?', '¿Querés que te muestre gratis cómo lo arreglaría?'],
+      business: ['¿Les paso gratis cómo lo arreglaría?', '¿Quieren que les muestre gratis cómo lo arreglaría?']
+    },
     and: ' y ', inCity: ' de {c}'
   },
   pt: {
@@ -268,9 +276,29 @@ const TXT = {
         'Interessa saber como faríamos no caso de vocês? Sem compromisso.'
       ]
     },
+    shortOpen: {
+      person: ['Oi {n}, vi o @{u} e notei que {p}.', 'Oi {n}, no seu perfil @{u} me chamou a atenção que {p}.'],
+      business: ['Oi, sou da {ag} e vi o @{u}: {p}.', 'Olá pessoal, sou da {ag}: no @{u} notei que {p}.']
+    },
+    shortClose: {
+      person: ['Posso te mostrar grátis como eu arrumaria?', 'Quer que eu te mostre grátis como ficaria?'],
+      business: ['Posso mostrar grátis como a gente arrumaria?', 'Querem que eu mostre grátis como ficaria?']
+    },
     and: ' e ', inCity: ' de {c}'
   }
 };
+
+/** Versión A/B del primer mensaje: estable por prospecto (username/id), 50/50. */
+export function messageVariantFor(p = {}) {
+  const key = String(p?.username || p?.id || '').trim().replace(/^@/, '').toLowerCase();
+  if (!key) return 'A';
+  return hash(`${key}|ab`) % 2 ? 'B' : 'A';
+}
+
+/** Variante efectiva para guardar al contactar: 'GIFT' si el regalo ya está listo. */
+export function outreachVariant(p = {}) {
+  return giftReady(p) ? 'GIFT' : messageVariantFor(p);
+}
 
 /**
  * Mensaje personalizado y distinto para cada prospecto.
@@ -279,6 +307,7 @@ const TXT = {
 export function buildOutreachMessage(p, agencyName = 'Karen Studio', { variant = 0, senderName = '' } = {}) {
   // Con los reels de regalo ya hechos, el mensaje es otro: corto, de persona a persona y con el regalo
   if (giftReady(p)) return buildGiftFirstMessage(p, { senderName, agencyName, variant });
+  const abVariant = (variant === 'A' || variant === 'B') ? variant : messageVariantFor(p);
   const lang = (p.country || detectCountry(p)) === 'BR' ? 'pt' : 'es';
   const t = TXT[lang];
   const seed = `${String(p.username || '').toLowerCase()}#${variant}`;
@@ -323,6 +352,13 @@ export function buildOutreachMessage(p, agencyName = 'Karen Studio', { variant =
   const problems = keys.slice(0, 2).map(([k, extra], i) => fill(pick(t.problem[k][voice], seed, `p${k}${i}`), extra || {}));
   const problemText = problems.length ? fill(pick(t.problemsIntro[voice], seed, 'pi'), { p: problems.join(t.and) }) : '';
 
+  // Versión B (A/B): 2 oraciones, UNA observación concreta y cierre sí/no, sin servicios
+  if (abVariant === 'B') {
+    const open = problems.length ? fill(pick(t.shortOpen[voice], seed, 'bo'), { p: problems[0] }) : fill(pick(t.intro[voice], seed, 'i'));
+    const shortClose = fill(pick(t.shortClose[voice], seed, 'bc'));
+    return `${open} ${shortClose}`.replace(/\s{2,}/g, ' ').trim();
+  }
+
   // 1 servicio principal enfocado (el de mayor impacto para este negocio)
   const recommended = recommendServices({ ...p, webPresence: web }, p.flags || {});
   const primary = recommended[0] || (p.services && p.services[0]);
@@ -334,9 +370,10 @@ export function buildOutreachMessage(p, agencyName = 'Karen Studio', { variant =
   return `${greet} ${intro}${followersNote}${problemText}${offer}${close}`.replace(/\s{2,}/g, ' ').trim();
 }
 
-// ── Seguimiento (Paso 9 del plan): 1 solo recordatorio corto si no respondió en FOLLOW_UP_DAYS días ──
+// ── Seguimiento (Paso 9 del plan): recordatorio a los 3 días y, si sigue sin responder, el 2.º a los 4 días del 1.º ──
 export const FOLLOW_UP_DAYS = 3;
-export const MAX_FOLLOW_UPS = 1;
+export const SECOND_FOLLOW_UP_DAYS = 4;
+export const MAX_FOLLOW_UPS = 2;
 
 /** Fecha local (YYYY-MM-DD) en la zona horaria del proceso, no en UTC. */
 export function localDay(d = new Date()) {
@@ -351,13 +388,19 @@ export function isSameLocalDay(iso, now = new Date()) {
   return Boolean(iso) && Boolean(day) && localDay(new Date(iso)) === day;
 }
 
-/** Le toca el seguimiento: contactado, sin respuesta, sin seguimiento previo y con >= FOLLOW_UP_DAYS días. */
+/** Le toca el seguimiento: contactado y sin respuesta; el 1.º a los 3 días del contacto, el 2.º a los 4 días del 1.º. */
 export function isFollowUpDue(p, now = new Date()) {
   if (!p || p.status !== 'contacted') return false;
-  if ((Number(p.followUpCount) || 0) >= MAX_FOLLOW_UPS) return false;
-  const since = Date.parse(p.contactedAt || p.manualContactAt || '');
+  const count = Number(p.followUpCount) || 0;
+  if (count >= MAX_FOLLOW_UPS) return false;
+  const isSecond = count >= 1;
+  // Si falta la fecha del 1.º seguimiento (editado a mano o importado), se supone que salió a los 3 días del contacto
+  const contacted = Date.parse(p.contactedAt || p.manualContactAt || '');
+  const since = isSecond
+    ? (Number.isFinite(Date.parse(p.followUpSentAt || '')) ? Date.parse(p.followUpSentAt) : contacted + FOLLOW_UP_DAYS * 86_400_000)
+    : contacted;
   if (!Number.isFinite(since)) return false;
-  return now.getTime() - since >= FOLLOW_UP_DAYS * 86_400_000;
+  return now.getTime() - since >= (isSecond ? SECOND_FOLLOW_UP_DAYS : FOLLOW_UP_DAYS) * 86_400_000;
 }
 
 const FOLLOW_TXT = {
@@ -391,15 +434,69 @@ const FOLLOW_TXT = {
   }
 };
 
+const LAST_FOLLOW_TXT = {
+  es: {
+    person: [
+      "Último mensaje, prometido 🙂 Si algún día querés ver cómo quedaría tu contenido con nuestra mano, te armo una muestra gratis con tu marca. Solo respondé 'muestra'.",
+      "No te quiero insistir: te dejo mi último mensaje. Si te sirve, te armo una muestra gratis de @{u} con tu marca, sin compromiso. Respondeme 'muestra' y te la mando.",
+      "Te molesto con el último 🙂 La puerta queda abierta: si querés, te muestro una muestra gratis pensada para @{u}. Escribí 'muestra' y la preparamos."
+    ],
+    business: [
+      "Último mensaje, prometido 🙂 Si en algún momento quieren ver cómo quedaría su contenido con nuestra mano, les armo una muestra gratis con su marca. Solo respondan 'muestra'.",
+      "No les quiero insistir: este es mi último mensaje. Si les sirve, les armo una muestra gratis con su marca, sin compromiso. Respondan 'muestra' y se las mando.",
+      "Los molesto con el último 🙂 La puerta queda abierta: si quieren, les muestro una muestra gratis pensada para @{u}. Escriban 'muestra' y la preparamos."
+    ],
+    giftPerson: [
+      "Último mensaje, prometido 🙂 Tus reels siguen acá: tenés {k} hechos con tu marca, listos para usar gratis. Si querés te los paso: respondé 'reels'.",
+      "No te quiero insistir: mis reels siguen disponibles gratis para vos, hechos con tu marca. Si te sirven respondé 'reels' y te los mando."
+    ],
+    giftBusiness: [
+      "Último mensaje, prometido 🙂 Sus reels siguen acá: tienen {k} hechos con su marca, listos para usar gratis. Si quieren se los paso: respondan 'reels'.",
+      "No les quiero insistir: los reels siguen disponibles gratis para ustedes, hechos con su marca. Si les sirven respondan 'reels' y se los mando."
+    ]
+  },
+  pt: {
+    person: [
+      "Última mensagem, prometo 🙂 Se um dia quiser ver como ficaria seu conteúdo com a nossa mão, eu monto uma amostra grátis com a sua marca. É só responder 'amostra'.",
+      "Não quero insistir: deixo minha última mensagem. Se fizer sentido, monto uma amostra grátis do @{u} com sua marca, sem compromisso. Responda 'amostra' que eu mando.",
+      "Te incomodo com a última 🙂 A porta fica aberta: se quiser, mostro uma amostra grátis pensada para o @{u}. Escreva 'amostra' e preparamos."
+    ],
+    business: [
+      "Última mensagem, prometo 🙂 Se algum dia quiserem ver como ficaria o conteúdo de vocês com a nossa mão, monto uma amostra grátis com a marca de vocês. É só responder 'amostra'.",
+      "Não quero insistir: esta é minha última mensagem. Se fizer sentido, monto uma amostra grátis com a marca de vocês, sem compromisso. Respondam 'amostra' que eu mando.",
+      "Incomodamos com a última 🙂 A porta fica aberta: se quiserem, mostramos uma amostra grátis pensada para o @{u}. Escrevam 'amostra' e preparamos."
+    ],
+    giftPerson: [
+      "Última mensagem, prometo 🙂 Seus reels continuam aqui: você tem {k} feitos com a sua marca, prontos para usar de graça. Se quiser eu mando: responda 'reels'.",
+      "Não quero insistir: os reels continuam disponíveis de graça para você, feitos com a sua marca. Se servir, responda 'reels' que eu mando."
+    ],
+    giftBusiness: [
+      "Última mensagem, prometo 🙂 Os reels de vocês continuam aqui: vocês têm {k} feitos com a marca de vocês, prontos para usar de graça. Se quiserem eu mando: respondam 'reels'.",
+      "Não quero insistir: os reels continuam disponíveis de graça para vocês, feitos com a marca de vocês. Se servir, respondam 'reels' que eu mando."
+    ]
+  }
+};
+
 /** Segundo mensaje corto (ES/PT), distinto por usuario. */
 export function buildFollowUpMessage(p, agencyName = 'Karen Studio', { variant = 0 } = {}) {
-  if (giftReady(p)) return buildGiftFollowUp(p);
+  const isLast = (Number(p?.followUpCount) || 0) >= 1;
   const lang = (p.country || detectCountry(p)) === 'BR' ? 'pt' : 'es';
-  const t = FOLLOW_TXT[lang];
   const seed = `${String(p.username || '').toLowerCase()}#fu${variant}`;
   const person = personFirstName(p.fullName, p.username);
   const voice = person ? 'person' : 'business';
-  const fill = s => String(s).replace(/\{(\w+)\}/g, (_, k) => ({ n: person, u: p.username, ag: agencyName }[k] ?? ''));
+  const giftK = giftCount(p);
+  const kText = giftK === 1 ? (lang === 'pt' ? 'um reel' : 'un reel') : `${giftK} reels`;
+  const fill = s => String(s).replace(/\{(\w+)\}/g, (_, k) => ({ n: person, u: p.username, ag: agencyName, k: kText }[k] ?? ''));
+  if (giftReady(p)) {
+    if (!isLast) return buildGiftFollowUp(p);
+    const lt = LAST_FOLLOW_TXT[lang];
+    return fill(pick(person ? lt.giftPerson : lt.giftBusiness, seed, 'gl')).replace(/\s{2,}/g, ' ').trim();
+  }
+  if (isLast) {
+    const lt = LAST_FOLLOW_TXT[lang];
+    return fill(pick(lt[voice], seed, 'last')).replace(/\s{2,}/g, ' ').trim();
+  }
+  const t = FOLLOW_TXT[lang];
   return [pick(t.greet[voice], seed, 'g'), pick(t.body[voice], seed, 'b'), pick(t.close[voice], seed, 'c')]
     .map(fill).join(' ').replace(/\s{2,}/g, ' ').trim();
 }

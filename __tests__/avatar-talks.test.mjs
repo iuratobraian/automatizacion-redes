@@ -57,3 +57,13 @@ test('buildCloneVideoPrompt look avatar: remera blanca, mismo fondo y pausas par
   const viejo = buildCloneVideoPrompt({ phrases: ['uno dos', 'tres cuatro'], voiceSeed: 'x', matchAvatarWardrobe: false });
   assert.doesNotMatch(viejo, /remera blanca/);
 });
+
+test('talkCoverage: una frase del Avatar ya grabada con otro look se reutiliza (y gana la del look actual)', () => {
+  const clip = (id, phrase, lookId) => ({ id, category: 'avatar', isAvatarHook: true, avatarTalkClip: true, cloneType: 'clip', clonePhrase: phrase, avatarPhrase: phrase, avatarLookId: lookId });
+  const uploads = [clip('viejo', 'Y fijate una cosa.', 'look_borrado'), clip('actual', 'Y fijate una cosa.', 'look_actual'), clip('otro', 'Te cuento algo', 'look_otro'), clip('apagado', 'Probalo y contame.', 'look_apagado')];
+  const cov = talkCoverage(['Y fijate una cosa.', 'Te cuento algo', 'Probalo y contame.'], uploads, { look: 'avatar', lookId: 'look_actual', disabledLookIds: new Set(['look_apagado']) });
+  assert.equal(cov[0].uploadId, 'actual', 'con dos clips de la misma frase usa el del look actual');
+  assert.equal(cov[1].uploadId, 'otro', 'la frase grabada con otro look ya no se vuelve a pedir');
+  assert.equal(cov[2].uploadId, null, 'un look apagado no se usa');
+  assert.deepEqual(missingTalkPhrases(cov), ['Probalo y contame.']);
+});

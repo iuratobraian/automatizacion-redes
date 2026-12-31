@@ -4,7 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { splitAvatarVideo } from '../avatar-split.mjs';
-import { normalizeLooks, findLook, WHITE_LOOK_ID, ensureWhiteLook, ensureLookForPhoto } from '../avatar-looks.mjs';
+import { normalizeLooks, findLook, WHITE_LOOK_ID, ensureFixedLook, ensureLookForPhoto } from '../avatar-looks.mjs';
+import { normalizeFixedOutfit } from '../avatar-scenes.mjs';
 import {
   avatarScenariosFor, AVATAR_AUTO_LOCATIONS, buildSilentPresencePrompt, pickAvatarScene, findCloserByPhrase
 } from '../avatar-scenes.mjs';
@@ -70,8 +71,10 @@ export function mountAvatarRoutes(app, deps) {
       voiceStyle: normalizeAvatarVoice(body.voiceStyle !== undefined ? body.voiceStyle : cur.voiceStyle),
       language: normalizeAvatarLanguage(body.language !== undefined ? body.language : cur.language),
       requested: body.requested !== undefined ? Boolean(body.requested) : Boolean(cur.requested),
-      // Fijar remera blanca solo si se activa para este cliente (apagado por defecto: mantiene la ropa de su foto).
+      // Fijar vestimenta solo si se activa para este cliente (apagado por defecto: mantiene la ropa de su foto).
       forceWhiteShirt: body.forceWhiteShirt !== undefined ? Boolean(body.forceWhiteShirt) : Boolean(cur.forceWhiteShirt),
+      // Prenda fija («saco negro», «camisa celeste»…); vacía = remera blanca lisa.
+      fixedOutfit: normalizeFixedOutfit(body.fixedOutfit !== undefined ? body.fixedOutfit : cur.fixedOutfit),
       // Ganchos que ya salieron en un video de Gemini: no se vuelven a pedir
       usedHooks: Array.isArray(body.usedHooks)
         ? markAvatarHooksUsed([], body.usedHooks)
@@ -151,9 +154,14 @@ export function mountAvatarRoutes(app, deps) {
     if (b.lookId && !askedLook) return res.status(404).json({ success: false, error: 'Ese look ya no existe.' });
     // Un look viejo (otra ropa) usa su propia foto y mantiene esa ropa.
     // Remera blanca solo si el cliente la tiene fijada (forceWhiteShirt); si no, mantiene la ropa de la foto.
-    const forceWhiteShirt = b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(client.avatarConfig?.forceWhiteShirt);
+    // Un look de prenda fija («Remera blanca», «look_fijo_…») pide esa prenda; los demás looks mantienen la ropa de su foto.
+    const askedFixedLook = Boolean(askedLook && (askedLook.id === WHITE_LOOK_ID || askedLook.id.startsWith('look_fijo_')));
+    const forceWhiteShirt = askedFixedLook || (b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(client.avatarConfig?.forceWhiteShirt));
+    const fixedOutfit = askedFixedLook
+      ? (askedLook.id === WHITE_LOOK_ID ? '' : askedLook.name)
+      : normalizeFixedOutfit(b.fixedOutfit !== undefined ? b.fixedOutfit : client.avatarConfig?.fixedOutfit);
     const keepPhoto = Boolean(b.keepPhoto);
-    const askedKeepOutfit = Boolean(askedLook && askedLook.id !== WHITE_LOOK_ID);
+    const askedKeepOutfit = Boolean(askedLook && !askedFixedLook);
     const keepOutfit = askedKeepOutfit || keepPhoto || !forceWhiteShirt;
     if (askedKeepOutfit && !askedLook.photoUrl) return res.status(400).json({ success: false, error: 'Ese look no tiene foto para generar. Tocá «Ordenar looks» para que tome una portada.' });
     const ensured = await ensureClientAvatarPhoto({
@@ -175,7 +183,7 @@ export function mountAvatarRoutes(app, deps) {
         message: `🧑 Se creó automáticamente un avatar predeterminado para ${client.businessName} (@${client.igHandle}) porque no tenía una foto personal real (evita rechazos por logo en Gemini).`
       });
     }
-    const lookId = askedKeepOutfit ? askedLook.id : (forceWhiteShirt ? ensureWhiteLook(client) : ensureLookForPhoto(client, photoUrl));
+    const lookId = askedKeepOutfit ? askedLook.id : (forceWhiteShirt ? ensureFixedLook(client, fixedOutfit) : ensureLookForPhoto(client, photoUrl));
     saveAgencyDB(db);
     // Gemini corre siempre en el perfil real de Chrome del propio cliente (KS-<usuario>), nunca en el navegador bot:
     // así su sesión de Google y su historial en Gemini quedan guardados y lo va conociendo.
@@ -236,6 +244,7 @@ export function mountAvatarRoutes(app, deps) {
           look: 'avatar',
           keepPhoto,
           keepOutfit,
+          outfit: fixedOutfit,
           position: b.position === 'top' ? 'top' : b.position === 'center' ? 'center' : 'bottom'
         })
       }]
@@ -261,6 +270,7 @@ export function mountAvatarRoutes(app, deps) {
             voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
             language: b.language || client.avatarConfig?.language,
             voiceSeed: client.id,
+            outfit: fixedOutfit,
             keepOutfit,
             keepPhoto
           })

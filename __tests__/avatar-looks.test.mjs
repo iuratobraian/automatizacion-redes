@@ -112,3 +112,14 @@ test('resolveClientLookId nunca devuelve un currentLookId inexistente', () => {
   const staleOnly = { avatarConfig: { photoUrl: 'https://res.cloudinary.com/demo/otra.png', looks: [], currentLookId: 'look_fantasma' } };
   assert.equal(resolveClientLookId(staleOnly), WHITE_LOOK_ID);
 });
+
+test('mergeAvatarConfigs: la copia que llega por sync no borra los looks creados en la PC', async () => {
+  const { mergeAvatarConfigs } = await import('../avatar-looks.mjs');
+  const local = { photoUrl: 'a.png', currentLookId: 'look_pc', looks: [{ id: 'look_remera_blanca', name: 'Remera blanca' }, { id: 'look_pc', name: 'Look PC' }], usedHooks: ['uno'] };
+  const incoming = { photoUrl: 'b.png', currentLookId: '', looks: [{ id: 'look_remera_blanca', name: 'Remera blanca' }, { id: 'look_nube', name: 'Look nube' }], usedHooks: ['dos', 'uno'] };
+  const out = mergeAvatarConfigs(local, incoming);
+  assert.deepEqual(out.looks.map(l => l.id), ['look_remera_blanca', 'look_pc', 'look_nube']);
+  assert.equal(out.photoUrl, 'b.png', 'los ajustes que llegan ganan');
+  assert.equal(out.currentLookId, 'look_pc');
+  assert.deepEqual(out.usedHooks.sort(), ['dos', 'uno']);
+});

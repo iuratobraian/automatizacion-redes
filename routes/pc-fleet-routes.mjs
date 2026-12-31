@@ -288,6 +288,23 @@ export function mountPcFleetRoutes(app) {
 
   setTimeout(() => syncBridgeWithCloud().catch(() => {}), 90_000).unref();
   startMediaMirror({ cleanup: isPrincipalPc() }); // limpia Cloudinary una sola PC
+  // Respaldo de todo el material en el Google Drive de la agencia: cada PC sube lo de su propio disco (así lo que
+  // solo está en la notebook también queda a salvo). Cada 20 min, hasta 300 archivos por vuelta.
+  let driveBackupBusy = false;
+  const driveBackupTick = async () => {
+    if (driveBackupBusy || process.env.KS_DRIVE_BACKUP === '0') return;
+    driveBackupBusy = true;
+    try {
+      const { runDriveBackup } = await import('../drive-backup.mjs');
+      await runDriveBackup({ max: 300, concurrency: 2 });
+    } catch (err) {
+      console.warn('[RESPALDO DRIVE]', err.message);
+    } finally {
+      driveBackupBusy = false;
+    }
+  };
+  setTimeout(driveBackupTick, 3 * 60_000).unref();
+  setInterval(driveBackupTick, 20 * 60_000).unref();
   setInterval(checkForCodeUpdate, AUTO_UPDATE_MS).unref();
   setInterval(() => syncBridgeWithCloud().catch(() => {}), SYNC_EVERY_MS).unref();
   console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza sola con la nube cada ${Math.round(SYNC_EVERY_MS / 60_000)} min.`);

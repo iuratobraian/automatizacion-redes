@@ -190,11 +190,13 @@ const isCloneClip = (u) => Boolean((u.category === 'mi_clon' || u.groupId === 'f
  * `kind` 'palabras' (texto de MI clon) solo usa palabras sueltas grabadas; una charla vieja de frases solo usa
  * los clips viejos de frases. No se mezclan: son tomas distintas y el corte se notaría.
  */
-const isUsableClip = (u, look = 'clon', kind = 'frases', lookId = 'look_remera_blanca') => Boolean(
+const isUsableClip = (u, look = 'clon', kind = 'frases', disabledLooks = null) => Boolean(
   u && u.status !== 'trashed' && u.cloneType !== 'complete'
   && (normalizeTalkLook(look) === 'avatar'
-    // Charlas del Avatar: solo clips del mismo vestuario (por defecto remera blanca, o el look fijado del cliente).
-    ? isAvatarTalkClip(u) && (!u.avatarLookId || u.avatarLookId === (lookId || 'look_remera_blanca'))
+    // Charlas del Avatar: cualquier clip del Avatar que diga la frase (menos los de un look apagado); talkCoverage
+    // prefiere el del look actual. Antes solo servía el look actual: cada toma creaba un look nuevo y las frases
+    // ya grabadas no se detectaban y se volvían a pedir a Gemini.
+    ? isAvatarTalkClip(u) && !(disabledLooks && u.avatarLookId && disabledLooks.has(u.avatarLookId))
     : isCloneClip(u) && (kind === 'palabras' ? u.cloneUnit === 'palabra' : u.cloneUnit !== 'palabra'))
 );
 
@@ -229,11 +231,15 @@ export function migrateLegacyCloneUploads(client) {
  * dice esas mismas frases seguidas y en ese orden (si no, el clon diría frases de más); queda marcada `multi`.
  * `look` elige de qué clips sale la charla ('avatar' o 'clon', ver TALK_LOOKS).
  */
-export function talkCoverage(phrases = [], uploads = [], { look = 'clon', kind = 'frases', lookId = 'look_remera_blanca' } = {}) {
+export function talkCoverage(phrases = [], uploads = [], { look = 'clon', kind = 'frases', lookId = 'look_remera_blanca', disabledLookIds = null } = {}) {
   const single = new Map();
   const takes = [];
-  for (const u of (Array.isArray(uploads) ? uploads : [])) {
-    if (!isUsableClip(u, look, kind, lookId)) continue;
+  const wantLook = lookId || 'look_remera_blanca';
+  const disabled = disabledLookIds instanceof Set ? disabledLookIds : (Array.isArray(disabledLookIds) ? new Set(disabledLookIds) : null);
+  // 0 = mismo look (o sin look), 1 = otro look: con el mismo texto gana el del vestuario actual.
+  const rank = (u) => (normalizeTalkLook(look) === 'avatar' && u.avatarLookId && u.avatarLookId !== wantLook ? 1 : 0);
+  const usable = (Array.isArray(uploads) ? uploads : []).filter(u => isUsableClip(u, look, kind, disabled));
+  for (const u of usable.slice().sort((a, b) => rank(a) - rank(b))) {
     const parts = clipPhraseText(u).split(' | ').map(clonePhraseKey).filter(Boolean);
     if (parts.length === 1) { if (!single.has(parts[0])) single.set(parts[0], u.id); }
     else if (parts.length > 1) takes.push({ id: u.id, parts });

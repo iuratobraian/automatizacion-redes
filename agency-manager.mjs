@@ -14,6 +14,7 @@ import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
 import { stampChangedItems, stampNewPostsOrigin } from './db-change-stamps.mjs';
 import { normalizePcId } from './karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { referredByFor, referralNotification } from './karen-agency-vercel/api/_shared/referrals.mjs';
 
 async function callGeminiWithFallback({ apiKey, parts, temperature = 0.65, maxOutputTokens = 500, json = false, timeoutMs = 45_000 }) {
   if (!apiKey) return null;
@@ -1180,7 +1181,8 @@ export function compactAgencyDb(db) {
 // atrás y se le mandaba el DM otra vez). Ahora se compara contra la copia leída al empezar (`base`) y se aplica sobre
 // la base actual solo lo que ese proceso cambió.
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const listHasIds = list => Array.isArray(list) && list.some(item => item && typeof item === 'object' && item.id);
+const isPlainObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const listHasIds = list =>Array.isArray(list) && list.some(item => item && typeof item === 'object' && item.id);
 
 /** Une una lista por id en tres vías: lo nuevo de este proceso, lo que cambió él y todo lo demás como está ahora. */
 export function mergeListById(base = [], working = [], fresh = []) {
@@ -1212,6 +1214,9 @@ function mergeObjectChanges(base = {}, working = {}, fresh = {}, { numericDelta 
     // Métrica como diferencia; si no existía en la foto de este proceso cuenta como 0 (no se pisa lo que sumó otro).
     else if (numericDelta && typeof w === 'number' && (b === undefined || typeof b === 'number') && (f === undefined || typeof f === 'number')) out[key] = (f ?? 0) + (w - (b ?? 0));
     else if (key === 'metrics' && w && typeof w === 'object' && !Array.isArray(w)) out[key] = mergeObjectChanges(b || {}, w, f || {}, { numericDelta: true });
+    // Objeto anidado que también existe en las otras copias (p. ej. avatarConfig): se unen sus claves. Antes ganaba el
+    // objeto entero de este proceso y se perdían los looks que otro proceso agregó mientras tanto.
+    else if (isPlainObj(w) && isPlainObj(b) && isPlainObj(f)) out[key] = mergeObjectChanges(b, w, f);
     else if (w === undefined) delete out[key];
     else out[key] = w;
   }
@@ -1494,6 +1499,7 @@ export function createClientFromQuote(payload) {
     accountType: payload.accountType === 'personal' ? 'personal' : (payload.accountType === 'business' ? 'business' : (String(payload.category || '').trim().toLowerCase() === 'marca personal' ? 'personal' : '')),
     niche: payload.niche || '',
     nicheDossier: payload.nicheDossier ? normalizeNicheDossier(payload.nicheDossier, { niche: payload.niche || '' }) : null,
+    referredBy: referredByFor(db.clients, payload.referralCode, { exceptEmail: payload.email }),
     accessNotes: payload.accessNotes || '',
     status: 'pending_setup',
     createdAt: now,
@@ -1577,6 +1583,8 @@ export function createClientFromQuote(payload) {
     message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}.${newClient.email ? ` Email: ${newClient.email}.` : ''} Falta el pago.`,
     createdAt: now
   });
+  const refNotice = referralNotification(newClient);
+  if (refNotice) addAdminNotification(db, { ...refNotice, createdAt: now });
 
   saveAgencyDB(db);
   return { client: sanitizeClientForPublic(newClient), token, pricing };

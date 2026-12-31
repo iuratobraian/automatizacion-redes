@@ -26,7 +26,11 @@ const LOGIN_WAIT_MS = Number(process.env.GEMINI_LOGIN_WAIT_MS) || 5 * 60_000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
-export const GEMINI_LIMIT_RE = /(alcanzaste|llegaste|superaste)[^.]{0,50}l[ií]mite|l[ií]mite (diario|de generaci)|daily limit|limit reached|try again (tomorrow|later)|volv[eé] a intentarlo (ma[ñn]ana|m[aá]s tarde)|no pod[eé]s (crear|generar) m[aá]s v[ií]deos|quota exceeded/i;
+// Cómo avisa Gemini que se terminó el cupo de videos (español rioplatense, neutro e inglés). Aviso real del
+// 30-dic: «Puedo crear más vídeos en cuanto se restablezca tu límite. Consulta tu uso en Ajustes.» Antes no reconocía
+// «Has alcanzado…», «You've reached…» ni «podrás crear más videos mañana»: el bot esperaba los 6 min y decía
+// «no llegó a tiempo» en vez de «límite», y el Avatar diario volvía a intentar al rato con el cupo agotado.
+export const GEMINI_LIMIT_RE = /(alcanz(aste|ado|ó)|llegaste|llegado|super(aste|ado))[^.]{0,60}l[ií]mite|l[ií]mite (diario|de (generaci|v[ií]deos|uso))|(daily|usage|generation|video) limit|limit (reached|for (today|video))|reached (your|the)[^.]{0,40}limit|try again (tomorrow|later)|come back tomorrow|volv[eé]( a intentarlo)? (ma[ñn]ana|m[aá]s tarde)|vuelve (a intentarlo )?(ma[ñn]ana|m[aá]s tarde)|no (pod[eé]s|puedes|se pueden) (crear|generar) m[aá]s v[ií]deos|(podr[aá]s|puedes|pod[eé]s) (crear|generar) m[aá]s v[ií]deos (ma[ñn]ana|a partir|el|en)|(can'?t|cannot) (create|generate|make) (any )?more videos|more videos (tomorrow|after|on)|quota exceeded|cuota (agotada|excedida)|(restablezca|restablece|reinicie|renueve)[^.]{0,30}l[ií]mite|cuando se restablezca|(crear|generar) m[aá]s v[ií]deos en cuanto|consult[aá] tu uso|limit (resets|is reset)|once your limit/i;
 export const GEMINI_REFUSAL_RE = /no puedo crear v[ií]deos de personas reales|i can'?t create videos of real people|no puedo generar este v[ií]deo|violates? (our )?polic/i;
 export const GEMINI_NO_PERSON_RE = /es un logotipo|es un logo|logotipo gr[aá]fico|no muestra a ninguna persona|no contiene (a )?(una |ninguna )?persona|no se ve (a )?(una |ninguna )?persona|sin referencia visual|adjunt[aá] una foto real|no es posible generar un v[ií]deo de un presentador|presentador gen[eé]rico|is a logo|does not show (a |any )?person|doesn'?t show (a |any )?person|no person in the image/i;
 
@@ -244,6 +248,9 @@ async function waitForGeneratedVideo(page, seen) {
     }
     await sleep(3500);
   }
+  // No llegó el video ni un aviso conocido: dejar escrito qué contestó Gemini (para aprender avisos nuevos).
+  const tail = (await lastReplyText(page)).replace(/\s+/g, ' ').trim().slice(-400);
+  if (tail) log(`🧾 Lo último que mostró Gemini: «${tail}»`);
   return null;
 }
 

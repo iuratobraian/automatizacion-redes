@@ -30,7 +30,8 @@ import {
   AVATAR_FAITHFUL_LOOK_LINE,
   AVATAR_NO_TEXT_LINE,
   AVATAR_FRAMING_LINE,
-  AVATAR_CLONE_FRAMING_LINE
+  AVATAR_CLONE_FRAMING_LINE,
+  wardrobeLineFor
 } from './avatar-scenes.mjs';
 import { planClipsFraming, buildCropFilter } from './avatar-framing.mjs';
 export { AVATAR_FAITHFUL_LOOK_LINE, AVATAR_NO_TEXT_LINE, AVATAR_FRAMING_LINE, AVATAR_CLONE_FRAMING_LINE };
@@ -452,8 +453,10 @@ export function buildCloneVideoPrompt({
   look = 'clon',
   // 'palabra': tanda de palabras sueltas de MI clon (~10 s); 'frase': frases de ~3 s.
   unit = 'frase',
-  // true: unifica vestimenta con AVATAR_WARDROBE_LINE (remera blanca) y fondo interior limpio para unir con el Avatar.
-  matchAvatarWardrobe = true
+  // true: unifica vestimenta (la prenda fija del cliente; por defecto remera blanca) y fondo interior limpio para unir con el Avatar.
+  matchAvatarWardrobe = true,
+  // Prenda fija del cliente (`avatarConfig.fixedOutfit`); vacía = remera blanca.
+  wardrobe = ''
 } = {}) {
   const list = (Array.isArray(phrases) ? phrases : [phrases])
     .map(p => String(p || '').trim())
@@ -469,7 +472,7 @@ export function buildCloneVideoPrompt({
   const refLine = AVATAR_REF_LINE;
   const faithfulLine = AVATAR_FAITHFUL_LOOK_LINE;
   const noTextLine = AVATAR_NO_TEXT_LINE;
-  const wardrobeLine = matchAvatarWardrobe ? AVATAR_WARDROBE_LINE : '';
+  const wardrobeLine = matchAvatarWardrobe ? wardrobeLineFor(wardrobe) : '';
 
   const framingLine = unit === 'palabra' || !avatarLook ? AVATAR_CLONE_FRAMING_LINE : AVATAR_FRAMING_LINE;
   if (avatarLook) {

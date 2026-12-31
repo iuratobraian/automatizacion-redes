@@ -299,3 +299,12 @@ test('youtubeTick: al montar, uno en publicando pasa a error', async () => {
   assert.equal(yt.estado, 'error');
   assert.match(yt.error, /Se cortó mientras subía a YouTube/);
 });
+
+test('checksState: espera mientras YouTube dice «Comprobando» y sigue cuando terminó', async () => {
+  const { checksState } = await import('../youtube-publisher.mjs');
+  assert.equal(checksState('Comprobando 9 % ... Quedan 10 minutos'), 'checking');
+  assert.equal(checksState('Checking 40% ... 3 minutes left'), 'checking');
+  assert.equal(checksState('Comprobaciones completadas. No se ha encontrado ningún problema.'), 'done');
+  assert.equal(checksState('Checks complete. No issues found.'), 'done');
+  assert.equal(checksState(''), 'done');
+});

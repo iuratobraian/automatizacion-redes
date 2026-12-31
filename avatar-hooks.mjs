@@ -20,8 +20,10 @@ import {
   AVATAR_WARDROBE_LINE,
   AVATAR_KEEP_OUTFIT_LINE,
   AVATAR_NO_TEXT_LINE,
-  AVATAR_FRAMING_LINE
+  AVATAR_FRAMING_LINE,
+  wardrobeLineFor
 } from './avatar-scenes.mjs';
+import { scoreHookEs } from './karen-agency-vercel/api/_shared/reel-copy.mjs';
 export { AVATAR_REF_LINE, AVATAR_FAITHFUL_LOOK_LINE, AVATAR_WARDROBE_LINE, AVATAR_KEEP_OUTFIT_LINE, AVATAR_NO_TEXT_LINE, AVATAR_FRAMING_LINE };
 
 export const AVATAR_HOOKS_BY_NICHE = {
@@ -453,7 +455,7 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
   return groups;
 }
 
-export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [], roles = null, keepOutfit = false, keepPhoto = false } = {}) {
+export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', location = '', mood = '', closers = [], roles = null, keepOutfit = false, keepPhoto = false, outfit = '' } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
     .map(h => String(h || '').trim()).filter(Boolean);
   const n = phrases.length;
@@ -479,7 +481,7 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
     AVATAR_REF_LINE,
     AVATAR_FAITHFUL_LOOK_LINE,
     AVATAR_NO_TEXT_LINE,
-    (keepOutfit || keepPhoto) ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
+    (keepOutfit || keepPhoto) ? AVATAR_KEEP_OUTFIT_LINE : wardrobeLineFor(outfit),
     cam
       ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Dejá espacio en el encuadre para que las manos entren en cuadro al gesticular.`
       : `Creá un video vertical 9:16 ${total}. ${AVATAR_FRAMING_LINE} Dejá espacio en el encuadre para que las manos entren en cuadro al gesticular.`,
@@ -512,7 +514,11 @@ export function pickUnusedAvatarHooks(candidates = [], used = [], fallback = [],
   const usedKeys = new Set(used.map(avatarHookKey));
   const seen = new Set();
   const picked = [];
-  for (const h of [...candidates, ...fallback]) {
+  const sortedFallback = [...fallback]
+    .map((h, i) => ({ h, i, score: scoreHookEs(h).score }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map(x => x.h);
+  for (const h of [...candidates, ...sortedFallback]) {
     const clean = String(h || '').replace(/×/g, '').trim();
     const k = avatarHookKey(clean);
     if (!k || seen.has(k) || usedKeys.has(k)) continue;

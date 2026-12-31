@@ -163,6 +163,50 @@ async function waitForUpload(page, { timeoutMs = 15 * 60_000, log = console.log 
   throw new Error('El video no terminó de subir a YouTube a tiempo (15 min).');
 }
 
+/**
+ * Estado de las comprobaciones de YouTube (derechos de autor, normas) según el texto del pie del cuadro de subida.
+ * 'checking' mientras dice «Comprobando 9 %…»; 'done' cuando terminó o Studio ya no lo muestra.
+ */
+export function checksState(txt) {
+  const s = String(txt || '');
+  if (/comprobaciones completadas|checks complete/i.test(s)) return 'done';
+  return /comprobando|checking/i.test(s) ? 'checking' : 'done';
+}
+
+/**
+ * Espera a que terminen las comprobaciones antes de publicar: si se publica antes, YouTube avisa
+ * «Aún estamos comprobando tu contenido… puede que se limite o se retire» y el video queda privado.
+ */
+async function waitForChecks(page, { timeoutMs = 10 * 60_000, log = console.log } = {}) {
+  const start = Date.now();
+  let lastLog = 0;
+  while (Date.now() - start < timeoutMs) {
+    const txt = (await page.locator(SEL.progress).first().innerText().catch(() => '')) || '';
+    if (checksState(txt) === 'done') {
+      if (/derechos de autor|copyright|contenido protegido/i.test(txt)) log(`⚠️ YouTube marcó algo en las comprobaciones: ${txt.slice(0, 120)}`);
+      return true;
+    }
+    if (Date.now() - lastLog > 30_000) { lastLog = Date.now(); log(`🔎 YouTube está comprobando el video antes de publicarlo… ${txt.slice(0, 60)}`); }
+    await page.waitForTimeout(5000);
+  }
+  log('⚠️ Las comprobaciones de YouTube siguen después de 10 min: se publica igual.');
+  return false;
+}
+
+/** Cuadro «Aún estamos comprobando tu contenido»: se elige «Publicar de todas formas» para que no quede privado. */
+async function confirmPublishAnyway(page, { log = console.log } = {}) {
+  const name = /^\s*(publicar de todas formas|publish anyway)\s*$/i;
+  for (const btn of [page.getByRole('button', { name }).first(), page.getByText(name).first()]) {
+    if (await btn.isVisible().catch(() => false)) {
+      log('⚠️ YouTube seguía comprobando el video: elijo «Publicar de todas formas».');
+      await btn.click().catch(() => {});
+      await page.waitForTimeout(2000);
+      return true;
+    }
+  }
+  return false;
+}
+
 async function readVideoUrl(page) {
   const links = page.locator(SEL.videoLink);
   const n = await links.count().catch(() => 0);
@@ -203,12 +247,15 @@ export async function uploadShort(page, { video, title, description, log = conso
   }
   await publicRadio.waitFor({ state: 'visible', timeout: 30_000 });
   await publicRadio.click();
+  await waitForChecks(page, { log });
   log('🚀 Publicando el Short...');
   await page.locator(SEL.done).first().click();
 
   // Confirmación: aparece el cuadro «Video publicado» (o «sigue procesándose», que también queda publicado).
+  // El aviso «Aún estamos comprobando» se atiende antes: si no, el video queda guardado como privado.
   const start = Date.now();
   while (Date.now() - start < 120_000) {
+    if (await confirmPublishAnyway(page, { log })) continue;
     if (await page.locator(SEL.published).first().isVisible().catch(() => false)) {
       return { url: url || await readVideoUrl(page) };
     }

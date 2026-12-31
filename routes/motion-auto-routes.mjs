@@ -14,15 +14,9 @@ const ACTIVE = c => c && !c.archived && !['cancelled', 'inactive'].includes(c.st
 export function mountMotionAutoRoutes(app, { renderSceneReelMp4 } = {}) {
   const busy = new Set();
 
-  const uploadFor = clientId => async (buffer, filename, kind) => {
-    const mime = kind === 'video' ? 'video/mp4' : 'image/png';
-    let url = '';
-    for (let attempt = 0; attempt < 2 && !url; attempt++) {
-      try { url = (await uploadBase64ToCloudinary(`data:${mime};base64,${buffer.toString('base64')}`, filename, kind === 'video' ? 'video' : 'image'))?.url || ''; } catch {}
-    }
-    if (!url) url = saveRawClientUploadFile(clientId, filename, buffer)?.url || '';
-    return url;
-  };
+  // Primero el disco: el archivo terminado queda en esta PC (y de ahí al respaldo de Google Drive). Antes se subía solo a
+  // Cloudinary y, cuando esa cuenta se bloqueó, se perdió lo ya armado. Para verlo desde la nube está el espejo/Drive.
+  const uploadFor = clientId => async (buffer, filename) => saveRawClientUploadFile(clientId, filename, buffer)?.url || '';
 
   async function runForClient(clientId, { formats = null, force = false } = {}) {
     if (busy.has(clientId)) return { skipped: 'ocupado' };

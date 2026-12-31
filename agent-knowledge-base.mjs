@@ -7,6 +7,7 @@
  * y señales que el propio Instagram explicó públicamente.
  * Se suma al prompt de cada rol desde buildTrainedSystemPrompt (agency-ai-bible.mjs).
  */
+import { HOOK_FORMULAS } from './karen-agency-vercel/api/_shared/reel-copy.mjs';
 
 /** Cómo decide Instagram a quién mostrarle una pieza (criterios públicos de la plataforma). */
 export const PLATFORM_SIGNALS = [
@@ -20,26 +21,18 @@ export const PLATFORM_SIGNALS = [
 ];
 
 /** Ganchos que frenan el scroll: tipo, cómo se arma y ejemplo de estructura (sin cifras). */
-export const HOOK_PATTERNS = [
-  { id: 'error_caro', how: 'Nombrar un error concreto que el público comete sin saberlo y que le cuesta algo.', example: '«Este error te está frenando la cuenta y no lo ves»' },
-  { id: 'contradiccion', how: 'Ir contra un consejo popular del rubro y prometer explicar por qué.', example: '«Dejá de publicar todos los días (te explico)»' },
-  { id: 'situacion_pov', how: 'Escena cotidiana reconocible en primera persona, en plena acción.', example: '«Cuando el cliente te dice "después te aviso"…»' },
-  { id: 'pregunta_especifica', how: 'Pregunta que solo se hace quien tiene ese problema exacto (no genérica).', example: '«¿Te pasa que te ven las historias pero nadie te escribe?»' },
-  { id: 'lista_corta', how: 'Promesa de una lista corta y escaneable con criterio de selección claro.', example: '«3 señales de que tu cuenta necesita un cambio»' },
-  { id: 'secreto_de_oficio', how: 'Mostrar algo que se aprende adentro del rubro y nadie cuenta.', example: '«Lo que hacemos antes de cada campaña y nadie te dice»' },
-  { id: 'antes_despues', how: 'Contraste visual o de proceso entre cómo estaba y cómo quedó (solo con casos reales, sin resultados inventados).', example: '«Así estaba esta cuenta… y así la dejamos»' },
-  { id: 'reaccion_opinion', how: 'Reaccionar con opinión fuerte y argumentada a algo que circula en el rubro.', example: '«Vi este consejo y no estoy de acuerdo»' },
-  { id: 'loop_visual', how: 'Arrancar con la imagen más llamativa del final (o algo que se rompe, cae, explota) y volver al principio.', example: 'Primer cuadro: el resultado; después: cómo se llegó.' }
-];
+export const HOOK_PATTERNS = HOOK_FORMULAS.map(({ id, how, example }) => ({ id, how, example }));
 
 /** Estructuras que retienen por formato. */
 export const FORMAT_STRUCTURES = {
   reel: [
     'Gancho (0–2 s): tensión abierta con imagen en movimiento y texto en pantalla de pocas palabras. Nunca saludo, nunca logo, nunca "hola, hoy les voy a hablar".',
+    'Por qué te importa (2–7 s): una frase que diga qué gana o pierde quien mira. Sin eso, el gancho promete y la gente se va igual.',
     'Desarrollo: cada 2–3 s algo cambia (plano, apoyo visual, texto, gesto) para renovar la atención; cada frase hablada tiene algo que mostrar.',
     'Valor concreto: un paso, un ejemplo o una distinción que la persona pueda usar hoy. Mejor una idea bien explicada que cinco tiradas.',
     'Remate antes del pedido: la conclusión se dice ANTES del CTA, así el que se va igual se lleva el valor.',
     'Un solo pedido al final, coherente con la pieza: guardar si es útil, mandárselo a alguien si es identificable, comentar una palabra si querés conversación.',
+    'Cierre en loop: la última frase repite una palabra del gancho, así el final empalma con el principio y el reel se vuelve a ver.',
     'Duración: lo que la idea necesita y ni un segundo más; si algo no suma retención, se corta.'
   ],
   carrusel: [
@@ -120,7 +113,7 @@ export function accountVoiceFor(client = {}) {
 }
 
 /** Bloque de conocimiento para el prompt del rol (y la voz de la cuenta si hay cliente). */
-export function buildKnowledgeBlock(role = '', { client = null, maxChars = 3800 } = {}) {
+export function buildKnowledgeBlock(role = '', { client = null, maxChars = 4800 } = {}) {
   const spec = ROLE_KNOWLEDGE[role];
   const parts = [];
   // La voz de la cuenta va primero: si el bloque se recorta, lo que se pierde es oficio general, no la identidad.

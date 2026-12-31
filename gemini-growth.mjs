@@ -26,6 +26,9 @@ import { callFreeLlmApi, isTextOnlyGeminiParts } from './llm-router.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, isModelRetired, markModelRetired } from './gemini-models.mjs';
 import { getRecentLearnedRules } from './agency-ai-bible.mjs';
 import { DEFAULT_EVOLUTION_PATH, ruleSimilarity } from './evolution-memory.mjs';
+import {
+  HOOK_FORMULAS, pickBestHook, cleanAiTextEs, captionPreview, withCaptionFirstLine, closesTheLoop
+} from './karen-agency-vercel/api/_shared/reel-copy.mjs';
 
 // ── Lecciones de calidad por cuenta ────────────────────────────
 // Cada vez que la revisión de Gemini reprueba una pieza, sus problemas quedan anotados por cuenta (los parecidos
@@ -204,7 +207,12 @@ ${learnedBrief}
 ${lessonsBrief}
 
 Reglas:
-- El gancho (hook) tiene que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos (prohibido arrancar con "Hola", saludos o frases corporativas). Máx. 70 caracteres, sin emojis, español rioplatense.
+- hookOptions: escribí 3 ganchos con 3 FÓRMULAS DISTINTAS de esta lista (no tres versiones del mismo): ${HOOK_FORMULAS.map(f => `${f.id} = ${f.how}`).join(' | ')}.
+  Cada uno: "formula" (el id), "text" (el gancho completo, máx. 70 caracteres) y "short" (versión para pantalla, más corta y directa, máx. 6 palabras). El sistema puntúa los 3 y usa el mejor.
+  Todos tienen que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos: sin "Hola", sin saludos, sin frases corporativas, sin arrancar por "Hoy". Concretos: lo que solo esta cuenta puede decir, no algo que serviría para cualquiera del rubro. Sin emojis, español rioplatense (vos).
+- speaksOnCamera: true si una persona habla a cámara en el tramo elegido.
+- hook: copiá el "text" del gancho que vos elegirías.
+- stake: por qué le importa a quien mira (máx. 60 caracteres). Va enseguida del gancho, entre el segundo 2 y el 7.
 - hook2: segundo gancho corto (máx. 55 caracteres, sin emojis) que profundiza la intriga o el problema sin repetir el primero.
 - Clasificá el contentType entre A..G (A=Problemas cotidianos, B=Educación, C=Mitos y realidades, D=Preguntas y debates, E=Entretenimiento, F=Demostraciones, G=Historias reales).
 - El reveal es la idea útil, solución o aprendizaje concreto que entrega valor. Máx. 95 caracteres, sin emojis.
@@ -214,7 +222,10 @@ Reglas:
 - Objetivo: retención hasta el final, guardados, compartidos y consultas reales.
 - Si el video tiene partes flojas (negro, borroso, tiempos muertos), elegí el mejor tramo continuo de 5 a 15 segundos.
 - Estructura de retención: HOOK → PUENTE (bridge) → PROBLEMA (problem) → DESARROLLO (development) → ENTREGA (delivery: método o solución real aplicable en pantalla) → CTA.
-- La caption complementa con pasos accionables y CTA coherente. Incluí palabras clave SEO que la gente buscaría.
+- captionFirstLine: la primera línea de la caption, máx. 120 caracteres: la palabra clave del rubro + la promesa concreta (es lo único que se ve antes del "… más").
+- La caption (sin repetir la primera línea) complementa con pasos accionables y CTA coherente. Incluí palabras clave SEO que la gente buscaría.
+- Cierre en loop: el reveal o el cta repite una palabra del gancho, así el final empalma con el principio.
+- Que no suene a IA: prohibido "no es X, es Y", "no es X sino Y", "descubrí", "sumergite", "al siguiente nivel", "sin lugar a dudas", rayas largas (—), emojis en medio de las frases y mezclar tú con vos.
 - archetype: elegí el lenguaje audiovisual acorde ("educativo" | "comercial" | "emocional" | "polemico" | "entretenimiento" | "autoridad").
 - regalo: recurso gratis y concreto que el negocio puede mandar por DM (checklist, guía corta, plantilla, cupón de una oferta real). palabraClave: 1 palabra en MAYÚSCULAS para comentar.
 - Si en el video la persona habla a cámara, "hook" es la frase que dice al principio (o su idea central en 6 a 13 palabras).
@@ -223,7 +234,7 @@ Reglas:
 - visualStyle: elegí el estilo visual que mejor potencia lo que se ve ("impacto-viral" | "editorial-lujo" | "canva-dinamico" | "educativo-estructurado" | "cine-storytelling" | "tech-futuro" | "limpio-organico").
 
 Respondé SOLO este JSON:
-{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","archetype":"educativo|comercial|emocional|polemico|entretenimiento|autoridad","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","bridge":"giro de curiosidad o descarte de excusa típica","development":"desarrollo práctico","delivery":"solución o método concreto aplicable","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","regalo":"","palabraClave":"","reason":"por qué este enfoque puede crecer la cuenta"}`;
+{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","archetype":"educativo|comercial|emocional|polemico|entretenimiento|autoridad","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","bridge":"giro de curiosidad o descarte de excusa típica","development":"desarrollo práctico","delivery":"solución o método concreto aplicable","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hookOptions":[{"formula":"","text":"","short":""},{"formula":"","text":"","short":""},{"formula":"","text":"","short":""}],"speaksOnCamera":false,"hook":"","stake":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","captionFirstLine":"","caption":"","hashtags":"#a #b","regalo":"","palabraClave":"","reason":"por qué este enfoque puede crecer la cuenta"}`;
 }
 
 /**
@@ -245,9 +256,31 @@ export function isUsableIdea(idea) {
   return !isPlaceholderText(idea.hook) && !(String(idea.caption || '').trim() && isPlaceholderText(idea.caption));
 }
 
-export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
-  for (const k of ['hook', 'hook2', 'reveal', 'cta', 'caption', 'description', 'problem', 'bridge', 'development', 'delivery', 'value', 'question']) raw[k] = real(raw[k]);
-  if (Array.isArray(raw.messages)) raw.messages = raw.messages.filter(m => !isPlaceholderText(m));
+export function normalizeVideoIdea(raw = {}, { duration = 0, keywords = [] } = {}) {
+  raw = { ...(raw && typeof raw === 'object' ? raw : {}) };
+  const copyFlags = new Set();
+  // Limpieza de "texto de IA" (rayas, invisibles, "no es X, es Y", tú → vos) antes de recortar
+  const tidy = v => {
+    const r = cleanAiTextEs(String(v ?? ''));
+    for (const f of r.flags) copyFlags.add(f);
+    return r.text;
+  };
+  for (const k of ['hook', 'hook2', 'reveal', 'cta', 'caption', 'captionFirstLine', 'stake', 'description', 'problem', 'bridge', 'development', 'delivery', 'value', 'question']) raw[k] = tidy(real(raw[k]));
+  if (Array.isArray(raw.messages)) raw.messages = raw.messages.filter(m => !isPlaceholderText(m)).map(tidy);
+  // Tres ganchos con fórmulas distintas: se puntúan y se usa el mejor (el "hook" suelto entra como una opción más)
+  const options = (Array.isArray(raw.hookOptions) ? raw.hookOptions : [])
+    .filter(o => o && typeof o === 'object' && !isPlaceholderText(o.text))
+    .map(o => ({ formula: clip(o.formula, 30), text: clip(noEmoji(tidy(o.text)), 90), short: clip(noEmoji(tidy(o.short)), 50) }))
+    .slice(0, 4);
+  if (raw.hook && !options.some(o => o.text === clip(noEmoji(raw.hook), 90))) options.push({ text: clip(noEmoji(raw.hook), 90) });
+  const { best, ranked } = pickBestHook(options);
+  const speaks = raw.speaksOnCamera === true;
+  if (best) raw.hook = speaks && best.short ? best.short : best.text;
+  // "Por qué te importa" va primero entre los mensajes del medio (segundo 2 a 7)
+  const stake = clip(noEmoji(raw.stake), 70);
+  if (stake && Array.isArray(raw.messages) && !raw.messages.some(m => clip(m, 70) === stake)) raw.messages.unshift(stake);
+  else if (stake && !Array.isArray(raw.messages)) raw.messages = [stake];
+  raw.caption = withCaptionFirstLine(raw.captionFirstLine, raw.caption);
   let start = Math.max(0, Number(raw.bestStart) || 0);
   let end = Number(raw.bestEnd) || 0;
   if (duration > 0) {
@@ -275,19 +308,27 @@ export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
     reveal: clip(noEmoji(raw.reveal), 120),
     cta: clip(noEmoji(raw.cta), 80),
     visualStyle: clip(raw.visualStyle, 40),
-    caption: clip(raw.caption, 900),
+    caption: String(raw.caption ?? '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 900), // conserva los saltos: la primera línea va sola
     hashtags,
     messages: (Array.isArray(raw.messages) ? raw.messages : []).map(m => clip(noEmoji(m), 60)).filter(Boolean).slice(0, 8),
     gift: clip(noEmoji(raw.regalo || raw.gift), 90),
     commentKeyword: String(raw.palabraClave || raw.commentKeyword || '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]/g, '').toUpperCase().slice(0, 14),
-    reason: clip(raw.reason, 240)
+    reason: clip(raw.reason, 240),
+    hookFormula: best?.formula || '',
+    hookScore: best ? best.score : null,
+    hookSpoken: speaks && best ? best.text : '',
+    hookOptions: ranked.slice(0, 4).map(o => ({ text: o.text, formula: o.formula || '', score: o.score })),
+    stake,
+    loopClosed: closesTheLoop(raw.hook, `${raw.reveal || ''} ${raw.cta || ''}`),
+    captionFits: captionPreview(raw.caption, { keywords }).fits,
+    copyFlags: [...copyFlags].slice(0, 6)
   };
 }
 
 export async function analyzeClientVideo({ apiKey, filePath, client, notes = '', insights = null, format = 'reel', duration = 0, fetchImpl }) {
   const part = await videoPart(filePath);
   const raw = await callGemini({ apiKey, fetchImpl, temperature: 0.8, parts: [part, { text: buildVideoPrompt({ client, notes, insights, format }) }] });
-  const idea = normalizeVideoIdea(raw, { duration });
+  const idea = normalizeVideoIdea(raw, { duration, keywords: [client?.niche].filter(Boolean) });
   if (!idea.hook) throw new Error('Gemini no escribió gancho');
   return idea;
 }

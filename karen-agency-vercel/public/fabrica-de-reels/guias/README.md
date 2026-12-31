@@ -4,6 +4,7 @@ Estas guías ayudan a crear contenido atractivo y útil que convierte atención 
 
 - [Cuentas de negocio y captación](negocios-y-captacion.md)
 - [Cuentas personales y familiares](familia-y-cuentas-personales.md)
+- [Guiones de dibujos animados](guion-dibujos-animados.md)
 
 ## Fórmula breve para reels
 

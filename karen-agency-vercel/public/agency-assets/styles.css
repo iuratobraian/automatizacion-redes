@@ -5101,7 +5101,9 @@ body.ksc-on #dashSection[data-ksc="resumen"] dialog[open] { visibility: visible;
 body.ksc-on #dashSection[data-ksc="material"] [data-client-sec]:not([data-client-sec="gallery"]),
 body.ksc-on #dashSection[data-ksc="calendario"] [data-client-sec]:not([data-client-sec="calendar"]),
 body.ksc-on #dashSection[data-ksc="publicados"] [data-client-sec]:not([data-client-sec="published"]),
-body.ksc-on #dashSection[data-ksc="extras"] [data-client-sec]:not([data-client-sec="extras"]) {
+body.ksc-on #dashSection[data-ksc="extras"] [data-client-sec]:not([data-client-sec="extras"]),
+body.ksc-on #dashSection[data-ksc="mimes"] [data-client-sec]:not([data-client-sec="reporte"]),
+body.ksc-on #dashSection:not([data-ksc="mimes"]) [data-client-sec="reporte"] {
   display: none !important;
 }
 body.ksc-on #dashSection:not([data-ksc="extras"]) #clientSocialLinksForm { display: none !important; }

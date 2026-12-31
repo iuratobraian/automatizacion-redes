@@ -238,7 +238,7 @@ test('localDay usa la fecha local, no la de UTC', async () => {
   assert.equal(isSameLocalDay('', d), false);
 });
 
-test('isFollowUpDue: solo contactados, sin respuesta, 1 vez y a partir de los 3 días', async () => {
+test('isFollowUpDue: solo contactados, sin respuesta, 1.º a los 3 días y 2.º a los 4 días del 1.º', async () => {
   const { isFollowUpDue } = await import('../prospect-messages.mjs');
   const now = new Date('2026-12-16T15:00:00Z');
   const daysAgo = n => new Date(now.getTime() - n * 86_400_000).toISOString();
@@ -247,19 +247,52 @@ test('isFollowUpDue: solo contactados, sin respuesta, 1 vez y a partir de los 3 
   assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(2) }, now), false);
   assert.equal(isFollowUpDue({ status: 'replied', contactedAt: daysAgo(5) }, now), false);
   assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(5), followUpCount: 1 }, now), false);
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(5), followUpCount: 1, followUpSentAt: daysAgo(4) }, now), true);
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(5), followUpCount: 1, followUpSentAt: daysAgo(3) }, now), false);
+  // Sin fecha del 1.º seguimiento: se supone a los 3 días del contacto (3 + 4 = 7 días)
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(8), followUpCount: 1 }, now), true);
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(10), followUpCount: 2, followUpSentAt: daysAgo(4) }, now), false);
   assert.equal(isFollowUpDue({ status: 'contacted' }, now), false);
 });
 
-test('buildFollowUpMessage arma un recordatorio corto en ES o PT según el país', async () => {
+test('buildFollowUpMessage arma un recordatorio corto en ES o PT y un último mensaje distinto', async () => {
   const { buildFollowUpMessage } = await import('../prospect-messages.mjs');
-  const ar = buildFollowUpMessage({ username: 'velas.rosario', fullName: 'Velas Rosario', country: 'AR' });
-  const br = buildFollowUpMessage({ username: 'doces.bh', fullName: 'Doces BH', country: 'BR' });
-  assert.match(ar, /@velas\.rosario/);
-  assert.match(ar, /hace unos días/);
-  assert.match(br, /@doces\.bh/);
-  assert.match(br, /alguns dias/);
-  assert.ok(ar.length < 260 && br.length < 260);
-  assert.equal(buildFollowUpMessage({ username: 'x', country: 'AR' }), buildFollowUpMessage({ username: 'x', country: 'AR' }));
+  const ar = { username: 'velas.rosario', fullName: 'Velas Rosario', country: 'AR' };
+  const br = { username: 'doces.bh', fullName: 'Doces BH', country: 'BR' };
+  const msgAr = buildFollowUpMessage(ar);
+  const msgBr = buildFollowUpMessage(br);
+  assert.match(msgAr, /@velas\.rosario/);
+  assert.match(msgAr, /hace unos días/);
+  assert.match(msgBr, /@doces\.bh/);
+  assert.match(msgBr, /alguns dias/);
+  assert.ok(msgAr.length < 260 && msgBr.length < 260);
+  assert.equal(msgAr, buildFollowUpMessage(ar));
+  const lastAr = buildFollowUpMessage({ ...ar, followUpCount: 1 });
+  const lastBr = buildFollowUpMessage({ ...br, followUpCount: 1 });
+  assert.notEqual(lastAr, msgAr);
+  assert.notEqual(lastBr, msgBr);
+  assert.match(lastAr, /[Úú]ltimo/);
+  assert.match(lastBr, /[Úú]ltima/);
+  assert.match(lastAr, /'muestra'/);
+  assert.match(lastBr, /'amostra'/);
+});
+
+test('messageVariantFor: estable y reparte A y B; variante B es corta y sin lista de servicios', async () => {
+  const { messageVariantFor, outreachVariant } = await import('../prospect-messages.mjs');
+  const p = { ...base, ...scoreProspect(base) };
+  assert.equal(messageVariantFor(p), messageVariantFor(p), 'mismo prospecto = misma variante');
+  const counts = { A: 0, B: 0 };
+  for (let i = 0; i < 100; i++) counts[messageVariantFor({ username: `prospecto_${i}` })]++;
+  assert.ok(counts.A > 30 && counts.B > 30, `A=${counts.A} B=${counts.B}`);
+  assert.equal(outreachVariant(p), messageVariantFor(p));
+  assert.equal(outreachVariant({ ...p, gift: { reels: [{}, {}, {}] } }), 'GIFT');
+  const a = buildOutreachMessage(p, 'Karen Studio', { variant: 'A' });
+  const b = buildOutreachMessage(p, 'Karen Studio', { variant: 'B' });
+  assert.notEqual(a, b);
+  assert.ok(b.length < a.length, 'B es más corta');
+  assert.match(b, /¿(Te|Les) paso gratis cómo lo arreglaría\?|¿(Querés|Quieren) que (te|les) muestre gratis cómo lo arreglaría\?/);
+  assert.ok(b.split(/[.?!]+(?:\s|$)/).filter(s => s.trim()).length <= 2, `B tiene más de 2 oraciones: ${b}`);
+  assert.doesNotMatch(b, /\{\w+\}/, 'no quedan variables sin reemplazar');
 });
 
 test('filtros duros: cuenta personal, creador, cadena y +80k no califican', () => {

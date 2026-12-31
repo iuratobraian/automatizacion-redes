@@ -25,6 +25,7 @@ import {
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { peerMediaFallback, mergePcLan } from '../peer-media.mjs';
+import { mergeAvatarConfigs } from '../avatar-looks.mjs';
 import { mergeMediaMirror, referencedLocalPaths } from '../cloud-media-mirror.mjs';
 
 export function mountBridgeSyncRoutes(app, deps) {
@@ -307,6 +308,32 @@ export function mountBridgeSyncRoutes(app, deps) {
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
   }, express.static(CLIENT_UPLOADS_DIR), peerMediaFallback('uploads'));
+  // Copia local de un link de Cloudinary (la cuenta devuelve 401 «ACL deny» y el panel no mostraba fotos ni videos).
+  // El panel la pide sola cuando un <img>/<video> de Cloudinary falla (portal-shared.js). Admin: todo; cliente: lo suyo.
+  app.get('/agency-cloud-copy', async (req, res) => {
+    const token = getClientTokenFromReq(req) || String(req.query?.token || '').trim();
+    const url = String(req.query?.u || '').trim();
+    if (!/^https:\/\/res\.cloudinary\.com\//i.test(url) || url.length > 2000) return res.status(400).json({ success: false, error: 'Link inválido' });
+    const admin = isAdminToken(token);
+    const owner = admin ? null : readAgencyDB().clients.find(item => token && item.token === token);
+    if (!admin && !owner) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    try {
+      const { cloudCopyForRequest } = await import('../cloud-local-copy.mjs');
+      const hit = await cloudCopyForRequest(url);
+      if (!hit) return res.status(404).json({ success: false, error: 'Sin copia en esta PC' });
+      if (owner) {
+        const own = path.resolve(CLIENT_UPLOADS_DIR, owner.id) + path.sep;
+        const frames = path.resolve(path.dirname(CLIENT_UPLOADS_DIR), 'tmp-media', 'cloud-frames') + path.sep;
+        if (!hit.file.startsWith(own) && !hit.file.startsWith(frames)) return res.status(403).json({ success: false, error: 'No es de este cliente' });
+      }
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.type(hit.contentType);
+      return res.sendFile(hit.file);
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
   app.use('/media/profiles', (req, res, next) => {
     const token = getClientTokenFromReq(req) || String(req.query?.token || '').trim();
     const slug = path.basename(String(req.path || '').split('/')[1] || '');
@@ -397,6 +424,8 @@ export function importSyncedDb(incomingDb) {
         ...(socWinner.igHandle ? { sessionFile: `instagram_auth_${socWinner.igHandle}.json` } : {}),
         socialAccountsUpdatedAt: socUpdatedAt
       } : {}),
+      // Looks del Avatar: se unen (la copia que llega no trae los looks que se crearon en esta PC).
+      ...((localC?.avatarConfig && c.avatarConfig) ? { avatarConfig: mergeAvatarConfigs(localC.avatarConfig, c.avatarConfig) } : {}),
       ...((localC?.autoContentConfig || c.autoContentConfig) ? {
         autoContentConfig: (Date.parse(localC?.autoContentConfig?.updatedAt || 0) || 0) >= (Date.parse(c.autoContentConfig?.updatedAt || 0) || 0)
           ? { ...(c.autoContentConfig || {}), ...(localC?.autoContentConfig || {}) }
@@ -436,12 +465,19 @@ export function importSyncedDb(incomingDb) {
       merged.regime = localC.regime; merged.regimeUpdatedAt = localC.regimeUpdatedAt;
       if (localC.plan) merged.plan = { ...(c.plan || {}), ...localC.plan };
     }
-    if (localC) for (const key of ['posts', 'producedReels', 'uploads']) {
+    // cloneTalks: el progreso de una charla en curso (toma N, error) se perdía con cada sync y quedaba «Toma 1».
+    if (localC) for (const key of ['posts', 'producedReels', 'uploads', 'cloneTalks']) {
       if (Array.isArray(localC[key]) && Array.isArray(c[key])) merged[key] = unionByIdKeepNewest(localC[key], c[key]);
     }
     // Publicaciones y material borrados en cualquiera de las dos copias: no vuelven con una copia vieja
     applyPostTombstones(merged, localC);
     applyUploadTombstones(merged, localC);
+    // Charlas borradas en cualquiera de las dos copias no vuelven.
+    const goneTalks = new Set([...(localC?.deletedTalkIds || []), ...(c.deletedTalkIds || [])]);
+    if (goneTalks.size) {
+      merged.deletedTalkIds = [...goneTalks].slice(-300);
+      if (Array.isArray(merged.cloneTalks)) merged.cloneTalks = merged.cloneTalks.filter(t => !goneTalks.has(t?.id));
+    }
     return merged;
   });
   // Clientes que solo están en la PC no se pierden: borrar es solo con deletedClientIds

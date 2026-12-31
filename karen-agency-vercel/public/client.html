@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223p" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261230mm" />
   <link rel="stylesheet" href="/agency-assets/faqs-agent.css?v=20261223b" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
@@ -192,6 +192,7 @@
       #dashSection[data-mobile-tab="gallery"] [data-client-sec]:not([data-client-sec="gallery"]),
       #dashSection[data-mobile-tab="calendar"] [data-client-sec]:not([data-client-sec="calendar"]),
       #dashSection[data-mobile-tab="published"] [data-client-sec]:not([data-client-sec="published"]),
+      #dashSection[data-mobile-tab="reporte"] [data-client-sec]:not([data-client-sec="reporte"]),
       #dashSection[data-mobile-tab="extras"] [data-client-sec]:not([data-client-sec="extras"]),
       #dashSection[data-mobile-tab="faqs"] [data-client-sec]:not([data-client-sec="faqs"]),
       #dashSection[data-mobile-tab="faqs"] .panel-grid,
@@ -230,6 +231,7 @@
           <button type="button" class="ks-chip desktop-only" data-top-go="clientAccountStatsSection">📊 Estadísticas</button>
           <button type="button" class="ks-chip desktop-only" data-top-go="clientGallerySection">📸 Galería</button>
           <button type="button" class="ks-chip desktop-only" data-top-go="clientCalendarSection">📅 Calendario</button>
+          <button type="button" class="ks-chip desktop-only" data-top-go="clientReportSection" onclick="loadClientMonthlyReport()">🗓️ Mi mes</button>
           <button type="button" class="ks-chip desktop-only" data-top-go="clientFaqsSection">❓ FAQS</button>
           <button type="button" class="ks-chip desktop-only" data-top-click="openClientDmBtn">💬 Mensajes</button>
         </nav>
@@ -302,6 +304,7 @@
         </div>
         <div id="clientDriveStatus" class="client-drive-status is-pending">☁️ Drive pendiente · <button type="button" id="clientDriveReconnectBtn">conectar ahora</button></div>
         <button type="button" class="btn btn-gold btn-sm" style="font-size:11px;" onclick="document.getElementById('igAccessChip')?.click()">🔒 Ingresar datos de mi Instagram</button>
+        <button type="button" onclick="openClientPauseDialog()" style="background:none; border:0; color:var(--text-muted); font-size:11px; text-decoration:underline; cursor:pointer; padding:0;">Pausar o dar de baja</button>
       </div>
     </div>
     <form id="clientSocialLinksForm" class="glass-card hidden" style="margin-bottom:14px; padding:12px 16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:center;">
@@ -331,6 +334,7 @@
       <button type="button" class="mobile-section-pill" data-cmtab="gallery" onclick="setClientMobileTab('gallery')">📸 Galería</button>
       <button type="button" class="mobile-section-pill" data-cmtab="calendar" onclick="setClientMobileTab('calendar')">📅 Calendario</button>
       <button type="button" class="mobile-section-pill" data-cmtab="published" onclick="setClientMobileTab('published')">✅ Publicados</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="reporte" onclick="setClientMobileTab('reporte')">🗓️ Mi mes</button>
       <button type="button" class="mobile-section-pill" data-cmtab="ig" onclick="setClientMobileTab('ig')">📱 Vista IG</button>
       <button type="button" class="mobile-section-pill" data-cmtab="extras" onclick="setClientMobileTab('extras')">⚡ Extras</button>
       <button type="button" class="mobile-section-pill" data-cmtab="faqs" onclick="setClientMobileTab('faqs')">❓ FAQS</button>
@@ -574,6 +578,31 @@
           <div id="clientPublishedGrid" class="pending-posts-grid" style="min-height:90px;"></div>
           <div id="clientPublishedMoreWrap" class="hidden" style="text-align:center; margin-top:8px;">
             <button type="button" id="clientPublishedMoreBtn" class="btn btn-outline btn-sm"></button>
+          </div>
+        </section>
+
+        <!-- MI MES: RESUMEN MENSUAL + REFERIDOS -->
+        <section id="clientReportSection" class="glass-card reveal-section is-visible" data-client-sec="reporte" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">🗓️ Mi mes</h2>
+              <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Lo publicado, el material que recibimos y cómo viene tu cuenta.</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label style="font-size:12px; color:var(--text-muted);">Mes
+                <select id="clientReportMonth" aria-label="Mes del reporte"></select>
+              </label>
+              <button type="button" id="clientReportPrintBtn" class="btn btn-outline btn-sm">🖨️ Imprimir o guardar en PDF</button>
+            </div>
+          </div>
+          <div id="clientReportBody">
+            <p style="margin:0; font-size:12.5px; color:var(--text-muted);">Abrí esta sección para ver tu mes.</p>
+          </div>
+          <div id="clientReferralCard" style="margin-top:16px; padding:14px 16px; border-radius:14px; border:1px solid rgba(245,185,66,.35); background:rgba(245,185,66,.06);">
+            <h3 class="font-serif" style="margin:0 0 6px; font-size:1.05rem;">Referí y ganá</h3>
+            <div id="clientReferralBody">
+              <p style="margin:0; font-size:12.5px; color:var(--text-muted);">Cargando tu link…</p>
+            </div>
           </div>
         </section>
 
@@ -865,6 +894,37 @@
             <input id="mpNotes" placeholder="Nota opcional..." />
             <button type="submit" class="btn btn-gold btn-sm">Enviar Comprobante &amp; Esperar Confirmación →</button>
           </form>
+        </dialog>
+
+        <!-- MODAL PAUSAR O DAR DE BAJA (2 PASOS) -->
+        <dialog id="clientPauseDialog" closedby="any" aria-labelledby="clientPauseTitle" style="width:min(500px,95vw); border:1px solid rgba(var(--ks-ink-rgb),.16); border-radius:20px; background:var(--ks-card); color:var(--ks-text); padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+            <h3 id="clientPauseTitle" class="font-serif" style="margin:0; font-size:1.25rem;">Pausar o dar de baja</h3>
+            <button type="button" onclick="document.getElementById('clientPauseDialog').close()" class="btn btn-outline btn-sm" aria-label="Cerrar">✕</button>
+          </div>
+          <div id="clientPauseStep1">
+            <p style="font-size:13px; color:var(--text-soft); margin:0 0 12px;"><strong>¿Por qué querés dejar?</strong></p>
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
+              <label style="display:flex; gap:8px; align-items:flex-start; cursor:pointer;"><input type="radio" name="clientPauseReason" value="Es caro para mí ahora" style="margin-top:2px;" /> Es caro para mí ahora</label>
+              <label style="display:flex; gap:8px; align-items:flex-start; cursor:pointer;"><input type="radio" name="clientPauseReason" value="No veo resultados" style="margin-top:2px;" /> No veo resultados</label>
+              <label style="display:flex; gap:8px; align-items:flex-start; cursor:pointer;"><input type="radio" name="clientPauseReason" value="No tengo tiempo de mandar material" style="margin-top:2px;" /> No tengo tiempo de mandar material</label>
+              <label style="display:flex; gap:8px; align-items:flex-start; cursor:pointer;"><input type="radio" name="clientPauseReason" value="Cambió mi negocio" style="margin-top:2px;" /> Cambió mi negocio</label>
+              <label style="display:flex; gap:8px; align-items:flex-start; cursor:pointer;"><input type="radio" name="clientPauseReason" value="Otro motivo" style="margin-top:2px;" /> Otro motivo</label>
+            </div>
+            <textarea id="clientPauseComment" rows="3" placeholder="Contanos un poco más (opcional)" style="width:100%; margin-top:12px; resize:vertical;"></textarea>
+            <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+              <button type="button" onclick="document.getElementById('clientPauseDialog').close()" class="btn btn-outline btn-sm">Cerrar</button>
+              <button type="button" id="clientPauseContinueBtn" class="btn btn-primary btn-sm">Continuar →</button>
+            </div>
+          </div>
+          <div id="clientPauseStep2" class="hidden">
+            <p style="font-size:13.5px; color:var(--text-soft); margin:0 0 16px; line-height:1.55;">¿Y si pausás un mes en vez de irte? No pagás ese mes, no perdés tu precio de fundador ni lo que armamos.</p>
+            <div style="display:flex; flex-direction:column; gap:10px; align-items:stretch;">
+              <button type="button" id="clientPauseConfirmBtn" class="btn btn-primary" style="width:100%; justify-content:center;">Pausar un mes</button>
+              <button type="button" id="clientCancelConfirmBtn" class="btn btn-outline btn-sm" style="width:100%; justify-content:center; font-size:11px;">Igual quiero dar de baja</button>
+              <button type="button" id="clientPauseBackBtn" style="background:none; border:0; color:var(--text-muted); font-size:11.5px; text-decoration:underline; cursor:pointer; padding:0;">← Volver al motivo</button>
+            </div>
+          </div>
         </dialog>
 
         <!-- PANELES FUNCIONALES SEGÚN SERVICIO / PLAN COMPRADO -->
@@ -1201,7 +1261,7 @@
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js?v=20261230a"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261230dd"></script>
   <script src="https://accounts.google.com/gsi/client" async></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -3076,6 +3136,7 @@
         btn.classList.toggle('active', btn.dataset.cmtab === normalizedTab);
       });
       document.querySelectorAll(`#dashSection [data-client-sec="${normalizedTab}"].ks-collapse`).forEach(el => window.KarenCollapse?.open(el));
+      if (normalizedTab === 'reporte' && typeof window.loadClientMonthlyReport === 'function') window.loadClientMonthlyReport();
       if (!opts.skipHistory) syncClientPortalUrl(normalizedTab, false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -4935,6 +4996,212 @@
     if ($('clientDriveSkipBtn')) $('clientDriveSkipBtn').onclick = () => $('clientDriveConnectDialog')?.close();
     if ($('clientDriveReconnectBtn')) $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
 
+    // ── Mi mes, referidos y pausa/baja ──
+    let clientReportCache = null;
+    let clientReportLoading = false;
+    let clientReferralLoaded = false;
+
+    function initClientReportMonths() {
+      const sel = $('clientReportMonth');
+      if (!sel || sel.options.length) return;
+      const now = new Date();
+      for (let i = 0; i < 6; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const opt = document.createElement('option');
+        opt.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+        opt.textContent = label.charAt(0).toUpperCase() + label.slice(1);
+        if (i === 0) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }
+    function clientReportTypeLabel(type) {
+      return { reel: 'Reel', feed: 'Feed', story: 'Historia' }[String(type || '')] || String(type || 'Feed');
+    }
+    function clientReportFmtDate(value) {
+      if (!value) return '';
+      const s = String(value);
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m && !s.includes('T')) return `${m[3]}/${m[2]}/${m[1]}`;
+      const d = new Date(s);
+      return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('es-AR');
+    }
+    function clientReportSafeUrl(url) {
+      const u = String(url || '').trim();
+      return /^https?:\/\//i.test(u) ? u : '';
+    }
+    function renderClientMonthlyReport(report) {
+      const body = $('clientReportBody');
+      if (!body || !report) return;
+      const byType = report.published?.byType || {};
+      const items = Array.isArray(report.published?.items) ? report.published.items : [];
+      const num = v => Number(v || 0);
+      const fmtN = v => num(v).toLocaleString('es-AR');
+      const f = report.followers || null;
+      const tiles = [
+        ['Publicaciones del mes', fmtN(report.published?.total)],
+        ['Reels', fmtN(byType.reel)],
+        ['Historias', fmtN(byType.story)],
+        ['Material recibido', fmtN(report.materialReceived)],
+        ['Programadas a futuro', fmtN(report.scheduledAhead)]
+      ];
+      if (f) tiles.push(['Seguidores', `${num(f.change) >= 0 ? '+' : ''}${fmtN(f.change)}`, `${fmtN(f.start)} a ${fmtN(f.end)}`]);
+      const listHtml = items.length ? `<div style="display:flex; flex-direction:column; gap:8px;">${items.map(item => {
+        const url = clientReportSafeUrl(item?.url);
+        return `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12.5px; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08);"><span style="color:var(--text-muted); white-space:nowrap;">${escapeHtml(clientReportFmtDate(item?.date))}</span><span class="badge badge-gold" style="font-size:10px;">${escapeHtml(clientReportTypeLabel(item?.type))}</span><strong style="flex:1; min-width:120px;">${escapeHtml(item?.title || 'Sin título')}</strong>${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" style="color:var(--gold-light); text-decoration:underline;">ver</a>` : ''}</div>`;
+      }).join('')}</div>` : '<p style="margin:12px 0 0; font-size:13px; color:var(--text-muted);">Todavía no hay publicaciones registradas en este mes.</p>';
+      body.innerHTML = `
+        <div class="stats-strip" style="margin-bottom:12px;">${tiles.map(([label, value, sub]) => `<div class="stat-tile"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>${sub ? `<small style="display:block; font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(sub)}</small>` : ''}</div>`).join('')}</div>
+        ${listHtml}
+        ${report.note ? `<p style="font-size:11px; color:var(--text-muted); margin-top:12px;">${escapeHtml(report.note)}</p>` : ''}`;
+    }
+    async function loadClientReportNow(force = false) {
+      initClientReportMonths();
+      const month = $('clientReportMonth')?.value || '';
+      if (!force && clientReportCache?.report && clientReportCache.month === month) {
+        renderClientMonthlyReport(clientReportCache.report);
+        loadClientReferral();
+        return;
+      }
+      if (clientReportLoading) return;
+      clientReportLoading = true;
+      const body = $('clientReportBody');
+      if (body && clientReportCache?.month !== month) body.innerHTML = '<p style="margin:0; font-size:12.5px; color:var(--text-muted);">Cargando tu mes…</p>';
+      try {
+        const res = await fetch(`/api/agency/client/report?month=${encodeURIComponent(month)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success || !data.report) throw new Error(data?.error || 'No pudimos cargar tu mes. Intentá nuevamente en unos minutos.');
+        clientReportCache = { month: data.report.month || month, report: data.report };
+        renderClientMonthlyReport(data.report);
+      } catch (err) {
+        if (body) body.innerHTML = `<p style="margin:0; font-size:12.5px; color:var(--ks-rose-text);">${escapeHtml(err?.message || 'No pudimos cargar tu mes. Intentá nuevamente en unos minutos.')}</p>`;
+      } finally { clientReportLoading = false; }
+      loadClientReferral();
+    }
+    window.loadClientMonthlyReport = () => loadClientReportNow(false);
+
+    function openClientMonthlyPrint() {
+      const report = clientReportCache?.report;
+      if (!report) return;
+      const typeLabel = { reel: 'Reels', feed: 'Publicaciones', story: 'Historias' };
+      const types = Object.entries(report.published?.byType || {}).map(([k, v]) => `<li>${escapeHtml(typeLabel[k] || k)}: <strong>${escapeHtml(String(v))}</strong></li>`).join('') || '<li>Sin publicaciones registradas este mes.</li>';
+      const rows = (report.published?.items || []).map(p => {
+        const url = clientReportSafeUrl(p.url);
+        return `<tr><td>${escapeHtml(clientReportFmtDate(p.date))}</td><td>${escapeHtml(typeLabel[p.type] || p.type || '')}</td><td>${escapeHtml(p.title || '')}</td><td>${url ? `<a href="${escapeHtml(url)}">ver</a>` : ''}</td></tr>`;
+      }).join('');
+      const f = report.followers;
+      const [y, m] = String(report.month || '').split('-');
+      const monthName = y && m ? new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }) : '';
+      const bizName = report.client?.name || clientData?.businessName || '';
+      const handle = String(report.client?.handle || clientData?.igHandle || '').replace(/^@+/, '');
+      const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Reporte ${escapeHtml(bizName)} · ${escapeHtml(monthName)}</title>
+        <style>body{font-family:Georgia,serif;color:#1f1a17;max-width:760px;margin:40px auto;padding:0 24px;line-height:1.5}h1{font-size:28px;margin:0}h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid #e5dccb;padding-bottom:4px}.muted{color:#7a6e62;font-size:13px}.kpis{display:flex;gap:12px;flex-wrap:wrap}.kpi{flex:1;min-width:140px;border:1px solid #e5dccb;border-radius:10px;padding:10px 12px}.kpi b{font-size:24px;display:block}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #eee;padding:6px 4px;text-align:left}@media print{button{display:none}}</style></head><body>
+        <p class="muted">Karen Studio · Reporte mensual</p><h1>${escapeHtml(bizName)}</h1><p class="muted">${escapeHtml(monthName)}${handle ? ` · @${escapeHtml(handle)}` : ''}</p>
+        <div class="kpis"><div class="kpi"><b>${escapeHtml(String(report.published?.total || 0))}</b>publicaciones</div><div class="kpi"><b>${escapeHtml(String(report.materialReceived || 0))}</b>archivos recibidos</div><div class="kpi"><b>${escapeHtml(String(report.scheduledAhead || 0))}</b>programadas a futuro</div>${f ? `<div class="kpi"><b>${Number(f.change) >= 0 ? '+' : ''}${escapeHtml(String(f.change))}</b>seguidores (${escapeHtml(String(f.start))} → ${escapeHtml(String(f.end))})</div>` : ''}</div>
+        <h2>Lo que publicamos</h2><ul>${types}</ul>${rows ? `<table><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th></th></tr>${rows}</table>` : ''}
+        <h2>Aprobaciones</h2><p>Aprobadas por vos: <strong>${escapeHtml(String(report.approvals?.approved || 0))}</strong> · Con pedido de cambios: <strong>${escapeHtml(String(report.approvals?.changes || 0))}</strong></p>
+        <p class="muted" style="margin-top:30px;">${escapeHtml(report.note || '')}${f ? ` Seguidores: ${escapeHtml(f.source || '')} del ${escapeHtml(f.from || '')} al ${escapeHtml(f.to || '')}.` : ''}</p>
+        <button onclick="window.print()" style="margin-top:16px;padding:8px 14px;">Imprimir o guardar como PDF</button></body></html>`;
+      const w = window.open('', '_blank');
+      if (!w) { alert('Permití las ventanas emergentes para ver el reporte.'); return; }
+      w.document.open(); w.document.write(html); w.document.close();
+    }
+
+    async function loadClientReferral() {
+      const box = $('clientReferralBody');
+      if (!box || clientReferralLoaded) return;
+      try {
+        const res = await fetch('/api/agency/client/referral', { headers: { Authorization: `Bearer ${getToken()}` } });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) throw new Error(data?.error || 'No pudimos cargar tu link de referidos.');
+        clientReferralLoaded = true;
+        const link = `${location.origin}/?ref=${String(data.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)}`;
+        const referred = Array.isArray(data.referred) ? data.referred : [];
+        box.innerHTML = `
+          <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-soft);">${escapeHtml(data.reward || '')}</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:12.5px; word-break:break-all;">${escapeHtml(link)}</span>
+            <button type="button" id="clientReferralCopyBtn" class="btn btn-outline btn-sm">Copiar link</button>
+            <span id="clientReferralCopied" style="font-size:12px; color:var(--ks-green-text);"></span>
+          </div>
+          <div style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
+            ${referred.length ? referred.map(r => `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:12.5px;"><span><strong>${escapeHtml(r.businessName || 'Negocio')}</strong>${r.since ? ` <span style="color:var(--text-muted);">· desde ${escapeHtml(clientReportFmtDate(r.since))}</span>` : ''}</span><span class="badge ${r.paying ? 'badge-success' : 'badge-gold'}" style="font-size:10px;">${r.paying ? 'Ya es cliente' : 'Empezando'}</span></div>`).join('') : '<p style="margin:0; font-size:12.5px; color:var(--text-muted);">Todavía no trajiste a nadie.</p>'}
+          </div>`;
+        $('clientReferralCopyBtn')?.addEventListener('click', async () => {
+          const avisar = () => { const s = $('clientReferralCopied'); if (s) s.textContent = 'Copiado'; showToast('Copiado'); };
+          try { await navigator.clipboard.writeText(link); avisar(); }
+          catch {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = link; document.body.appendChild(ta); ta.select();
+              document.execCommand('copy'); ta.remove(); avisar();
+            } catch { showToast('Copiá el link desde arriba.'); }
+          }
+        });
+      } catch (err) {
+        box.innerHTML = `<p style="margin:0; font-size:12.5px; color:var(--text-muted);">${escapeHtml(err?.message || 'No pudimos cargar tu link de referidos.')}</p>`;
+      }
+    }
+
+    window.openClientPauseDialog = () => {
+      $('clientPauseStep1')?.classList.remove('hidden');
+      $('clientPauseStep2')?.classList.add('hidden');
+      document.querySelectorAll('input[name="clientPauseReason"]').forEach(r => { r.checked = false; });
+      const c = $('clientPauseComment'); if (c) c.value = '';
+      const dlg = $('clientPauseDialog');
+      if (dlg && !dlg.open) dlg.showModal();
+    };
+    async function submitClientPauseOrCancel(kind) {
+      const reason = document.querySelector('input[name="clientPauseReason"]:checked')?.value || '';
+      if (!reason) { showToast('Elegí un motivo para seguir.'); return; }
+      const comment = $('clientPauseComment')?.value.trim() || '';
+      const message = `Motivo: ${reason}.${comment ? ` ${comment}` : ''}`;
+      if (message.trim().length < 5) { showToast('Contanos brevemente el motivo.'); return; }
+      const btns = [$('clientPauseConfirmBtn'), $('clientCancelConfirmBtn')];
+      btns.forEach(b => { if (b) b.disabled = true; });
+      try {
+        const res = await fetch('/api/agency/support/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({
+            category: kind,
+            subject: kind === 'pausa' ? 'Pedido de pausa' : 'Pedido de baja',
+            priority: 'high',
+            message
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) throw new Error(data?.error || 'No pudimos enviar tu pedido. Intentá nuevamente en unos minutos.');
+        $('clientPauseDialog')?.close();
+        showToast('Listo, recibimos tu pedido. Te confirmamos desde tu panel.');
+      } catch (err) {
+        showToast(err?.message || 'No pudimos enviar tu pedido. Intentá nuevamente en unos minutos.');
+      } finally { btns.forEach(b => { if (b) b.disabled = false; }); }
+    }
+    // Se carga sola la primera vez que la sección aparece en pantalla (también en escritorio, sin tocar el chip)
+    if ('IntersectionObserver' in window && $('clientReportSection')) {
+      const reportObs = new IntersectionObserver(entries => {
+        if (entries.some(en => en.isIntersecting) && getToken()) { reportObs.disconnect(); loadClientReportNow(false); }
+      }, { rootMargin: '120px' });
+      reportObs.observe($('clientReportSection'));
+    }
+    $('clientReportMonth')?.addEventListener('change', () => loadClientReportNow(true));
+    $('clientReportPrintBtn')?.addEventListener('click', async () => {
+      if (!clientReportCache?.report) await loadClientReportNow(true);
+      openClientMonthlyPrint();
+    });
+    $('clientPauseContinueBtn')?.addEventListener('click', () => {
+      if (!document.querySelector('input[name="clientPauseReason"]:checked')) { showToast('Elegí un motivo para seguir.'); return; }
+      $('clientPauseStep1')?.classList.add('hidden');
+      $('clientPauseStep2')?.classList.remove('hidden');
+    });
+    $('clientPauseBackBtn')?.addEventListener('click', () => {
+      $('clientPauseStep2')?.classList.add('hidden');
+      $('clientPauseStep1')?.classList.remove('hidden');
+    });
+    $('clientPauseConfirmBtn')?.addEventListener('click', () => submitClientPauseOrCancel('pausa'));
+    $('clientCancelConfirmBtn')?.addEventListener('click', () => submitClientPauseOrCancel('baja'));
+
     loadMe();
   </script>
   <script>
@@ -5246,7 +5513,7 @@
   })();
   </script>
   <script src="/agency-assets/ks-templates.js?v=20261223a"></script>
-  <script src="/agency-assets/client-design.js?v=20261223p"></script>
+  <script src="/agency-assets/client-design.js?v=20261230mm"></script>
   <script src="/agency-assets/faqs-data.js?v=20261223a"></script>
   <script src="/agency-assets/faqs-agent.js?v=20261223b"></script>
   <script>window.KSFaqsAgent && KSFaqsAgent.mount(document.getElementById('clientFaqsSection'), { pageSize: 5, title: 'FAQS · Preguntas Frecuentes', subtitle: 'Resolvé dudas sobre tu plan, calendario, fotos, pagos o soporte al instante con Karen Guía IA.' });</script>

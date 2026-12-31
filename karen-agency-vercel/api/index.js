@@ -8,6 +8,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { createSplitStore } from './_shared/split-db-store.mjs';
 import { applyRetention } from './_shared/db-retention.mjs';
 import { mergePcFleet } from './_shared/pc-fleet.mjs';
+import { driveFileIdFor, driveViewUrl, fetchDriveThumbnail } from './_shared/drive-media.mjs';
 import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
@@ -88,6 +89,7 @@ import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBill
 import { CONTENT_PRODUCTION_MODES, normalizeProductionMode, applyProductionMode } from './_shared/content-production-modes.mjs';
 import { mergeAds } from './_shared/agency-ads.mjs';
 import { mountAdsRoutes } from './_shared/agency-ads-routes.mjs';
+import { mountReferralRoutes, referredByFor, referralNotification } from './_shared/referrals.mjs';
 import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './_shared/agency-catalog.mjs';
 import { nextSlots as regimeNextSlots } from './_shared/publishing-regimes.mjs';
 import { applyPostTombstones, recordPostTombstone } from './_shared/post-tombstones.mjs';
@@ -1381,6 +1383,38 @@ app.get('/api/agency/media-mirror', async (req, res) => {
   return res.redirect(302, url);
 });
 
+// Respaldo en Google Drive (drive-backup.mjs en cada PC): cuando Cloudinary o la copia de la PC no cargan, el panel pide
+// acá la miniatura del mismo archivo; con v=view se abre el archivo en Google Drive (si no tiene respaldo, el original).
+// Igual que media-mirror no pide sesión (un <img> no manda token): solo entrega la miniatura de un link que ya se conoce.
+let driveThumbToken = { value: '', exp: 0 };
+app.get('/api/agency/media-drive', async (req, res) => {
+  const u = String(req.query.u || '').slice(0, 2000);
+  if (!u) return res.status(400).end();
+  const db = await readDB();
+  const fileId = driveFileIdFor(db, u);
+  if (req.query.v === 'view') {
+    if (fileId) return res.redirect(302, driveViewUrl(fileId));
+    return /^https:\/\//i.test(u) ? res.redirect(302, u) : res.status(404).send('Este archivo todavía no tiene respaldo en Google Drive.');
+  }
+  if (!fileId) return res.status(404).end();
+  try {
+    if (!driveThumbToken.value || Date.now() > driveThumbToken.exp) {
+      const value = await getAgencyDriveAccessToken(db);
+      if (!value) return res.status(404).end();
+      driveThumbToken = { value, exp: Date.now() + 45 * 60_000 };
+    }
+    const size = Math.max(120, Math.min(1600, Number(req.query.s) || 480));
+    const img = await fetchDriveThumbnail(driveThumbToken.value, fileId, size);
+    if (!img) return res.status(404).end();
+    res.set('Content-Type', img.type);
+    res.set('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+    return res.end(img.buf);
+  } catch {
+    driveThumbToken = { value: '', exp: 0 };
+    return res.status(502).end();
+  }
+});
+
 app.get('/api/health', (req, res) => {
   const persistentStorageConfigured = hasPersistentStorage();
   const storageProvider = getSupabaseConfig()
@@ -1492,6 +1526,7 @@ app.post('/api/agency/quotes', async (req, res) => {
     accountType: payload.accountType === 'personal' ? 'personal' : (payload.accountType === 'business' ? 'business' : (String(payload.category || '').trim().toLowerCase() === 'marca personal' ? 'personal' : '')),
     niche: payload.niche || '',
     nicheDossier: payload.nicheDossier ? normalizeNicheDossier(payload.nicheDossier, { niche: payload.niche || '' }) : null,
+    referredBy: referredByFor(db.clients, payload.referralCode, { exceptEmail: requestedEmail }),
     accessNotes: payload.accessNotes || '',
     status: 'pending_setup',
     createdAt: now,
@@ -1546,6 +1581,8 @@ app.post('/api/agency/quotes', async (req, res) => {
     message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}. Falta el pago.`,
     createdAt: now
   }, { max: 80 });
+  const refNotice = referralNotification(newClient);
+  if (refNotice) notifyAdmin(db, { ...refNotice, createdAt: now }, { max: 80 });
 
   await saveDB(db);
   try { await notif.phone; } catch {}
@@ -3336,8 +3373,10 @@ function avatarVoicePatch(b = {}, cur = {}) {
     language: AVATAR_LANGUAGE_KEYS.has(l) ? l : 'es-AR',
     // El cliente pidió contenido con su Avatar (desde ahí ve la guía para sacar la foto).
     requested: b.requested !== undefined ? Boolean(b.requested) : Boolean(cur.requested),
-    // Fijar remera blanca por cliente (apagado por defecto: mantiene la ropa de su foto).
+    // Fijar vestimenta por cliente (apagado por defecto: mantiene la ropa de su foto).
     forceWhiteShirt: b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(cur.forceWhiteShirt),
+    // Prenda fija («saco negro», «camisa celeste»…); vacía = remera blanca lisa (igual que avatar-scenes.mjs del puente).
+    fixedOutfit: String(b.fixedOutfit !== undefined ? b.fixedOutfit : (cur.fixedOutfit || '')).replace(/[\r\n"«»<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
     // Ganchos ya usados en videos de Gemini (los anota el puente): no se pierden al guardar acá
     usedHooks: Array.isArray(cur.usedHooks) ? cur.usedHooks : []
   };
@@ -6596,6 +6635,9 @@ app.post('/api/agency/admin/clients/:id/payments', async (req, res) => {
 
 // ── Publicidad: campañas por cliente, métricas y asesor (lógica en _shared/agency-ads*.mjs) ──
 mountAdsRoutes(app, { readDB, saveDB, askAI: (promptText) => callGeminiAI({ promptText }) });
+
+// ── Referidos: código del cliente y a quiénes trajo (lógica en _shared/referrals.mjs) ──
+mountReferralRoutes(app, { readDB, tokenFromReq: req => getClientTokenFromReq(req) });
 
 // ── Servicios y precios (panel de Agencia) ──
 async function catalogPayload(db) {

@@ -10,9 +10,12 @@
  */
 import { callFreeLlmApi } from './llm-router.mjs';
 import { buildTrainedSystemPrompt } from './agency-ai-bible.mjs';
+import { cleanAiText } from './karen-agency-vercel/api/_shared/reel-copy.mjs';
 
 export const AD_PILLAR = 'publicitario';
 const clean = (s, max = 160) => String(s ?? '').replace(/[\u0000-\u001f<>{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+// Solo para lo que escribe la IA (no para el nombre, el @ ni el brief del cliente): saca rayas, muletillas y pasa a vos
+const cleanAi = (s, max = 160) => clean(cleanAiText(String(s ?? '')), max);
 
 /** Configuración de reels publicitarios del cliente, siempre con la misma forma. */
 export function adConfigOf(client = {}) {
@@ -99,25 +102,25 @@ export async function writeAdIdea(client = {}, { notes = '', format = 'reel', in
     });
   } catch { res = null; }
   const j = res?.json || {};
-  const hook = clean(j.gancho || j.hook, 80);
+  const hook = cleanAi(j.gancho || j.hook, 80);
   if (!hook || hook.split(' ').length > 12) return fallback;
   const allowed = `${cfg.brief} ${notes}`;
   const text = [hook, j.problema, j.beneficio, j.detalle, j.cta, ...(Array.isArray(j.mensajes) ? j.mensajes : []), j.descripcion].join(' ');
   // Una cifra de plata o un porcentaje que no está en el brief es inventado: se descarta el guion
   const nums = text.match(/(\$\s?\d[\d.,]*|\d+\s*%|\d+\s*cuotas)/gi) || [];
   if (nums.some(n => !allowed.includes(n.replace(/\s+/g, ' ').trim()))) return fallback;
-  const cta = clean(j.cta, 90) || fallback.cta;
+  const cta = cleanAi(j.cta, 90) || fallback.cta;
   // El llamado a la acción cierra los mensajes (la Fábrica, al unir clips de fotos, usa gancho + mensajes + cierre)
-  const messages = [...[j.problema, j.beneficio, j.detalle, ...(Array.isArray(j.mensajes) ? j.mensajes : [])].map(m => clean(m, 120)).filter(Boolean).slice(0, 5), cta];
+  const messages = [...[j.problema, j.beneficio, j.detalle, ...(Array.isArray(j.mensajes) ? j.mensajes : [])].map(m => cleanAi(m, 120)).filter(Boolean).slice(0, 5), cta];
   return {
     hook,
-    problem: clean(j.problema, 160),
-    development: clean(j.beneficio, 180),
-    delivery: clean(j.detalle, 160) || cta,
-    reveal: clean(j.beneficio || j.cta, 160),
+    problem: cleanAi(j.problema, 160),
+    development: cleanAi(j.beneficio, 180),
+    delivery: cleanAi(j.detalle, 160) || cta,
+    reveal: cleanAi(j.beneficio || j.cta, 160),
     cta,
     messages,
-    caption: clean(j.descripcion, 900) || fallback.caption,
+    caption: cleanAi(j.descripcion, 900) || fallback.caption,
     hashtags: clean(j.hashtags, 120).split(' ').filter(t => /^#[\p{L}\p{N}_]{2,30}$/u.test(t)).slice(0, 6).join(' '),
     pillar: AD_PILLAR,
     contentType: AD_PILLAR,

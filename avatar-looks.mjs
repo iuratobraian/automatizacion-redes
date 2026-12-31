@@ -16,6 +16,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { callGemini } from './gemini-growth.mjs';
+import { isWhiteShirtOutfit, normalizeFixedOutfit } from './avatar-scenes.mjs';
 
 const execFileAsync = promisify(execFile);
 const MAX_LOOKS = 30;
@@ -77,6 +78,30 @@ export function ensureWhiteLook(client) {
   return WHITE_LOOK_ID;
 }
 
+/**
+ * Look de la prenda fija del cliente (`avatarConfig.fixedOutfit`): remera blanca (o vacío) = WHITE_LOOK_ID; otra prenda
+ * tiene su propio look «look_fijo_<prenda>» con el nombre de la prenda, así sus clips no se mezclan con los de otra ropa.
+ */
+export function fixedLookIdFor(outfit = '') {
+  if (isWhiteShirtOutfit(outfit)) return WHITE_LOOK_ID;
+  const slug = normalizeFixedOutfit(outfit).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+  return slug ? `look_fijo_${slug}` : WHITE_LOOK_ID;
+}
+
+/** Asegura el look de la prenda fija del cliente y devuelve su id. */
+export function ensureFixedLook(client, outfit = client?.avatarConfig?.fixedOutfit || '') {
+  const id = fixedLookIdFor(outfit);
+  if (id === WHITE_LOOK_ID) return ensureWhiteLook(client);
+  const looks = looksOf(client);
+  if (!looks.some(l => l.id === id)) {
+    const name = normalizeFixedOutfit(outfit);
+    looks.push({ id, name: name.charAt(0).toUpperCase() + name.slice(1), photoUrl: '', coverUploadId: '', createdAt: new Date().toISOString() });
+    client.avatarConfig.looks = normalizeLooks(looks);
+  }
+  return id;
+}
+
 const normalizePhotoKey = (url) => String(url || '').trim().split('#')[0].split('?')[0].replace(/\/+$/, '');
 
 /**
@@ -84,7 +109,7 @@ const normalizePhotoKey = (url) => String(url || '').trim().split('#')[0].split(
  * Nunca devuelve un `currentLookId` inexistente en `client.avatarConfig.looks`.
  */
 export function resolveClientLookId(client, photoUrl = '') {
-  if (client?.avatarConfig?.forceWhiteShirt) return WHITE_LOOK_ID;
+  if (client?.avatarConfig?.forceWhiteShirt) return fixedLookIdFor(client.avatarConfig.fixedOutfit);
   const looks = normalizeLooks(client?.avatarConfig?.looks);
   const key = normalizePhotoKey(photoUrl || client?.avatarConfig?.photoUrl || client?.profilePicUrl || '');
   const byPhoto = key ? looks.find(l => normalizePhotoKey(l.photoUrl) === key) : null;
@@ -267,4 +292,26 @@ export function groupByLook(items = []) {
     m.get(k).push(it);
   }
   return m;
+}
+
+/**
+ * Une la configuración del Avatar de la PC con la que llega por sincronización (nube u otra PC). Antes la copia que
+ * llegaba reemplazaba entera la de la PC y se borraban los looks creados acá (las tomas quedaban «sin ordenar» y las
+ * charlas no encontraban frases ya grabadas). Gana lo que llega en los ajustes, pero los looks se unen por id
+ * (con el mismo id gana el de la PC, que es donde se generan) y los ganchos usados se suman.
+ */
+export function mergeAvatarConfigs(local, incoming) {
+  if (!local || typeof local !== 'object') return incoming;
+  if (!incoming || typeof incoming !== 'object') return local;
+  const looks = normalizeLooks([...(Array.isArray(local.looks) ? local.looks : []), ...(Array.isArray(incoming.looks) ? incoming.looks : [])]);
+  const out = { ...local, ...incoming, looks };
+  const ids = new Set(looks.map(l => l.id));
+  // El look actual de la PC manda si el que llega no existe o es el genérico.
+  if (local.currentLookId && ids.has(local.currentLookId) && (!incoming.currentLookId || !ids.has(incoming.currentLookId))) {
+    out.currentLookId = local.currentLookId;
+  }
+  if (Array.isArray(local.usedHooks) || Array.isArray(incoming.usedHooks)) {
+    out.usedHooks = [...new Set([...(incoming.usedHooks || []), ...(local.usedHooks || [])].map(String))].slice(-1000);
+  }
+  return out;
 }

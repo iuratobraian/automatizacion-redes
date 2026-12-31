@@ -78,14 +78,17 @@ test('una tanda en curso no se elige; pasados 80 min se da por perdida y se rein
   assert.equal(perdida.client.id, 'c1');
 });
 
-test('code 3 (límite de Gemini) frena la cuenta ese día y vuelve al día siguiente', () => {
+test('code 3 (límite de Gemini) frena la cuenta unas horas (el límite se restablece) y al día siguiente', () => {
   const { filePath } = registro();
   recordAvatarStart('c1', { today: HOY, now: fecha(T0), filePath });
   recordAvatarEnd('c1', { got: 0, code: 3, today: HOY, now: fecha(T0 + MIN), filePath });
 
-  const mismoDia = pickAvatarDailyCandidate([cliente()], { today: HOY, now: T0 + 5 * 60 * MIN, filePath });
-  assert.equal(mismoDia.client, null);
-  assert.equal(mismoDia.waiting.Uno, 'limite-gemini');
+  const enseguida = pickAvatarDailyCandidate([cliente()], { today: HOY, now: T0 + 60 * MIN, filePath });
+  assert.equal(enseguida.client, null);
+  assert.equal(enseguida.waiting.Uno, 'limite-gemini');
+
+  const masTarde = pickAvatarDailyCandidate([cliente()], { today: HOY, now: T0 + 150 * MIN, filePath });
+  assert.equal(masTarde.client?.id, 'c1', 'pasado el tiempo de espera vuelve a probar el mismo día');
 
   const otroDia = pickAvatarDailyCandidate([cliente()], { today: MANANA, now: T0 + 24 * 60 * MIN, filePath });
   assert.equal(otroDia.client.id, 'c1');

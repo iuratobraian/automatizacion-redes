@@ -27,6 +27,9 @@ export const AVATAR_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
 const MIN = 60_000;
 export const AVATAR_RETRY_BASE_MIN = 20;       // 1ª falla: 20 min, 2ª: 40, 3ª: 60…
 export const AVATAR_MAX_FAILURES_PER_DAY = 5;
+// Límite de videos de Gemini: no es diario, se restablece en un rato («en cuanto se restablezca tu límite»; el
+// 30-dic avisó a las 16:55 y a las 18:10 ya generaba). Se reintenta pasado este tiempo.
+export const AVATAR_LIMIT_RETRY_MIN = Math.max(15, Number(process.env.KS_GEMINI_LIMIT_RETRY_MIN) || 120);
 export const AVATAR_LOGIN_RETRY_MIN = 180;     // sin sesión en Gemini: reintenta cada 3 h (el dueño ya fue avisado)
 export const AVATAR_STALE_RUN_MIN = 75;        // una tanda "en curso" más vieja que esto se da por perdida
 
@@ -80,8 +83,8 @@ export function avatarClientReady(c) {
 export function avatarWaitReason(st, { now = Date.now(), tandasPerDay = 3 } = {}) {
   if (st.done >= tandasPerDay) return 'cumplida';
   if (st.running && now - Date.parse(st.running.startedAt || 0) < AVATAR_STALE_RUN_MIN * MIN) return 'en-curso';
-  if (st.blocked === 'limite') return 'limite-gemini';
   const lastEnd = Date.parse(st.lastEndAt || 0) || 0;
+  if (st.blocked === 'limite' && now - (Date.parse(st.limitAt || 0) || lastEnd) < AVATAR_LIMIT_RETRY_MIN * MIN) return 'limite-gemini';
   if (st.blocked === 'login' && now - lastEnd < AVATAR_LOGIN_RETRY_MIN * MIN) return 'falta-sesion';
   if (st.failures >= AVATAR_MAX_FAILURES_PER_DAY) return 'muchas-fallas';
   if (st.failures > 0 && now - lastEnd < AVATAR_RETRY_BASE_MIN * st.failures * MIN) return 'esperando-reintento';
@@ -146,10 +149,28 @@ export function recordAvatarEnd(clientId, { got = 0, code = 0, today, now = new 
       st.failures += 1;
       st.lastError = String(error || outcome).slice(0, 200);
     }
-    if (code === AVATAR_EXIT.LIMIT) st.blocked = 'limite';      // Gemini dijo "límite diario": hasta mañana
+    if (code === AVATAR_EXIT.LIMIT) { st.blocked = 'limite'; st.limitAt = st.lastEndAt; } // espera AVATAR_LIMIT_RETRY_MIN
     else if (code === AVATAR_EXIT.NEEDS_LOGIN) st.blocked = 'login';
     st.history = [...(st.history || []), { at: st.lastEndAt, outcome, got, code }];
   }, filePath);
+}
+
+/**
+ * Límite de videos avisado por otro bot de la misma cuenta de Gemini (una toma de charla): el Avatar diario no lo
+ * vuelve a intentar hoy. No cuenta como tanda ni como falla.
+ */
+export function markAvatarLimitToday(clientId, { today, now = new Date(), filePath = DEFAULT_AVATAR_LEDGER, source = 'charla' } = {}) {
+  return updateClient(clientId, today, st => {
+    st.blocked = 'limite';
+    st.limitAt = now.toISOString();
+    st.lastError = `Gemini avisó el límite de videos (${source})`;
+    st.history = [...(st.history || []), { at: now.toISOString(), outcome: 'limite', source }];
+  }, filePath);
+}
+
+/** true si hoy Gemini ya avisó el límite de videos de esta cuenta. */
+export function avatarLimitedToday(clientId, { today, now = Date.now(), filePath = DEFAULT_AVATAR_LEDGER } = {}) {
+  return avatarWaitReason(avatarDayState(readAvatarLedger(filePath), clientId, today), { now, tandasPerDay: Infinity }) === 'limite-gemini';
 }
 
 /** Tanda cortada sin cierre (reinicio del puente): no cuenta como falla del cliente, se reintenta enseguida. */
@@ -203,7 +224,7 @@ export function avatarDailyReport(clients = [], { today, now = Date.now(), tanda
   const label = {
     cumplida: 'tandas del día completas',
     'en-curso': 'generando ahora',
-    'limite-gemini': 'Gemini avisó límite diario: sigue mañana',
+    'limite-gemini': `Gemini avisó el límite de videos: reintenta en ${AVATAR_LIMIT_RETRY_MIN} min`,
     'falta-sesion': 'falta iniciar sesión en Gemini en su Chrome',
     'muchas-fallas': 'falló varias veces hoy: revisar su Chrome',
     'esperando-reintento': 'falló, reintenta solo en unos minutos',

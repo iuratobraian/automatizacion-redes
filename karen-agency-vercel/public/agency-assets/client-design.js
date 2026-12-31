@@ -68,9 +68,11 @@
     todo: 'resumen',
     contenido: 'material',
     numeros: 'resumen',
-    cuenta: 'extras'
+    cuenta: 'extras',
+    reporte: 'mimes',
+    mes: 'mimes'
   };
-  const VALID_TABS = ['resumen', 'material', 'calendario', 'publicados', 'extras'];
+  const VALID_TABS = ['resumen', 'material', 'calendario', 'publicados', 'mimes', 'extras'];
 
   const S = {
     tab: 'resumen',
@@ -836,6 +838,7 @@
           ${tabBtn('material', 'Material & Avatar')}
           ${tabBtn('calendario', 'Calendario', ` <span class="ksc-tab-badge ksc-tab-badge--gold">${st.scheduled.length}</span>`)}
           ${tabBtn('publicados', 'Publicados', ` <span class="ksc-tab-badge ksc-tab-badge--green">${st.published.length}</span>`)}
+          ${tabBtn('mimes', 'Mi mes')}
           ${tabBtn('extras', 'Módulos del plan')}
         </nav>
       </div>
@@ -1260,6 +1263,13 @@
           </div>
           <div class="ksc-module-card">
             <div>
+              <h3>Referí y ganá</h3>
+              <p>Traé otro negocio y los dos suman reels extra.</p>
+            </div>
+            <button type="button" data-k="tab:mimes" class="ksc-module-btn">Ver mi link →</button>
+          </div>
+          <div class="ksc-module-card">
+            <div>
               <h3>Soporte</h3>
               <p>Escribinos si necesitás ayuda con tu cuenta.</p>
             </div>
@@ -1267,6 +1277,7 @@
               <button type="button" data-k="support" class="ksc-module-btn">Ir a soporte →</button>
               ${canLogout ? `<button type="button" data-k="logout" class="ksc-module-btn">Salir</button>` : ''}
             </div>
+            <button type="button" data-k="pause" style="background:none;border:0;padding:0;margin-top:8px;font-size:11px;color:inherit;opacity:.6;text-decoration:underline;cursor:pointer;text-align:left">Pausar o dar de baja</button>
           </div>
         </div>
       </section>
@@ -1323,6 +1334,7 @@
     const mapped = TAB_FOR[k] || (VALID_TABS.includes(k) ? k : 'resumen');
     S.tab = mapped;
     render();
+    if (mapped === 'mimes' && typeof window.loadClientMonthlyReport === 'function') window.loadClientMonthlyReport();
     window.scrollTo({ top: 0 });
     if (then) setTimeout(then, 80);
   }
@@ -1343,6 +1355,7 @@
     openComments: () => $id('openClientCommentsBtn')?.click(),
     support: () => { location.href = '/soporte'; },
     logout: () => $id('logoutBtn')?.click(),
+    pause: () => { if (typeof window.openClientPauseDialog === 'function') window.openClientPauseDialog(); },
     openRing: () => openRingModal(),
     closeRing: () => $id('kscRingDialog')?.close(),
     ring: (v) => { if (S.ringBusy) return; S.ring = v; updateRingPreviewChrome(); drawRing({ force: true }); },

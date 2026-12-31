@@ -8,6 +8,22 @@
 (function () {
   'use strict';
 
+  // Referido: www.../?ref=CODIGO queda guardado 60 días para mandarlo en el alta del plan.
+  try {
+    const refCode = String(new URLSearchParams(location.search || '').get('ref') || '')
+      .toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    if (refCode) localStorage.setItem('ks_ref', JSON.stringify({ code: refCode, at: Date.now() }));
+  } catch { /* sin almacenamiento */ }
+
+  function referralCode() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('ks_ref') || 'null');
+      const at = Number(raw?.at);
+      if (!raw?.code || !Number.isFinite(at) || Date.now() - at > 60 * 24 * 60 * 60 * 1000) return '';
+      return String(raw.code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    } catch { return ''; }
+  }
+
   async function post(path, body, token) {
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -97,6 +113,7 @@
         name: contact.name, businessName: contact.businessName, email: contact.email,
         igHandle: contact.igHandle, niche: contact.niche, password: contact.password,
         primaryGoal: plan.goal || '', acceptImmediately: true,
+        referralCode: referralCode(),
         accessNotes: clip(`Pedido ${orderId}${comboNote}. ${plan.notes || ''} ${summary}`, 1000),
         plan: { ...plan.params, billingMonths, includeWebBundle: Boolean(plan.params?.includeWebBundle || services.length) }
       });

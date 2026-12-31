@@ -1288,6 +1288,9 @@
     const editBtn = !isTrashed && u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:4px 6px;background:rgba(var(--ks-ground-rgb),.84);color:var(--ks-text);cursor:pointer">✏️</button>` : '';
     const restoreBtn = isTrashed ? `<button type="button" data-a="restorePhoto" data-id="${esc(u.id)}" title="Restaurar desde papelera" style="position:absolute;top:7px;left:38px;z-index:4;border:1px solid rgba(110,231,183,.45);border-radius:7px;padding:4px 6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);cursor:pointer">↩</button>` : '';
     const deleteBtn = `<button type="button" data-a="${isTrashed ? 'deletePhoto' : 'trashPhoto'}" data-id="${esc(u.id)}" title="${isTrashed ? 'Eliminar definitivamente' : 'Mover a papelera'}" style="position:absolute;top:7px;left:7px;z-index:4;border:1px solid rgba(251,113,133,.42);border-radius:7px;padding:4px 6px;background:${isTrashed ? 'rgba(127,29,29,.9)' : 'rgba(3,6,14,.84)'};color:var(--ks-rose-text);cursor:pointer">🗑️</button>`;
+    // Respaldo en Google Drive: abre el archivo con el link directo de Google
+    const driveId = !isTrashed ? (u.driveBackup?.fileId || u.driveFileId || '') : '';
+    const driveBtn = driveId ? `<a href="https://drive.google.com/file/d/${esc(encodeURIComponent(driveId))}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver en Google Drive (respaldo)" style="position:absolute;top:7px;right:${rmBtn ? 36 : 7}px;z-index:4;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:3px 6px;background:rgba(var(--ks-ground-rgb),.84);color:var(--ks-text);font-size:11px;font-weight:700;text-decoration:none">Drive ↗</a>` : '';
     let statusBadge = '';
     if (!isTrashed && info?.state === 'published') {
       const dt = info.post?.publishedAt ? whenLabel(info.post.publishedAt) : (u.usedAt ? whenLabel(u.usedAt) : 'Publicado');
@@ -1303,7 +1306,7 @@
     const action = !isTrashed && S.selectMode ? 'pick' : 'viewMedia';
     return `<div data-a="${action}" data-id="${esc(u.id)}" draggable="${!isTrashed}" data-drag-id="${esc(u.id)}" title="${esc(isTrashed ? 'En papelera' : (S.selectMode ? 'Seleccionar material' : 'Abrir y reproducir'))}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
       ${media}${on ? `<span style="position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:7px;background:#f5b942;color:#040712;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2">${order + 1}</span>` : ''}
-      ${rmBtn}
+      ${rmBtn}${driveBtn}
       ${statusBadge}${photoBadge}${editBtn}${restoreBtn}${deleteBtn}
       ${u.type === 'video' ? `<span style="position:absolute;bottom:8px;right:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.7);font-size:12px;z-index:2">${durLabel(u)}</span>` : ''}</div>`;
   }
@@ -1558,7 +1561,7 @@
       </div>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--ks-text);padding:8px 10px;border-radius:10px;background:${keepPhoto ? 'rgba(245,185,66,0.14)' : 'rgba(var(--ks-ink-rgb),0.04)'};border:1px solid ${keepPhoto ? 'rgba(245,185,66,0.45)' : 'rgba(var(--ks-ink-rgb),0.12)'}">
         <input data-avatar-scene="keepPhoto" type="checkbox"${keepPhoto ? ' checked' : ''} style="width:16px;height:16px;accent-color:#f5b942">
-        <span>📷 Mantener también el fondo y la luz de la foto${forceWhiteShirt ? ' (sin remera blanca)' : ''}</span>
+        <span>📷 Mantener también el fondo y la luz de la foto${forceWhiteShirt ? ` (sin ${esc(avatarOutfitLabel(c))})` : ''}</span>
       </label>
       <div class="ksd-soft-box">
         <div style="font-size:12px;font-weight:700;color:var(--ks-magenta-text,#DC1786);margin-bottom:3px">Prompt del escenario</div>
@@ -1823,13 +1826,30 @@
     }
     return summarizeAvatarCounts(raw);
   }
+  // Prenda fija del Avatar (avatarConfig.fixedOutfit; vacía = remera blanca). Mismas reglas que avatar-scenes.mjs y
+  // fixedLookIdFor() de avatar-looks.mjs del puente.
+  const AVATAR_OUTFIT_SUGGESTIONS = ['remera blanca lisa', 'remera negra lisa', 'camisa blanca', 'camisa celeste', 'saco negro sobre remera blanca', 'blazer beige', 'buzo gris', 'chomba azul marino', 'sweater color crema'];
+  const avatarFixedOutfit = (c) => String(c?.avatarConfig?.fixedOutfit || '').replace(/\s+/g, ' ').trim();
+  const isWhiteOutfit = (o) => !o || /^(una )?remera blanca( lisa)?( de manga corta)?$/i.test(String(o).trim());
+  const avatarOutfitLabel = (c) => (isWhiteOutfit(avatarFixedOutfit(c)) ? 'remera blanca' : avatarFixedOutfit(c));
+  function avatarFixedLookId(c) {
+    const o = avatarFixedOutfit(c);
+    if (isWhiteOutfit(o)) return 'look_remera_blanca';
+    const slug = o.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+    return slug ? `look_fijo_${slug}` : 'look_remera_blanca';
+  }
   function getAvatarInventoryView(c, avatarItems, lookId = '') {
     const server = avatarInventoryCache.get(c.id)?.data;
     if (server) {
       if (lookId) {
         return server.byLook?.[lookId] || summarizeAvatarCounts({ gancho: 0, conector: 0, cierre: 0, silent: 0 });
       }
-      if (c.avatarConfig?.forceWhiteShirt && server.whiteLook) return { ...server.whiteLook, scopeLabel: 'Remera blanca', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
+      if (c.avatarConfig?.forceWhiteShirt) {
+        const fixedId = avatarFixedLookId(c);
+        const fixedView = fixedId === 'look_remera_blanca' ? (server.whiteLook || server.byLook?.[fixedId]) : server.byLook?.[fixedId];
+        const label = avatarOutfitLabel(c);
+        if (fixedView) return { ...fixedView, scopeLabel: label.charAt(0).toUpperCase() + label.slice(1), globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
+      }
       return { ...server, scopeLabel: 'Total', globalTotal: server.counts?.total || 0, bankAvailable: server.bankAvailable };
     }
     const est = estimateAvatarInventory(avatarItems, lookId);
@@ -1916,7 +1936,7 @@
                     <span style="padding:2px 9px;border-radius:999px;background:var(--ks-raised);color:var(--ks-text);font-size:11px;font-weight:700">${avatarItems.length} clips</span>
                     <span style="padding:2px 9px;border-radius:999px;background:${hasSilent ? 'rgba(16,185,129,0.16)' : 'rgba(245,185,66,0.22)'};color:${hasSilent ? 'var(--ks-green-text)' : 'var(--ks-gold-text)'};font-size:11px;font-weight:700">Silencio 10 s: ${hasSilent ? 'listo' : 'falta'}</span>
                   </div>
-                  <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">3 frases por toma · ${forceWhiteShirt ? 'remera blanca fija' : 'mantiene la ropa de la foto'} · cambio de ángulo automático</div>
+                  <div style="font-size:12px;color:var(--ks-text-muted);margin-top:2px">3 frases por toma · ${forceWhiteShirt ? `${esc(avatarOutfitLabel(c))} fija` : 'mantiene la ropa de la foto'} · cambio de ángulo automático</div>
                 </div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -1924,13 +1944,21 @@
                 <button type="button" data-a="openFabrica" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:linear-gradient(135deg,#DC1786,#e11d89);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(220,23,134,0.28);white-space:nowrap">🎬 Abrir en Fábrica</button>
               </div>
             </div>
-            <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer;font-size:12px;font-weight:600;color:var(--ks-text);padding:9px 12px;border-radius:12px;background:${forceWhiteShirt ? 'rgba(16,185,129,0.12)' : 'rgba(var(--ks-ink-rgb),0.04)'};border:1px solid ${forceWhiteShirt ? 'rgba(16,185,129,0.45)' : 'rgba(var(--ks-ink-rgb),0.12)'}">
-              <span style="display:inline-flex;align-items:center;gap:8px">
-                <input id="ksdAvatarWhiteShirt" type="checkbox"${forceWhiteShirt ? ' checked' : ''} style="width:16px;height:16px;accent-color:#10b981">
-                <span>👕 Fijar remera blanca para este cliente</span>
-              </span>
-              <span style="font-size:11px;font-weight:700;color:${forceWhiteShirt ? 'var(--ks-green-text)' : 'var(--ks-text-muted)'}">${forceWhiteShirt ? 'Activada solo acá' : 'Apagada · usa la ropa de su foto'}</span>
-            </label>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:600;color:var(--ks-text);padding:9px 12px;border-radius:12px;background:${forceWhiteShirt ? 'rgba(16,185,129,0.12)' : 'rgba(var(--ks-ink-rgb),0.04)'};border:1px solid ${forceWhiteShirt ? 'rgba(16,185,129,0.45)' : 'rgba(var(--ks-ink-rgb),0.12)'}">
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer">
+                <span style="display:inline-flex;align-items:center;gap:8px">
+                  <input id="ksdAvatarWhiteShirt" type="checkbox"${forceWhiteShirt ? ' checked' : ''} style="width:16px;height:16px;accent-color:#10b981">
+                  <span>👕 Fijar vestimenta para este cliente</span>
+                </span>
+                <span style="font-size:11px;font-weight:700;color:${forceWhiteShirt ? 'var(--ks-green-text)' : 'var(--ks-text-muted)'}">${forceWhiteShirt ? `Activada: ${esc(avatarOutfitLabel(c))}` : 'Apagada · usa la ropa de su foto'}</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;color:var(--ks-text-soft)">
+                <span style="font-size:11px">Prenda</span>
+                <input id="ksdAvatarOutfit" type="text" maxlength="80" list="ksdAvatarOutfitList" value="${esc(avatarFixedOutfit(c))}" placeholder="remera blanca lisa" title="Qué ropa lleva siempre en los videos nuevos y las charlas (vacío = remera blanca). Enter para guardar." class="ksd-select-box" style="flex:1 1 220px;min-width:0;height:32px">
+                <datalist id="ksdAvatarOutfitList">${[...new Set([...AVATAR_OUTFIT_SUGGESTIONS, ...((cfg.looks || []).map(l => String(l?.name || '').toLowerCase()).filter(n => n && n !== 'look' && !/^look \d+$/.test(n)))])].map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist>
+              </label>
+              <div style="font-size:11px;font-weight:500;color:var(--ks-text-muted)">Los videos nuevos del Avatar y las charlas piden esta ropa a Gemini y sus clips quedan en un look con ese nombre.</div>
+            </div>
             ${renderAvatarBalanceCard(invView)}
             <div class="ksd-grid-2">
               <div class="ksd-soft-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -3831,7 +3859,7 @@
       const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
       if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
       try {
-        toast(c.avatarConfig?.forceWhiteShirt ? '🤫 Generando video en silencio de 10 s con remera blanca...' : '🤫 Generando video en silencio de 10 s...');
+        toast(c.avatarConfig?.forceWhiteShirt ? `🤫 Generando video en silencio de 10 s con ${avatarOutfitLabel(c)}...` : '🤫 Generando video en silencio de 10 s...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST', body: JSON.stringify({ photoUrl, kind: 'silent', maxVideos: 1, forceWhiteShirt: Boolean(c.avatarConfig?.forceWhiteShirt), ...avatarSceneBody(c) })
         }, true);
@@ -5085,10 +5113,30 @@
             c.avatarConfig = saved.avatarConfig;
             invalidateAvatarInventory(c.id);
             renderScreen();
-            toast(on ? '👕 Remera blanca fijada solo para este cliente' : '📷 Remera blanca quitada: se mantiene la ropa de su foto');
+            toast(on ? `👕 Vestimenta fijada para este cliente: ${avatarOutfitLabel(c)}` : '📷 Vestimenta libre: se mantiene la ropa de su foto');
           } else throw new Error(saved?.error || 'No se pudo guardar');
         } catch (err) {
           e.target.checked = !on;
+          toast(err.message);
+        }
+        return;
+      }
+      if (e.target.id === 'ksdAvatarOutfit') {
+        const c = clientById(S.clientId);
+        if (!c) return;
+        const outfit = String(e.target.value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (outfit === avatarFixedOutfit(c)) return;
+        try {
+          // Escribir una prenda la deja fijada (si estaba apagado, se prende).
+          const saved = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ fixedOutfit: outfit, forceWhiteShirt: true }) });
+          if (saved?.success) {
+            c.avatarConfig = saved.avatarConfig;
+            invalidateAvatarInventory(c.id);
+            renderScreen();
+            toast(`👕 Vestimenta fijada: ${avatarOutfitLabel(c)}. Los videos nuevos y las charlas la usan.`);
+          } else throw new Error(saved?.error || 'No se pudo guardar');
+        } catch (err) {
+          e.target.value = avatarFixedOutfit(c);
           toast(err.message);
         }
         return;

@@ -1,5 +1,7 @@
 // Clon: frases, configuración y generación de tomas del clon
 // Movido tal cual desde mountAgencyRoutes (agency-routes.mjs); el estado compartido llega por `deps`.
+import { markAvatarLimitToday, avatarLimitedToday } from '../avatar-daily-runner.mjs';
+import { localDay } from '../prospect-messages.mjs';
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
@@ -9,7 +11,7 @@ import {
 } from '../clone-video.mjs';
 import { normalizeTalkLook } from '../clone-talks.mjs';
 import { CLONE_WORD_GROUPS, cloneActiveWords, isCloneWordUnit, CLONE_WORDS_PER_TAKE } from '../clone-words.mjs';
-import { ensureWhiteLook, WHITE_LOOK_ID, ensureLookForPhoto } from '../avatar-looks.mjs';
+import { ensureFixedLook, ensureLookForPhoto, fixedLookIdFor, WHITE_LOOK_ID } from '../avatar-looks.mjs';
 import { findAvatarAngle, pickAvatarAngle } from '../avatar-scenes.mjs';
 import {
   readAgencyDB, saveAgencyDB, sanitizeClientForPublic, DATA_DIR, CLIENT_UPLOADS_DIR, uploadBase64ToCloudinary,
@@ -112,6 +114,10 @@ export function mountCloneGenerationRoutes(app, deps) {
       if (/tiktok/.test(s)) return 'la publicación en TikTok';
       return s ? `otro bot (${s})` : 'otro bot';
     };
+    // Si Gemini avisó hace poco el límite de videos de esta cuenta (charla o Avatar diario), no abrir Chrome en vano.
+    if (avatarLimitedToday(clientId, { today: localDay(new Date()) })) {
+      return { status: 429, body: { success: false, error: 'Gemini avisó hace poco el límite de videos de esta cuenta (se restablece en un rato). Probá más tarde: lo ya grabado queda guardado.' } };
+    }
     if (activeBrowsers.has(clientId) && opts.waitForProfile) {
       const waitUntil = Date.now() + 25 * 60_000;
       let told = '';
@@ -133,7 +139,7 @@ export function mountCloneGenerationRoutes(app, deps) {
       try { fs.rmSync(outDir, { recursive: true, force: true }); } catch {}
     };
 
-    let db, client, b, photoUrl, freshPhrases, chromeProfile, account, cloneConfig, forceWhiteShirt;
+    let db, client, b, photoUrl, freshPhrases, chromeProfile, account, cloneConfig, forceWhiteShirt, fixedOutfit;
     try {
       const { chromeProfileNameFor } = await import('../chrome-profiles.mjs');
       db = readAgencyDB();
@@ -144,6 +150,8 @@ export function mountCloneGenerationRoutes(app, deps) {
       }
       b = body || {};
       forceWhiteShirt = b.forceWhiteShirt !== undefined ? Boolean(b.forceWhiteShirt) : Boolean(client.avatarConfig?.forceWhiteShirt);
+      // Prenda fija del cliente (vacía = remera blanca); una charla la manda fija para todas sus tomas.
+      fixedOutfit = b.fixedOutfit !== undefined ? String(b.fixedOutfit || '') : String(client.avatarConfig?.fixedOutfit || '');
       // Usa siempre la foto real del Avatar; si no tiene o es un logo, crea un avatar predeterminado automático.
       const ensured = await ensureClientAvatarPhoto({
         client,
@@ -207,7 +215,8 @@ export function mountCloneGenerationRoutes(app, deps) {
         angle: unit === 'palabra' ? null : (findAvatarAngle(b.angle) || pickAvatarAngle(Math.floor((client.cloneConfig?.usedPhrases?.length || 0) / 3))),
         look,
         unit,
-        matchAvatarWardrobe: forceWhiteShirt
+        matchAvatarWardrobe: forceWhiteShirt,
+        wardrobe: fixedOutfit
       })
     }];
 
@@ -258,7 +267,8 @@ export function mountCloneGenerationRoutes(app, deps) {
     ];
     let child;
     try {
-      child = spawn('node', args, { cwd: __dirname, env: process.env });
+      // En una charla (waitForProfile) viene otra toma enseguida: el bot no cierra Chrome al terminar.
+      child = spawn('node', args, { cwd: __dirname, env: opts.waitForProfile ? { ...process.env, KS_KEEP_CHROME_OPEN: '1' } : process.env });
     } catch (err) {
       appendLog(key, `❌ Error al lanzar MI clon: ${err.message}`);
       const p = activeProcesses.get(key);
@@ -269,6 +279,29 @@ export function mountCloneGenerationRoutes(app, deps) {
     const proc = activeProcesses.get(key);
     if (proc) proc.pid = child.pid;
     let settled = false;
+    // Registro en disco de cada toma (el de memoria se pierde al reiniciar el puente y no quedaba cómo saber por qué
+    // se trabó una toma): .agent/logs/mi-clon/<cliente>.log, recortado a ~400 KB.
+    const diskLog = path.join(DATA_DIR, 'logs', 'mi-clon', `${clientId}.log`);
+    const toDisk = (line) => {
+      try {
+        fs.mkdirSync(path.dirname(diskLog), { recursive: true });
+        try { if (fs.statSync(diskLog).size > 400_000) fs.writeFileSync(diskLog, fs.readFileSync(diskLog, 'utf8').slice(-200_000)); } catch {}
+        fs.appendFileSync(diskLog, `[${new Date().toISOString()}] ${line}\n`);
+      } catch {}
+    };
+    toDisk(`▶️ Toma (${look}, ${unit}) pid ${child.pid}: ${freshPhrases.join(' | ')}`);
+    // Tope por toma: un bot trabado (Gemini que no responde, Chrome colgado) tenía la charla y el Chrome del cliente
+    // tomados más de una hora. Un video sale en ≤5 min; con abrir Chrome y bajar el video, a los 12 min se corta y la
+    // charla avisa como cualquier toma fallida.
+    const maxTakeMs = Math.max(5 * 60_000, Number(opts.maxTakeMs) || 12 * 60_000);
+    const takeTimer = setTimeout(() => {
+      appendLog(key, `⏱️ La toma pasó ${Math.round(maxTakeMs / 60_000)} min sin terminar: corto el bot.`);
+      toDisk('⏱️ Tope de tiempo: corto el bot.');
+      try { child.kill('SIGTERM'); } catch {}
+      setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 15_000).unref?.();
+    }, maxTakeMs);
+    takeTimer.unref?.();
+    child.on('exit', (code, signal) => { clearTimeout(takeTimer); toDisk(`⏹ Bot terminó: código ${code}${signal ? ` (${signal})` : ''}`); });
     child.on('error', (err) => {
       if (settled) return;
       settled = true;
@@ -293,9 +326,10 @@ export function mountCloneGenerationRoutes(app, deps) {
         return;
       }
       appendLog(key, line);
+      toDisk(line);
     };
     child.stdout.on('data', d => { buf += d.toString(); const lines = buf.split('\n'); buf = lines.pop() || ''; lines.map(l => l.trim()).filter(Boolean).forEach(onLine); });
-    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.stderr.on('data', d => { const t = d.toString().trim(); appendLog(key, `ERR: ${t}`); toDisk(`ERR: ${t}`); });
     child.on('close', async (code) => {
       if (settled) return;
       settled = true;
@@ -362,17 +396,19 @@ export function mountCloneGenerationRoutes(app, deps) {
                 up.avatarPhraseIndex = piece.index;
                 up.avatarPhraseCount = parts.length;
                 up.avatarSourceId = sourceId;
-                up.avatarLookId = forceWhiteShirt ? (ensureWhiteLook(c2), WHITE_LOOK_ID) : ensureLookForPhoto(c2, photoUrl);
+                up.avatarLookId = forceWhiteShirt ? ensureFixedLook(c2, fixedOutfit) : ensureLookForPhoto(c2, photoUrl);
                 up.sharedWardrobe = Boolean(forceWhiteShirt);
               } else if (unit === 'frase') {
                 up.category = 'avatar';
                 up.isCloneVideo = true;
                 up.sharedWardrobe = Boolean(forceWhiteShirt);
-                up.avatarLookId = forceWhiteShirt ? (ensureWhiteLook(c2), WHITE_LOOK_ID) : ensureLookForPhoto(c2, photoUrl);
+                up.avatarLookId = forceWhiteShirt ? ensureFixedLook(c2, fixedOutfit) : ensureLookForPhoto(c2, photoUrl);
               } else {
                 up.category = 'mi_clon';
                 up.isCloneVideo = true;
                 up.sharedWardrobe = Boolean(forceWhiteShirt);
+                // Con otra prenda fija (no remera blanca) las palabras llevan su look: al unir no se mezclan con la remera.
+                if (forceWhiteShirt && fixedLookIdFor(fixedOutfit) !== WHITE_LOOK_ID) up.avatarLookId = ensureFixedLook(c2, fixedOutfit);
               }
               up.cloneType = 'clip';
               up.cloneUnit = unit;
@@ -424,6 +460,10 @@ export function mountCloneGenerationRoutes(app, deps) {
           } else {
             appendLog(key, '⚠️ No se pudo guardar ningún clip de MI clon; no se marcaron frases como creadas.');
           }
+        } else if (code === 3) {
+          // Límite de videos de Gemini: vale para toda la cuenta por un rato (charlas y Avatar diario).
+          try { markAvatarLimitToday(client.id, { today: localDay(new Date()), source: 'charla' }); } catch {}
+          appendLog(key, '🛑 Gemini avisó el límite de videos: no se piden más tomas por un rato.');
         } else if (code === 2) {
           const d3 = readAgencyDB();
           const c3 = (d3.clients || []).find(c => c.id === client.id);
@@ -446,6 +486,7 @@ export function mountCloneGenerationRoutes(app, deps) {
             .find(l => /^(❌|🛑|⏸|⚠️)/.test(l) && !/no se marcaron frases/.test(l)) || '';
           doneError = code === 2
             ? 'Gemini pide iniciar sesión en el perfil de Chrome del cliente.'
+            : code === 3 ? 'Gemini avisó el límite de videos (se restablece en un rato). Tocá «Crear charla» más tarde: lo ya grabado queda guardado.'
             : `La toma no llegó a guardarse (código ${code})${lastReason ? `: ${lastReason.replace(/^(❌|🛑|⏸|⚠️)\s*(Gemini Avatar Bot:\s*)?/, '').slice(0, 300)}` : '.'}`;
         }
       } catch (err) {

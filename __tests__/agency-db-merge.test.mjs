@@ -63,3 +63,17 @@ test('guardado sin pisar: una métrica nueva se suma a la que otro proceso ya cr
   // Si nadie más la tocó, queda lo de este proceso
   assert.equal(mergeAgencyDbChanges(base, working, clone(base)).clients[0].metrics.commentsReplied, 2);
 });
+
+test('guardado sin pisar: dos procesos que agregan looks a avatarConfig no se borran entre sí', () => {
+  const base = { clients: [{ id: 'c1', avatarConfig: { looks: [{ id: 'l0' }], usedHooks: ['a'], currentLookId: 'l0' } }] };
+  const working = clone(base);
+  working.clients[0].avatarConfig.looks.push({ id: 'l1' });
+  working.clients[0].avatarConfig.currentLookId = 'l1';
+  const fresh = clone(base);
+  fresh.clients[0].avatarConfig.looks.push({ id: 'l2' });
+  fresh.clients[0].avatarConfig.usedHooks.push('b');
+  const out = mergeAgencyDbChanges(base, working, fresh);
+  assert.deepEqual(out.clients[0].avatarConfig.looks.map(l => l.id).sort(), ['l0', 'l1', 'l2']);
+  assert.deepEqual(out.clients[0].avatarConfig.usedHooks, ['a', 'b']);
+  assert.equal(out.clients[0].avatarConfig.currentLookId, 'l1');
+});

@@ -61,6 +61,7 @@ export function computeSetterAnalytics(db = {}) {
   const byApproach = new Map();
   const byNiche = new Map();
   const byCountry = new Map();
+  const byVariant = new Map();
 
   const bump = (map, key, label, isReplied, isClient, isHot) => {
     if (!map.has(key)) map.set(key, { key, label, sent: 0, replied: 0, hot: 0, clients: 0 });
@@ -74,6 +75,9 @@ export function computeSetterAnalytics(db = {}) {
   let totalSent = 0;
   let totalReplied = 0;
   let totalClients = 0;
+  let followUpFirst = 0;
+  let followUpSecond = 0;
+  let repliedAfterSecond = 0;
 
   for (const p of prospects) {
     const contacted = Boolean(p.contactedAt || p.manualContactAt || ['contacted', 'replied', 'client'].includes(p.status));
@@ -93,6 +97,18 @@ export function computeSetterAnalytics(db = {}) {
 
     const countryKey = String(p.country || 'AR').toUpperCase().slice(0, 4);
     bump(byCountry, countryKey, countryKey === 'BR' ? 'Brasil (BR)' : countryKey === 'AR' ? 'Argentina (AR)' : countryKey, isReplied, isClient, isHot);
+
+    // Si la IA reescribió el mensaje, se cuenta aparte: la versión B reescrita puede no ser corta
+    const baseVariant = String(p.messageVariant || 'sin dato');
+    const variantKey = p.messageVariant && p.messageRewritten ? `${baseVariant}+IA` : baseVariant;
+    const variantLabel = (baseVariant === 'A' ? 'Versión A' : baseVariant === 'B' ? 'Versión B' : baseVariant === 'GIFT' ? 'Con regalo (GIFT)' : baseVariant === 'sin dato' ? 'Sin dato' : `Versión ${baseVariant}`)
+      + (variantKey.endsWith('+IA') ? ' (reescrita por IA)' : '');
+    bump(byVariant, variantKey, variantLabel, isReplied, isClient, isHot);
+
+    const fuCount = Number(p.followUpCount) || 0;
+    if (fuCount >= 1) followUpFirst++;
+    if (fuCount >= 2) followUpSecond++;
+    if (fuCount >= 2 && isReplied) repliedAfterSecond++;
   }
 
   // Estadísticas de respuestas automáticas API de DMs en clientes
@@ -133,6 +149,8 @@ export function computeSetterAnalytics(db = {}) {
     byApproach: approaches,
     byNiche: niches,
     byCountry: countries,
+    byVariant: sortBuckets(byVariant),
+    followUps: { first: followUpFirst, second: followUpSecond, repliedAfterSecond },
     advisoryGuide: CONSULTATIVE_ADVISORY_GUIDE
   };
 }

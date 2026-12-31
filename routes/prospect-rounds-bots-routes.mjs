@@ -7,7 +7,7 @@ import { readAgencyDB, saveAgencyDB, computeClientEnabledPanels } from '../agenc
 import { mountFollowRoutes } from '../ig-follow-routes.mjs';
 import { watchChild } from '../child-watchdog.mjs';
 import { buildOutreachMessage, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
-import { localDay, isFollowUpDue, buildFollowUpMessage, personalizeProspectMessageWithAI } from '../prospect-messages.mjs';
+import { localDay, isFollowUpDue, buildFollowUpMessage, personalizeProspectMessageWithAI, outreachVariant } from '../prospect-messages.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { isControlEnabled } from '../system-controls.mjs';
 import { giftReady } from '../prospect-gift.mjs';
@@ -204,8 +204,8 @@ export function mountProspectRoundsBotsRoutes(app, deps) {
           if (p) {
             // Si durante el envío lo marcaste como respondido/cliente/descartado, no se pisa ese estado
             const sentAt = new Date().toISOString();
-            if (code === 0 && target.isFollowUp) Object.assign(p, { followUpSentAt: sentAt, followUpMessage: text, followUpCount: (Number(p.followUpCount) || 0) + 1, lastError: '' });
-            else if (code === 0) Object.assign(p, { ...(p.status === 'approved' ? { status: 'contacted' } : {}), contactedAt: sentAt, contactedWithGift: giftReady(target), channel: 'instagram', sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
+            if (code === 0 && target.isFollowUp) Object.assign(p, { followUpSentAt: sentAt, followUpMessage: text, followUpMessages: [...(Array.isArray(p.followUpMessages) ? p.followUpMessages : (p.followUpMessage ? [p.followUpMessage] : [])), text].slice(-2), followUpCount: (Number(p.followUpCount) || 0) + 1, lastError: '' });
+            else if (code === 0) Object.assign(p, { ...(p.status === 'approved' ? { status: 'contacted' } : {}), contactedAt: sentAt, contactedWithGift: giftReady(target), messageVariant: outreachVariant(target), messageRewritten: !verbatim, channel: 'instagram', sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
             else p.lastError = `El envío falló: ${lastLine.slice(0, 220) || `código ${code}`}`;
             saveAgencyDB(fresh);
           }

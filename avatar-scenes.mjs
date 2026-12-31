@@ -302,6 +302,20 @@ export function moodInstruction(md) {
 export const AVATAR_REF_LINE = 'Animá la escena a partir de la imagen adjunta, manteniendo con fidelidad el aspecto del sujeto, el estilo visual y una expresión natural y cercana.';
 export const AVATAR_FAITHFUL_LOOK_LINE = 'Fidelidad visual: mantené la apariencia exacta de la imagen adjunta, sin agregar ni inventar nada que no esté ahí y sin espejar ni invertir horizontalmente la imagen. Conservá tal cual el nivel exacto de vello facial (si está afeitado o con sombra mínima, dejalo así: no agregues, no oscurezcas ni engroses barba ni bigote; si tiene barba, conservá exactamente la misma), la forma de la cara, las cejas, los ojos, el tono de piel, la edad aparente y el mismo corte, color y largo de pelo. No agregues anteojos, gorras, cadenas, accesorios, marcas ni detalles nuevos.';
 export const AVATAR_WARDROBE_LINE = 'Vestimenta: el único cambio respecto a la imagen adjunta es la prenda superior, que lleva siempre una remera blanca lisa de manga corta, cuello redondo, sin logos, estampas ni textos en la tela, prolija y bien puesta. Sin prendas encima ni accesorios llamativos, conservando el mismo peinado y aspecto natural de la imagen adjunta. Mantiene esta misma remera blanca durante todo el video para que los clips se puedan unir con continuidad.';
+/** Prenda fija del cliente (`avatarConfig.fixedOutfit`): vacía o «remera blanca» = la remera blanca de siempre. */
+export function normalizeFixedOutfit(outfit = '') {
+  return String(outfit || '').replace(/[\r\n"«»<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+export function isWhiteShirtOutfit(outfit = '') {
+  const o = normalizeFixedOutfit(outfit).toLowerCase();
+  return !o || /^(una )?remera blanca( lisa)?( de manga corta)?$/.test(o);
+}
+/** Línea de vestimenta para una prenda fija: misma regla que la remera blanca, con la prenda que eligió el cliente. */
+export function wardrobeLineFor(outfit = '') {
+  if (isWhiteShirtOutfit(outfit)) return AVATAR_WARDROBE_LINE;
+  const o = normalizeFixedOutfit(outfit);
+  return `Vestimenta: el único cambio respecto a la imagen adjunta es la ropa de arriba, que lleva siempre ${o}, sin logos, estampas ni textos en la tela, prolija y bien puesta. Sin accesorios llamativos, conservando el mismo peinado y aspecto natural de la imagen adjunta. Mantiene esta misma vestimenta (${o}) durante todo el video para que los clips se puedan unir con continuidad.`;
+}
 export const AVATAR_KEEP_OUTFIT_LINE = 'Vestimenta: mantiene la misma ropa, colores y accesorios que se ven en la imagen adjunta durante todo el video, sin cambios ni agregados, para dar continuidad con los demás clips.';
 export const AVATAR_NO_TEXT_LINE = 'Imagen completamente limpia y sin texto: no agregues subtítulos, leyendas, palabras escritas, letras, rótulos, carteles, marcas de agua ni ningún texto superpuesto en ningún momento del video (ni siquiera las palabras que se pronuncian). Todo lo hablado va únicamente en el audio, nunca escrito en pantalla.';
 export const AVATAR_FRAMING_LINE = 'Encuadre fijo y parejo: plano medio corto (desde la altura de los pectorales/abajo del pecho hasta dejar un margen chico de 8 a 10% arriba de la cabeza), persona centrada, hombros ocupando cerca del 70% del ancho, cabeza ocupando alrededor de un tercio del alto y ojos en el tercio superior. Cámara fija a la altura de los ojos, sin acercarse ni alejarse durante todo el video.';
@@ -311,7 +325,7 @@ export const AVATAR_CLONE_FRAMING_LINE = 'Encuadre exacto y fijo: cámara a la a
  * Prompt para clip reutilizable de presencia silenciosa (~10 s, boca cerrada):
  * ideal como plano base mientras corre texto en pantalla o voz en off.
  */
-export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar', keepPhoto = false, keepOutfit = false, position = 'bottom' } = {}) {
+export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look = 'avatar', keepPhoto = false, keepOutfit = false, position = 'bottom', outfit = '' } = {}) {
   void language;
   void look;
   const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
@@ -325,7 +339,7 @@ export function buildSilentPresencePrompt({ angle = '', language = 'es-AR', look
     AVATAR_REF_LINE,
     AVATAR_FAITHFUL_LOOK_LINE,
     AVATAR_NO_TEXT_LINE,
-    (keepPhoto || keepOutfit) ? AVATAR_KEEP_OUTFIT_LINE : AVATAR_WARDROBE_LINE,
+    (keepPhoto || keepOutfit) ? AVATAR_KEEP_OUTFIT_LINE : wardrobeLineFor(outfit),
     cam
       ? `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${angleInstruction(cam)}`
       : `Creá un video vertical 9:16 de aproximadamente 10 segundos. ${AVATAR_FRAMING_LINE}`,

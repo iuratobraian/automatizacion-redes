@@ -363,17 +363,8 @@ export function mountAutomationSchedulers(app, deps) {
         }
         return null;
       },
-      uploadImageFn: async (buffer, filename) => {
-        const dataUri = `data:image/png;base64,${buffer.toString('base64')}`;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const cld = await uploadBase64ToCloudinary(dataUri, filename);
-            if (cld?.url) return cld.url;
-          } catch {}
-        }
-        const saved = saveRawClientUploadFile(clientId, filename, buffer);
-        return saved?.url || '';
-      }
+      // Primero el disco (y de ahí al respaldo de Google Drive): solo en Cloudinary se perdía si la cuenta se bloqueaba.
+      uploadImageFn: async (buffer, filename) => saveRawClientUploadFile(clientId, filename, buffer)?.url || ''
     });
 
     // Auto-Carruseles desde carpetas de fotos propias del cliente (ventana 14:00–15:00, solo modo Material → Fábrica)

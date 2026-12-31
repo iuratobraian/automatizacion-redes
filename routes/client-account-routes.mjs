@@ -7,6 +7,7 @@ import {
   sanitizeClientForPublic
 } from '../agency-manager.mjs';
 import { discoveryConfig, discoverProfile } from '../meta-business-discovery.mjs';
+import { mountReferralRoutes } from '../karen-agency-vercel/api/_shared/referrals.mjs';
 
 export function mountClientAccountRoutes(app, deps) {
   const {
@@ -51,6 +52,7 @@ export function mountClientAccountRoutes(app, deps) {
         const quote = {
           id: `quo_${Date.now().toString(36)}`,
           businessName: payload.businessName,
+          ...(payload.referralCode ? { referralCode: String(payload.referralCode).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) } : {}),
           email: payload.email,
           igHandle: payload.igHandle || '',
           pricing,
@@ -76,6 +78,9 @@ export function mountClientAccountRoutes(app, deps) {
       res.status(500).json({ success: false, error: err.message });
     }
   });
+
+  // Referidos: código del cliente y a quiénes trajo (misma lógica que la nube, _shared/referrals.mjs)
+  mountReferralRoutes(app, { readDB: readAgencyDB, tokenFromReq: req => getClientTokenFromReq(req) });
 
   // ── 2. CLIENT AUTH & PANEL ─────────────────────────────────────────────
   app.post('/api/agency/auth/login', (req, res) => {
