@@ -36,15 +36,18 @@ export function stampChangedItems(prevDb, nextDb, nowIso = new Date().toISOStrin
     for (const key of STAMPED_LISTS) {
       if (!Array.isArray(client[key]) || !Array.isArray(prevClient[key])) continue;
       const prevById = new Map(prevClient[key].filter(x => x?.id).map(x => [x.id, x]));
-      for (const item of client[key]) {
-        if (!item || typeof item !== 'object' || !item.id) continue;
+      client[key].forEach((item, idx) => {
+        if (!item || typeof item !== 'object' || !item.id) return;
         const before = prevById.get(item.id);
-        if (!before || before === item) continue;
-        if ((item.updatedAt || '') !== (before.updatedAt || '')) continue; // ya trae su fecha
-        if (fingerprint(item) === fingerprint(before)) continue;
+        if (!before || before === item) return;
+        // Copia VIEJA (un proceso leyó la base hace rato y la guarda entera): no pisa lo más nuevo del disco.
+        // 31-dic: así volvían a «programado» los reels feos ya descartados. Misma regla que la sync entre PCs.
+        if ((item.updatedAt || '') < (before.updatedAt || '')) { client[key][idx] = before; return; }
+        if ((item.updatedAt || '') !== (before.updatedAt || '')) return; // ya trae su fecha
+        if (fingerprint(item) === fingerprint(before)) return;
         item.updatedAt = nowIso;
         stamped++;
-      }
+      });
     }
   }
   return stamped;

@@ -29,6 +29,14 @@ test('no sella lo que no cambió, lo nuevo, ni lo que ya trae otra fecha', () =>
   assert.equal(next.clients[0].uploads[2].updatedAt, undefined);
 });
 
+test('una copia vieja guardada entera no pisa lo más nuevo del disco (descartado vuelve a programado)', () => {
+  const stale = { id: 'up_1', status: 'scheduled', updatedAt: '2026-12-30T23:00:00Z' };
+  const onDisk = { id: 'up_1', status: 'discarded', updatedAt: '2026-12-31T01:52:00Z' };
+  const next = db([{ ...stale }]);
+  stampChangedItems(db([onDisk]), next, NOW);
+  assert.equal(next.clients[0].uploads[0].status, 'discarded');
+});
+
 test('stableStringify ignora el orden de las claves', () => {
   assert.equal(stableStringify({ b: 1, a: [1, { d: 2, c: 3 }] }), stableStringify({ a: [1, { c: 3, d: 2 }], b: 1 }));
 });
