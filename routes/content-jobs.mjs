@@ -31,7 +31,11 @@ export function mountContentJobs(app, deps) {
     const sameClient = pending.filter(i => i.clientId === first.clientId && i.kind === first.kind && Boolean(i.adReel) === Boolean(first.adReel));
     const group = sameClient.slice(0, maxPer);
     // Los clips de una misma campaña (Meta AI) entran juntos en la tanda para unirse en un solo reel
-    const groupIdOf = it => (client.uploads || []).find(u => u.id === it.uploadId)?.groupId || '';
+    // Solo es campaña si el clip trae su número (Meta AI, anuncios, pruebas). La carpeta «Stock Fábrica» o una carpeta
+    // común NO: antes se juntaban TODOS sus videos en una tanda y la Fábrica los pegaba en un único reel larguísimo que
+    // pasaba el tiempo y fallaba (31-dic: 29 reels de TradeShare en una tanda).
+    const campaignOf = up => (up?.groupId && Number.isInteger(up.clipIndex) ? up.groupId : '');
+    const groupIdOf = it => campaignOf((client.uploads || []).find(u => u.id === it.uploadId));
     const campaignIds = new Set(group.map(groupIdOf).filter(Boolean));
     for (const it of sameClient) if (!group.includes(it) && campaignIds.has(groupIdOf(it))) group.push(it);
     const videos = [];
@@ -59,7 +63,7 @@ export function mountContentJobs(app, deps) {
       // it.idea: guion que ya viene escrito (🔥 Virales o fábrica orgánica); si no, lo que Gemini vio antes del video
       // Un guion con texto de relleno ("...", "primera frase gancho") no se reutiliza: se vuelve a pedir
       const cachedIdea = [it.idea, allowReuseAvatar ? null : up.geminiIdea].find(isUsableIdea) || null;
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : (up.groupId || ''), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : campaignOf(up), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
       items.push(it);
     }
     // Un video guardado en la PC que no está en el disco (lo bajó la otra PC) hacía fallar la tanda ENTERA en la Fábrica
