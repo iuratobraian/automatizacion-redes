@@ -39,6 +39,8 @@ async function makePreview(file, video) {
   return out;
 }
 const CLOUD_URL_RE = /^https:\/\/res\.cloudinary\.com\//i;
+// Copias válidas del espejo: Cloudinary o la carpeta pública de Google Drive (con Cloudinary apagado)
+const MIRROR_URL_RE = /^https:\/\/(res\.cloudinary\.com|lh3\.googleusercontent\.com|drive\.usercontent\.google\.com)\//i;
 
 // ── Espejo en Google Drive (con CLOUDINARY_DISABLED=1): carpeta pública «Espejo del panel» de la agencia ──────────
 function readCloudToken() {
@@ -139,7 +141,7 @@ export function mergeMediaMirror(a, b, referenced = null) {
   const out = {};
   for (const src of [a, b]) {
     for (const [k, v] of Object.entries(src && typeof src === 'object' ? src : {})) {
-      if (!v || !CLOUD_URL_RE.test(String(v.url || ''))) continue;
+      if (!v || !MIRROR_URL_RE.test(String(v.url || ''))) continue;
       const better = !out[k] || (v.preview && !out[k].preview) || (Boolean(v.preview) === Boolean(out[k].preview) && String(v.at || '') > String(out[k].at || ''));
       if (better) out[k] = { url: v.url, at: String(v.at || ''), ...(v.preview ? { preview: true } : {}) };
     }

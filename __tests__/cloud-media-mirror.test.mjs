@@ -80,3 +80,12 @@ test('deniedMirrorClouds marca la cuenta que responde 401', async () => {
   const fake = async url => ({ status: url.includes('/bloqueada/') ? 401 : 200 });
   assert.deepEqual([...await deniedMirrorClouds(mirror, fake)], ['bloqueada']);
 });
+
+test('mergeMediaMirror conserva las copias de Google Drive (antes se borraban en cada sincronización)', () => {
+  const drive = { url: 'https://lh3.googleusercontent.com/d/abc123=w1200', at: '2026-12-31T01:00:00.000Z', preview: true };
+  const video = { url: 'https://drive.usercontent.google.com/download?id=xyz&export=download', at: '2026-12-31T01:00:00.000Z', preview: true };
+  const out = mergeMediaMirror({ '/agency-uploads/c1/a.png': drive }, { '/agency-uploads/c1/b.mp4': video, '/agency-uploads/c1/x.png': { url: 'https://evil.example.com/x.png', at: '2026-12-31' } });
+  assert.deepEqual(out['/agency-uploads/c1/a.png'], drive);
+  assert.deepEqual(out['/agency-uploads/c1/b.mp4'], video);
+  assert.equal(out['/agency-uploads/c1/x.png'], undefined);
+});
