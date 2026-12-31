@@ -10,6 +10,7 @@
  * - Cadena multi-IA resiliente: Gemini (principal) -> OpenAI -> Groq -> Pollinations.
  */
 import { detectUnverifiedClaims } from './claims-check.mjs';
+import { normalizeBusinessInfo, newerBusinessInfo } from './business-info.mjs';
 
 export const BIBLE_VERSION = '1.0';
 
@@ -216,6 +217,8 @@ export function normalizeNicheDossier(raw = {}, { niche = '', preserveExisting =
     },
     recurringSeries,
     contentMixTargets,
+    // Datos de contacto del negocio (Panel Cliente → «Datos de tu negocio»): ver business-info.mjs
+    business: normalizeBusinessInfo(newerBusinessInfo(base.business, prev.business)),
     sources: cleanStringList(base.sources ?? prev.sources, { maxItems: 10, maxLen: 80 }),
     clientCompletedAt: base.clientCompletedAt || prev.clientCompletedAt || '',
     researchedAt: base.researchedAt || prev.researchedAt || '',
@@ -228,6 +231,10 @@ export function normalizeNicheDossier(raw = {}, { niche = '', preserveExisting =
 export function mergeClientSelfProfileIntoDossier(existingDossier = {}, clientInput = {}, niche = '') {
   const prev = normalizeNicheDossier(existingDossier, { niche });
   const c = clientInput && typeof clientInput === 'object' ? clientInput : {};
+  // Tarjeta «Datos de tu negocio» sola: no se tocan las respuestas de la ficha (si no, se borraban sus hechos)
+  if (c.business && typeof c.business === 'object' && Object.keys(c).every(k => k === 'business')) {
+    return normalizeNicheDossier({ ...prev, business: normalizeBusinessInfo(c.business, prev.business) }, { niche });
+  }
 
   const freq = cleanStringList(c.frequentQuestions);
   const pains = cleanStringList(c.painPoints);
@@ -264,6 +271,8 @@ export function mergeClientSelfProfileIntoDossier(existingDossier = {}, clientIn
       ...prev.voiceAndLimits,
       neverSay: [...neverSay, ...(prev.voiceAndLimits?.neverSay || [])]
     },
+    // «Datos de tu negocio»: solo se reemplazan si el Panel los mandó (la ficha de preguntas no los trae)
+    business: c.business && typeof c.business === 'object' ? normalizeBusinessInfo(c.business, prev.business) : prev.business,
     sources: ['Cliente (portal)', ...(prev.sources || [])],
     clientCompletedAt: new Date().toISOString()
   }, { niche });

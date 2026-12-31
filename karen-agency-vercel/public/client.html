@@ -823,6 +823,23 @@
 
             <div id="uploadLivePreviewGrid" class="up-preview-grid hidden"></div>
 
+            <div id="upContentPurposeWrap" class="hidden" style="margin-top:14px;">
+              <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:600;color:var(--ks-text);">
+                ¿Para qué es este video?
+                <select id="upContentPurpose">
+                  <option value="auto">✨ Que lo decida el equipo</option>
+                  <option value="info_negocio">📍 Mostrar el negocio (dirección, horarios, cómo llegar)</option>
+                  <option value="oferta">🏷️ Una oferta o promo</option>
+                  <option value="producto">🛍️ Un producto o servicio</option>
+                  <option value="educativo">💡 Un consejo o explicación</option>
+                  <option value="detras_escena">🎬 Detrás de escena / el día a día</option>
+                  <option value="testimonio">⭐ Un cliente contento o un resultado</option>
+                  <option value="entretenimiento">😄 Algo divertido o una tendencia</option>
+                </select>
+              </label>
+              <small style="display:block;margin-top:6px;font-size:11.5px;color:var(--text-muted);">Así sabemos si el reel lleva la dirección, el horario o la oferta, o si va sin datos.</small>
+            </div>
+
             <input id="uploadNotes" placeholder="Indicaciones opcionales para el equipo (ej: destacar promo del viernes)..." style="margin-top:14px; font-size:12.5px;" />
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--ks-text);cursor:pointer;">
               <input id="clientAutoCreateReelCheck" type="checkbox" checked /> 🎬 Quiero un reel con cada video que suba
@@ -1819,6 +1836,7 @@
 
     function openClientUploadWizard(opts) {
       if (!$('clientUploadDialog')) return;
+      if ($('upContentPurpose')) $('upContentPurpose').value = 'auto';
       prepareAdPurposeBox(opts && opts.ads === true);
       if ($('uploadLivePreviewGrid')) {
         $('uploadLivePreviewGrid').innerHTML = '';
@@ -4268,6 +4286,7 @@
       const groupId = extraMeta.groupId || '';
       const groupName = extraMeta.groupName || '';
       const isAd = clientData?.adReels?.enabled === true && Boolean($('upAdPurpose')?.checked);
+      const contentPurpose = $('upContentPurpose')?.value || 'auto';
 
       $('uploadProgressWrap').classList.remove('hidden');
       $('uploadProgressBar').style.width = '10%';
@@ -4299,7 +4318,7 @@
               groupId: groupId || null, groupName: groupName || null,
               isUrgent, requestedPublishDate: requestedPublishDate || null,
               autoCreateReel: isAd ? false : $('clientAutoCreateReelCheck')?.checked !== false,
-              ...(isAd ? { purpose: 'ads' } : {}),
+              ...(isAd ? { purpose: 'ads' } : { contentPurpose }),
               ...payload
             })
           }).then(r => r.json()).catch(() => ({ success: false, error: 'Sin conexión con el servidor.' }));
@@ -4343,6 +4362,7 @@
           xhr.setRequestHeader('X-Media-Type', file.type || 'application/octet-stream');
           xhr.setRequestHeader('X-Auto-Create-Reel', (isAd || $('clientAutoCreateReelCheck')?.checked === false) ? '0' : '1');
           if (isAd) xhr.setRequestHeader('X-Purpose', 'ads');
+          else xhr.setRequestHeader('X-Content-Purpose', contentPurpose);
           if (groupId) xhr.setRequestHeader('X-Group-Id', groupId);
           if (groupName) xhr.setRequestHeader('X-Group-Name', encodeURIComponent(groupName));
           if (isUrgent) xhr.setRequestHeader('X-Urgent', '1');
@@ -4387,7 +4407,7 @@
             type: file.type.startsWith('video') ? 'video' : 'image',
             groupId: groupId || null, groupName: groupName || null,
             isUrgent, requestedPublishDate: requestedPublishDate || null,
-            ...(isAd ? { purpose: 'ads', autoCreateReel: false } : {})
+            ...(isAd ? { purpose: 'ads', autoCreateReel: false } : { contentPurpose })
           })
         }).then(r => r.json());
         if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
@@ -4411,6 +4431,7 @@
 
     window.selectUploadFormat = (fmt) => {
       if ($('upTargetFormat')) $('upTargetFormat').value = fmt;
+      $('upContentPurposeWrap')?.classList.toggle('hidden', fmt !== 'reel' && fmt !== 'story');
       if (fmt === 'feed') {
         goUploadStep(2);
         return;
@@ -4424,6 +4445,7 @@
     };
 
     window.selectFeedKind = (kind) => {
+      $('upContentPurposeWrap')?.classList.add('hidden');
       if ($('upFeedKind')) $('upFeedKind').value = kind;
       const isCarousel = kind === 'carousel';
       if ($('uploadGroupCheck')) $('uploadGroupCheck').checked = isCarousel;
@@ -4635,6 +4657,7 @@
 
     if ($('openClientUploadBtn') && $('clientUploadDialog')) {
       $('openClientUploadBtn').onclick = () => {
+        if ($('upContentPurpose')) $('upContentPurpose').value = 'auto';
         prepareAdPurposeBox(false);
         if ($('uploadLivePreviewGrid')) {
           $('uploadLivePreviewGrid').innerHTML = '';

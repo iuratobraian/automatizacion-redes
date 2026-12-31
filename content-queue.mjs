@@ -69,7 +69,7 @@ export function createContentQueue(filePath) {
     },
 
     /** force: permite volver a encolar un video ya procesado (para rehacerlo); nunca duplica uno activo. */
-    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0, idea = null, isFactoryAvatarReel = false, adReel = false }) {
+    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0, idea = null, isFactoryAvatarReel = false, adReel = false, segment = 0 }) {
       if (!clientId || !uploadId) return null;
       const state = read();
       const same = state.items.filter(i => i.uploadId === uploadId && i.status !== 'cancelled');
@@ -89,6 +89,8 @@ export function createContentQueue(filePath) {
         ...(adReel ? { adReel: true } : {}),
         // Guion ya escrito (ej. desde 🔥 Virales o fábrica orgánica): la Fábrica lo usa en vez de pedirle uno a Gemini
         ...(idea && typeof idea === 'object' ? { idea } : {}),
+        // Otro tramo del mismo video largo (1, 2…): el video ya está «usado» por el reel anterior y eso está bien
+        ...(Number(segment) > 0 ? { segment: Math.round(Number(segment)) } : {}),
         createdAt: new Date().toISOString()
       };
       state.items.push(item);

@@ -137,7 +137,7 @@ try {
     isFactoryAvatarReel: Boolean(job.isFactoryAvatarReel),
     slots: job.slots || [],
     storySlots: job.storySlots || [],
-    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url), idea: v.idea || null, groupId: v.groupId || '', clipIndex: Number(v.clipIndex) || 0 })),
+    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url), idea: v.idea || null, endCard: v.endCard || null, groupId: v.groupId || '', clipIndex: Number(v.clipIndex) || 0 })),
     preferTemplates: Array.isArray(job.preferTemplates) ? job.preferTemplates : [],
     avoidTemplates: Array.isArray(job.avoidTemplates) ? job.avoidTemplates : []
   };
@@ -220,6 +220,7 @@ try {
         }
         applyFullScript(main, ideas[0]);
       }
+      if (c.videos[members[0]]?.endCard) main.businessEndCard = c.videos[members[0]].endCard;
       main._members = members;
       main._merged = true;
       st.rows = st.rows.filter((r, k) => k === mainIdx || !members.includes(Number(r.cfg?.video)));
@@ -228,6 +229,8 @@ try {
     st.rows.forEach((row, i) => {
       if (row._merged) return;
       const vIdx = Number(row.cfg?.video ?? i);
+      // Placa final con los datos del negocio (solo en los reels que la necesitan: ver business-info.mjs)
+      if (c.videos[vIdx]?.endCard) row.businessEndCard = c.videos[vIdx].endCard;
       const idea = c.videos[vIdx]?.idea;
       if (!idea) return;
       if (idea.hook) row.hook = idea.hook;

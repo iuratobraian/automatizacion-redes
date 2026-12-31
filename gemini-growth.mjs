@@ -25,6 +25,7 @@ import {
 import { callFreeLlmApi, isTextOnlyGeminiParts } from './llm-router.mjs';
 import { geminiTextModels, shouldTryNextModel, isRetiredModelError, isModelRetired, markModelRetired } from './gemini-models.mjs';
 import { getRecentLearnedRules } from './agency-ai-bible.mjs';
+import { businessBriefForPrompt, normalizeContentPurpose, reelsForDuration } from './karen-agency-vercel/api/_shared/business-info.mjs';
 import { DEFAULT_EVOLUTION_PATH, ruleSimilarity } from './evolution-memory.mjs';
 import {
   HOOK_FORMULAS, pickBestHook, cleanAiTextEs, captionPreview, withCaptionFirstLine, closesTheLoop
@@ -178,6 +179,8 @@ function clientBrief(client = {}) {
     client.brandTone ? `Tono: ${client.brandTone}` : '',
     client.targetAudience ? `Público: ${client.targetAudience}` : '',
     client.city || client.location ? `Ubicación: ${client.city || client.location}` : '',
+    // Instrucciones que el equipo cargó para esta cuenta (antes no llegaban al guion de los videos)
+    client.aiContentBrief ? `Instrucciones de la cuenta (respetalas): ${clip(client.aiContentBrief, 500)}` : '',
     dossier ? `Dossier del nicho:\n${dossier}` : ''
   ].filter(Boolean).join('\n');
 }
@@ -188,7 +191,13 @@ export function insightsBrief(insights) {
 }
 
 // ── 1. Gemini ve el video y escribe el guion ────────────────────
-export function buildVideoPrompt({ client, notes = '', insights = null, format = 'reel' }) {
+export function buildVideoPrompt({ client, notes = '', insights = null, format = 'reel', purpose = 'auto', duration = 0, now = new Date() }) {
+  const contentPurpose = normalizeContentPurpose(purpose);
+  // Un video largo da varios reels (uno por tramo bueno); las historias son cortas: una sola
+  const reels = format === 'story' ? 1 : reelsForDuration(duration);
+  const segmentsRule = reels > 1
+    ? `\n- El video dura ${Math.round(duration)} s: además del tramo principal (bestStart/bestEnd), elegí ${reels - 1} tramo(s) MÁS en "moreSegments", cada uno de 8 a 15 segundos seguidos, de momentos distintos que no se pisen entre sí ni con el principal, ordenados del mejor al peor. Cada tramo es un reel aparte: su propio gancho (hook, máx. 70 caracteres), sus frases (messages, 2 a 5), su reveal, su cta, su caption y su purpose, sobre lo que pasa en ESE tramo y sin repetir los textos de los otros. Si no hay ${reels - 1} tramos buenos, poné solo los que valgan la pena (o ninguno).`
+    : '';
   const learnedRules = client?.niche ? getRecentLearnedRules({ niche: client.niche, limit: 4 }) : [];
   const learnedBrief = learnedRules.length
     ? `Aprendizaje vivo de la agencia en este rubro (aplicalo):\n- ${learnedRules.join('\n- ')}`
@@ -201,6 +210,7 @@ export function buildVideoPrompt({ client, notes = '', insights = null, format =
 Mirá y escuchá el video adjunto (material crudo del cliente) y escribí UN ${format === 'story' ? 'texto para historia' : 'reel'} de alta retención que hable de lo que realmente se ve.
 
 ${clientBrief(client)}
+${businessBriefForPrompt(client?.nicheDossier?.business || null, { purpose: contentPurpose, now })}
 ${notes ? `Nota del cliente sobre este video: ${clip(notes, 300)}` : ''}
 ${insightsBrief(insights)}
 ${learnedBrief}
@@ -220,7 +230,7 @@ Reglas:
 - Prohibido inventar cifras, precios, porcentajes, testimonios, premios o resultados que no se vean o escuchen en el video ni estén en la nota.
 - Prohibido contenido vacío o motivacional genérico.
 - Objetivo: retención hasta el final, guardados, compartidos y consultas reales.
-- Si el video tiene partes flojas (negro, borroso, tiempos muertos), elegí el mejor tramo continuo de 5 a 15 segundos.
+- Si el video tiene partes flojas (negro, borroso, tiempos muertos) o dura más de 30 segundos, elegí el mejor tramo continuo de 5 a 15 segundos (bestStart/bestEnd).${segmentsRule}
 - Estructura de retención: HOOK → PUENTE (bridge) → PROBLEMA (problem) → DESARROLLO (development) → ENTREGA (delivery: método o solución real aplicable en pantalla) → CTA.
 - captionFirstLine: la primera línea de la caption, máx. 120 caracteres: la palabra clave del rubro + la promesa concreta (es lo único que se ve antes del "… más").
 - La caption (sin repetir la primera línea) complementa con pasos accionables y CTA coherente. Incluí palabras clave SEO que la gente buscaría.
@@ -234,7 +244,7 @@ Reglas:
 - visualStyle: elegí el estilo visual que mejor potencia lo que se ve ("impacto-viral" | "editorial-lujo" | "canva-dinamico" | "educativo-estructurado" | "cine-storytelling" | "tech-futuro" | "limpio-organico").
 
 Respondé SOLO este JSON:
-{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","archetype":"educativo|comercial|emocional|polemico|entretenimiento|autoridad","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","bridge":"giro de curiosidad o descarte de excusa típica","development":"desarrollo práctico","delivery":"solución o método concreto aplicable","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hookOptions":[{"formula":"","text":"","short":""},{"formula":"","text":"","short":""},{"formula":"","text":"","short":""}],"speaksOnCamera":false,"hook":"","stake":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","captionFirstLine":"","caption":"","hashtags":"#a #b","regalo":"","palabraClave":"","reason":"por qué este enfoque puede crecer la cuenta"}`;
+{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","archetype":"educativo|comercial|emocional|polemico|entretenimiento|autoridad","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","bridge":"giro de curiosidad o descarte de excusa típica","development":"desarrollo práctico","delivery":"solución o método concreto aplicable","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hookOptions":[{"formula":"","text":"","short":""},{"formula":"","text":"","short":""},{"formula":"","text":"","short":""}],"speaksOnCamera":false,"hook":"","stake":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","captionFirstLine":"","caption":"","hashtags":"#a #b","regalo":"","palabraClave":"","reason":"por qué este enfoque puede crecer la cuenta","purpose":"${contentPurpose === 'auto' ? 'info_negocio|oferta|producto|educativo|detras_escena|testimonio|entretenimiento' : contentPurpose}"${reels > 1 ? ',"moreSegments":[{"bestStart":0,"bestEnd":0,"hook":"","messages":["",""],"reveal":"","cta":"","caption":"","purpose":""}]' : ''}}`;
 }
 
 /**
@@ -289,7 +299,7 @@ export function normalizeVideoIdea(raw = {}, { duration = 0, keywords = [] } = {
   }
   if (end && end - start < 5) end = 0; // tramo de menos de 5 s: se usa el video entero (un reel más corto no funciona)
   const hashtags = clip(raw.hashtags, 300).split(/\s+/).filter(h => /^#[\p{L}\p{N}_]+$/u.test(h)).slice(0, 8).join(' ');
-  return {
+  const idea = {
     description: clip(raw.description, 300),
     usable: raw.usable !== false,
     trimStart: end ? Number(start.toFixed(2)) : null,
@@ -321,13 +331,62 @@ export function normalizeVideoIdea(raw = {}, { duration = 0, keywords = [] } = {
     stake,
     loopClosed: closesTheLoop(raw.hook, `${raw.reveal || ''} ${raw.cta || ''}`),
     captionFits: captionPreview(raw.caption, { keywords }).fits,
-    copyFlags: [...copyFlags].slice(0, 6)
+    copyFlags: [...copyFlags].slice(0, 6),
+    // Para qué sirve el video (si el cliente no lo eligió, lo elige Gemini): decide si el reel lleva datos del negocio
+    purpose: normalizeContentPurpose(raw.purpose) === 'auto' ? '' : normalizeContentPurpose(raw.purpose)
   };
+  idea.segments = normalizeExtraSegments(raw.moreSegments, idea, { duration, tidy });
+  return idea;
 }
 
-export async function analyzeClientVideo({ apiKey, filePath, client, notes = '', insights = null, format = 'reel', duration = 0, fetchImpl }) {
+/**
+ * Tramos extra de un video largo: cada uno es el guion de OTRO reel con el mismo video recortado en otro momento.
+ * Se descartan los de menos de 5 s, los que se salen del video, los que se pisan con el principal u otro tramo
+ * y los que no traen un gancho real. Máximo 4 (5 reels en total).
+ */
+function normalizeExtraSegments(list, main, { duration = 0, tidy = v => String(v ?? '') } = {}) {
+  if (!Array.isArray(list) || !list.length) return [];
+  const taken = main.trimEnd ? [[main.trimStart || 0, main.trimEnd]] : [];
+  if (!taken.length) return []; // sin tramo principal el primer reel ya usa el video entero
+  const overlaps = (a, b) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > 0.5;
+  const out = [];
+  for (const sg of list) {
+    if (!sg || typeof sg !== 'object' || out.length >= 4) continue;
+    let start = Math.max(0, Number(sg.bestStart) || 0);
+    let end = Number(sg.bestEnd) || 0;
+    if (duration > 0) end = Math.min(end, duration);
+    if (!(end - start >= 5) || end - start > 25) continue;
+    if (taken.some(t => overlaps(t, [start, end]))) continue;
+    const hook = clip(noEmoji(tidy(real(sg.hook))), 90);
+    if (!hook) continue;
+    taken.push([start, end]);
+    out.push({
+      ...main,
+      hook,
+      hook2: '',
+      stake: '',
+      hookOptions: [],
+      hookFormula: '',
+      hookScore: null,
+      hookSpoken: '',
+      messages: (Array.isArray(sg.messages) ? sg.messages : []).filter(m => !isPlaceholderText(m)).map(m => clip(noEmoji(tidy(m)), 60)).filter(Boolean).slice(0, 6),
+      reveal: clip(noEmoji(tidy(real(sg.reveal))), 120) || main.reveal,
+      cta: clip(noEmoji(tidy(real(sg.cta))), 80) || main.cta,
+      caption: String(tidy(real(sg.caption)) || '').replace(/[ \t]+/g, ' ').trim().slice(0, 900) || main.caption,
+      // Cada tramo puede servir para otra cosa (el principal muestra la oferta, otro el día a día)
+      purpose: normalizeContentPurpose(sg.purpose) === 'auto' ? main.purpose : normalizeContentPurpose(sg.purpose),
+      trimStart: Number(start.toFixed(2)),
+      trimEnd: Number(end.toFixed(2)),
+      segment: out.length + 1,
+      segments: []
+    });
+  }
+  return out;
+}
+
+export async function analyzeClientVideo({ apiKey, filePath, client, notes = '', insights = null, format = 'reel', duration = 0, purpose = 'auto', now = new Date(), fetchImpl }) {
   const part = await videoPart(filePath);
-  const raw = await callGemini({ apiKey, fetchImpl, temperature: 0.8, parts: [part, { text: buildVideoPrompt({ client, notes, insights, format }) }] });
+  const raw = await callGemini({ apiKey, fetchImpl, temperature: 0.8, parts: [part, { text: buildVideoPrompt({ client, notes, insights, format, purpose, duration, now }) }] });
   const idea = normalizeVideoIdea(raw, { duration, keywords: [client?.niche].filter(Boolean) });
   if (!idea.hook) throw new Error('Gemini no escribió gancho');
   return idea;

@@ -736,6 +736,73 @@
     }
   }
 
+  function clientBusinessForm(c) {
+    const b = c?.nicheDossier?.business || {};
+    const offer = b.offer || {};
+    const attends = b.attendsPublic === true ? 'si' : b.attendsPublic === false ? 'no' : '';
+    const inp = (id, label, ph, v) => `<label class="ksc-dossier-field"><strong>${label}</strong><input id="${id}" placeholder="${ph}" value="${esc(v)}"></label>`;
+    const ta = (id, label, ph, v) => `<label class="ksc-dossier-field"><strong>${label}</strong><textarea id="${id}" rows="2" placeholder="${ph}">${esc(v)}</textarea></label>`;
+    const sel = (id, label, opts, v) => `<label class="ksc-dossier-field"><strong>${label}</strong><select id="${id}">${opts.map(o => `<option value="${o[0]}"${String(v || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>`;
+    return `<section class="ksc-card ksc-dossier-card">
+      <div>
+        <h3 class="ksc-card-title">Datos de tu negocio</h3>
+        <p class="ksc-card-desc">Los usamos en los reels que lo necesitan (por ejemplo los que muestran el local o una oferta). En un consejo o un video divertido no los ponemos.</p>
+      </div>
+      <div class="ksc-dossier-grid">
+        ${sel('kscBizKind', '¿Qué tipo de cuenta es?', [['', 'Elegí una opción'], ['local', 'Local comercial con atención al público'], ['marca_personal', 'Marca personal / Instagram personal'], ['domicilio', 'Servicio a domicilio'], ['online', 'Venta online / envíos']], b.kind)}
+        ${sel('kscBizAttends', '¿Atendés al público en un lugar?', [['', '—'], ['si', 'Sí'], ['no', 'No']], attends)}
+        ${inp('kscBizAddress', 'Dirección (solo si la gente puede ir)', 'Ej: Av. Rivadavia 1234, Caballito', b.address)}
+        ${inp('kscBizHours', 'Días y horarios', 'Ej: Lun a Sáb de 9 a 20', b.hours)}
+        ${inp('kscBizWhatsapp', 'WhatsApp o teléfono para consultas', 'Ej: 11 5555-5555', b.whatsapp)}
+        ${inp('kscBizZone', '¿A qué zona llegás? (si vas a domicilio o hacés envíos)', 'Ej: Zona oeste / envíos a todo el país', b.zone)}
+        ${ta('kscBizProducts', '¿Qué vendés? Productos o servicios estrella', 'Ej: Cortes, color y peinados de fiesta', b.products)}
+        ${inp('kscBizPayments', 'Medios de pago', 'Ej: Efectivo, transferencia, Mercado Pago, 3 cuotas', b.payments)}
+        ${ta('kscBizOffer', '¿Tenés una oferta esta semana?', 'Ej: 2x1 en lavado y brushing de lunes a miércoles', offer.text)}
+        <label class="ksc-dossier-field"><strong>¿Hasta cuándo vale la oferta?</strong><input type="date" id="kscBizOfferUntil" value="${esc(offer.until)}"><span class="ksc-muted">Si no ponés fecha, la usamos 7 días. Vencida, no se publica.</span></label>
+      </div>
+      <div class="ksc-dossier-foot">
+        <button type="button" class="ksc-btn-primary" data-k="saveBusiness">Guardar datos del negocio</button>
+        <span id="kscBizStatus" class="ksc-muted">${b.updatedAt ? '✅ Última actualización: ' + new Date(b.updatedAt).toLocaleDateString('es-AR') : ''}</span>
+      </div>
+    </section>`;
+  }
+  async function saveClientBusiness() {
+    const status = $id('kscBizStatus');
+    const tok = clientAuthToken();
+    if (!tok) return;
+    if (status) status.textContent = 'Guardando…';
+    const attends = $id('kscBizAttends')?.value || '';
+    const body = {
+      business: {
+        kind: $id('kscBizKind')?.value || '',
+        attendsPublic: attends === 'si' ? true : attends === 'no' ? false : null,
+        address: $id('kscBizAddress')?.value || '',
+        hours: $id('kscBizHours')?.value || '',
+        whatsapp: $id('kscBizWhatsapp')?.value || '',
+        zone: $id('kscBizZone')?.value || '',
+        products: $id('kscBizProducts')?.value || '',
+        payments: $id('kscBizPayments')?.value || '',
+        offer: {
+          text: $id('kscBizOffer')?.value || '',
+          until: $id('kscBizOfferUntil')?.value || ''
+        }
+      }
+    };
+    try {
+      const res = await fetch('/api/agency/client/dossier', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify(body)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'No se pudo guardar');
+      if (data() && json.dossier) data().nicheDossier = json.dossier;
+      if (status) status.textContent = '✅ ¡Guardado! Lo usamos en tus próximos reels.';
+    } catch (e) {
+      if (status) status.textContent = '❌ ' + (e.message || 'Error al guardar');
+    }
+  }
+
   // ── Cálculo de datos reales del cliente ──
   function computeStats(c) {
     const posts = Array.isArray(c?.posts) ? c.posts : [];
@@ -1281,6 +1348,7 @@
           </div>
         </div>
       </section>
+      ${clientBusinessForm(c)}
       ${clientDossierForm(c)}
     </div>`;
   }
@@ -1370,6 +1438,7 @@
     branding: () => askBranding(),
     openFicha: () => typeof window.openClientOnboardingModal === 'function' ? window.openClientOnboardingModal({ force: true }) : setTab('extras'),
     saveDossier: () => saveClientDossier(),
+    saveBusiness: () => saveClientBusiness(),
     noop: () => {}
   };
 

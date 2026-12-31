@@ -8,6 +8,7 @@ import { resolveReelTopic } from '../reel-scripts.mjs';
 import { DEFAULT_QUEUE_SETTINGS } from '../content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, isUsableIdea, recordQualityLessons } from '../gemini-growth.mjs';
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
+import { resolvePurpose, businessEndCard, withBusinessFooter, activeOffer, normalizeContentPurpose } from '../karen-agency-vercel/api/_shared/business-info.mjs';
 
 export function mountContentJobs(app, deps) {
   const {
@@ -15,6 +16,26 @@ export function mountContentJobs(app, deps) {
     probeDuration, nextReelPublishSlots, nextStoryPublishSlots, queueOrganizer, issueAdminToken,
     activeProcesses, appendLog, approvalStatus, contentQueueSettings, triggerAutoReelFromUploadedVideo
   } = deps;
+
+  /**
+   * Tramo siguiente de un video largo (idea.segments del video), o null. Una «oferta» no sigue si ya no va a estar
+   * vigente cuando se publique el próximo reel (el guion del tramo la vende y quedaría vencida).
+   */
+  function nextSegmentItem(client, item) {
+    if (!client || !item || item.adReel || item.isFactoryAvatarReel || (item.idea && !item.segment)) return null;
+    const up = (client.uploads || []).find(u => u.id === item.uploadId);
+    const segs = Array.isArray(up?.geminiIdea?.segments) ? up.geminiIdea.segments : [];
+    const next = Number(item.segment) || 0;
+    const seg = segs[next];
+    if (!seg || !isUsableIdea(seg)) return null;
+    const chosen = normalizeContentPurpose(up.contentPurpose);
+    const purpose = chosen !== 'auto' ? chosen : normalizeContentPurpose(seg.purpose);
+    if (purpose === 'oferta') {
+      const publishAt = nextReelPublishSlots(client, 1)[0];
+      if (!activeOffer(client.nicheDossier?.business || null, publishAt ? new Date(publishAt) : new Date()).text) return null;
+    }
+    return { clientId: client.id, uploadId: item.uploadId, kind: item.kind, idea: seg, segment: next + 1 };
+  }
 
   async function startContentJob(pending, cfg) {
     const runner = path.join(__dirname, 'fabrica-auto-render.mjs');
@@ -48,10 +69,13 @@ export function mountContentJobs(app, deps) {
       // (29-dic: varios "Ese video ya se usó" de Modo Vida venían de reinicios del puente en medio de la revisión)
       if (up && up.status === 'used' && !allowReuseAvatar && it.startedAt && up.usedAt && up.usedAt >= it.startedAt) {
         contentQueue.finish([it.id], { status: 'done', error: 'La tanda se cortó por un reinicio después de crear la pieza: quedó guardada para revisar.' });
+        // Video largo: el reinicio no corta la cadena de tramos
+        const nextSeg = nextSegmentItem(client, it);
+        if (nextSeg) contentQueue.enqueue({ ...nextSeg, force: true });
         continue;
       }
       // El material publicitario se puede volver a usar en otro anuncio
-      if (!up || up.status === 'trashed' || (up.status === 'used' && !allowReuseAvatar && !it.adReel)) {
+      if (!up || up.status === 'trashed' || (up.status === 'used' && !allowReuseAvatar && !it.adReel && !it.segment)) {
         contentQueue.finish([it.id], { status: 'failed', error: !up ? 'El video ya no existe.' : (up.status === 'trashed' ? 'El video está en la papelera.' : 'Ese video ya se usó.') });
         continue;
       }
@@ -63,7 +87,7 @@ export function mountContentJobs(app, deps) {
       // it.idea: guion que ya viene escrito (🔥 Virales o fábrica orgánica); si no, lo que Gemini vio antes del video
       // Un guion con texto de relleno ("...", "primera frase gancho") no se reutiliza: se vuelve a pedir
       const cachedIdea = [it.idea, allowReuseAvatar ? null : up.geminiIdea].find(isUsableIdea) || null;
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : campaignOf(up), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', purpose: up.contentPurpose || 'auto', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : campaignOf(up), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
       items.push(it);
     }
     // Un video guardado en la PC que no está en el disco (lo bajó la otra PC) hacía fallar la tanda ENTERA en la Fábrica
@@ -84,6 +108,7 @@ export function mountContentJobs(app, deps) {
     if (apiKey) {
       const dirs = getClientProfileMediaDirs(client);
       deps.contentJobRunning.phase = 'Gemini mirando los videos';
+      const publishAt = (first.kind === 'story' ? nextStoryPublishSlots(client, 1) : nextReelPublishSlots(client, 1))[0];
       for (const v of videos) {
         // Reel publicitario: el guion lo escribe el especialista en anuncios (en el primer clip); los demás clips no llevan guion propio
         if (v.idea || v.adReel) continue;
@@ -94,7 +119,9 @@ export function mountContentJobs(app, deps) {
           const duration = await probeDuration(copy.file);
           v.idea = await analyzeClientVideo({
             apiKey, filePath: copy.file, client, notes: v.notes, insights: client.growthInsights || null,
-            format: first.kind === 'story' ? 'story' : 'reel', duration
+            format: first.kind === 'story' ? 'story' : 'reel', duration, purpose: v.purpose,
+            // La oferta se mira a la fecha en que se va a publicar, no a la de hoy
+            now: publishAt ? new Date(publishAt) : new Date()
           });
           console.log(`[COLA] Gemini vio "${v.name}": ${v.idea.description.slice(0, 90)}`);
         } catch (e) {
@@ -109,7 +136,8 @@ export function mountContentJobs(app, deps) {
       if (fc) {
         for (const v of videos) {
           const up = (fc.uploads || []).find(u => u.id === v.id);
-          if (up && v.idea && !v.idea.viral) up.geminiIdea = v.idea;
+          // El guion de un tramo extra no pisa el del video (ahí están guardados los tramos que faltan)
+          if (up && v.idea && !v.idea.viral && !v.idea.segment) up.geminiIdea = v.idea;
         }
         saveAgencyDB(fresh);
       }
@@ -127,6 +155,23 @@ export function mountContentJobs(app, deps) {
       if (!videos.length) { deps.contentJobRunning = null; return; }
     }
 
+    // Datos del negocio según para qué es cada video: placa final (dirección, horario, WhatsApp) y pie de la caption.
+    // Se calcula al armar la tanda (no al analizar) para que una oferta vencida nunca salga en un guion guardado.
+    // La fecha que cuenta es la de publicación de cada pieza (una oferta que vence antes no sale en la placa ni en la caption).
+    const slots = nextReelPublishSlots(client, videos.length);
+    const storySlots = first.kind === 'reel' ? [] : nextStoryPublishSlots(client, videos.length);
+    const business = client.nicheDossier?.business || null;
+    if (business) {
+      videos.forEach((v, idx) => {
+        if (v.adReel) return;
+        const at = (first.kind === 'story' ? storySlots : slots)[idx];
+        const when = at ? new Date(at) : new Date();
+        const purpose = resolvePurpose(v.purpose, v.idea?.purpose, business, when);
+        v.endCard = first.kind === 'story' ? null : businessEndCard(business, purpose, when);
+        if (v.idea?.caption) v.idea = { ...v.idea, caption: withBusinessFooter(v.idea.caption, business, purpose, when) };
+      });
+    }
+
     const baseUrl = `http://127.0.0.1:${process.env.AGENCY_PORT || 5680}`;
     const jobFile = path.join(DATA_DIR, `content-job-${Date.now().toString(36)}.json`);
     fs.writeFileSync(jobFile, JSON.stringify({
@@ -136,9 +181,9 @@ export function mountContentJobs(app, deps) {
       topic: resolveReelTopic(client),
       kind: first.kind,
       videos,
-      slots: nextReelPublishSlots(client, videos.length),
+      slots,
       // Las historias van en sus propios horarios del régimen (no 4 h después del reel)
-      storySlots: first.kind === 'reel' ? [] : nextStoryPublishSlots(client, videos.length),
+      storySlots,
       autoPublish: Boolean(cfg.autoPublish),
       isFactoryAvatarReel: items.some(i => Boolean(i.isFactoryAvatarReel)),
       // Aprendizaje: plantillas que mejor y peor rindieron en esta cuenta
@@ -271,6 +316,7 @@ export function mountContentJobs(app, deps) {
         };
         const counts = { approved: 0, held: 0, redone: 0 };
         const redoKindByUpload = new Map();
+        const nextSegments = []; // tramos siguientes de videos largos que salieron bien
         for (const uploadId of new Set(okSaved.map(s => s.uploadId))) {
           const pieces = okSaved.filter(s => s.uploadId === uploadId).map(s => client.posts.find(p => p.id === s.postId)).filter(Boolean);
           // Videos que forman parte de este reel (más de uno si es una campaña unida)
@@ -311,7 +357,8 @@ export function mountContentJobs(app, deps) {
                 // El clip de Avatar se reutiliza siempre; el stock (Modo Vida) sí vuelve a pendiente o el reintento
                 // lo rechaza por "Ese video ya se usó" (29-dic: 9 reintentos de Modo Vida perdidos así)
                 if (!queueItem?.isFactoryAvatarReel || !isAvatarMaterial(up)) up.status = 'pending';
-                delete up.geminiIdea; // otro guion y otra plantilla
+                // otro guion y otra plantilla (un tramo extra se rehace con su guion: el del video guarda los demás tramos)
+                if (!queueItem?.segment) delete up.geminiIdea;
               }
             }
             counts.redone++;
@@ -351,11 +398,20 @@ export function mountContentJobs(app, deps) {
             if (decision === 'redo') {
               contentQueue.finish([qi.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
               // Un reel de 🔥 Virales o de fábrica orgánica mantiene su referencia al rehacerse
-              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: redoKindByUpload.get(uploadId) || qi.kind, force: true, regen: regen + 1, idea: qi.idea || null, isFactoryAvatarReel: Boolean(qi.isFactoryAvatarReel), adReel: Boolean(qi.adReel) });
+              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: redoKindByUpload.get(uploadId) || qi.kind, force: true, regen: regen + 1, idea: qi.idea || null, isFactoryAvatarReel: Boolean(qi.isFactoryAvatarReel), adReel: Boolean(qi.adReel), segment: qi.segment || 0 });
             } else {
               contentQueue.finish([qi.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
             }
           }
+          // Video largo: cuando un reel sale, se encola el tramo siguiente (de a uno: la cola admite un pedido activo
+          // por video). No aplica a campañas, publicidad, Avatar ni a guiones que vinieron escritos (🔥 Virales).
+          if (decision !== 'redo' && !extraMembers.length) {
+            const nextSeg = nextSegmentItem(client, queueItem);
+            if (nextSeg) nextSegments.push(nextSeg);
+          }
+        }
+        for (const n of nextSegments) {
+          if (contentQueue.enqueue({ ...n, force: true })) console.log(`[COLA] ${client.businessName}: tramo ${n.segment + 1} del video largo quedó en la cola.`);
         }
         const parts = [
           counts.approved ? `${counts.approved} aprobada(s) por Gemini y programada(s)` : '',

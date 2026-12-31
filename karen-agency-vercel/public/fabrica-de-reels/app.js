@@ -2245,6 +2245,18 @@
       const segment = templateSegmentConfig(row, 'tail', desired - current);
       if (segment.enabled) entries.push({ kind: 'template', templateId: segment.id, segment, duration: segment.duration, tail: true });
     }
+    // Placa final con los datos del negocio (dirección, horario, WhatsApp u oferta). La pone la creación automática
+    // solo en los reels que la necesitan (business-info.mjs); va siempre al final aunque el Director apague las pausas.
+    // En las historias no va (duran 15 s y la placa se comería el video).
+    const card = row.businessEndCard;
+    if (card && !state._storyPass && (card.title || (Array.isArray(card.lines) && card.lines.length))) {
+      const segment = templateSegmentConfig(row, 'business-card', 3);
+      if (P.templateById['tarjeta-story-cta']) segment.styleId = 'tarjeta-story-cta';
+      segment.hook = String(card.title || '').slice(0, 120);
+      segment.reveal = (Array.isArray(card.lines) ? card.lines : []).join('  ·  ').slice(0, 420);
+      segment.badge = String(card.badge || '');
+      if (segment.enabled) entries.push({ kind: 'template', templateId: segment.id, segment, duration: segment.duration, tail: true });
+    }
     return entries;
   }
 

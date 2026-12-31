@@ -84,6 +84,7 @@ import {
   buildDossierResearchPrompt,
   fallbackResearchDossier
 } from './_shared/studio-ks-bible.mjs';
+import { normalizeContentPurpose } from './_shared/business-info.mjs';
 import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './_shared/agency-alerts.mjs';
 import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes, prepayQuote, firstPaymentTerms, approveMonthlyPayment } from './_shared/agency-finance.mjs';
 import { CONTENT_PRODUCTION_MODES, normalizeProductionMode, applyProductionMode } from './_shared/content-production-modes.mjs';
@@ -3026,7 +3027,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId, autoCreateReel, purpose } = req.body || {};
+  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId, autoCreateReel, purpose, contentPurpose } = req.body || {};
   // Solo URLs https sin comillas ni espacios (evita inyectar atributos HTML y pedidos a la red interna)
   const rawUrl = String(url || '').trim();
   if (rawUrl && (!/^https:\/\/[^\s"'<>`]+$/i.test(rawUrl) || /^https:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(rawUrl))) {
@@ -3057,6 +3058,8 @@ app.post('/api/agency/client/upload', async (req, res) => {
     type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
     targetFormat: validFormat,
     ...(purpose === 'ads' && client.adReels?.enabled === true ? { purpose: 'ads' } : {}),
+    // Para qué es el video (Panel Cliente → «¿Para qué es este video?»): decide si el reel lleva datos del negocio
+    ...(purpose !== 'ads' ? { contentPurpose: normalizeContentPurpose(contentPurpose) } : {}),
     processingMode: mode,
     groupId: groupId ? String(groupId).slice(0, 64) : null,
     groupName: groupName ? String(groupName).slice(0, 80) : null,

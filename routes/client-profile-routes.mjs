@@ -342,6 +342,8 @@ export function mountClientProfileRoutes(app, deps) {
       dossier = fallbackResearchDossier(client);
     }
 
+    // La investigación de IA no toca los datos de contacto que cargó el cliente
+    if (dossier && !dossier.business && client.nicheDossier?.business) dossier.business = client.nicheDossier.business;
     client.nicheDossier = dossier;
     saveAgencyDB(db);
     const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
