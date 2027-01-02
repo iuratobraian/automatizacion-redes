@@ -23,8 +23,8 @@ import { localFileFor, startMediaMirror } from '../cloud-media-mirror.mjs';
 import { execFile, spawn } from 'child_process';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
-// Sincronización liviana: señal de vida (heartbeat ~300 bytes) cada 10 min; si nada cambió no se baja ni se sube la base.
-const SYNC_EVERY_MS = Math.max(5 * 60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 20 * 60_000);
+// Sincronización liviana: señal de vida (heartbeat ~300 bytes) cada 10 min; la base completa se revisa cada 4 h (y solo viaja si cambió).
+const SYNC_EVERY_MS = Math.max(5 * 60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60 * 60_000);
 const HEARTBEAT_EVERY_MS = Math.max(3 * 60_000, Number(process.env.KS_BRIDGE_HEARTBEAT_MS) || 10 * 60_000);
 const AUTH_FILE = path.join(DATA_DIR, 'remote-queue-auth.json');
 const SYNC_STATE_FILE = path.join(DATA_DIR, 'bridge-sync-state.json');
@@ -406,5 +406,5 @@ export function mountPcFleetRoutes(app) {
     sendCloudHeartbeat({ Authorization: `Bearer ${token}` }).catch(() => {});
   }, HEARTBEAT_EVERY_MS).unref();
   setInterval(() => syncBridgeWithCloud().catch(() => {}), SYNC_EVERY_MS).unref();
-  console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza con la nube solo si hay cambios (revisión cada ${Math.round(SYNC_EVERY_MS / 60_000)} min, señal de vida cada ${Math.round(HEARTBEAT_EVERY_MS / 60_000)} min).`);
+  console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza con la nube solo si hay cambios (revisión cada ${Math.round(SYNC_EVERY_MS / 60_000)} min / ${(SYNC_EVERY_MS / 3600_000).toFixed(1)} h, señal de vida cada ${Math.round(HEARTBEAT_EVERY_MS / 60_000)} min).`);
 }

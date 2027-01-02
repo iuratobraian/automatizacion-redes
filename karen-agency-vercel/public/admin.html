@@ -3098,8 +3098,8 @@
     async function syncCloudAndBridge({ force = false } = {}) {
       const onBridgePage = isBridgePage();
       if (!onBridgePage && !bridgeOnline) return false;
-      // Desde la PC la nube está lejos: sin forzar, como mucho cada 5 min (antes 20 s saturaba el servidor).
-      if (onBridgePage && !force && Date.now() - (window.__ksLastCloudSync || 0) < 5 * 60_000) return false;
+      // Desde la PC la nube está lejos: sin forzar, como mucho cada 30 min para cuidar el cupo mensual.
+      if (onBridgePage && !force && Date.now() - (window.__ksLastCloudSync || 0) < 30 * 60_000) return false;
       if (syncInFlight) return syncInFlight;
       if (onBridgePage) window.__ksLastCloudSync = Date.now();
       const cloudBase = onBridgePage ? KS_CLOUD_ORIGIN : '';
