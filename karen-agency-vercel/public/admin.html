@@ -10847,6 +10847,7 @@
           <div style="display:flex; gap:8px; font-size:11.5px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.05); padding:3px 0;">
             <span style="flex:1;">${p.igPostUrl ? `<a href="${escapeHtml(p.igPostUrl)}" target="_blank" rel="noopener">${escapeHtml(p.title || p.id)}</a>` : escapeHtml(p.title || p.id)}</span>
             <span title="Puntaje de calidad de Gemini">${p.quality ? `🧐 ${p.quality.score}` : ''}</span>
+            ${typeof p.quality?.viralScore === 'number' ? `<span title="${escapeHtml('Predicción de viralidad' + (Array.isArray(p.quality.issues) && p.quality.issues.length ? '\n' + p.quality.issues.map(i => (i.at == null ? '' : i.at + 's: ') + i.what).join('\n') : ''))}">🔥 ${p.quality.viralScore}</span>` : ''}
             <span title="Reproducciones">▶ ${fmtNum(p.metrics?.views)}</span>
             <span title="Me gusta">♥ ${fmtNum(p.metrics?.likes)}</span>
             <span title="Comentarios">💬 ${fmtNum(p.metrics?.comments)}</span>

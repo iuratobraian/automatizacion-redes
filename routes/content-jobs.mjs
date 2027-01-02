@@ -385,7 +385,7 @@ export function mountContentJobs(app, deps) {
             for (const p of pieces) {
               p.status = p.scheduledAt ? approvalStatus(client) : 'pending_approval';
               if (p.status === 'scheduled') p.autoPublish = true;
-              if (p.quality && p.quality.score < gate.minScore) p.needsAttention = true;
+              if (p.quality && (p.quality.score < gate.minScore || (Number.isFinite(p.quality.viralScore) && p.quality.viralScore < 50))) p.needsAttention = true;
             }
             counts.held++;
           }

@@ -27,6 +27,7 @@ import { geminiTextModels, shouldTryNextModel, isRetiredModelError, isModelRetir
 import { getRecentLearnedRules } from './agency-ai-bible.mjs';
 import { businessBriefForPrompt, normalizeContentPurpose, reelsForDuration } from './karen-agency-vercel/api/_shared/business-info.mjs';
 import { DEFAULT_EVOLUTION_PATH, ruleSimilarity } from './evolution-memory.mjs';
+import { performanceScore, normalizeViral, calibrateViralWeights, viralScore, accountViralHistoryBlock } from './reel-viral-score.mjs';
 import {
   HOOK_FORMULAS, pickBestHook, cleanAiTextEs, captionPreview, withCaptionFirstLine, closesTheLoop
 } from './karen-agency-vercel/api/_shared/reel-copy.mjs';
@@ -393,13 +394,14 @@ export async function analyzeClientVideo({ apiKey, filePath, client, notes = '',
 }
 
 // ── 2. Control de calidad del reel terminado ────────────────────
-export function buildReviewPrompt({ client, hook = '', reveal = '', caption = '', format = 'reel' }) {
+export function buildReviewPrompt({ client, hook = '', reveal = '', caption = '', format = 'reel', now = Date.now() }) {
+  const history = accountViralHistoryBlock(client, { now });
   return `Sos el editor jefe de Studio KS Marketing (Biblia Sección 7 y 11). Revisá este ${format === 'story' ? 'historia' : 'reel'} YA EDITADO antes de publicarlo en la cuenta del cliente.
 
 ${clientBrief(client)}
 Texto en pantalla: "${clip(hook, 120)}" / "${clip(reveal, 160)}"
 Caption: ${clip(caption, 900)}
-
+${history ? `\n${history}\n` : ''}
 Evaluá de 0 a 100 qué tan publicable es y completá el Autocontrol de Calidad (10 puntos):
 1. clearIdea: ¿Tiene una idea clara?
 2. concreteValue: ¿Explica algo concreto (sin frases motivacionales vacías)?
@@ -418,11 +420,19 @@ Bajá mucho el puntaje si:
 - el ritmo es plano, genérico, usa clickbait vacío o empieza con un saludo corporativo;
 - la caption inventa cifras, precios o testimonios, o viola las cosas prohibidas del dossier.
 
+Predicción de viralidad ("viral", cada uno de 0 a 10, sé exigente: 8 o más solo si de verdad compite en Reels):
+- hook3s: ¿los primeros 3 segundos frenan el scroll (imagen + texto + voz), sin intro ni saludo?
+- hold: ¿pasa algo nuevo cada 2-3 segundos que sostiene la atención hasta el final?
+- payoff: ¿el final cumple lo que prometió el gancho, o deja a la persona con las manos vacías?
+- shareTrigger: ¿alguien lo guardaría o se lo mandaría a un amigo? ¿por qué?
+- audio: ¿se entiende la voz, la música está a buen volumen y el sonido acompaña lo que se ve?
+En "issues" anotá cada problema con el segundo exacto del video donde pasa ("at", en segundos) y qué arreglar.
+
 Respondé SOLO este JSON:
-{"score":0,"publishable":true,"scores10":{"hook":8,"sceneQuality":8,"creativity":8,"rhythm":8,"retention":8,"motionGraphics":8,"subtitles":8,"sound":8,"narrativeCoherence":8,"overall":8},"checklist10":{"clearIdea":true,"concreteValue":true,"solvesProblem":true,"interestingToStrangers":true,"authenticHook":true,"visualsMatch":true,"reasonToWatch":true,"sparksInteraction":true,"soundsNatural":true,"humanNotAd":true},"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
+{"score":0,"publishable":true,"scores10":{"hook":8,"sceneQuality":8,"creativity":8,"rhythm":8,"retention":8,"motionGraphics":8,"subtitles":8,"sound":8,"narrativeCoherence":8,"overall":8},"checklist10":{"clearIdea":true,"concreteValue":true,"solvesProblem":true,"interestingToStrangers":true,"authenticHook":true,"visualsMatch":true,"reasonToWatch":true,"sparksInteraction":true,"soundsNatural":true,"humanNotAd":true},"viral":{"hook3s":7,"hold":7,"payoff":7,"shareTrigger":7,"audio":7},"issues":[{"at":1.5,"what":"..."}],"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
 }
 
-export function normalizeReview(raw = {}, { model = GEMINI_MODEL } = {}) {
+export function normalizeReview(raw = {}, { model = GEMINI_MODEL, weights = null, calibrated = false } = {}) {
   const score = Math.max(0, Math.min(100, Math.round(Number(raw.score) || 0)));
   const list = v => (Array.isArray(v) ? v : []).map(x => clip(x, 160)).filter(Boolean).slice(0, 5);
   let checklist10 = null;
@@ -446,6 +456,7 @@ export function normalizeReview(raw = {}, { model = GEMINI_MODEL } = {}) {
     publishable: raw.publishable !== false && score > 0,
     ...(scores10 ? { scores10 } : {}),
     ...(checklist10 ? { checklist10 } : {}),
+    ...viralFields(raw, weights, calibrated),
     problems: list(raw.problems),
     strengths: list(raw.strengths),
     summary: clip(raw.summary, 240),
@@ -454,14 +465,22 @@ export function normalizeReview(raw = {}, { model = GEMINI_MODEL } = {}) {
   };
 }
 
-export async function reviewRenderedReel({ apiKey, filePath, client, hook, reveal, caption, format, fetchImpl }) {
+/** Puntaje viral (0-100) con los pesos de la cuenta, los 5 criterios y los problemas con su segundo. */
+function viralFields(raw, weights, calibrated) {
+  const { viral, issues } = normalizeViral(raw.viral, raw.issues);
+  if (!viral) return issues.length ? { issues } : {};
+  return { viral, viralScore: viralScore(viral, weights || {}), viralCalibrated: Boolean(calibrated), issues };
+}
+
+export async function reviewRenderedReel({ apiKey, filePath, client, hook, reveal, caption, format, fetchImpl, now = Date.now() }) {
   const part = await videoPart(filePath);
-  const { data: raw, model } = await callGeminiWithMeta({ apiKey, fetchImpl, temperature: 0.2, parts: [part, { text: buildReviewPrompt({ client, hook, reveal, caption, format }) }] });
-  return normalizeReview(raw, { model });
+  const { data: raw, model } = await callGeminiWithMeta({ apiKey, fetchImpl, temperature: 0.2, parts: [part, { text: buildReviewPrompt({ client, hook, reveal, caption, format, now }) }] });
+  const { weights, calibrated } = calibrateViralWeights(client, { now });
+  return normalizeReview(raw, { model, weights, calibrated });
 }
 
 /** Qué hacer con un reel según su puntaje y checklist10: 'approve' | 'hold' | 'redo'. */
-export function qualityDecision(review, { minScore = 80, autoApprove = false, autoApproveScore = 85 } = {}) {
+export function qualityDecision(review, { minScore = 80, autoApprove = false, autoApproveScore = 85, minViralScore = 60 } = {}) {
   if (!review) return 'hold';
   if (review.checklist10 && typeof review.checklist10 === 'object') {
     const failedCritical = QUALITY_SELF_CHECK_10.filter(q => q.critical && review.checklist10[q.id] === false).length;
@@ -472,19 +491,15 @@ export function qualityDecision(review, { minScore = 80, autoApprove = false, au
     if (below8) return 'redo';
   }
   if (!review.publishable || review.score < minScore) return 'redo';
-  if (autoApprove && review.score >= autoApproveScore) return 'approve';
+  // Se aprueba solo si además el puntaje viral (cuando Gemini lo dio) no es bajo; si no, lo mira una persona
+  const viralOk = !Number.isFinite(review.viralScore) || review.viralScore >= minViralScore;
+  if (autoApprove && review.score >= autoApproveScore && viralOk) return 'approve';
   return 'hold';
 }
 
 // ── 3. Aprendizaje con métricas reales ──────────────────────────
-/** Puntaje de rendimiento comparable entre reels de una misma cuenta. */
-export function performanceScore(m = {}, followers = 0) {
-  const views = Number(m.views) || 0;
-  const likes = Number(m.likes) || 0;
-  const comments = Number(m.comments) || 0;
-  const base = Math.max(1, views || followers || 1);
-  return Number((((likes + comments * 3) / base) * 100 + Math.log10(1 + views) * 10).toFixed(2));
-}
+// performanceScore vive en reel-viral-score.mjs (lo usa también la calibración del puntaje viral)
+export { performanceScore };
 
 export function summarizePostsForLearning(client, { now = Date.now(), maxPosts = 30 } = {}) {
   const followers = Number(client?.metrics?.followers || client?.stats?.followers || 0);
