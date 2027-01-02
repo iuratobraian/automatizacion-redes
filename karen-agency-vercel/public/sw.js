@@ -16,6 +16,12 @@ const API_MAX = 400;
 const MEDIA_MAX = 250;
 const API_MAX_BYTES = 8 * 1024 * 1024;
 const NET_TIMEOUT_MS = 6000;
+// Panel en la PC (localhost o la red de la casa): no hay "señal débil". Si el puente tarda porque la PC está cargada,
+// se espera la respuesta en vez de mostrar una copia vieja con «Sin conexión · datos guardados de hace 43 h» (2-ene).
+// La copia se usa solo si el puente de verdad no responde.
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/i.test(self.location.hostname);
+const LOCAL_TIMEOUT_MS = 60000;
+const netTimeout = () => (LOCAL_HOST ? LOCAL_TIMEOUT_MS : NET_TIMEOUT_MS);
 // Los datos que el panel pide cada pocos segundos no se reescriben en cada pedido.
 const MIN_SAVE_GAP_MS = 20000;
 const guardadoHace = new Map();
@@ -99,7 +105,7 @@ async function navegar(event) {
   });
   const cached = await cache.match(key);
   try {
-    return await (cached ? withTimeout(net, NET_TIMEOUT_MS) : net);
+    return await (cached ? withTimeout(net, netTimeout()) : net);
   } catch (_) {
     net.catch(() => {});
     if (cached) return cached;
@@ -162,7 +168,7 @@ async function datos(event) {
   });
   const cached = await cache.match(key);
   try {
-    return await (cached ? withTimeout(net, NET_TIMEOUT_MS) : net);
+    return await (cached ? withTimeout(net, netTimeout()) : net);
   } catch (_) {
     net.catch(() => {});
     if (cached) {
