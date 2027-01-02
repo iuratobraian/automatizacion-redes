@@ -186,7 +186,8 @@ export function mountAvatarRoutes(app, deps) {
     });
     if (ensured.clientChanged) saveAgencyDB(db);
     if (!ensured.ok || !ensured.photoUrl) {
-      return res.status(400).json({ success: false, error: ensured.error || 'El cliente no tiene una foto suya para el Avatar: no se hace el video.' });
+      // photoMissing: el avatar diario pausa la cuenta en vez de contarlo como falla
+      return res.status(400).json({ success: false, photoMissing: true, error: ensured.error || 'El cliente no tiene una foto suya para el Avatar: no se hace el video.' });
     }
     const photoUrl = ensured.photoUrl;
     const lookId = askedKeepOutfit ? askedLook.id : (forceWhiteShirt ? ensureFixedLook(client, fixedOutfit) : ensureLookForPhoto(client, photoUrl));

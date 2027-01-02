@@ -62,7 +62,8 @@ export function mountPostsRoutes(app, deps) {
     const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, groupId, groupName, storyText, storyQuestion, storyMusic, alsoTikTok } = body || {};
     const postStatus = publishNow ? 'pending_publish' : (reqStatus && reqStatus !== 'published' ? reqStatus : 'pending_publish');
     const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
-    const primaryMedia = urlsArr[0] || mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg';
+    // Sin archivo queda vacío: antes ponía una foto fija de Cloudinary (link muerto desde que bloquearon la cuenta)
+    const primaryMedia = urlsArr[0] || mediaUrl || '';
     return {
       // Sufijo al azar: varios posts creados en el mismo milisegundo (reel + historia + carrusel) no chocan.
       id: `post_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,

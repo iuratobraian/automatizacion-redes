@@ -196,6 +196,11 @@ export function buildSignedUploadParams(account, { folder = '', timestamp = Math
 }
 
 export function getPublicCloudinaryConfig(env = process.env, { excludeClouds = [] } = {}) {
+  // Apagado: el navegador no recibe cuentas (las dos cuentas aceptaban subidas y devolvían links muertos, 401) y
+  // sube al puente (disco + espejo en Drive) con /api/agency/media/store-raw
+  if (isCloudinaryDisabled(env)) {
+    return { success: true, disabled: true, cloudName: '', uploadPreset: '', mode: 'none', activeAccount: '', backupConfigured: false, backupPendingCloudName: false, accounts: [] };
+  }
   const ordered = getOrderedCloudinaryAccounts(env, { excludeClouds });
   const all = getCloudinaryAccounts(env);
   const active = ordered[0] || all[0] || null;

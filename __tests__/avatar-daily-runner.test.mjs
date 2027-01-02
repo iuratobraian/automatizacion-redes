@@ -6,7 +6,7 @@ import path from 'path';
 import {
   avatarClientReady, avatarDayState, readAvatarLedger, pickAvatarDailyCandidate,
   avatarSlotWanted, canStartAvatarNow, recordAvatarStart, recordAvatarEnd,
-  recoverInterruptedAvatarRuns, avatarDailyReport
+  recoverInterruptedAvatarRuns, avatarDailyReport, recordAvatarNoPhoto, avatarPhotoRef
 } from '../avatar-daily-runner.mjs';
 
 const MIN = 60_000;
@@ -209,4 +209,29 @@ test('avatarDailyReport: devuelve texto en español para cada cuenta lista', () 
   const falla = avatarDailyReport(clientes, { today: HOY, now: T0 + 2 * MIN, filePath });
   assert.equal(falla[0].status, 'esperando-reintento');
   assert.equal(falla[0].text, 'falló, reintenta solo en unos minutos');
+});
+
+test('sin foto que se pueda abrir: la cuenta queda pausada (sin falla), también al otro día, y vuelve al cambiar la foto', () => {
+  const { filePath } = registro();
+  const c = cliente();
+  recordAvatarStart('c1', { today: HOY, now: fecha(T0), filePath });
+  recordAvatarNoPhoto('c1', { photoRef: avatarPhotoRef(c), today: HOY, now: fecha(T0 + MIN), filePath });
+  const st = avatarDayState(readAvatarLedger(filePath), 'c1', HOY);
+  assert.equal(st.failures, 0);
+  assert.equal(st.running, null);
+  assert.equal(pickAvatarDailyCandidate([c], { today: HOY, now: T0 + 2 * MIN, filePath }).client, null);
+  assert.equal(pickAvatarDailyCandidate([c], { today: HOY, now: T0 + 11 * 60 * MIN, filePath }).client, null);
+  // 12 h después se prueba de nuevo (por si la foto no abrió por un corte)
+  assert.equal(pickAvatarDailyCandidate([c], { today: MANANA, now: T0 + 13 * 60 * MIN, filePath }).client?.id, 'c1');
+  assert.equal(avatarSlotWanted([c], { today: HOY, now: T0 + 2 * MIN, filePath }), false);
+  assert.match(avatarDailyReport([c], { today: HOY, now: T0 + 2 * MIN, filePath })[0].text, /pausado/);
+  const nueva = cliente({ avatarConfig: { photoUrl: '/agency-uploads/c1/nueva.jpg' } });
+  assert.equal(pickAvatarDailyCandidate([nueva], { today: HOY, now: T0 + 3 * MIN, filePath }).client?.id, 'c1');
+});
+
+test('una tanda con videos levanta la pausa por falta de foto', () => {
+  const { filePath } = registro();
+  recordAvatarNoPhoto('c1', { photoRef: 'vieja.jpg', today: HOY, now: fecha(T0), filePath });
+  recordAvatarEnd('c1', { got: 1, today: HOY, now: fecha(T0 + MIN), filePath });
+  assert.equal(avatarDayState(readAvatarLedger(filePath), 'c1', HOY).noPhoto, undefined);
 });

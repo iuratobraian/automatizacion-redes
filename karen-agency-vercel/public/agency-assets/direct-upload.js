@@ -112,6 +112,11 @@
     cfgPromise = fetch(`${base}/api/agency/cloudinary-config`, { cache: 'no-store' })
       .then(r => r.json())
       .then(j => {
+        // Cloudinary apagado en el servidor: se sube al puente (disco de la PC + espejo en Drive)
+        if (j?.disabled) {
+          cfgCache = { base, data: { disabled: true, accounts: [] }, at: Date.now() };
+          return cfgCache.data;
+        }
         const accounts = normalizeAccounts(j);
         if (!accounts.length) throw new Error('Falta la configuración de Cloudinary.');
         cfgCache = { base, data: { ...j, accounts }, at: Date.now() };
@@ -274,6 +279,48 @@
     return null;
   }
 
+  function guessClientId(opts = {}) {
+    if (opts?.clientId) return String(opts.clientId);
+    try { if (window.ClientMedia?.clientId) return String(window.ClientMedia.clientId); } catch {}
+    try { if (window.parent?.ClientMedia?.clientId) return String(window.parent.ClientMedia.clientId); } catch {}
+    return '';
+  }
+
+  /** Sube el archivo al disco de la PC (puente). Devuelve lo mismo que una subida a Cloudinary. */
+  function uploadToBridge(file, { kind, folder = '', base = '', onProgress, opts = {} } = {}) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${base}/api/agency/media/store-raw`);
+      const token = getAuthToken(opts);
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name || `archivo-${Date.now()}`));
+      if (folder) xhr.setRequestHeader('X-Folder', encodeURIComponent(folder));
+      const clientId = guessClientId(opts);
+      if (clientId) xhr.setRequestHeader('X-Client-Id', clientId);
+      xhr.upload.onprogress = ev => {
+        if (ev.lengthComputable) onProgress?.(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
+      };
+      xhr.onload = () => {
+        let j = null;
+        try { j = JSON.parse(xhr.responseText); } catch {}
+        if (xhr.status === 404) {
+          return reject(new Error('Cloudinary está apagado: subí el archivo desde el panel de la PC (localhost:5680).'));
+        }
+        if (xhr.status < 200 || xhr.status >= 300 || !j?.url) {
+          return reject(new Error(j?.error || `No se pudo guardar el archivo en la PC (HTTP ${xhr.status}).`));
+        }
+        onProgress?.(100, file.size, file.size);
+        resolve({
+          url: j.url, publicId: '', bytes: j.bytes || file.size, kind, file, provider: 'local',
+          resourceType: kind === 'image' ? 'image' : 'video', duration: null
+        });
+      };
+      xhr.onerror = () => reject(new Error('Se cortó la conexión con la PC al subir el archivo.'));
+      xhr.send(file);
+    });
+  }
+
   async function upload(file, opts = {}) {
     const { onProgress, folder = '', base = '', silentLoader = false } = opts || {};
     const kind = kindOf(file);
@@ -296,6 +343,11 @@
       onProgress?.(pct, loaded, total);
     };
     try {
+    const serverCfg = await config(base, false).catch(() => null);
+    if (serverCfg?.disabled) {
+      if (file.size > 500 * 1024 * 1024) throw new Error(`"${file.name}" pesa ${mb(file.size)}: el máximo es 500 MB.`);
+      return await uploadToBridge(file, { kind, folder, base, onProgress: wrappedProgress, opts });
+    }
     if (kind === 'image' && file.size > limit) file = await shrinkImage(file);
     if (kind === 'video' && file.size > limit && file.size <= 500 * 1024 * 1024) {
       const driveFn = optsDriveFn(opts);

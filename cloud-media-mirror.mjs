@@ -58,13 +58,13 @@ const DRIVE_PAUSE_MS = 30 * 60_000;
 
 /** Sube una vista liviana a la carpeta del espejo en Drive (la nube prepara la subida; los bytes van directo a Google). */
 export async function uploadPreviewToDrive(file, {
-  video = false, name = path.basename(file), fetchImpl = globalThis.fetch,
+  video = false, name = path.basename(file), mimeType: forcedMime = '', fetchImpl = globalThis.fetch,
   cloudUrl = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, ''),
   cloudToken = readCloudToken()
 } = {}) {
   if (!cloudToken) throw new Error('Falta la sesión con la nube para subir al espejo de Drive.');
   const buf = fs.readFileSync(file);
-  const mimeType = video ? 'video/mp4' : 'image/jpeg';
+  const mimeType = forcedMime || (video ? 'video/mp4' : 'image/jpeg');
   const r = await fetchImpl(`${cloudUrl}/api/agency/admin/drive/mirror-upload-session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cloudToken}` },

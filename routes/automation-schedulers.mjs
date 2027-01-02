@@ -586,8 +586,13 @@ export function mountAutomationSchedulers(app, deps) {
           });
           recordEvolutionEvent('avatar_daily', { clientId: c.id, clientName: c.businessName || c.igHandle });
           console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: tanda iniciada (${picked.state.done}/${AVATAR_TANDAS_PER_DAY} con videos hoy).`);
+        } else if (fakePayload?.photoMissing) {
+          // Sin foto real que se pueda abrir: no es una falla. Se pausa el avatar de la cuenta hasta que suban otra foto.
+          avatarDaily.dailyRuns.delete(c.id);
+          avatarDaily.recordAvatarNoPhoto(c.id, { photoRef: avatarDaily.avatarPhotoRef(c), error: fakePayload.error, today: todayLocal });
+          console.log(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: pausado, falta una foto que se pueda abrir (vuelve solo al subir otra).`);
         } else {
-          // No llegó a abrir Gemini (foto, frases, perfil ocupado…): cuenta como falla y reintenta con espera
+          // No llegó a abrir Gemini (frases, perfil ocupado…): cuenta como falla y reintenta con espera
           avatarDaily.dailyRuns.delete(c.id);
           avatarDaily.recordAvatarEnd(c.id, { got: 0, code: 1, today: todayLocal, error: fakePayload?.error || `HTTP ${fakeStatus}` });
           console.warn(`🧑 [Auto-Avatar Diario] ${c.businessName || c.igHandle}: no arrancó (${fakePayload?.error || fakeStatus}).`);

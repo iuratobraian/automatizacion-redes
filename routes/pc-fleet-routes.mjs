@@ -12,13 +12,13 @@ import path from 'path';
 import { gzipSync } from 'zlib';
 import { fileURLToPath } from 'url';
 import { readAgencyDB, updateAgencyDB, DATA_DIR, CLIENT_UPLOADS_DIR, PROFILE_MEDIA_ROOT } from '../agency-manager.mjs';
-import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
 import { importSyncedDb } from './bridge-sync-routes.mjs';
 import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache, setDrainingForUpdate, isDrainingForUpdate } from '../pc-roles.mjs';
 import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, SPLIT_TASKS, normalizePcFleet, normalizePcShare, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
 import { myLanUrl } from '../peer-media.mjs';
-import { localFileFor, startMediaMirror } from '../cloud-media-mirror.mjs';
+import { mimeForFile } from '../public-drive-upload.mjs';
+import { localFileFor, startMediaMirror, uploadPreviewToDrive } from '../cloud-media-mirror.mjs';
 import { execFile, spawn } from 'child_process';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
@@ -124,7 +124,8 @@ function writeHeartbeat(patch = {}) {
 }
 
 // ── Segunda PC: lo que produce queda en sus carpetas; la principal (que publica) no tiene esos archivos.
-// Antes de sincronizar se suben a Cloudinary y la publicación pasa a apuntar al link público.
+// Antes de sincronizar se suben al Drive de la agencia (carpeta del espejo, no se borra sola) y la publicación pasa a
+// apuntar a ese link público. Antes iban a Cloudinary: la cuenta quedó bloqueada y los links salían muertos (401).
 const PROJECT_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OPEN_STATUSES = new Set(['scheduled', 'pending_approval', 'pending_publish']);
 const MEDIA_PER_CYCLE = 12;
@@ -153,7 +154,7 @@ async function pushLocalMediaToCloud() {
     const name = path.basename(file);
     const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(name);
     try {
-      const up = await uploadToCloudinaryWithFailover({ file: new Blob([fs.readFileSync(file)]), filename: name, resourceType: isVideo ? 'video' : 'image', folder: 'karen-studio/segunda-pc' });
+      const up = await uploadPreviewToDrive(file, { video: isVideo, name, mimeType: mimeForFile(file) });
       if (up?.url) done.set(url, up.url);
     } catch (e) { console.warn('[SEGUNDA-PC] no se pudo subir', name, e.message); }
   }
@@ -171,7 +172,7 @@ async function pushLocalMediaToCloud() {
       }
     }
   });
-  console.log(`☁️  [SEGUNDA-PC] ${done.size} archivo(s) subidos a Cloudinary para que la principal los publique.`);
+  console.log(`☁️  [SEGUNDA-PC] ${done.size} archivo(s) subidos a Google Drive para que la principal los publique.`);
   return done.size;
 }
 

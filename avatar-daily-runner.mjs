@@ -56,7 +56,8 @@ function writeAvatarLedger(data, filePath) {
 export function avatarDayState(ledger, clientId, today) {
   const cur = ledger?.clients?.[clientId];
   if (!cur || cur.date !== today) {
-    return { date: today, done: 0, attempts: 0, failures: 0, lastError: '', lastEndAt: '', running: null, blocked: '', history: cur?.history || [] };
+    // La pausa por falta de foto sigue al cambiar el día: se levanta sola cuando cambia la foto
+    return { date: today, done: 0, attempts: 0, failures: 0, lastError: '', lastEndAt: '', running: null, blocked: '', history: cur?.history || [], ...(cur?.noPhoto ? { noPhoto: cur.noPhoto } : {}) };
   }
   return { done: 0, attempts: 0, failures: 0, lastError: '', lastEndAt: '', running: null, blocked: '', history: [], ...cur };
 }
@@ -79,8 +80,24 @@ export function avatarClientReady(c) {
     && (c.avatarConfig?.photoUrl || c.profilePicUrl));
 }
 
-/** Motivo por el que una cuenta NO puede arrancar tanda ahora ('' = puede). */
-export function avatarWaitReason(st, { now = Date.now(), tandasPerDay = 3 } = {}) {
+/** Foto que usaría el avatar de la cuenta (la del Avatar o, si no hay, la de perfil). */
+export function avatarPhotoRef(c) {
+  return String(c?.avatarConfig?.photoUrl || c?.profilePicUrl || '').trim();
+}
+
+/**
+ * Sin foto del cliente que se pueda abrir, el avatar no se hace (regla del dueño) y tampoco es una falla: se pausa.
+ * La pausa vale mientras la foto sea la misma que no se pudo usar; al subir otra, vuelve solo.
+ */
+export const AVATAR_NO_PHOTO_RETRY_MIN = 12 * 60; // por si la foto no abrió por un corte: se prueba de nuevo cada 12 h
+export function avatarPausedNoPhoto(st, c, now = Date.now()) {
+  if (!st?.noPhoto || st.noPhoto.photoRef !== avatarPhotoRef(c)) return false;
+  return now - (Date.parse(st.noPhoto.at || 0) || 0) < AVATAR_NO_PHOTO_RETRY_MIN * MIN;
+}
+
+/** Motivo por el que una cuenta NO puede arrancar tanda ahora ('' = puede). Con `client`, mira también la foto. */
+export function avatarWaitReason(st, { now = Date.now(), tandasPerDay = 3, client = null } = {}) {
+  if (client && avatarPausedNoPhoto(st, client, now)) return 'sin-foto';
   if (st.done >= tandasPerDay) return 'cumplida';
   if (st.running && now - Date.parse(st.running.startedAt || 0) < AVATAR_STALE_RUN_MIN * MIN) return 'en-curso';
   const lastEnd = Date.parse(st.lastEndAt || 0) || 0;
@@ -102,7 +119,7 @@ export function pickAvatarDailyCandidate(clients = [], { today, now = Date.now()
   for (const c of clients) {
     if (!avatarClientReady(c)) continue;
     const st = avatarDayState(data, c.id, today);
-    const why = busyIds.has(c.id) ? 'chrome-ocupado' : avatarWaitReason(st, { now, tandasPerDay });
+    const why = busyIds.has(c.id) ? 'chrome-ocupado' : avatarWaitReason(st, { now, tandasPerDay, client: c });
     if (why) { waiting[c.businessName || c.igHandle || c.id] = why; continue; }
     ready.push({ c, st });
   }
@@ -113,7 +130,16 @@ export function pickAvatarDailyCandidate(clients = [], { today, now = Date.now()
 /** ¿Alguna cuenta todavía necesita avatares hoy? (para que los carruseles le guarden una ventana). */
 export function avatarSlotWanted(clients = [], { today, now = Date.now(), tandasPerDay = 3, ledger = null, filePath = DEFAULT_AVATAR_LEDGER } = {}) {
   const data = ledger || readAvatarLedger(filePath);
-  return clients.some(c => avatarClientReady(c) && !avatarWaitReason(avatarDayState(data, c.id, today), { now, tandasPerDay }));
+  return clients.some(c => avatarClientReady(c) && !avatarWaitReason(avatarDayState(data, c.id, today), { now, tandasPerDay, client: c }));
+}
+
+/** No hay foto del cliente que se pueda abrir: se pausa el avatar de la cuenta (no cuenta como tanda ni como falla). */
+export function recordAvatarNoPhoto(clientId, { photoRef = '', error = '', today, now = new Date(), filePath = DEFAULT_AVATAR_LEDGER } = {}) {
+  return updateClient(clientId, today, st => {
+    st.running = null;
+    st.noPhoto = { photoRef: String(photoRef || ''), at: now.toISOString(), error: String(error || '').slice(0, 200) };
+    st.history = [...(st.history || []), { at: now.toISOString(), outcome: 'sin-foto' }];
+  }, filePath);
 }
 
 /**
@@ -144,6 +170,7 @@ export function recordAvatarEnd(clientId, { got = 0, code = 0, today, now = new 
       st.done += 1;
       st.failures = 0;
       st.lastError = '';
+      delete st.noPhoto;
       if (st.blocked === 'login') st.blocked = '';
     } else {
       st.failures += 1;
@@ -222,6 +249,7 @@ export function recoverInterruptedAvatarRuns({ dataDir, today, now = new Date(),
 export function avatarDailyReport(clients = [], { today, now = Date.now(), tandasPerDay = 3, filePath = DEFAULT_AVATAR_LEDGER } = {}) {
   const data = readAvatarLedger(filePath);
   const label = {
+    'sin-foto': 'pausado: falta una foto del cliente que se pueda abrir (vuelve solo al subir otra)',
     cumplida: 'tandas del día completas',
     'en-curso': 'generando ahora',
     'limite-gemini': `Gemini avisó el límite de videos: reintenta en ${AVATAR_LIMIT_RETRY_MIN} min`,
@@ -232,7 +260,7 @@ export function avatarDailyReport(clients = [], { today, now = Date.now(), tanda
   };
   return clients.filter(avatarClientReady).map(c => {
     const st = avatarDayState(data, c.id, today);
-    const why = avatarWaitReason(st, { now, tandasPerDay });
+    const why = avatarWaitReason(st, { now, tandasPerDay, client: c });
     return { clientId: c.id, name: c.businessName || c.igHandle, done: st.done, tandasPerDay, attempts: st.attempts, failures: st.failures, lastError: st.lastError, status: why || 'lista', text: label[why] ?? why };
   });
 }

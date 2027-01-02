@@ -21,8 +21,25 @@ import { buildTodayInbox, recordLeadContact, buildMonthlyReport, applyClientFeed
 import { mergeFactoryLibraries } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
 import { mergePcFleet, mergePcShare } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
 import {
-  getPublicCloudinaryConfig, getCloudinaryAccounts, getOrderedCloudinaryAccounts, buildSignedUploadParams
+  getPublicCloudinaryConfig, getCloudinaryAccounts, getOrderedCloudinaryAccounts, buildSignedUploadParams, isCloudinaryDisabled
 } from '../karen-agency-vercel/api/_shared/cloudinary.mjs';
+import { saveRawClientUploadFile } from '../agency-manager.mjs';
+import { requestMirrorSoon } from '../cloud-media-mirror.mjs';
+
+/** Carpeta de /agency-uploads para lo que sube el panel sin cliente (solo la ve el admin). */
+export const PANEL_UPLOADS_ID = '_panel';
+
+/**
+ * ¿De qué cliente es un archivo que sube el navegador? Cliente logueado: el suyo. Admin: el que diga la cabecera o
+ * la carpeta («clientes/<id>/…»), si existe; si no, la carpeta del panel.
+ */
+export function storeRawClientId({ owner = null, isAdmin = false, headerClientId = '', folder = '', clients = [] } = {}) {
+  if (owner) return owner.id;
+  if (!isAdmin) return '';
+  // La carpeta manda: la cabecera sale de lo último abierto en el panel y puede ser de otro cliente
+  const wanted = (String(folder || '').match(/(?:^|\/)clientes\/([\w-]+)/)?.[1] || '') || String(headerClientId || '').trim();
+  return wanted && clients.some(c => c?.id === wanted) ? wanted : PANEL_UPLOADS_ID;
+}
 import { resolveClientBrowserConfig } from '../browser-profile-resolver.mjs';
 import { peerMediaFallback, mergePcLan } from '../peer-media.mjs';
 import { mergeAvatarConfigs } from '../avatar-looks.mjs';
@@ -41,7 +58,32 @@ export function mountBridgeSyncRoutes(app, deps) {
     const excludeClouds = excludeRaw ? excludeRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
     res.json(getPublicCloudinaryConfig(process.env, { excludeClouds }));
   });
+  // Subida del navegador con Cloudinary apagado: el archivo queda en el disco de la PC (/agency-uploads/…) y el
+  // espejo lo copia a Drive. Lo usa KSDirectUpload (direct-upload.js) en lugar de Cloudinary.
+  app.post('/api/agency/media/store-raw', express.raw({ type: () => true, limit: '500mb' }), async (req, res) => {
+    try {
+      const token = getClientTokenFromReq(req);
+      const isAdmin = isAdminToken(token) || Boolean(token && await verifyTokenWithCloud(token, req));
+      const owner = isAdmin ? null : (token ? getClientByToken(token) : null);
+      if (!isAdmin && !owner) return res.status(401).json({ success: false, error: 'Se requiere iniciar sesión para subir archivos.' });
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (!buffer.length) return res.status(400).json({ success: false, error: 'Archivo vacío.' });
+      let rawName = 'archivo';
+      try { rawName = decodeURIComponent(String(req.headers['x-filename'] || 'archivo')); } catch {}
+      let folder = '';
+      try { folder = decodeURIComponent(String(req.headers['x-folder'] || '')); } catch {}
+      const clientId = storeRawClientId({
+        owner, isAdmin, headerClientId: req.headers['x-client-id'], folder, clients: readAgencyDB().clients || []
+      });
+      const saved = saveRawClientUploadFile(clientId, rawName, buffer);
+      try { requestMirrorSoon(); } catch {}
+      res.json({ success: true, url: saved.url, filename: saved.filename, bytes: saved.sizeBytes, clientId, provider: 'local' });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
   app.post('/api/agency/cloudinary-sign', async (req, res) => {
+    if (isCloudinaryDisabled(process.env)) return res.status(409).json({ success: false, disabled: true, error: 'Cloudinary está apagado: los archivos se guardan en la PC y en Drive.' });
     const token = getClientTokenFromReq(req);
     const isAdmin = isAdminToken(token) || Boolean(token && await verifyTokenWithCloud(token, req));
     const isClient = !isAdmin && Boolean(token && getClientByToken(token));
@@ -301,6 +343,10 @@ export function mountBridgeSyncRoutes(app, deps) {
   app.use('/agency-uploads', (req, res, next) => {
     const token = getClientTokenFromReq(req) || String(req.query?.token || '').trim();
     const clientId = path.basename(String(req.path || '').split('/')[1] || '');
+    if (clientId === PANEL_UPLOADS_ID && isAdminToken(token)) {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return next();
+    }
     const client = readAgencyDB().clients.find(item => item.id === clientId);
     if (!client || (client.token !== token && !isAdminToken(token))) {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
