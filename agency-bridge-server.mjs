@@ -213,8 +213,8 @@ async function startRemoteAutomationWorker() {
     }
   };
   await tick();
-  // Cada 60 s (antes 5 s = ~518k llamadas/mes a readDB() en Vercel). Configurable por env.
-  const pollMs = Math.max(15_000, Number(process.env.AGENCY_REMOTE_QUEUE_POLL_MS) || 60_000);
+  // Cada 3 min (antes 60 s = ~43k llamadas/mes a readDB() en Vercel). Configurable por env.
+  const pollMs = Math.max(30_000, Number(process.env.AGENCY_REMOTE_QUEUE_POLL_MS) || 3 * 60_000);
   const timer = setInterval(tick, pollMs);
   timer.unref?.();
 }
