@@ -286,8 +286,47 @@
     return '';
   }
 
+  /** Nube + archivo grande: la nube prepara la subida y el navegador manda los bytes directo a Google Drive. */
+  async function uploadToDriveDirect(file, { kind, base = '', onProgress, opts = {} } = {}) {
+    const token = getAuthToken(opts);
+    const mimeType = file.type || (kind === 'video' ? 'video/mp4' : kind === 'audio' ? 'audio/mpeg' : 'image/jpeg');
+    const r = await fetch(`${base}/api/agency/media/drive-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ name: file.name || `archivo-${Date.now()}`, mimeType, size: file.size })
+    });
+    const s = await r.json().catch(() => ({}));
+    if (!r.ok || !s?.sessionUrl) throw new Error(s?.error || `No se pudo preparar la subida a Google Drive (HTTP ${r.status}).`);
+    const meta = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', s.sessionUrl);
+      xhr.setRequestHeader('Content-Type', mimeType);
+      xhr.upload.onprogress = ev => {
+        if (ev.lengthComputable) onProgress?.(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
+      };
+      xhr.onload = () => {
+        let j = null;
+        try { j = JSON.parse(xhr.responseText); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300 && j?.id) return resolve(j);
+        reject(new Error(j?.error?.message || `Google Drive no recibió el archivo (HTTP ${xhr.status}).`));
+      };
+      xhr.onerror = () => reject(new Error('Google Drive no aceptó la subida desde el navegador: probá desde el panel de la PC (localhost:5680).'));
+      xhr.send(file);
+    });
+    const safe = String(s.name || file.name || 'archivo').replace(/[^\w.-]+/g, '_') || 'archivo';
+    const isVideo = /^video\//.test(mimeType);
+    const url = isVideo
+      ? `https://drive.usercontent.google.com/download?id=${encodeURIComponent(meta.id)}&export=download&confirm=t&name=${encodeURIComponent(safe)}`
+      : `https://lh3.googleusercontent.com/d/${encodeURIComponent(meta.id)}=w2048`;
+    onProgress?.(100, file.size, file.size);
+    return { url, publicId: '', driveFileId: meta.id, bytes: file.size, kind, file, provider: 'google-drive', resourceType: kind === 'image' ? 'image' : 'video', duration: null };
+  }
+
   /** Sube el archivo al disco de la PC (puente). Devuelve lo mismo que una subida a Cloudinary. */
   function uploadToBridge(file, { kind, folder = '', base = '', onProgress, opts = {} } = {}) {
+    const onBridge = /^(localhost|127\.0\.0\.1|\d+\.\d+\.\d+\.\d+)$/.test(new URL(base || location.href, location.href).hostname);
+    // En la nube, lo de más de 4 MB va directo del navegador a Google Drive (Vercel corta los pedidos grandes)
+    if (!onBridge && file.size > 4 * 1024 * 1024) return uploadToDriveDirect(file, { kind, base, onProgress, opts });
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${base}/api/agency/media/store-raw`);

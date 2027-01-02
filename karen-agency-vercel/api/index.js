@@ -47,7 +47,8 @@ import {
   getOrderedCloudinaryAccounts,
   getPublicCloudinaryConfig,
   hasAnyCloudinaryDestroyCredentials,
-  uploadBase64ToCloudinaryShared
+  uploadBase64ToCloudinaryShared,
+  isCloudinaryDisabled
 } from './_shared/cloudinary.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
 import { parseGooglePhotosAlbum, parseGooglePhotosAlbumTitle, googlePhotosAlbumFolderId, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum, mediaDedupeKey, collectUsedMediaRefs, findSafeDuplicateUploadIds } from './_shared/google-photos-media.mjs';
@@ -66,7 +67,9 @@ import {
   cleanupExpiredAgencyDriveFiles,
   ensurePublicPublishFolder,
   ensureMirrorFolder,
-  cleanupPublicPublishFolder
+  cleanupPublicPublishFolder,
+  uploadBufferToDriveFolder,
+  drivePublicFileUrl
 } from './_shared/agency-drive.mjs';
 import { parseAvatarPhrasesHeader, cleanAvatarPhrases } from './_shared/content-performance.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
@@ -253,7 +256,36 @@ export const EXTRAS_CATALOG = [
   }
 ];
 
+const MIME_BY_EXT_CLOUD = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', pdf: 'application/pdf' };
+
+/**
+ * Cloudinary apagado (CLOUDINARY_DISABLED=1): las dos cuentas aceptaban subidas y devolvían links muertos (401).
+ * Lo que sube la nube va a la carpeta del espejo del Drive de la agencia (compartida con link, no se borra sola).
+ */
+async function storeBufferInAgencyDrive(buffer, filename = 'archivo', mimeType = '') {
+  const db = await readDB();
+  const accessToken = await getAgencyDriveAccessToken(db);
+  if (!accessToken) return { url: null, error: 'Cloudinary está apagado y todavía no conectaste el Google Drive de la agencia.' };
+  const before = `${db.settings?.agencyDrive?.mirrorFolderId || ''}|${db.settings?.agencyDrive?.mirrorFolderShared || ''}`;
+  const folderId = await ensureMirrorFolder(accessToken, db);
+  if (`${folderId}|true` !== before) await saveDB(db);
+  const ext = String(filename || '').split('.').pop().toLowerCase();
+  const mime = mimeType || MIME_BY_EXT_CLOUD[ext] || 'application/octet-stream';
+  const name = `${Date.now()}_${String(filename || 'archivo').replace(/[\\/]+/g, '_').slice(0, 160)}`;
+  const { id } = await uploadBufferToDriveFolder(accessToken, { folderId, name, mimeType: mime, buffer });
+  return { url: drivePublicFileUrl(id, name, /^video\//.test(mime)), driveFileId: id, provider: 'google-drive', publicId: '' };
+}
+
 async function uploadBase64ToCloudinary(base64Data, filename = 'asset.jpg', explicitType = '') {
+  if (isCloudinaryDisabled(process.env)) {
+    try {
+      const raw = String(base64Data || '');
+      const mime = raw.match(/^data:([^;,]+)[;,]/)?.[1] || (explicitType === 'video' ? 'video/mp4' : '');
+      return await storeBufferInAgencyDrive(Buffer.from(raw.replace(/^data:[^,]*,/, ''), 'base64'), filename, mime);
+    } catch (err) {
+      return { url: null, error: `No se pudo guardar en Google Drive: ${err?.message || err}` };
+    }
+  }
   try {
     const result = await uploadBase64ToCloudinaryShared(base64Data, filename, explicitType, { folder: 'karen-studio' });
     if (result?.url) {
@@ -3036,12 +3068,14 @@ app.post('/api/agency/client/upload', async (req, res) => {
   let finalUrl = rawUrl;
   // Subida directa desde el navegador: el archivo ya está en Cloudinary (o en el Drive del cliente)
   let provider = /^https:\/\/res\.cloudinary\.com\//.test(finalUrl) ? 'cloudinary'
-    : /^https:\/\/(drive|docs)\.google\.com\//.test(finalUrl) ? 'google-drive' : 'external';
+    : /^https:\/\/((drive|docs)\.google\.com|drive\.usercontent\.google\.com|lh3\.googleusercontent\.com\/d)\//.test(finalUrl) ? 'google-drive' : 'external';
+  let storedDriveFileId = driveFileId || (provider === 'google-drive' ? (finalUrl.match(/\/d\/([\w-]+)/)?.[1] || finalUrl.match(/[?&]id=([\w-]+)/)?.[1] || '') : '');
   if (base64Data) {
     const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg');
-    if (!cloud?.url) return res.status(502).json({ success: false, error: 'No se pudo subir a Cloudinary.' });
+    if (!cloud?.url) return res.status(502).json({ success: false, error: cloud?.error || 'No se pudo subir el archivo.' });
     finalUrl = cloud.url;
-    provider = 'cloudinary';
+    provider = cloud.provider || 'cloudinary';
+    if (cloud.driveFileId) storedDriveFileId = cloud.driveFileId;
   }
   if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
@@ -3053,7 +3087,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
     filename: filename || 'material_cliente.jpg',
     url: finalUrl,
     provider,
-    ...(driveFileId ? { driveFileId: String(driveFileId).slice(0, 120) } : {}),
+    ...(storedDriveFileId ? { driveFileId: String(storedDriveFileId).slice(0, 120) } : {}),
     ...(driveFolderId ? { driveFolderId: String(driveFolderId).slice(0, 120) } : {}),
     type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
     targetFormat: validFormat,
@@ -4745,7 +4779,8 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   }
   if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
-  const isDriveUrl = /drive\.google\.com/i.test(finalUrl);
+  // También los links que arma la nube al guardar en Drive (lh3 para fotos, drive.usercontent para videos)
+  const isDriveUrl = /drive\.google\.com|drive\.usercontent\.google\.com|lh3\.googleusercontent\.com\/d\//i.test(finalUrl);
   const extractedDriveId = driveFileId || (isDriveUrl ? (finalUrl.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || finalUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || '') : '');
   const resolvedProvider = provider || (finalUrl.includes('cloudinary.com') ? 'cloudinary' : (isDriveUrl ? 'google-drive' : 'external'));
 
@@ -7745,7 +7780,74 @@ app.get('/api/agency/cloudinary-config', (req, res) => {
   res.json(getPublicCloudinaryConfig(process.env, { excludeClouds }));
 });
 
+// Subida del navegador con Cloudinary apagado (KSDirectUpload → direct-upload.js): va al Drive de la agencia.
+// Vercel corta los pedidos de más de ~4,5 MB: lo más pesado se sube desde el panel de la PC.
+app.post('/api/agency/media/store-raw', express.raw({ type: () => true, limit: '4mb' }), async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    let allowed = isValidAdminToken(token);
+    if (!allowed && token) {
+      const db = await readDB().catch(() => ({ clients: [] }));
+      allowed = (db.clients || []).some(c => c.token === token);
+    }
+    if (!allowed) return res.status(401).json({ success: false, error: 'Se requiere iniciar sesión para subir archivos.' });
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!buffer.length) return res.status(400).json({ success: false, error: 'Archivo vacío.' });
+    let name = 'archivo';
+    try { name = decodeURIComponent(String(req.headers['x-filename'] || 'archivo')); } catch {}
+    const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
+    const out = await storeBufferInAgencyDrive(buffer, name, /^(image|video|audio)\/[\w.+-]+$|^application\/pdf$/.test(mime) ? mime : '');
+    if (!out?.url) return res.status(502).json({ success: false, error: out?.error || 'No se pudo guardar el archivo.' });
+    res.json({ success: true, url: out.url, driveFileId: out.driveFileId, bytes: buffer.length, provider: 'google-drive' });
+  } catch (err) {
+    const tooBig = err?.type === 'entity.too.large' || /too large/i.test(String(err?.message || ''));
+    res.status(tooBig ? 413 : 502).json({ success: false, error: tooBig ? 'Desde la nube se suben archivos de hasta 4 MB: lo más pesado subilo desde el panel de la PC.' : (err?.message || 'No se pudo guardar el archivo.') });
+  }
+});
+
+// Archivos grandes desde la nube: el servidor prepara la subida a la carpeta del espejo (Drive de la agencia) y el
+// navegador manda los bytes directo a Google. El Origin va en el pedido inicial para que Google acepte el PUT del navegador.
+app.post('/api/agency/media/drive-session', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const allowed = isValidAdminToken(token) || Boolean(token && (db.clients || []).some(c => c.token === token));
+    if (!allowed) return res.status(401).json({ success: false, error: 'Se requiere iniciar sesión para subir archivos.' });
+    const mimeType = String(req.body?.mimeType || '').trim().toLowerCase();
+    if (!/^(image|video|audio)\/[\w.+-]+$/.test(mimeType)) return res.status(400).json({ success: false, error: 'Solo fotos, videos o audios.' });
+    const size = Number(req.body?.size || 0);
+    if (!size || size > 500 * 1024 * 1024) return res.status(400).json({ success: false, error: 'El archivo debe pesar entre 1 byte y 500 MB.' });
+    const accessToken = await getAgencyDriveAccessToken(db);
+    if (!accessToken) return res.status(409).json({ success: false, error: 'Todavía no conectaste el Google Drive de la agencia.' });
+    const before = `${db.settings?.agencyDrive?.mirrorFolderId || ''}|${db.settings?.agencyDrive?.mirrorFolderShared || ''}`;
+    const folderId = await ensureMirrorFolder(accessToken, db);
+    if (`${folderId}|true` !== before) await saveDB(db);
+    const name = `${Date.now()}_${String(req.body?.name || 'archivo').replace(/[\\/]+/g, '_').slice(0, 160)}`;
+    const origin = String(req.headers.origin || '').trim();
+    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': mimeType,
+        'X-Upload-Content-Length': String(size),
+        ...(/^https?:\/\/[\w.:-]+$/.test(origin) ? { Origin: origin } : {})
+      },
+      body: JSON.stringify({ name, parents: [folderId] })
+    });
+    const sessionUrl = r.headers.get('location');
+    if (!r.ok || !sessionUrl) {
+      const d = await r.json().catch(() => ({}));
+      return res.status(502).json({ success: false, error: d?.error?.message || 'Google Drive no pudo preparar la subida.' });
+    }
+    res.json({ success: true, sessionUrl, name });
+  } catch (err) {
+    res.status(502).json({ success: false, error: err?.message || 'No se pudo preparar la subida a Google Drive.' });
+  }
+});
+
 app.post('/api/agency/cloudinary-sign', async (req, res) => {
+  if (isCloudinaryDisabled(process.env)) return res.status(409).json({ success: false, disabled: true, error: 'Cloudinary está apagado: los archivos se guardan en la PC y en Drive.' });
   const token = getClientTokenFromReq(req);
   const isAdmin = isValidAdminToken(token);
   let isClient = false;

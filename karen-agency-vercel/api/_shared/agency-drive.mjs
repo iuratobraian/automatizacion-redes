@@ -269,6 +269,25 @@ export async function createResumableDriveUploadSession(accessToken, { folderId,
   return { sessionUrl, folderId };
 }
 
+/** Link para ver/bajar un archivo de una carpeta compartida con «cualquiera con el link». */
+export function drivePublicFileUrl(fileId, name = 'archivo', isVideo = false) {
+  const safe = String(name || 'archivo').replace(/[^\w.-]+/g, '_') || 'archivo';
+  return isVideo
+    ? `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t&name=${encodeURIComponent(safe)}`
+    : `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2048`;
+}
+
+/** Sube bytes a una carpeta de Drive (sesión reanudable del lado del servidor). Devuelve { id }. */
+export async function uploadBufferToDriveFolder(accessToken, { folderId, name, mimeType, buffer, fetchFn = fetch }) {
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || []);
+  if (!bytes.length) throw new Error('Archivo vacío.');
+  const { sessionUrl } = await createResumableDriveUploadSession(accessToken, { folderId, name, mimeType, fileSize: bytes.length, fetchFn });
+  const put = await fetchFn(sessionUrl, { method: 'PUT', headers: { 'Content-Type': String(mimeType || 'application/octet-stream') }, body: bytes });
+  const meta = await put.json().catch(() => ({}));
+  if (!put.ok || !meta?.id) throw new Error(meta?.error?.message || `Google Drive no recibió "${name}" (HTTP ${put.status}).`);
+  return { id: meta.id };
+}
+
 // ── Carpeta pública para publicar ─────────────────────────────────────────
 // Instagram baja cada foto/video desde un link público. Esta carpeta tiene "cualquiera con el link puede ver"
 // (los archivos de adentro lo heredan); lo que se sube acá se borra solo a los pocos días.
