@@ -35,8 +35,12 @@ export function mountFactoryHelpers(app, deps) {
     const raw = String(urlOrPath || '').trim();
     if (!raw) return null;
     if (raw.startsWith('/agency-uploads/')) {
-      const p = path.join(CLIENT_UPLOADS_DIR, raw.replace(/^\/agency-uploads\//, ''));
-      if (fs.existsSync(p)) return p;
+      const rest = raw.replace(/^\/agency-uploads\//, '');
+      let decoded = rest;
+      try { decoded = decodeURIComponent(rest); } catch {}
+      for (const p of new Set([path.join(CLIENT_UPLOADS_DIR, rest), path.join(CLIENT_UPLOADS_DIR, decoded)])) {
+        if (path.resolve(p).startsWith(path.resolve(CLIENT_UPLOADS_DIR) + path.sep) && fs.existsSync(p)) return p;
+      }
     }
     if (raw.startsWith('/media/profiles/')) {
       const p = path.join(PROFILE_MEDIA_ROOT, decodeURIComponent(raw.replace(/^\/media\/profiles\//, '')));

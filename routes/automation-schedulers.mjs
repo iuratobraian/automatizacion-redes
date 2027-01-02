@@ -872,8 +872,16 @@ export function mountAutomationSchedulers(app, deps) {
     // Encola 1 reel de la Fábrica orgánica para un cliente: clip de avatar menos usado o, si no hay, video de stock
     // relacionado con el tema + guion con IA. Lo usan el tick automático y el botón «🏭 Pedir a la Fábrica».
     const enqueueFactoryReel = async (c, cfg, busyUploads) => {
+      // Un clip que falla no suma usos y volvía a salir primero: la cola lo reintentaba cada 9 min y no creaba nada más
+      // (1-ene: 19 fallos seguidos del mismo reel de avatar de braianiurato). Con 2 fallos en 6 h se saltea por ahora.
+      const failSince = Date.now() - 6 * 3600_000;
+      const failCount = new Map();
+      for (const it of contentQueue.list()) {
+        if (it.clientId !== c.id || it.status !== 'failed' || new Date(it.finishedAt || 0).getTime() < failSince) continue;
+        failCount.set(it.uploadId, (failCount.get(it.uploadId) || 0) + 1);
+      }
       const avatarClips = (c.uploads || [])
-        .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !busyUploads.has(u.id) && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
+        .filter(u => u && u.type === 'video' && u.status !== 'trashed' && isAvatarMaterial(u) && !busyUploads.has(u.id) && (failCount.get(u.id) || 0) < 2 && !/silencio|silent/i.test(String(u.filename || u.notes || '')))
         .sort((a, b) => {
           const countDiff = (Number(a.factoryReelUseCount) || 0) - (Number(b.factoryReelUseCount) || 0);
           if (countDiff !== 0) return countDiff;

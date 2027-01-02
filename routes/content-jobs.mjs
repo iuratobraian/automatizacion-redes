@@ -3,7 +3,22 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import { readAgencyDB, getClientProfileMediaDirs, saveAgencyDB, updateAgencyDB, DATA_DIR, addAdminNotification } from '../agency-manager.mjs';
+import { readAgencyDB, getClientProfileMediaDirs, saveAgencyDB, updateAgencyDB, DATA_DIR, addAdminNotification, CLIENT_UPLOADS_DIR } from '../agency-manager.mjs';
+import { localCopyForCloudUrl } from '../cloud-local-copy.mjs';
+
+/**
+ * Video de Cloudinary con copia en esta PC → link local del puente (/agency-uploads/…).
+ * La cuenta de Cloudinary devuelve 401 «ACL deny»: la Fábrica no podía bajar el clip y la cola reintentaba el MISMO
+ * reel de avatar cada 9 min sin crear nada (1-ene, braianiurato, 2 h sin contenido). Con copia local, además, no
+ * depende del Wi-Fi.
+ */
+export function factoryVideoUrl(url, { localFor = u => localCopyForCloudUrl(u, { kind: 'video' }), uploadsDir = CLIENT_UPLOADS_DIR } = {}) {
+  const file = localFor(url);
+  if (!file) return url;
+  const rel = path.relative(path.resolve(uploadsDir), path.resolve(file));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return url;
+  return `/agency-uploads/${rel.split(path.sep).map(encodeURIComponent).join('/')}`;
+}
 import { resolveReelTopic } from '../reel-scripts.mjs';
 import { DEFAULT_QUEUE_SETTINGS } from '../content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, isUsableIdea, recordQualityLessons } from '../gemini-growth.mjs';
@@ -87,7 +102,7 @@ export function mountContentJobs(app, deps) {
       // it.idea: guion que ya viene escrito (🔥 Virales o fábrica orgánica); si no, lo que Gemini vio antes del video
       // Un guion con texto de relleno ("...", "primera frase gancho") no se reutiliza: se vuelve a pedir
       const cachedIdea = [it.idea, allowReuseAvatar ? null : up.geminiIdea].find(isUsableIdea) || null;
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', purpose: up.contentPurpose || 'auto', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : campaignOf(up), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
+      videos.push({ id: up.id, url: factoryVideoUrl(up.url), name: up.filename || `${up.id}.mp4`, notes: up.notes || '', purpose: up.contentPurpose || 'auto', idea: cachedIdea, adReel: Boolean(it.adReel), groupId: allowReuseAvatar ? '' : campaignOf(up), clipIndex: allowReuseAvatar ? 0 : (Number(up.clipIndex) || 0) });
       items.push(it);
     }
     // Un video guardado en la PC que no está en el disco (lo bajó la otra PC) hacía fallar la tanda ENTERA en la Fábrica
