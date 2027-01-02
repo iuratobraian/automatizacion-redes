@@ -7,7 +7,8 @@ import zlib from 'zlib';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createSplitStore } from './_shared/split-db-store.mjs';
 import { applyRetention } from './_shared/db-retention.mjs';
-import { mergePcFleet } from './_shared/pc-fleet.mjs';
+import { mergePcFleet, normalizePcFleet, PRINCIPAL_PC, SECOND_PC } from './_shared/pc-fleet.mjs';
+import { computeSyncHash, stripDbForSync } from './_shared/sync-hash.mjs';
 import { driveFileIdFor, driveViewUrl, fetchDriveThumbnail } from './_shared/drive-media.mjs';
 import { neon } from '@neondatabase/serverless';
 import {
@@ -4109,6 +4110,35 @@ app.post('/api/agency/bridge/automation/claim', async (req, res) => {
   res.json({ success: true, job });
 });
 
+app.post('/api/agency/bridge/heartbeat', async (req, res) => {
+  if (!isAuthorizedQueueWorker(req) && !isValidAdminToken(getClientTokenFromReq(req))) {
+    return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
+  }
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const pcId = String(b.pcId || '').trim().toLowerCase() === SECOND_PC ? SECOND_PC : PRINCIPAL_PC;
+  const db = await readDB();
+  const fleet = normalizePcFleet(db.pcFleet);
+  const prev = fleet.status[pcId] || {};
+  const nowIso = new Date().toISOString();
+  fleet.status[pcId] = {
+    ...prev,
+    lastSeenAt: nowIso,
+    host: String(b.host || prev.host || '').slice(0, 60),
+    lastSyncOk: typeof b.lastSyncOk === 'boolean' ? b.lastSyncOk : prev.lastSyncOk,
+    lastSyncError: typeof b.lastSyncError === 'string' ? b.lastSyncError.slice(0, 200) : prev.lastSyncError,
+    working: Array.isArray(b.working) ? b.working : prev.working,
+    done: Array.isArray(b.done) ? b.done : prev.done
+  };
+  db.pcFleet = normalizePcFleet(fleet);
+  const lanUrl = String(b.lanUrl || '').trim().slice(0, 120);
+  if (/^https?:\/\//i.test(lanUrl)) {
+    db.pcLan = { ...(db.pcLan || {}), [pcId]: { url: lanUrl, at: nowIso } };
+  }
+  await saveDB(db);
+  const hash = computeSyncHash(db);
+  res.json({ success: true, pcId, hash, pcFleetUpdatedAt: db.pcFleet.updatedAt || '' });
+});
+
 app.get('/api/agency/bridge/status', (req, res) => {
   res.json({
     success: true,
@@ -7372,9 +7402,18 @@ app.put('/api/agency/admin/clients/:id/uploads/group/:groupId', async (req, res)
 // Sync endpoint for Local PC <-> Vercel Cloud
 app.get('/api/agency/sync/export', async (req, res) => {
   const db = await readDB();
-  const { agencyProspects, agencyProspectRuns, factoryLibrary, ...syncDb } = db || {};
+  const syncDb = stripDbForSync(db);
+  const hash = computeSyncHash(db);
+  const etag = `"${hash}"`;
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  const since = String(req.query?.since || '').trim();
+  const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+  if ((since && since === hash) || (ifNoneMatch && ifNoneMatch === etag)) {
+    return res.json({ success: true, unchanged: true, hash });
+  }
   // Vercel corta respuestas de más de 4,5 MB y la base ya anda por ese tamaño: se manda comprimida (el navegador la abre solo)
-  const body = JSON.stringify({ success: true, db: syncDb });
+  const body = JSON.stringify({ success: true, hash, db: syncDb });
   if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
     const { gzipSync } = await import('node:zlib');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -7560,8 +7599,9 @@ app.post('/api/agency/sync/import', async (req, res) => {
   // Qué PC hace cada tarea (pc-fleet.mjs): gana la elección más nueva y la señal de vida más nueva de cada PC
   const mergedFleet = mergePcFleet(existing.pcFleet, incoming.pcFleet);
   if (mergedFleet) incomingRest.pcFleet = mergedFleet;
-  await saveDB({ ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib });
-  res.json({ success: true, clientsCount: incoming.clients.length });
+  const finalDb = { ...existing, ...incomingRest, factoryLibrary: mergedFactoryLib };
+  await saveDB(finalDb);
+  res.json({ success: true, clientsCount: incoming.clients.length, hash: computeSyncHash(finalDb) });
 });
 
 // ==========================================

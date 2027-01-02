@@ -16,14 +16,40 @@ import { uploadToCloudinaryWithFailover } from '../karen-agency-vercel/api/_shar
 import { importSyncedDb } from './bridge-sync-routes.mjs';
 import { myPcId, myHostName, isPrincipalPc, forgetPcFleetCache, setDrainingForUpdate, isDrainingForUpdate } from '../pc-roles.mjs';
 import { PC_TASKS, PRINCIPAL_PC, SECOND_PC, MAX_WORKING, MAX_DONE, SPLIT_TASKS, normalizePcFleet, normalizePcShare, secondPcActive, pcRunsTask } from '../karen-agency-vercel/api/_shared/pc-fleet.mjs';
+import { computeSyncHash, stripDbForSync } from '../karen-agency-vercel/api/_shared/sync-hash.mjs';
 import { BUSY_FILE_NAME } from '../bridge-busy.mjs';
 import { myLanUrl } from '../peer-media.mjs';
 import { localFileFor, startMediaMirror } from '../cloud-media-mirror.mjs';
 import { execFile, spawn } from 'child_process';
 
 const CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://autredes.vercel.app').replace(/\/+$/, '');
-const SYNC_EVERY_MS = Math.max(60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 4 * 60_000);
+// Sincronización liviana: señal de vida (heartbeat ~300 bytes) cada 10 min; si nada cambió no se baja ni se sube la base.
+const SYNC_EVERY_MS = Math.max(5 * 60_000, Number(process.env.KS_BRIDGE_SYNC_MS) || 20 * 60_000);
+const HEARTBEAT_EVERY_MS = Math.max(3 * 60_000, Number(process.env.KS_BRIDGE_HEARTBEAT_MS) || 10 * 60_000);
 const AUTH_FILE = path.join(DATA_DIR, 'remote-queue-auth.json');
+const SYNC_STATE_FILE = path.join(DATA_DIR, 'bridge-sync-state.json');
+
+function readSyncState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SYNC_STATE_FILE, 'utf8'));
+    return {
+      lastCloudHash: String(raw?.lastCloudHash || ''),
+      lastLocalHash: String(raw?.lastLocalHash || ''),
+      lastSyncAt: String(raw?.lastSyncAt || '')
+    };
+  } catch {
+    return { lastCloudHash: '', lastLocalHash: '', lastSyncAt: '' };
+  }
+}
+function writeSyncState(next) {
+  try {
+    fs.writeFileSync(SYNC_STATE_FILE, JSON.stringify({
+      lastCloudHash: String(next?.lastCloudHash || ''),
+      lastLocalHash: String(next?.lastLocalHash || ''),
+      lastSyncAt: new Date().toISOString()
+    }));
+  } catch {}
+}
 
 function readCloudToken() {
   try { return String(JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')).cloudToken || '').trim(); } catch { return ''; }
@@ -177,7 +203,32 @@ async function pushLocalMediaToCloud() {
 
 let syncBusy = false;
 let lastSyncLog = 0;
-export async function syncBridgeWithCloud() {
+async function sendCloudHeartbeat(auth, statusPatch = {}) {
+  const me = myPcId();
+  const db = readAgencyDB();
+  const fleet = normalizePcFleet(db.pcFleet);
+  const s = fleet.status[me] || {};
+  const payload = {
+    pcId: me,
+    host: myHostName(),
+    lanUrl: myLanUrl() || '',
+    working: readWorkingNow(db),
+    done: s.done || [],
+    lastSyncOk: typeof statusPatch.lastSyncOk === 'boolean' ? statusPatch.lastSyncOk : s.lastSyncOk !== false,
+    lastSyncError: typeof statusPatch.lastSyncError === 'string' ? statusPatch.lastSyncError : (s.lastSyncError || '')
+  };
+  const r = await fetch(`${CLOUD_URL}/api/agency/bridge/heartbeat`, {
+    method: 'POST',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20_000)
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || !body?.success) throw new Error(`heartbeat HTTP ${r.status}`);
+  return body;
+}
+
+export async function syncBridgeWithCloud({ force = false } = {}) {
   if (syncBusy) return { skipped: true };
   syncBusy = true;
   try {
@@ -186,11 +237,50 @@ export async function syncBridgeWithCloud() {
     const auth = { Authorization: `Bearer ${token}` };
     writeHeartbeat();
     await pushLocalMediaToCloud().catch(e => console.warn('[SEGUNDA-PC]', e.message));
-    const r = await fetch(`${CLOUD_URL}/api/agency/sync/export`, { headers: auth, signal: AbortSignal.timeout(60_000) });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok || !body?.success || !Array.isArray(body.db?.clients)) throw new Error(`la nube respondió ${r.status} al traer la base`);
-    importSyncedDb(body.db);
-    const { agencyProspects, agencyProspectRuns, factoryLibrary, ...light } = readAgencyDB();
+
+    const prevState = readSyncState();
+    const localBeforeHash = computeSyncHash(readAgencyDB());
+
+    // 1) Señal de vida liviana (~300 bytes) que también devuelve el hash actual de la nube.
+    let cloudHash = '';
+    try {
+      const hb = await sendCloudHeartbeat(auth);
+      cloudHash = String(hb?.hash || '');
+    } catch (e) {
+      // Si el endpoint nuevo todavía no estuviera disponible, seguimos con sync normal.
+      if (!String(e?.message || '').includes('404')) throw e;
+    }
+
+    // Si nada cambió ni en la nube ni en esta PC, NO bajamos ni subimos los ~12 MB de la base.
+    if (!force && cloudHash && cloudHash === prevState.lastCloudHash && localBeforeHash === prevState.lastLocalHash) {
+      writeHeartbeat({ lastSyncOk: true, lastSyncError: '' });
+      return { ok: true, skipped: true, bytes: 0 };
+    }
+
+    // 2) Solo bajamos la base completa de la nube si cambió allá (o si es forzado).
+    let pulled = false;
+    if (force || !cloudHash || cloudHash !== prevState.lastCloudHash) {
+      const sinceParam = !force && prevState.lastCloudHash ? `?since=${encodeURIComponent(prevState.lastCloudHash)}` : '';
+      const r = await fetch(`${CLOUD_URL}/api/agency/sync/export${sinceParam}`, { headers: auth, signal: AbortSignal.timeout(60_000) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || !body?.success) throw new Error(`la nube respondió ${r.status} al traer la base`);
+      if (body.hash) cloudHash = String(body.hash);
+      if (!body.unchanged && Array.isArray(body.db?.clients)) {
+        importSyncedDb(body.db);
+        pulled = true;
+      }
+    }
+
+    // 3) Solo subimos la base completa a la nube si el contenido local difiere del hash actual de la nube (o si es forzado).
+    const localAfterDb = readAgencyDB();
+    const localAfterHash = computeSyncHash(localAfterDb);
+    if (!force && cloudHash && localAfterHash === cloudHash) {
+      writeSyncState({ lastCloudHash: cloudHash, lastLocalHash: localAfterHash });
+      writeHeartbeat({ lastSyncOk: true, lastSyncError: '' });
+      return { ok: true, pulled, uploaded: false, bytes: 0 };
+    }
+
+    const light = stripDbForSync(localAfterDb);
     const gz = gzipSync(Buffer.from(JSON.stringify({ db: light })));
     const up = await fetch(`${CLOUD_URL}/api/agency/sync/import`, {
       method: 'POST',
@@ -198,9 +288,12 @@ export async function syncBridgeWithCloud() {
       body: gz,
       signal: AbortSignal.timeout(60_000)
     });
+    const upBody = await up.json().catch(() => ({}));
     if (!up.ok) throw new Error(`la nube respondió ${up.status} al guardar (${(gz.length / 1e6).toFixed(2)} MB comprimida)`);
+    const nextCloudHash = String(upBody?.hash || localAfterHash);
+    writeSyncState({ lastCloudHash: nextCloudHash, lastLocalHash: localAfterHash });
     writeHeartbeat({ lastSyncOk: true, lastSyncError: '' });
-    return { ok: true, bytes: gz.length };
+    return { ok: true, pulled, uploaded: true, bytes: gz.length };
   } catch (e) {
     const msg = String(e?.message || e).slice(0, 200);
     try { writeHeartbeat({ lastSyncOk: false, lastSyncError: msg }); } catch {}
@@ -282,7 +375,7 @@ export function mountPcFleetRoutes(app) {
   });
 
   app.post('/api/agency/admin/pc-fleet/sync-now', async (req, res) => {
-    const r = await syncBridgeWithCloud();
+    const r = await syncBridgeWithCloud({ force: true });
     res.json({ success: Boolean(r.ok), ...r, view: fleetView(readAgencyDB()) });
   });
 
@@ -306,6 +399,12 @@ export function mountPcFleetRoutes(app) {
   setTimeout(driveBackupTick, 3 * 60_000).unref();
   setInterval(driveBackupTick, 20 * 60_000).unref();
   setInterval(checkForCodeUpdate, AUTO_UPDATE_MS).unref();
+  setInterval(() => {
+    const token = readCloudToken();
+    if (!token || syncBusy) return;
+    writeHeartbeat();
+    sendCloudHeartbeat({ Authorization: `Bearer ${token}` }).catch(() => {});
+  }, HEARTBEAT_EVERY_MS).unref();
   setInterval(() => syncBridgeWithCloud().catch(() => {}), SYNC_EVERY_MS).unref();
-  console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza sola con la nube cada ${Math.round(SYNC_EVERY_MS / 60_000)} min.`);
+  console.log(`🖥️  Esta PC es la ${myPcId()} (${myHostName()}). Sincroniza con la nube solo si hay cambios (revisión cada ${Math.round(SYNC_EVERY_MS / 60_000)} min, señal de vida cada ${Math.round(HEARTBEAT_EVERY_MS / 60_000)} min).`);
 }

@@ -10,7 +10,7 @@
  */
 export const PRINCIPAL_PC = 'principal';
 export const SECOND_PC = 'segunda';
-export const PC_OFFLINE_MS = 15 * 60_000;
+export const PC_OFFLINE_MS = 30 * 60_000;
 
 export const PC_TASKS = [
   { key: 'factory_reels', label: 'Reels de la fábrica y cola de render', icon: '🎬' },
